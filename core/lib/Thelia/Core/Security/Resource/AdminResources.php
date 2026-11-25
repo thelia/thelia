@@ -128,6 +128,7 @@ class AdminResources
     public const COMPANY = 'admin.company';
     public const CUSTOMER_CREDIT = 'admin.customer.credit';
     public const SEARCH_LOG = 'admin.search.log';
+    public const QUOTE = 'admin.quote';
 
     /**
      * Create a new AdminRessources instance.
