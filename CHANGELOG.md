@@ -58,6 +58,9 @@ Not released yet.
 - `OrderPaymentTransactionEvent::isReplay()` tells a line announced again from its first announcement.
 - Back-office theme: a pending line of the payment journal offers, under the right that made the movement (the refund right for a refund, the capture right otherwise), to record the outcome read at the provider.
 - Back-office theme: the refund dialog disables its button once sent, so a double click sends one refund, and a refund that went through is confirmed by a banner with its amount and the reference of the provider (the amount alone when it was recorded outside the provider); a refund left pending or refused by the answer of the module shows on its line of the journal only.
+## Payment parts in templates
+
+- The `order_payment_part` loop lists the payment parts of an order (argument `order`, required), in settlement order: `PAYMENT_MODULE_ID`, `PAYMENT_MODULE_CODE`, `PAYMENT_MODULE_DELETED_TITLE` (the title written on the part when its module was deleted), `AMOUNT`, `STATE`, `IS_PRIMARY` and `POSITION`. It returns the `pending` and `settled` parts by default; `state` takes a list. An order paid with one payment module has no part, so the loop returns nothing. The invoice of the PDF theme uses it to print every instant means that paid part of an order, and the balance left to the provider.
 
 ## Behaviour changes
 
