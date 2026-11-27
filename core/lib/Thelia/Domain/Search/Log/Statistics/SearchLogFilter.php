@@ -32,6 +32,6 @@ final readonly class SearchLogFilter
 
     public function previousPeriodStart(): \DateTimeImmutable
     {
-        return $this->from->sub($this->from->diff($this->to));
+        return $this->from->modify(\sprintf('-%d seconds', $this->to->getTimestamp() - $this->from->getTimestamp()));
     }
 }
