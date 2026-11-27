@@ -775,4 +775,63 @@ PREPARE add_column_statement FROM @statement;
 EXECUTE add_column_statement;
 DEALLOCATE PREPARE add_column_statement;
 
+-- ---------------------------------------------------------------------
+-- Search log
+-- ---------------------------------------------------------------------
+
+SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'search_log');
+SET @statement := IF(@create_table, 'CREATE TABLE `search_log` (`id` INTEGER NOT NULL AUTO_INCREMENT, `term` VARCHAR(255) NOT NULL, `lang_id` INTEGER NOT NULL, `result_count` INTEGER NOT NULL, `search_key` VARCHAR(32) NOT NULL, `converted` TINYINT DEFAULT 0 NOT NULL, `created_at` DATETIME NOT NULL, PRIMARY KEY (`id`), UNIQUE INDEX `search_log_search_key_UNIQUE` (`search_key`), INDEX `idx_search_log_created_at` (`created_at`), INDEX `idx_search_log_term_lang` (`term`, `lang_id`), INDEX `idx_search_log_result_count` (`result_count`), INDEX `fi_search_log_lang_id` (`lang_id`), CONSTRAINT `fk_search_log_lang_id` FOREIGN KEY (`lang_id`) REFERENCES `lang` (`id`) ON UPDATE RESTRICT ON DELETE CASCADE) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci ROW_FORMAT=DYNAMIC', 'DO 0');
+PREPARE create_table_statement FROM @statement;
+EXECUTE create_table_statement;
+DEALLOCATE PREPARE create_table_statement;
+
+INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`, `updated_at`) VALUES
+    ('search_log_enabled', '1', 0, 0, NOW(), NOW()),
+    ('search_log_sample_rate', '100', 0, 0, NOW(), NOW()),
+    ('search_log_retention_days', '90', 0, 0, NOW(), NOW());
+
+DROP TEMPORARY TABLE IF EXISTS `config_title_seed`;
+
+CREATE TEMPORARY TABLE `config_title_seed` (
+    `name` VARCHAR(255) NOT NULL,
+    `locale` CHAR(5) NOT NULL,
+    `title` VARCHAR(255) NOT NULL
+) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci';
+
+INSERT IGNORE INTO `config_title_seed` (`name`, `locale`, `title`) VALUES
+    ('search_log_enabled', 'en_US', 'Keep a log of the searches of the shop (1 = yes, 0 = no)'),
+    ('search_log_enabled', 'fr_FR', 'Tenir un journal des recherches de la boutique (1 = oui, 0 = non)'),
+    ('search_log_sample_rate', 'en_US', 'Share of the searches written in the search log, in percent (100 = all)'),
+    ('search_log_sample_rate', 'fr_FR', 'Part des recherches écrites dans le journal de recherche, en pourcentage (100 = toutes)'),
+    ('search_log_retention_days', 'en_US', 'Days a search stays in the search log before the maintenance purge removes it'),
+    ('search_log_retention_days', 'fr_FR', 'Nombre de jours pendant lesquels une recherche reste dans le journal avant que la purge de maintenance la supprime');
+
+INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`)
+SELECT `config`.`id`, `config_title_seed`.`locale`, `config_title_seed`.`title`, NULL, NULL, NULL
+FROM `config`
+INNER JOIN `config_title_seed` ON `config_title_seed`.`name` = `config`.`name`;
+
+UPDATE `config_i18n`
+INNER JOIN `config` ON `config`.`id` = `config_i18n`.`id`
+INNER JOIN `config_title_seed` ON `config_title_seed`.`name` = `config`.`name` AND `config_title_seed`.`locale` = `config_i18n`.`locale`
+SET `config_i18n`.`title` = `config_title_seed`.`title`
+WHERE `config_i18n`.`title` IS NULL OR `config_i18n`.`title` = '';
+
+DROP TEMPORARY TABLE IF EXISTS `config_title_seed`;
+
+INSERT IGNORE INTO `resource` (`code`, `created_at`, `updated_at`) VALUES
+    ('admin.search.log', NOW(), NOW());
+
+SET @search_log_resource_id := (SELECT `id` FROM `resource` WHERE `code` = 'admin.search.log');
+
+INSERT IGNORE INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`) VALUES
+    (@search_log_resource_id, 'cs_CZ', NULL, NULL, NULL, NULL),
+    (@search_log_resource_id, 'de_DE', NULL, NULL, NULL, NULL),
+    (@search_log_resource_id, 'en_US', 'Search log', NULL, NULL, NULL),
+    (@search_log_resource_id, 'es_ES', NULL, NULL, NULL, NULL),
+    (@search_log_resource_id, 'fr_FR', 'Journal de recherche', NULL, NULL, NULL),
+    (@search_log_resource_id, 'it_IT', NULL, NULL, NULL, NULL),
+    (@search_log_resource_id, 'nl_NL', NULL, NULL, NULL, NULL),
+    (@search_log_resource_id, 'ru_RU', NULL, NULL, NULL, NULL);
+
 SET FOREIGN_KEY_CHECKS = 1;

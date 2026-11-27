@@ -141,7 +141,10 @@ INSERT INTO `config` (`id`, `name`, `value`, `secured`, `hidden`, `created_at`, 
 (130, 'subscription_retry_interval_days', '2', 0, 0, NOW(), NOW()),
 (131, 'customer_dormant_after_days', '180', 0, 0, NOW(), NOW()),
 (132, 'pdf_preparation_file', 'preparation', 0, 0, NOW(), NOW()),
-(133, 'credit_outstanding_includes_unshipped', '1', 0, 0, NOW(), NOW())
+(133, 'credit_outstanding_includes_unshipped', '1', 0, 0, NOW(), NOW()),
+(134, 'search_log_enabled', '1', 0, 0, NOW(), NOW()),
+(135, 'search_log_sample_rate', '100', 0, 0, NOW(), NOW()),
+(136, 'search_log_retention_days', '90', 0, 0, NOW(), NOW())
 
 ;
 
@@ -2298,7 +2301,8 @@ INSERT INTO resource (`id`, `code`, `created_at`, `updated_at`) VALUES
 (71, 'admin.subscription', NOW(), NOW()),
 (72, 'admin.company', NOW(), NOW()),
 (73, 'admin.order.payment-refund', NOW(), NOW()),
-(74, 'admin.customer.credit', NOW(), NOW())
+(74, 'admin.customer.credit', NOW(), NOW()),
+(75, 'admin.search.log', NOW(), NOW())
 ;
 
 INSERT INTO `message` (`id`, `name`, `secured`, `text_layout_file_name`, `text_template_file_name`, `html_layout_file_name`, `html_template_file_name`, `created_at`, `updated_at`) VALUES
@@ -2435,6 +2439,9 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (131, 'cs_CZ', NULL, NULL, NULL, NULL),
     (132, 'cs_CZ', NULL, NULL, NULL, NULL),
     (133, 'cs_CZ', NULL, NULL, NULL, NULL),
+    (134, 'cs_CZ', NULL, NULL, NULL, NULL),
+    (135, 'cs_CZ', NULL, NULL, NULL, NULL),
+    (136, 'cs_CZ', NULL, NULL, NULL, NULL),
     (1, 'de_DE', 'Verfügbaren Lagerbestand prüfen (1) oder ignorieren (0) beim Anzeigen und Änderung der bestellte Menge', NULL, NULL, NULL),
     (2, 'de_DE', 'Name der aktiven Front Office Template', NULL, NULL, NULL),
     (3, 'de_DE', 'Name der aktiven Back Office Template', NULL, NULL, NULL),
@@ -2544,6 +2551,9 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (131, 'de_DE', NULL, NULL, NULL, NULL),
     (132, 'de_DE', NULL, NULL, NULL, NULL),
     (133, 'de_DE', NULL, NULL, NULL, NULL),
+    (134, 'de_DE', NULL, NULL, NULL, NULL),
+    (135, 'de_DE', NULL, NULL, NULL, NULL),
+    (136, 'de_DE', NULL, NULL, NULL, NULL),
     (1, 'en_US', 'Check available product stock (1) or ignore it (0) when displaying and changing ordered quantity', NULL, NULL, NULL),
     (2, 'en_US', 'Name of the active front-office template', NULL, NULL, NULL),
     (3, 'en_US', 'Name of the active back-office template', NULL, NULL, NULL),
@@ -2653,6 +2663,9 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (131, 'en_US', 'Days without an order after which a customer is dormant in the customer reports (180 when invalid)', NULL, NULL, NULL),
     (132, 'en_US', 'Name of the picking slip view in the current PDF template (without extension)', NULL, NULL, NULL),
     (133, 'en_US', 'Whether an order not invoiced nor shipped yet counts in the outstanding of a customer (1 = yes, 0 = no)', NULL, NULL, NULL),
+    (134, 'en_US', 'Keep a log of the searches of the shop (1 = yes, 0 = no)', NULL, NULL, NULL),
+    (135, 'en_US', 'Share of the searches written in the search log, in percent (100 = all)', NULL, NULL, NULL),
+    (136, 'en_US', 'Days a search stays in the search log before the maintenance purge removes it', NULL, NULL, NULL),
     (1, 'es_ES', 'Comprobar disponibilidad de stock de producto (1) o ignorar (0) cuando se muestra o cambia cantidad en pedido', NULL, NULL, NULL),
     (2, 'es_ES', 'Nombre de la plantilla activa de recepción', NULL, NULL, NULL),
     (3, 'es_ES', 'Nombe de la plantilla del administrador activo', NULL, NULL, NULL),
@@ -2762,6 +2775,9 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (131, 'es_ES', NULL, NULL, NULL, NULL),
     (132, 'es_ES', NULL, NULL, NULL, NULL),
     (133, 'es_ES', NULL, NULL, NULL, NULL),
+    (134, 'es_ES', NULL, NULL, NULL, NULL),
+    (135, 'es_ES', NULL, NULL, NULL, NULL),
+    (136, 'es_ES', NULL, NULL, NULL, NULL),
     (1, 'fr_FR', 'Vérifier la présence de produits en stock (1) ou l\'ignorer (0) lors de l\'affichage et la modification des quantités commandées', NULL, NULL, NULL),
     (2, 'fr_FR', 'Nom du modèle de front-office actif', NULL, NULL, NULL),
     (3, 'fr_FR', 'Nom du modèle de back-office actif', NULL, NULL, NULL),
@@ -2871,6 +2887,9 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (131, 'fr_FR', 'Jours sans commande après lesquels un client est dormant dans les rapports clients (180 si invalide)', NULL, NULL, NULL),
     (132, 'fr_FR', 'Nom de la vue du bon de préparation dans le modèle PDF en cours (sans extension)', NULL, NULL, NULL),
     (133, 'fr_FR', 'Une commande ni facturée ni expédiée compte-t-elle dans l\'encours d\'un client (1 = oui, 0 = non)', NULL, NULL, NULL),
+    (134, 'fr_FR', 'Tenir un journal des recherches de la boutique (1 = oui, 0 = non)', NULL, NULL, NULL),
+    (135, 'fr_FR', 'Part des recherches écrites dans le journal de recherche, en pourcentage (100 = toutes)', NULL, NULL, NULL),
+    (136, 'fr_FR', 'Nombre de jours pendant lesquels une recherche reste dans le journal avant que la purge de maintenance la supprime', NULL, NULL, NULL),
     (1, 'it_IT', NULL, NULL, NULL, NULL),
     (2, 'it_IT', NULL, NULL, NULL, NULL),
     (3, 'it_IT', NULL, NULL, NULL, NULL),
@@ -2980,6 +2999,9 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (131, 'it_IT', NULL, NULL, NULL, NULL),
     (132, 'it_IT', NULL, NULL, NULL, NULL),
     (133, 'it_IT', NULL, NULL, NULL, NULL),
+    (134, 'it_IT', NULL, NULL, NULL, NULL),
+    (135, 'it_IT', NULL, NULL, NULL, NULL),
+    (136, 'it_IT', NULL, NULL, NULL, NULL),
     (1, 'nl_NL', NULL, NULL, NULL, NULL),
     (2, 'nl_NL', NULL, NULL, NULL, NULL),
     (3, 'nl_NL', NULL, NULL, NULL, NULL),
@@ -3089,6 +3111,9 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (131, 'nl_NL', NULL, NULL, NULL, NULL),
     (132, 'nl_NL', NULL, NULL, NULL, NULL),
     (133, 'nl_NL', NULL, NULL, NULL, NULL),
+    (134, 'nl_NL', NULL, NULL, NULL, NULL),
+    (135, 'nl_NL', NULL, NULL, NULL, NULL),
+    (136, 'nl_NL', NULL, NULL, NULL, NULL),
     (1, 'ru_RU', 'Проверять доступный запас товара (1) или игнорировать его (0) при отображении и изменении количества в заказе', NULL, NULL, NULL),
     (2, 'ru_RU', 'Имя активного шаблона магазина', NULL, NULL, NULL),
     (3, 'ru_RU', 'Имя активного шаблона админки', NULL, NULL, NULL),
@@ -3197,7 +3222,10 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (130, 'ru_RU', 'Дней между двумя списаниями отклонённого платежа подписки (2 при неверном значении)', NULL, NULL, NULL),
     (131, 'ru_RU', NULL, NULL, NULL, NULL),
     (132, 'ru_RU', NULL, NULL, NULL, NULL),
-    (133, 'ru_RU', NULL, NULL, NULL, NULL)
+    (133, 'ru_RU', NULL, NULL, NULL, NULL),
+    (134, 'ru_RU', NULL, NULL, NULL, NULL),
+    (135, 'ru_RU', NULL, NULL, NULL, NULL),
+    (136, 'ru_RU', NULL, NULL, NULL, NULL)
 ;
 
 -- Insert I18n front hooks
@@ -15996,6 +16024,7 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (72, 'cs_CZ', NULL, NULL, NULL, NULL),
     (73, 'cs_CZ', 'Vrácení platby objednávky', NULL, NULL, NULL),
     (74, 'cs_CZ', NULL, NULL, NULL, NULL),
+    (75, 'cs_CZ', NULL, NULL, NULL, NULL),
     (1, 'de_DE', 'Adresse', NULL, NULL, NULL),
     (2, 'de_DE', 'Konfiguration / Administrator', NULL, NULL, NULL),
     (3, 'de_DE', 'Konfiguration / Zone', NULL, NULL, NULL),
@@ -16069,6 +16098,7 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (72, 'de_DE', 'Unternehmen', NULL, NULL, NULL),
     (73, 'de_DE', 'Erstattung der Bestellzahlung', NULL, NULL, NULL),
     (74, 'de_DE', NULL, NULL, NULL, NULL),
+    (75, 'de_DE', NULL, NULL, NULL, NULL),
     (1, 'en_US', 'Address', NULL, NULL, NULL),
     (2, 'en_US', 'Configuration / Administrator', NULL, NULL, NULL),
     (3, 'en_US', 'Configuration / Area', NULL, NULL, NULL),
@@ -16142,6 +16172,7 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (72, 'en_US', 'Companies', NULL, NULL, NULL),
     (73, 'en_US', 'Order payment refund', NULL, NULL, NULL),
     (74, 'en_US', 'Customer credit', NULL, NULL, NULL),
+    (75, 'en_US', 'Search log', NULL, NULL, NULL),
     (1, 'es_ES', 'Dirección', NULL, NULL, NULL),
     (2, 'es_ES', 'Configuración / administrador', NULL, NULL, NULL),
     (3, 'es_ES', 'Configuración / área', NULL, NULL, NULL),
@@ -16215,6 +16246,7 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (72, 'es_ES', 'Empresas', NULL, NULL, NULL),
     (73, 'es_ES', 'Reembolso del pago del pedido', NULL, NULL, NULL),
     (74, 'es_ES', NULL, NULL, NULL, NULL),
+    (75, 'es_ES', NULL, NULL, NULL, NULL),
     (1, 'fr_FR', 'Adresse', NULL, NULL, NULL),
     (2, 'fr_FR', 'Configuration / Administrateur', NULL, NULL, NULL),
     (3, 'fr_FR', 'Configuration / Zone', NULL, NULL, NULL),
@@ -16288,6 +16320,7 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (72, 'fr_FR', 'Sociétés', NULL, NULL, NULL),
     (73, 'fr_FR', 'Remboursement du paiement d\'une commande', NULL, NULL, NULL),
     (74, 'fr_FR', 'Crédit client', NULL, NULL, NULL),
+    (75, 'fr_FR', 'Journal de recherche', NULL, NULL, NULL),
     (1, 'it_IT', 'Indirizzo', NULL, NULL, NULL),
     (2, 'it_IT', NULL, NULL, NULL, NULL),
     (3, 'it_IT', NULL, NULL, NULL, NULL),
@@ -16361,6 +16394,7 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (72, 'it_IT', 'Aziende', NULL, NULL, NULL),
     (73, 'it_IT', 'Rimborso del pagamento dell\'ordine', NULL, NULL, NULL),
     (74, 'it_IT', NULL, NULL, NULL, NULL),
+    (75, 'it_IT', NULL, NULL, NULL, NULL),
     (1, 'nl_NL', 'Adres', NULL, NULL, NULL),
     (2, 'nl_NL', 'Configuratie / Beheerder', NULL, NULL, NULL),
     (3, 'nl_NL', 'Configuratie / Zone', NULL, NULL, NULL),
@@ -16434,6 +16468,7 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (72, 'nl_NL', 'Bedrijven', NULL, NULL, NULL),
     (73, 'nl_NL', 'Terugbetaling van de orderbetaling', NULL, NULL, NULL),
     (74, 'nl_NL', NULL, NULL, NULL, NULL),
+    (75, 'nl_NL', NULL, NULL, NULL, NULL),
     (1, 'ru_RU', 'Адрес', NULL, NULL, NULL),
     (2, 'ru_RU', 'Конфигурация / Администратор', NULL, NULL, NULL),
     (3, 'ru_RU', 'Конфигурация / Зона', NULL, NULL, NULL),
@@ -16506,7 +16541,8 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (71, 'ru_RU', 'Подписки', NULL, NULL, NULL),
     (72, 'ru_RU', 'Компании', NULL, NULL, NULL),
     (73, 'ru_RU', 'Возврат оплаты заказа', NULL, NULL, NULL),
-    (74, 'ru_RU', NULL, NULL, NULL, NULL)
+    (74, 'ru_RU', NULL, NULL, NULL, NULL),
+    (75, 'ru_RU', NULL, NULL, NULL, NULL)
 ;
 
 

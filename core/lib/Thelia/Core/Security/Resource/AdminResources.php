@@ -127,6 +127,7 @@ class AdminResources
     public const SUBSCRIPTION = 'admin.subscription';
     public const COMPANY = 'admin.company';
     public const CUSTOMER_CREDIT = 'admin.customer.credit';
+    public const SEARCH_LOG = 'admin.search.log';
 
     /**
      * Create a new AdminRessources instance.

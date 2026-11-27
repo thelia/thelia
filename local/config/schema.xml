@@ -4399,6 +4399,31 @@
     </index>
     <behavior name="timestampable" />
   </table>
+  <table name="search_log" namespace="Thelia\Model">
+    <column autoIncrement="true" name="id" primaryKey="true" required="true" type="INTEGER" />
+    <column name="term" required="true" size="255" type="VARCHAR" />
+    <column name="lang_id" required="true" type="INTEGER" />
+    <column name="result_count" required="true" type="INTEGER" />
+    <column name="search_key" required="true" size="32" type="VARCHAR" />
+    <column defaultValue="0" name="converted" required="true" type="TINYINT" />
+    <column name="created_at" required="true" type="TIMESTAMP" />
+    <foreign-key foreignTable="lang" name="fk_search_log_lang_id" onDelete="CASCADE" onUpdate="RESTRICT">
+      <reference foreign="id" local="lang_id" />
+    </foreign-key>
+    <unique name="search_log_search_key_UNIQUE">
+      <unique-column name="search_key" />
+    </unique>
+    <index name="idx_search_log_created_at">
+      <index-column name="created_at" />
+    </index>
+    <index name="idx_search_log_term_lang">
+      <index-column name="term" />
+      <index-column name="lang_id" />
+    </index>
+    <index name="idx_search_log_result_count">
+      <index-column name="result_count" />
+    </index>
+  </table>
   <!-- Subscriptions with recurring billing. A plan says how a product is sold by subscription
        (period, trial, number of installments, commitment) and what it costs per currency. A
        subscription copies the plan when it is created: editing the plan never changes a running

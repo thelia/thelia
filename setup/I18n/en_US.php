@@ -1769,4 +1769,8 @@ return [
     'Join {{ company_name }} on {{ config("store_name") }}' => 'Join {{ company_name }} on {{ config("store_name") }}',
     'Whether an order not invoiced nor shipped yet counts in the outstanding of a customer (1 = yes, 0 = no)' => 'Whether an order not invoiced nor shipped yet counts in the outstanding of a customer (1 = yes, 0 = no)',
     'Customer credit' => 'Customer credit',
+    'Keep a log of the searches of the shop (1 = yes, 0 = no)' => 'Keep a log of the searches of the shop (1 = yes, 0 = no)',
+    'Share of the searches written in the search log, in percent (100 = all)' => 'Share of the searches written in the search log, in percent (100 = all)',
+    'Days a search stays in the search log before the maintenance purge removes it' => 'Days a search stays in the search log before the maintenance purge removes it',
+    'Search log' => 'Search log',
 ];
