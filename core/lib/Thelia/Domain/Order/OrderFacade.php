@@ -19,7 +19,6 @@ use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Exception\PropelException;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
-use Thelia\Core\Event\ProductSaleElement\StockLevelChange;
 use Thelia\Core\Security\User\UserInterface;
 use Thelia\Domain\Catalog\Bundle\BundleComponentReader;
 use Thelia\Domain\Catalog\Bundle\BundleDecimal;
@@ -470,27 +469,16 @@ readonly class OrderFacade
      */
     private function announceStockChanges(EventDispatcherInterface $dispatcher, array $stockMovements): void
     {
-        /** @var array<string, StockLevelChange> $changes */
-        $changes = [];
-
-        foreach ($stockMovements as $movement) {
-            $key = $movement->saleUnitId.':'.$movement->productSaleElementsId;
-            $changes[$key] = new StockLevelChange(
-                $movement->productSaleElementsId,
-                isset($changes[$key]) ? $changes[$key]->previousQuantity : $movement->previousQuantity,
-                $movement->newQuantity,
-                $movement->saleUnitId,
-            );
-        }
+        $changes = StockMovement::foldIntoChanges($stockMovements);
 
         // Inside the transaction of a caller, once that one is over, and never when it is rolled back.
         if (null !== $this->stockLevelAnnouncer) {
-            $this->stockLevelAnnouncer->announceChanges(array_values($changes));
+            $this->stockLevelAnnouncer->announceChanges($changes);
 
             return;
         }
 
-        StockLevelAnnouncer::tell($dispatcher, array_values($changes));
+        StockLevelAnnouncer::tell($dispatcher, $changes);
     }
 
     /**

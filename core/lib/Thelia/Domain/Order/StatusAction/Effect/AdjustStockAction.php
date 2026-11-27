@@ -206,18 +206,18 @@ final readonly class AdjustStockAction implements OrderStatusActionInterface
         }
 
         try {
-            $movements = $this->stockDecrementer->decrementAll($takes, !$checkAvailableStock, $connection, $saleUnitId);
+            $movementOfLine = $this->stockDecrementer->decrementAll($takes, !$checkAvailableStock, $connection, $saleUnitId);
         } catch (StockTakeRefusedException $shortage) {
             throw new TheliaProcessException($lines[$shortage->takeKey]->getProductSaleElementsRef().' : Not enough stock', previous: $shortage);
         }
 
-        /** @var array<string, StockLevelChange> $changes one per stock, from before the first line to after the last */
-        $changes = [];
+        /** @var list<StockMovement|null> $movements */
+        $movements = [];
         /** @var array<int, list<StockMovement|null>> $componentMovementsByPack */
         $componentMovementsByPack = [];
 
         foreach ($lines as $index => $orderProduct) {
-            $movement = $movements[$index] ?? null;
+            $movement = $movementOfLine[$index] ?? null;
 
             if (true === $movement?->preorder && 1 !== (int) $orderProduct->getIsPreorder()) {
                 $orderProduct->setIsPreorder(1)->setRestockDate($movement->restockDate)->save($connection);
@@ -227,15 +227,7 @@ final readonly class AdjustStockAction implements OrderStatusActionInterface
                 $componentMovementsByPack[(int) $orderProduct->getParent()][] = $movement;
             }
 
-            if (null !== $movement) {
-                $key = $movement->saleUnitId.':'.$movement->productSaleElementsId;
-                $changes[$key] = new StockLevelChange(
-                    $movement->productSaleElementsId,
-                    $changes[$key]->previousQuantity ?? $movement->previousQuantity,
-                    $movement->newQuantity,
-                    $movement->saleUnitId,
-                );
-            }
+            $movements[] = $movement;
         }
 
         // A pack is a preorder when one of its components is, and waits for the latest date.
@@ -251,6 +243,7 @@ final readonly class AdjustStockAction implements OrderStatusActionInterface
             }
         }
 
-        return array_values($changes);
+        // One change per stock, from before the first line to after the last.
+        return StockMovement::foldIntoChanges($movements);
     }
 }

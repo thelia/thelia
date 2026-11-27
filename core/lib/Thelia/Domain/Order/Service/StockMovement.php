@@ -43,6 +43,36 @@ final readonly class StockMovement
         return null !== $this->saleUnitId;
     }
 
+    /**
+     * One change per stock (the own stock of a sale unit, or the sale element), from before its first
+     * movement to after its last, in the order the stocks first moved.
+     *
+     * @param iterable<StockMovement|null> $movements null for a line that moved nothing
+     *
+     * @return list<StockLevelChange>
+     */
+    public static function foldIntoChanges(iterable $movements): array
+    {
+        /** @var array<string, StockLevelChange> $changes */
+        $changes = [];
+
+        foreach ($movements as $movement) {
+            if (null === $movement) {
+                continue;
+            }
+
+            $key = $movement->saleUnitId.':'.$movement->productSaleElementsId;
+            $changes[$key] = new StockLevelChange(
+                $movement->productSaleElementsId,
+                $changes[$key]->previousQuantity ?? $movement->previousQuantity,
+                $movement->newQuantity,
+                $movement->saleUnitId,
+            );
+        }
+
+        return array_values($changes);
+    }
+
     public function toLevelChange(): StockLevelChange
     {
         return new StockLevelChange($this->productSaleElementsId, $this->previousQuantity, $this->newQuantity, $this->saleUnitId);
