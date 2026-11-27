@@ -37,6 +37,15 @@ final class PersonalDataInSearchTermTest extends TestCase
         yield 'an international number with 00' => ['0033 6 12 34 56 78'];
         yield 'an international number with brackets' => ['+44 (0)20 7946 0958'];
         yield 'a North American number' => ['+1 415-555-2671'];
+        yield 'an e-mail address whose name is a barcode-long number' => ['12345678@gmail.com'];
+        yield 'an e-mail address whose name is an EAN-13' => ['3017620422003@example.fr'];
+        yield 'a German number ending in eight digits' => ['+49 30 12345678'];
+        yield 'a German mobile number' => ['+49 151 12345678'];
+        yield 'a British number ending in eight digits' => ['+44 20 79460958'];
+        yield 'a Belgian number ending in eight digits' => ['+32 2 12345678'];
+        yield 'an international number glued to a word' => ['tel+33612345678'];
+        yield 'a French number with its first pair in brackets' => ['(06) 12 34 56 78'];
+        yield 'a French number in full-width digits' => ['０６１２３４５６７８'];
     }
 
     /**
