@@ -51,7 +51,9 @@ final readonly class LowStockAlertMailer
                 return;
             }
 
-            $product->setLocale(Lang::getDefaultLanguage()->getLocale());
+            // The product and the sale unit are named in the language of the shop, not in the one the request started with.
+            $locale = Lang::getDefaultLanguage()->getLocale();
+            $product->setLocale($locale);
 
             $parameters = [
                 'pse_id' => (int) $pse->getId(),
@@ -71,7 +73,7 @@ final readonly class LowStockAlertMailer
             if (null !== $saleUnit) {
                 $parameters['sale_unit_id'] = (int) $saleUnit->getId();
                 $parameters['sale_unit_code'] = (string) $saleUnit->getCode();
-                $parameters['sale_unit_title'] = (string) $saleUnit->getTitle();
+                $parameters['sale_unit_title'] = (string) $saleUnit->setLocale($locale)->getTitle();
             }
 
             $this->mailer->sendEmailToShopManagers(self::MESSAGE_CODE, $parameters);
