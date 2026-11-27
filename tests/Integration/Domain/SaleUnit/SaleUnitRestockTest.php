@@ -17,6 +17,7 @@ namespace Thelia\Tests\Integration\Domain\SaleUnit;
 use Thelia\Action\OrderReturn as OrderReturnAction;
 use Thelia\Core\Event\OrderReturn\OrderReturnEvent;
 use Thelia\Core\Event\Payment\ManageStockOnCreationEvent;
+use Thelia\Core\Event\ProductSaleElement\LowStockReachedEvent;
 use Thelia\Core\Event\ProductSaleElement\SaleUnitStockChangedEvent;
 use Thelia\Core\Event\ProductSaleElement\StockLevelChange;
 use Thelia\Core\Event\ProductSaleElement\StockLevelChangedEvent;
@@ -125,6 +126,38 @@ final class SaleUnitRestockTest extends ActionIntegrationTestCase
         self::assertSame(self::UNIT_STOCK - self::ORDERED, $this->unitStock());
         self::assertSame(self::NATIONAL_STOCK, $this->nationalStock());
         $this->assertToldOnTheSaleUnitOnly(self::UNIT_STOCK, self::UNIT_STOCK - self::ORDERED);
+    }
+
+    /**
+     * From the order to the alert: a unit of stock 4 and threshold 3 sells 2, and the shop manager is
+     * alerted once, about that unit, on the stock it has left.
+     */
+    public function testAnOrderThatTakesAUnitUnderItsThresholdAlertsOnceWithTheUnit(): void
+    {
+        $listener = static fn (ManageStockOnCreationEvent $event) => $event->setManageStock(true);
+        $this->listen(TheliaEvents::getModuleEvent(TheliaEvents::MODULE_PAYMENT_MANAGE_STOCK, 'Cheque'), $listener);
+        $this->factory->saleUnitProductSaleElements($this->saleUnit, $this->productSaleElements, 4.0)
+            ->setLowStockThreshold(3.0)
+            ->save($this->getPropelConnection());
+        $alerts = [];
+        // Records the alert and stops it before the e-mail.
+        $this->listen(TheliaEvents::PRODUCT_SALE_ELEMENTS_LOW_STOCK_REACHED, static function (LowStockReachedEvent $event) use (&$alerts): void {
+            $alerts[] = $event;
+            $event->stopPropagation();
+        });
+        $this->getService(SaleUnitContext::class)->setSaleUnit($this->saleUnit);
+        [$customer, $currency, $lang] = $this->aBuyer();
+        $cart = $this->aCart($customer, $currency);
+        $this->factory->cartItem($cart, $this->productSaleElements->getProduct(), $this->productSaleElements, ['quantity' => 2.0, 'price' => '10.000000', 'promoPrice' => '10.000000']);
+
+        $this->placeOrder($cart, $customer, $currency, $lang);
+
+        self::assertSame(2.0, $this->unitStock());
+        self::assertCount(1, $alerts, 'One alert for one crossing.');
+        self::assertSame($this->saleUnit->getId(), $alerts[0]->getSaleUnitId());
+        self::assertSame($this->productSaleElements->getId(), $alerts[0]->getProductSaleElementsId());
+        self::assertSame(2.0, $alerts[0]->getQuantity());
+        self::assertSame(3.0, $alerts[0]->getThreshold());
     }
 
     public function testCancellingAPaidOrderGivesTheStockBackToItsSaleUnit(): void
