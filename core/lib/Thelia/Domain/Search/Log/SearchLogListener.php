@@ -64,7 +64,7 @@ final readonly class SearchLogListener implements EventSubscriberInterface
             $session = $this->startedSession();
             $session?->remove(self::LAST_SEARCH_SESSION_KEY);
 
-            if (!mb_check_encoding($event->getTerm(), 'UTF-8')) {
+            if (!mb_check_encoding($event->getTerm(), 'UTF-8') || PersonalDataInSearchTerm::found($event->getTerm())) {
                 return;
             }
 
