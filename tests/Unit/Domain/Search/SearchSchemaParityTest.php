@@ -39,6 +39,14 @@ final class SearchSchemaParityTest extends TestCase
         );
     }
 
+    public function testTheUpdateCreatesTheSearchLogTheFreshInstallCreates(): void
+    {
+        $definitions = $this->definitionsOf($this->freshInstall(), 'search_log');
+
+        self::assertContains('INDEX `idx_search_log_lang_term` (`lang_id`, `term`, `created_at`, `result_count`, `converted`)', $definitions);
+        self::assertSame($definitions, $this->definitionsOf($this->updateScript(), 'search_log'));
+    }
+
     #[DataProvider('tables')]
     public function testTheFreshInstallCreatesTheTableTheModelDeclares(string $table): void
     {

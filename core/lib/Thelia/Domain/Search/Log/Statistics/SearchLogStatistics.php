@@ -59,7 +59,7 @@ final readonly class SearchLogStatistics
             .' SUM(`created_at` < :current_from_previous) AS `previous_searches`'
             .' FROM `search_log`'
             .' WHERE `created_at` >= :period_start AND '.$conditions
-            .' GROUP BY `term`, `lang_id`'
+            .' GROUP BY `lang_id`, `term`'
             .' HAVING `searches` > 0'
             .' ORDER BY '.$this->orderColumn($order).' '.$direction.', `term` ASC, `lang_id` ASC'
             .' LIMIT '.$perPage.' OFFSET '.(($page - 1) * $perPage),
@@ -68,7 +68,7 @@ final readonly class SearchLogStatistics
 
         [$conditions, $parameters] = $this->conditions($filter);
         $total = $this->count(
-            'SELECT COUNT(*) FROM (SELECT 1 FROM `search_log` WHERE `created_at` >= :from AND '.$conditions.' GROUP BY `term`, `lang_id`) AS `searched_terms`',
+            'SELECT COUNT(*) FROM (SELECT 1 FROM `search_log` WHERE `created_at` >= :from AND '.$conditions.' GROUP BY `lang_id`, `term`) AS `searched_terms`',
             [...$parameters, 'from' => $filter->from->format(self::DATE_FORMAT)],
         );
 
@@ -94,14 +94,14 @@ final readonly class SearchLogStatistics
             'SELECT `term`, `lang_id`, COUNT(*) AS `searches`, MAX(`created_at`) AS `last_searched_at`'
             .' FROM `search_log`'
             .' WHERE `created_at` >= :from AND `result_count` = 0 AND '.$conditions
-            .' GROUP BY `term`, `lang_id`'
+            .' GROUP BY `lang_id`, `term`'
             .' ORDER BY `searches` DESC, `last_searched_at` DESC, `term` ASC, `lang_id` ASC'
             .' LIMIT '.$perPage.' OFFSET '.(($page - 1) * $perPage),
             $parameters,
         );
 
         $total = $this->count(
-            'SELECT COUNT(*) FROM (SELECT 1 FROM `search_log` WHERE `created_at` >= :from AND `result_count` = 0 AND '.$conditions.' GROUP BY `term`, `lang_id`) AS `terms_without_results`',
+            'SELECT COUNT(*) FROM (SELECT 1 FROM `search_log` WHERE `created_at` >= :from AND `result_count` = 0 AND '.$conditions.' GROUP BY `lang_id`, `term`) AS `terms_without_results`',
             $parameters,
         );
 
