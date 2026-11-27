@@ -31,6 +31,14 @@ final readonly class LowStockThreshold
     }
 
     /**
+     * The threshold a level stores for itself, or null when it inherits the one of the level above.
+     */
+    public static function ownOf(mixed $stored): ?float
+    {
+        return null === $stored || '' === $stored ? null : (float) $stored;
+    }
+
+    /**
      * @param list<int> $productSaleElementsIds
      *
      * @return array<int, float> the effective threshold of each known sale element, in a single query
@@ -50,8 +58,7 @@ final readonly class LowStockThreshold
             ->find();
 
         foreach ($rows as $row) {
-            $own = $row['LowStockThreshold'];
-            $thresholds[(int) $row['Id']] = null === $own || '' === $own ? $global : (float) $own;
+            $thresholds[(int) $row['Id']] = self::ownOf($row['LowStockThreshold']) ?? $global;
         }
 
         return $thresholds;
@@ -86,17 +93,9 @@ final readonly class LowStockThreshold
             ->find();
 
         foreach ($rows as $row) {
-            $threshold = $global;
-
-            foreach ([$row['LowStockThreshold'], $row['SaleElementThreshold']] as $own) {
-                if (null !== $own && '' !== $own) {
-                    $threshold = (float) $own;
-
-                    break;
-                }
-            }
-
-            $thresholds[$row['SaleUnitId'].':'.$row['ProductSaleElementsId']] = $threshold;
+            $thresholds[$row['SaleUnitId'].':'.$row['ProductSaleElementsId']] = self::ownOf($row['LowStockThreshold'])
+                ?? self::ownOf($row['SaleElementThreshold'])
+                ?? $global;
         }
 
         return $thresholds;
