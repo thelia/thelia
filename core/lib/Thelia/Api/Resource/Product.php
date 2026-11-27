@@ -23,6 +23,8 @@ use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
+use ApiPlatform\OpenApi\Model\Operation as OpenApiOperation;
+use ApiPlatform\OpenApi\Model\Parameter;
 use Propel\Runtime\Map\TableMap;
 use Symfony\Component\Serializer\Annotation\Groups;
 use Symfony\Component\Validator\Constraints\Callback;
@@ -45,6 +47,7 @@ use Thelia\Api\Bridge\Propel\Filter\RangeFilter;
 use Thelia\Api\Bridge\Propel\Filter\SearchFilter;
 use Thelia\Api\Bridge\Propel\Validator\BundleSettingsConstraint;
 use Thelia\Api\Bridge\Propel\Validator\I18nConstraint;
+use Thelia\Api\EventListener\ProductSearchSubmittedListener;
 use Thelia\Api\State\Processor\ProductStockProcessor;
 use Thelia\Core\Translation\Translator;
 use Thelia\Model\Map\ProductTableMap;
@@ -84,6 +87,17 @@ use Thelia\Model\Tools\UrlRewritingTrait;
     operations: [
         new GetCollection(
             uriTemplate: '/front/products',
+            openapi: new OpenApiOperation(
+                parameters: [
+                    new Parameter(
+                        name: ProductSearchSubmittedListener::PARAMETER,
+                        in: 'query',
+                        description: 'Set by a storefront on the first page of a search the shopper submitted with the `title` filter, so the search log records it once. Suggestions shown while typing leave it out.',
+                        required: false,
+                        schema: ['type' => 'boolean'],
+                    ),
+                ],
+            ),
         ),
         new Get(
             uriTemplate: '/front/products/{id}',
