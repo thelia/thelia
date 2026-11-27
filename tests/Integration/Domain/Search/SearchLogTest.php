@@ -103,7 +103,7 @@ final class SearchLogTest extends IntegrationTestCase
     {
         $session = $this->visit();
 
-        $this->searched('Jean.Dupont@example.com', 'en_US', 0);
+        $this->searched('Desk lamp', 'en_US', 0);
         $this->endRequest();
 
         $columns = $this->getPropelConnection()->query('SELECT * FROM `search_log`')->fetch(\PDO::FETCH_ASSOC);
@@ -246,6 +246,25 @@ final class SearchLogTest extends IntegrationTestCase
         $this->addToCart();
         $this->endRequest();
 
+        self::assertFalse($session->has(SearchLogListener::LAST_SEARCH_SESSION_KEY));
+        self::assertSame(0, SearchLogQuery::create()->findOneByTerm('lamp')?->getConverted());
+    }
+
+    public function testATermHoldingAnAddressOrAPhoneNumberIsNotLoggedAndEndsTheLastSearch(): void
+    {
+        $session = $this->visit();
+        $this->searched('lamp', 'en_US', 1);
+        $this->endRequest();
+
+        foreach (['Jean.Dupont@example.com', 'rappelez moi au 06 12 34 56 78', '+33 6 12 34 56 78'] as $term) {
+            $this->searched($term, 'en_US', 0);
+            $this->endRequest();
+        }
+
+        $this->addToCart();
+        $this->endRequest();
+
+        self::assertSame(['lamp'], SearchLogQuery::create()->find()->getColumnValues('term'));
         self::assertFalse($session->has(SearchLogListener::LAST_SEARCH_SESSION_KEY));
         self::assertSame(0, SearchLogQuery::create()->findOneByTerm('lamp')?->getConverted());
     }

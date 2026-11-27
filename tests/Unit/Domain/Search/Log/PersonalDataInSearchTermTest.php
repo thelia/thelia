@@ -1,0 +1,74 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * This file is part of the Thelia package.
+ * http://www.thelia.net
+ *
+ * (c) OpenStudio <info@thelia.net>
+ *
+ * For the full copyright and license information, please view the LICENSE
+ * file that was distributed with this source code.
+ */
+
+namespace Thelia\Tests\Unit\Domain\Search\Log;
+
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use Thelia\Domain\Search\Log\PersonalDataInSearchTerm;
+
+final class PersonalDataInSearchTermTest extends TestCase
+{
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function personalTerms(): iterable
+    {
+        yield 'an e-mail address' => ['jean.dupont@example.com'];
+        yield 'an e-mail address within words' => ['commande de Jean.Dupont+shop@mail.example.fr svp'];
+        yield 'a French number in pairs' => ['06 12 34 56 78'];
+        yield 'a French number with dots' => ['01.23.45.67.89'];
+        yield 'a French number with dashes' => ['09-87-65-43-21'];
+        yield 'a French number in one block' => ['0612345678'];
+        yield 'a French number within words' => ['rappelez moi au 0612345678 merci'];
+        yield 'an international number' => ['+33 6 12 34 56 78'];
+        yield 'an international number in one block' => ['+33612345678'];
+        yield 'an international number with 00' => ['0033 6 12 34 56 78'];
+        yield 'an international number with brackets' => ['+44 (0)20 7946 0958'];
+        yield 'a North American number' => ['+1 415-555-2671'];
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function catalogueTerms(): iterable
+    {
+        yield 'words' => ['lampe de bureau'];
+        yield 'a model with a number' => ['iphone 15 pro'];
+        yield 'an EAN-13' => ['3017620422003'];
+        yield 'a UPC-A read as an EAN-13' => ['0012345678905'];
+        yield 'an EAN-8' => ['96385074'];
+        yield 'a reference' => ['REF-0612-3456'];
+        yield 'a year and a size' => ['2026 120x60 cm'];
+        yield 'a price' => ['moins de 100 euros'];
+        yield 'an at sign alone' => ['@home'];
+        yield 'a domain' => ['example.com'];
+        yield 'a short number' => ['06 12'];
+        yield 'nine digits after a zero' => ['061234567'];
+        yield 'eleven digits after a zero' => ['06123456789'];
+        yield 'a number with 00 typed as one block, read as a barcode' => ['0033612345678'];
+    }
+
+    #[DataProvider('personalTerms')]
+    public function testATermHoldingAnAddressOrAPhoneNumberIsFound(string $term): void
+    {
+        self::assertTrue(PersonalDataInSearchTerm::found($term));
+    }
+
+    #[DataProvider('catalogueTerms')]
+    public function testACatalogueTermIsNotFound(string $term): void
+    {
+        self::assertFalse(PersonalDataInSearchTerm::found($term));
+    }
+}
