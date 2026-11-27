@@ -17,8 +17,10 @@ namespace Thelia\Core\Event\Product;
 use Thelia\Core\Event\ActionEvent;
 
 /**
- * Raised by a front theme once per product search a shopper submits, with the number of
- * products found, so a module can keep a search log whatever runs the search. The event
+ * Raised once per product search a shopper submits, with the number of products found, so a
+ * module can keep a search log whatever runs the search: by a front theme that runs its own
+ * search, or by the core when a storefront reads the first page of `/api/front/products` with
+ * the `title` filter and `searchSubmitted=1` (ProductSearchSubmittedListener). The event
  * is dispatched under its class name: a listener subscribes to ProductSearchedEvent::class,
  * which resolves without loading the class on a shop that does not have it yet.
  *
