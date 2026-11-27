@@ -29,7 +29,12 @@ use Thelia\Domain\Catalog\Stock\LowStockThreshold;
 use Thelia\Domain\Catalog\Stock\StockLevelAnnouncer;
 use Thelia\Mailer\MailerFactory;
 use Thelia\Model\ConfigQuery;
+use Thelia\Model\Lang;
+use Thelia\Model\LangQuery;
+use Thelia\Model\Map\LangTableMap;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
+use Thelia\Model\Map\SaleUnitI18nTableMap;
+use Thelia\Model\Map\SaleUnitTableMap;
 use Thelia\Model\ProductSaleElements;
 use Thelia\Model\SaleUnit;
 use Thelia\Model\SaleUnitProductSaleElements;
@@ -188,6 +193,35 @@ final class SaleUnitLowStockAlertTest extends ActionIntegrationTestCase
     }
 
     /**
+     * The unit is named in the default language of the shop, as the product is: a unit titled only in
+     * French keeps its name in the alert of a shop whose default language is French.
+     */
+    public function testTheAlertNamesTheUnitInTheDefaultLanguageOfTheShop(): void
+    {
+        $saleUnit = $this->factory->saleUnit(['locale' => 'fr_FR', 'title' => 'Entrepot nord']);
+        $mailer = new RecordingMailerFactory(
+            $this->getService(TemplateHelperInterface::class),
+            $this->getService(ParserResolver::class),
+            $this->getService(MailerInterface::class),
+        );
+
+        $this->makeTheDefaultLanguage('fr_FR');
+
+        try {
+            SaleUnitTableMap::clearInstancePool();
+            SaleUnitI18nTableMap::clearInstancePool();
+
+            (new LowStockAlertMailer($mailer))->onLowStockReached(new LowStockReachedEvent($this->productSaleElements->getId(), 4.0, 5.0, $saleUnit->getId()));
+        } finally {
+            $this->makeTheDefaultLanguage('en_US');
+        }
+
+        $sent = $mailer->parametersOfMessagesSent('low_stock_alert');
+        self::assertCount(1, $sent);
+        self::assertSame('Entrepot nord', $sent[0]['sale_unit_title'] ?? null);
+    }
+
+    /**
      * The alert of a unit as the shop manager reads it: the unit is named in the HTML and in the
      * text. The CI of the core installs the mail template of its main branch, which may not name
      * the unit yet: the test is skipped until the installed template carries it.
@@ -221,6 +255,14 @@ final class SaleUnitLowStockAlertTest extends ActionIntegrationTestCase
 
         self::assertMatchesRegularExpression('/^Sale unit : North warehouse$/m', (string) $email->getTextBody());
         self::assertMatchesRegularExpression('#Sale unit</strong></td>\s*<td[^>]*>North warehouse</td>#', (string) $email->getHtmlBody());
+    }
+
+    private function makeTheDefaultLanguage(string $locale): void
+    {
+        LangQuery::create()->update(['ByDefault' => 0]);
+        LangQuery::create()->filterByLocale($locale)->update(['ByDefault' => 1]);
+        LangTableMap::clearInstancePool();
+        Lang::resetDefaultLanguageCache();
     }
 
     private function unitStock(float $quantity): SaleUnitProductSaleElements
