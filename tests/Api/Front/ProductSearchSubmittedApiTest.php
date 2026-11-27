@@ -54,7 +54,7 @@ final class ProductSearchSubmittedApiTest extends ApiTestCase
 
     public function testASubmittedSearchIsLoggedOnceWithTheProductsFound(): void
     {
-        $this->read('/api/front/products?title=ZEPHYRLAMP&locale=fr_FR&searchSubmitted=1');
+        $this->read('/api/front/products?title=ZEPHYRLAMP&locale=fr_FR&searchSubmitted=1&itemsPerPage=1');
 
         $entries = SearchLogQuery::create()->find();
 
@@ -88,6 +88,23 @@ final class ProductSearchSubmittedApiTest extends ApiTestCase
     {
         $this->read('/api/front/products?title=zephyrlamp&locale=fr_FR');
         $this->read('/api/front/products?title=zephyrlamp&locale=fr_FR&searchSubmitted=0');
+        $this->read('/api/front/products?title=zephyrlamp&locale=fr_FR&searchSubmitted[]=1');
+        $this->read('/api/front/products?title[]=zephyrlamp&locale=fr_FR&searchSubmitted=1');
+
+        self::assertSame(0, SearchLogQuery::create()->count());
+    }
+
+    public function testOnlyAReadOfTheProductsIsLogged(): void
+    {
+        $this->read('/api/front/categories?searchSubmitted=1&title=zephyrlamp');
+        self::assertTrue($this->jsonRequest('HEAD', '/api/front/products?title=zephyrlamp&locale=fr_FR&searchSubmitted=1')->isSuccessful());
+
+        self::assertSame(0, SearchLogQuery::create()->count());
+    }
+
+    public function testARefusedReadIsNotLogged(): void
+    {
+        self::assertFalse($this->jsonRequest('GET', '/api/front/products?title=zephyrlamp&locale=fr_FR&searchSubmitted=1&page=0')->isSuccessful());
 
         self::assertSame(0, SearchLogQuery::create()->count());
     }

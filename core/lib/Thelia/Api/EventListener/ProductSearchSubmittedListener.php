@@ -67,10 +67,17 @@ final readonly class ProductSearchSubmittedListener
 
     private function isSubmittedFrontProductSearch(Request $request): bool
     {
-        if (Product::class !== $request->attributes->get('_api_resource_class')
-            || !$request->query->getBoolean(self::PARAMETER)
-            || !\is_string($request->query->all()['title'] ?? null)
-            || $request->query->getInt('page', 1) > 1
+        $query = $request->query->all();
+        $submitted = $query[self::PARAMETER] ?? null;
+        $page = $query['page'] ?? 1;
+
+        if (!$request->isMethod(Request::METHOD_GET)
+            || Product::class !== $request->attributes->get('_api_resource_class')
+            || !\is_scalar($submitted)
+            || true !== filter_var($submitted, \FILTER_VALIDATE_BOOL, \FILTER_NULL_ON_FAILURE)
+            || !\is_string($query['title'] ?? null)
+            || !\is_scalar($page)
+            || (int) $page > 1
         ) {
             return false;
         }
