@@ -654,8 +654,8 @@ class Order extends BaseAction implements EventSubscriberInterface
             )
             : [];
 
-        /** @var array<string, StockLevelChange> $changes one per stock (a sale unit's own, or the national counter), from before the first line to after the last */
-        $changes = [];
+        /** @var list<StockMovement|null> $movements */
+        $movements = [];
         /** @var array<int, list<StockMovement|null>> $componentMovementsByPack what the take of each component did, by the line of its pack */
         $componentMovementsByPack = [];
 
@@ -673,15 +673,7 @@ class Order extends BaseAction implements EventSubscriberInterface
                 ? $this->updateSaleUnitQuantity($order, $orderProduct, $operationEvent, $reserved)
                 : $this->updateNationalQuantity($orderProduct, $operationEvent, $checkAvailableStock, $reserved);
 
-            if (null !== $movement) {
-                $key = $movement->saleUnitId.':'.$movement->productSaleElementsId;
-                $changes[$key] = new StockLevelChange(
-                    $movement->productSaleElementsId,
-                    isset($changes[$key]) ? $changes[$key]->previousQuantity : $movement->previousQuantity,
-                    $movement->newQuantity,
-                    $movement->saleUnitId,
-                );
-            }
+            $movements[] = $movement;
 
             // The stock taken is what the order froze as a preorder, unless the order froze it
             // when it was placed: a line is marked once, by the take that goes below zero.
@@ -707,7 +699,8 @@ class Order extends BaseAction implements EventSubscriberInterface
             }
         }
 
-        return array_values($changes);
+        // One change per stock (a sale unit's own, or the national counter), from before the first line to after the last.
+        return StockMovement::foldIntoChanges($movements);
     }
 
     /**
