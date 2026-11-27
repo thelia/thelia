@@ -17,6 +17,8 @@ namespace Symfony\Component\DependencyInjection\Loader\Configurator;
 use Symfony\Component\Mailer\Messenger\SendEmailMessage;
 use Thelia\Domain\DataTransfer\Job\RunExportJob;
 use Thelia\Domain\DataTransfer\Job\RunImportJob;
+use Thelia\Domain\Search\Log\Message\MarkSearchConverted;
+use Thelia\Domain\Search\Log\Message\RecordSearch;
 use Thelia\Domain\Search\Message\IndexDocument;
 use Thelia\Domain\Search\Message\RemoveDocument;
 use Thelia\Domain\Subscription\Message\BillSubscriptionInstallment;
@@ -251,6 +253,11 @@ return static function (ContainerConfigurator $container): void {
                 'limit' => 20,
                 'interval' => '1 hour',
             ],
+            'search_log_per_client' => [
+                'policy' => 'sliding_window',
+                'limit' => 30,
+                'interval' => '1 minute',
+            ],
             // Opening a return writes a row and mails the customer, so an
             // unauthenticated flood of requests is worth capping per caller.
             // The limit is generous: a real customer opens a handful of returns,
@@ -368,6 +375,8 @@ return static function (ContainerConfigurator $container): void {
                 BillSubscriptionInstallment::class => 'async',
                 IndexDocument::class => 'async',
                 RemoveDocument::class => 'async',
+                RecordSearch::class => 'async',
+                MarkSearchConverted::class => 'async',
             ],
         ],
     ], prepend: true);

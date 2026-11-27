@@ -1641,4 +1641,8 @@ return [
     'Join {{ company_name }} on {{ config("store_name") }}' => 'Rejoignez {{ company_name }} sur {{ config("store_name") }}',
     'Whether an order not invoiced nor shipped yet counts in the outstanding of a customer (1 = yes, 0 = no)' => 'Une commande ni facturée ni expédiée compte-t-elle dans l\'encours d\'un client (1 = oui, 0 = non)',
     'Customer credit' => 'Crédit client',
+    'Keep a log of the searches of the shop (1 = yes, 0 = no)' => 'Tenir un journal des recherches de la boutique (1 = oui, 0 = non)',
+    'Share of the searches written in the search log, in percent (100 = all)' => 'Part des recherches écrites dans le journal de recherche, en pourcentage (100 = toutes)',
+    'Days a search stays in the search log before the maintenance purge removes it' => 'Nombre de jours pendant lesquels une recherche reste dans le journal avant que la purge de maintenance la supprime',
+    'Search log' => 'Journal de recherche',
 ];
