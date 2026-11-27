@@ -6864,8 +6864,7 @@ CREATE TABLE `search_log`
     PRIMARY KEY (`id`),
     UNIQUE INDEX `search_log_search_key_UNIQUE` (`search_key`),
     INDEX `idx_search_log_created_at` (`created_at`),
-    INDEX `idx_search_log_term_lang` (`term`, `lang_id`),
-    INDEX `idx_search_log_result_count` (`result_count`),
+    INDEX `idx_search_log_lang_term` (`lang_id`, `term`, `created_at`, `result_count`, `converted`),
     INDEX `fi_search_log_lang_id` (`lang_id`),
     CONSTRAINT `fk_search_log_lang_id`
         FOREIGN KEY (`lang_id`)

@@ -4416,12 +4416,12 @@
     <index name="idx_search_log_created_at">
       <index-column name="created_at" />
     </index>
-    <index name="idx_search_log_term_lang">
-      <index-column name="term" />
+    <index name="idx_search_log_lang_term">
       <index-column name="lang_id" />
-    </index>
-    <index name="idx_search_log_result_count">
+      <index-column name="term" />
+      <index-column name="created_at" />
       <index-column name="result_count" />
+      <index-column name="converted" />
     </index>
   </table>
   <!-- Subscriptions with recurring billing. A plan says how a product is sold by subscription
