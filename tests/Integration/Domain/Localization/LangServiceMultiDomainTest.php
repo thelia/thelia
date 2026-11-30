@@ -18,7 +18,9 @@ use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
 use Thelia\Core\HttpFoundation\Request;
+use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Domain\Localization\Service\LangService;
 use Thelia\Model\Category;
 use Thelia\Model\ConfigQuery;
@@ -183,6 +185,28 @@ final class LangServiceMultiDomainTest extends IntegrationTestCase
 
         self::assertInstanceOf(Lang::class, $lang);
         self::assertSame('fr_FR', $lang->getLocale());
+    }
+
+    /**
+     * The language of the domain replaces the one of the session, in the session and in the
+     * request alike: what reads the request (a Twig filter, a formatter) and what reads the
+     * session (the translator) would otherwise speak two languages on the same page.
+     */
+    public function testTheLanguageOfTheDomainIsTheLanguageOfTheRequestToo(): void
+    {
+        $this->frenchLangOnTargetDomain();
+        $english = LangQuery::create()->findOneByLocale('en_US') ?? self::fail('The test shop has English.');
+        $english->setUrl(self::CURRENT_DOMAIN)->save();
+
+        $request = Request::create(self::TARGET_DOMAIN.'/');
+        $request->setSession(new Session(new MockArraySessionStorage()));
+        $request->getSession()->setLang($english);
+        $request->setLocale('en_US');
+
+        $this->langService->syncMultiDomainLanguage($request);
+
+        self::assertSame('fr_FR', $request->getSession()->getLang()?->getLocale());
+        self::assertSame('fr_FR', $request->getLocale());
     }
 
     private static function queryParametersOf(string $url): array
