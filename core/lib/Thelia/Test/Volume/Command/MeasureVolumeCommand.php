@@ -30,6 +30,7 @@ use Thelia\Test\Volume\Measure\MeasurePlaceholders;
 use Thelia\Test\Volume\Measure\MeasurePlan;
 use Thelia\Test\Volume\Measure\MeasureReport;
 use Thelia\Test\Volume\Measure\PageMeasure;
+use Thelia\Test\Volume\Measure\PriceImportFile;
 use Thelia\Test\Volume\Measure\QueryCountingClient;
 use Thelia\Test\Volume\VolumeDatasetFingerprint;
 use Thelia\Test\Volume\VolumeDatasetManifest;
@@ -37,7 +38,7 @@ use Thelia\Test\Volume\VolumeDatasetManifest;
 /**
  * Measures a running shop that holds a volume dataset: for each page of the plan, the statements
  * its database receives (the main measure, the same at every call) and its times, then the
- * duration of the long jobs. Two campaigns on the same dataset are compared with --compare.
+ * duration of the long jobs (exports, and an import of the prices of the dataset as they stand). Two campaigns on the same dataset are compared with --compare.
  */
 #[AsCommand(
     name: 'thelia:test:volume:measure',
@@ -78,12 +79,14 @@ final class MeasureVolumeCommand extends Command
 
         $runs = max(1, (int) $input->getOption('runs'));
         $baseUrl = (string) $input->getOption('base-url');
+        $priceImportFile = sys_get_temp_dir().'/thelia-volume-price-import.csv';
         $planData = MeasurePlan::read($this->path((string) $input->getOption('plan')));
         $plan = MeasurePlan::fromArray(
             $planData,
             MeasurePlaceholders::of($connection, $manifest, (int) ($planData['back_office_page_size'] ?? 0)) + [
                 'admin_login' => (string) $input->getOption('admin-login'),
                 'admin_password' => (string) $input->getOption('admin-password'),
+                'price_import_file' => $priceImportFile,
             ],
         );
 
@@ -130,12 +133,14 @@ final class MeasureVolumeCommand extends Command
 
         if (!$input->getOption('skip-jobs') && [] !== $plan->jobs) {
             $io->section('Jobs');
+            PriceImportFile::write($connection, $manifest, $priceImportFile);
             foreach ($plan->jobs as $job) {
                 $process = new Process([\PHP_BINARY, 'bin/console', ...$job['command']], $this->projectDirectory, null, null, null);
                 $start = hrtime(true);
                 $exitCode = $process->run();
                 $report->addJob($job['name'], implode(' ', $job['command']), (hrtime(true) - $start) / 1e9, $exitCode);
             }
+            unlink($priceImportFile);
             $io->table(['Job', 'Seconds', 'Exit code'], array_map(
                 static fn (array $job): array => [$job['name'], number_format($job['seconds'], 1), $job['exitCode']],
                 $report->jobs(),

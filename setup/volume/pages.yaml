@@ -5,7 +5,8 @@
 # product), {category_url} and {category_id} (the generated category holding the most products),
 # {order_id} (the newest generated order), {customer_id} and {customer_email} (the customer with
 # the most orders), {customer_password}, {admin_login}, {admin_password}, {locale}, and
-# {admin_products_last_page}, {admin_orders_last_page}, {admin_customers_last_page}.
+# {admin_products_last_page}, {admin_orders_last_page}, {admin_customers_last_page}, and
+# {price_import_file}, the prices of the dataset written for the import job.
 #
 # A page is called once to warm up, then --runs times: its query count must be the same at
 # every call. The session of a page is anonymous unless it names one of the sign_in entries.
@@ -61,3 +62,6 @@ jobs:
   - { name: export-product-prices, command: [export, thelia.export.prices, thelia.csv] }
   - { name: export-orders, command: [export, thelia.export.orders, thelia.csv] }
   - { name: export-customers, command: [export, thelia.export.complete, thelia.csv] }
+  # Every price of the dataset in every currency, as the dataset holds it ({price_import_file} is
+  # written before the jobs run): the import reads and checks each row and writes nothing.
+  - { name: import-product-prices, command: [import, thelia.import.price, '{price_import_file}'] }

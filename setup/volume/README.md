@@ -7,7 +7,7 @@ a disposable shop, never a live one.
 | Command | What it does |
 |---|---|
 | `thelia:test:volume:generate` | Writes a category tree, products with combinations, features, images, translations and prices, customers with an address, and orders. Refuses `APP_ENV=prod`, and a database holding orders it did not write unless `--force`. |
-| `thelia:test:volume:measure` | Calls each page of [`pages.yaml`](pages.yaml) on the running shop and counts the queries its database receives, saves a product sheet of the back office as it stands, then times the long jobs (exports). |
+| `thelia:test:volume:measure` | Calls each page of [`pages.yaml`](pages.yaml) on the running shop and counts the queries its database receives, saves a product sheet of the back office as it stands, then times the long jobs: three exports, and an import of the prices of the dataset as they stand, which reads and checks every row and writes nothing. |
 | `thelia:test:volume:purge` | Deletes the dataset, and only it. `--dry-run` counts first. |
 
 ## What is measured
