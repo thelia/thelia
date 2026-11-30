@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Test\Volume;
 
 use Propel\Runtime\Connection\ConnectionInterface;
+use Thelia\Model\MetaDataQuery;
 
 /**
  * The marker of a volume dataset: the identifier range it wrote in every table that has an
@@ -147,28 +148,24 @@ final class VolumeDatasetManifest
         return new self($data['ranges'] ?? [], $data['options'] ?? [], $data['seconds'] ?? [], $data['files'] ?? []);
     }
 
-    public static function load(ConnectionInterface $connection): ?self
+    public static function load(): ?self
     {
-        $statement = $connection->prepare('SELECT value FROM meta_data WHERE meta_key = ? AND element_key = ? AND element_id = ?');
-        $statement->execute([self::META_KEY, self::ELEMENT_KEY, self::ELEMENT_ID]);
-        // fetch() rather than fetchColumn(): Propel's statement wrapper gives an empty string, not
-        // false, when there is no row.
-        $row = $statement->fetch(\PDO::FETCH_NUM);
+        $json = MetaDataQuery::getVal(self::META_KEY, self::ELEMENT_KEY, self::ELEMENT_ID);
 
-        return \is_array($row) && \is_string($row[0]) ? self::fromJson($row[0]) : null;
+        return \is_string($json) && '' !== $json ? self::fromJson($json) : null;
     }
 
-    public function save(ConnectionInterface $connection, string $date): void
+    public function save(): void
     {
-        $connection->prepare('DELETE FROM meta_data WHERE meta_key = ? AND element_key = ? AND element_id = ?')
-            ->execute([self::META_KEY, self::ELEMENT_KEY, self::ELEMENT_ID]);
-        $connection->prepare('INSERT INTO meta_data (meta_key, element_key, element_id, is_serialized, value, created_at, updated_at) VALUES (?, ?, ?, 0, ?, ?, ?)')
-            ->execute([self::META_KEY, self::ELEMENT_KEY, self::ELEMENT_ID, $this->toJson(), $date, $date]);
+        MetaDataQuery::setVal(self::META_KEY, self::ELEMENT_KEY, self::ELEMENT_ID, $this->toJson());
     }
 
-    public static function delete(ConnectionInterface $connection): void
+    public static function delete(): void
     {
-        $connection->prepare('DELETE FROM meta_data WHERE meta_key = ? AND element_key = ? AND element_id = ?')
-            ->execute([self::META_KEY, self::ELEMENT_KEY, self::ELEMENT_ID]);
+        MetaDataQuery::create()
+            ->filterByMetaKey(self::META_KEY)
+            ->filterByElementKey(self::ELEMENT_KEY)
+            ->filterByElementId(self::ELEMENT_ID)
+            ->delete();
     }
 }

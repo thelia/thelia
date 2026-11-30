@@ -59,7 +59,7 @@ final class PurgeVolumeDatasetCommand extends Command
         }
 
         $connection = Propel::getConnection(ProductTableMap::DATABASE_NAME);
-        if (null === VolumeDatasetManifest::load($connection)) {
+        if (null === VolumeDatasetManifest::load()) {
             $io->warning('No volume dataset in this database.');
 
             return Command::SUCCESS;

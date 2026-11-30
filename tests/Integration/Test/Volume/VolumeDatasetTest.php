@@ -136,7 +136,7 @@ final class VolumeDatasetTest extends IntegrationTestCase
 
         self::assertSame($counted, $deleted);
         self::assertSame($before, $this->tableCounts());
-        self::assertNull(VolumeDatasetManifest::load($this->getPropelConnection()));
+        self::assertNull(VolumeDatasetManifest::load());
         self::assertFileDoesNotExist($this->mediaDirectory.'images/product/volume-dataset-1.jpg');
         // Its reference carries the prefix, but the dataset did not write it.
         self::assertNotNull(ProductQuery::create()->findPk($shopProduct->getId(), $this->getPropelConnection()));
@@ -181,7 +181,7 @@ final class VolumeDatasetTest extends IntegrationTestCase
 
         self::assertSame(Command::FAILURE, $status);
         self::assertStringContainsString('--force', $this->display($tester));
-        self::assertNull(VolumeDatasetManifest::load($this->getPropelConnection()));
+        self::assertNull(VolumeDatasetManifest::load());
     }
 
     public function testTheCommandRefusesTheProductionEnvironment(): void
@@ -191,7 +191,7 @@ final class VolumeDatasetTest extends IntegrationTestCase
 
         self::assertSame(Command::FAILURE, $status);
         self::assertStringContainsString('refuses the production environment', $this->display($tester));
-        self::assertNull(VolumeDatasetManifest::load($this->getPropelConnection()));
+        self::assertNull(VolumeDatasetManifest::load());
     }
 
     private function generate(int $seed = 306): void
