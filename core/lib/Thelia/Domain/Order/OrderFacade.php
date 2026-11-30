@@ -33,6 +33,8 @@ use Thelia\Domain\Checkout\Service\ConsentProvider;
 use Thelia\Domain\Company\Checkout\Exception\CompanyOrderRefusedException;
 use Thelia\Domain\Company\Checkout\Service\CompanyBillingAddressImposer;
 use Thelia\Domain\Company\Checkout\Service\CompanyPlacementGuard;
+use Thelia\Domain\Credit\Checkout\Exception\CreditOrderRefusedException;
+use Thelia\Domain\Credit\Checkout\Service\CreditPlacementGuard;
 use Thelia\Domain\Order\Exception\BundleLineNotOrderableException;
 use Thelia\Domain\Order\Exception\CartAlreadyOrderedException;
 use Thelia\Domain\Order\Exception\OrderPlacementConflictException;
@@ -115,6 +117,7 @@ readonly class OrderFacade
         private ?StockLevelAnnouncer $stockLevelAnnouncer = null,
         private ?CompanyPlacementGuard $companyPlacement = null,
         private ?CompanyBillingAddressImposer $companyBillingAddress = null,
+        private ?CreditPlacementGuard $creditPlacement = null,
     ) {
         // A facade built without them sells as a shop that does not reserve its stock.
         $this->sellableStock = $sellableStock ?? new SellableStock(new NoReservedQuantity(), new SaleUnitAvailableStock($saleUnitContext, $saleUnitStockResolver));
@@ -130,6 +133,7 @@ readonly class OrderFacade
      *                                       written by an administrator or by a subscription is not bound by them.
      *
      * @throws CompanyOrderRefusedException    the company of the buyer does not let them place this order
+     * @throws CreditOrderRefusedException     the credit account of the buyer does not let them pay this order on account
      * @throws BundleLineNotOrderableException a pack of the cart whose composition the catalogue no longer holds
      * @throws StockShortageException          a line, or a component of a pack, the stock cannot serve
      * @throws OrderPlacementConflictException another order placed at the same moment broke a lock tie with this one
@@ -183,6 +187,10 @@ readonly class OrderFacade
         // placements that freeze consent answers): their limits are judged inside the transaction.
         $companyBuyer = $recordConsentAnswers ? $this->companyPlacement?->prepare($customer) : null;
 
+        // The buyer of an order paid on account: counted in the outstanding in the transaction of the
+        // order, and judged against their credit under the lock of their account when they are at the keyboard.
+        $creditHold = $this->creditPlacement?->prepare($customer, $sessionOrder->getPaymentModuleId(), $recordConsentAnswers);
+
         $connection = $this->orderTransactionManager->begin();
 
         /** @var list<StockMovement> $stockMovements what the order took from the stock, for the event sent once it is committed */
@@ -194,6 +202,11 @@ readonly class OrderFacade
             // carts of the same buyer cannot both pass a limit the first one used up.
             if (null !== $companyBuyer) {
                 $this->companyPlacement->lock($companyBuyer, $connection);
+            }
+
+            // Then the account of the customer, after the company row: the same order everywhere.
+            if (null !== $creditHold) {
+                $this->creditPlacement->lock($creditHold, $connection);
             }
 
             $this->refuseACartThatHasAlreadyBeenOrdered($cart, $connection, $stockRowsToLock);
@@ -423,6 +436,12 @@ readonly class OrderFacade
             }
 
             $this->persistPaymentParts($placedOrder, $cart, $connection);
+
+            // Once the payment module of the order is settled: judged on the outstanding as the lock
+            // left it, then counted in it, before the transaction ends.
+            if (null !== $creditHold) {
+                $this->creditPlacement->verify($creditHold, $placedOrder, $connection);
+            }
 
             // Allocate the ref from the gapless sequence as the very last
             // operation: the counter lock is only held for the commit window,
