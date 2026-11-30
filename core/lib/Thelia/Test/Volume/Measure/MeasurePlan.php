@@ -38,6 +38,15 @@ final readonly class MeasurePlan
     }
 
     /**
+     * The plan the core ships: in the setup directory, which a project installed with Composer
+     * gets from the thelia/setup package and not at its root.
+     */
+    public static function defaultFile(): string
+    {
+        return THELIA_SETUP_DIRECTORY.'volume/pages.yaml';
+    }
+
+    /**
      * @param array<string, string|int> $placeholders
      */
     public static function fromFile(string $file, array $placeholders): self

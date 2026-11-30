@@ -57,7 +57,7 @@ final class MeasureVolumeCommand extends Command
     {
         $this
             ->addOption('base-url', null, InputOption::VALUE_REQUIRED, 'URL of the shop to measure', 'http://127.0.0.1')
-            ->addOption('plan', null, InputOption::VALUE_REQUIRED, 'YAML file listing the pages and jobs', 'setup/volume/pages.yaml')
+            ->addOption('plan', null, InputOption::VALUE_REQUIRED, 'YAML file listing the pages and jobs (default: volume/pages.yaml of the setup directory)')
             ->addOption('runs', null, InputOption::VALUE_REQUIRED, 'Measured calls per page, after one warm-up call left out', '3')
             ->addOption('output', null, InputOption::VALUE_REQUIRED, 'JSON file the campaign is written to')
             ->addOption('compare', null, InputOption::VALUE_REQUIRED, 'JSON file of a previous campaign: fail on any query count that differs')
@@ -80,7 +80,8 @@ final class MeasureVolumeCommand extends Command
         $runs = max(1, (int) $input->getOption('runs'));
         $baseUrl = (string) $input->getOption('base-url');
         $priceImportFile = sys_get_temp_dir().'/thelia-volume-price-import.csv';
-        $planData = MeasurePlan::read($this->path((string) $input->getOption('plan')));
+        $planOption = $input->getOption('plan');
+        $planData = MeasurePlan::read(\is_string($planOption) && '' !== $planOption ? $this->path($planOption) : MeasurePlan::defaultFile());
         $plan = MeasurePlan::fromArray(
             $planData,
             MeasurePlaceholders::of($connection, $manifest, (int) ($planData['back_office_page_size'] ?? 0)) + [
