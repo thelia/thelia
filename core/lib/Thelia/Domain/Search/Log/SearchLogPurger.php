@@ -31,18 +31,24 @@ final readonly class SearchLogPurger
         }
 
         $batchSize = max(1, $batchSize);
-        $connection = Propel::getWriteConnection(SearchLogTableMap::DATABASE_NAME);
-        $statement = $connection->prepare('DELETE FROM `search_log` WHERE `created_at` < :before ORDER BY `created_at`, `id` LIMIT :batchSize');
-        $statement->bindValue(':before', $before->format('Y-m-d H:i:s'));
-        $statement->bindValue(':batchSize', $batchSize, \PDO::PARAM_INT);
         $deleted = 0;
 
         do {
-            $statement->execute();
-            $removed = $statement->rowCount();
+            $removed = $this->purgeBatch($before, $batchSize);
             $deleted += $removed;
         } while ($removed === $batchSize);
 
         return $deleted;
+    }
+
+    public function purgeBatch(\DateTimeImmutable $before, int $batchSize): int
+    {
+        $statement = Propel::getWriteConnection(SearchLogTableMap::DATABASE_NAME)
+            ->prepare('DELETE FROM `search_log` WHERE `created_at` < :before ORDER BY `created_at`, `id` LIMIT :batchSize');
+        $statement->bindValue(':before', $before->format('Y-m-d H:i:s'));
+        $statement->bindValue(':batchSize', max(1, $batchSize), \PDO::PARAM_INT);
+        $statement->execute();
+
+        return $statement->rowCount();
     }
 }

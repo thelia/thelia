@@ -27,6 +27,8 @@ final readonly class SearchLogStatistics
     public const int MAX_PAGE = 100000;
 
     private const string DATE_FORMAT = 'Y-m-d H:i:s';
+    private const string STILL_WITHOUT_RESULTS = 'MAX(CASE WHEN `result_count` = 0 THEN `created_at` END)'
+        .' > COALESCE(MAX(CASE WHEN `result_count` > 0 THEN `created_at` END), \'1000-01-01\')';
 
     /**
      * @return SearchLogPage<SearchedTerm>
@@ -40,32 +42,7 @@ final readonly class SearchLogStatistics
     ): SearchLogPage {
         $perPage = min(max(1, $perPage), self::MAX_PER_PAGE);
         $page = min(max(1, $page), self::MAX_PAGE);
-        [$conditions, $parameters] = $this->conditions($filter);
-        $parameters['current_from_searches'] = $filter->from->format(self::DATE_FORMAT);
-        $parameters['current_from_average'] = $filter->from->format(self::DATE_FORMAT);
-        $parameters['current_from_conversions'] = $filter->from->format(self::DATE_FORMAT);
-        $parameters['current_from_previous'] = $filter->from->format(self::DATE_FORMAT);
-        $parameters['current_from_rate_conversions'] = $filter->from->format(self::DATE_FORMAT);
-        $parameters['current_from_rate_searches'] = $filter->from->format(self::DATE_FORMAT);
-        $parameters['period_start'] = $filter->previousPeriodStart()->format(self::DATE_FORMAT);
-        $direction = $descending ? 'DESC' : 'ASC';
-
-        $rows = $this->fetch(
-            'SELECT `term`, `lang_id`,'
-            .' SUM(`created_at` >= :current_from_searches) AS `searches`,'
-            .' COALESCE(AVG(CASE WHEN `created_at` >= :current_from_average THEN `result_count` END), 0) AS `average_results`,'
-            .' SUM(`created_at` >= :current_from_conversions AND `converted` = 1) AS `conversions`,'
-            .' SUM(`created_at` >= :current_from_rate_conversions AND `converted` = 1) / SUM(`created_at` >= :current_from_rate_searches) AS `conversion_rate`,'
-            .' SUM(`created_at` < :current_from_previous) AS `previous_searches`'
-            .' FROM `search_log`'
-            .' WHERE `created_at` >= :period_start AND '.$conditions
-            .' GROUP BY `lang_id`, `term`'
-            .' HAVING `searches` > 0'
-            .' ORDER BY '.$this->orderColumn($order).' '.$direction.', `term` ASC, `lang_id` ASC'
-            .' LIMIT '.$perPage.' OFFSET '.(($page - 1) * $perPage),
-            $parameters,
-        );
-
+        $rows = $this->termRows($filter, $order, $descending, $page, $perPage);
         [$conditions, $parameters] = $this->conditions($filter);
         $total = $this->count(
             'SELECT COUNT(*) FROM (SELECT 1 FROM `search_log` WHERE `created_at` >= :from AND '.$conditions.' GROUP BY `lang_id`, `term`) AS `searched_terms`',
@@ -91,17 +68,20 @@ final readonly class SearchLogStatistics
         $parameters['from'] = $filter->from->format(self::DATE_FORMAT);
 
         $rows = $this->fetch(
-            'SELECT `term`, `lang_id`, COUNT(*) AS `searches`, MAX(`created_at`) AS `last_searched_at`'
+            'SELECT `term`, `lang_id`, SUM(`result_count` = 0) AS `searches`,'
+            .' MAX(CASE WHEN `result_count` = 0 THEN `created_at` END) AS `last_searched_at`'
             .' FROM `search_log`'
-            .' WHERE `created_at` >= :from AND `result_count` = 0 AND '.$conditions
+            .' WHERE `created_at` >= :from AND '.$conditions
             .' GROUP BY `lang_id`, `term`'
+            .' HAVING '.self::STILL_WITHOUT_RESULTS
             .' ORDER BY `searches` DESC, `last_searched_at` DESC, `term` ASC, `lang_id` ASC'
             .' LIMIT '.$perPage.' OFFSET '.(($page - 1) * $perPage),
             $parameters,
         );
 
         $total = $this->count(
-            'SELECT COUNT(*) FROM (SELECT 1 FROM `search_log` WHERE `created_at` >= :from AND `result_count` = 0 AND '.$conditions.' GROUP BY `lang_id`, `term`) AS `terms_without_results`',
+            'SELECT COUNT(*) FROM (SELECT 1 FROM `search_log` WHERE `created_at` >= :from AND '.$conditions
+            .' GROUP BY `lang_id`, `term` HAVING '.self::STILL_WITHOUT_RESULTS.') AS `terms_without_results`',
             $parameters,
         );
 
@@ -126,11 +106,46 @@ final readonly class SearchLogStatistics
         $parameters['from'] = $filter->from->format(self::DATE_FORMAT);
 
         return new SearchLogSummary(
-            $this->terms($filter, perPage: self::SUMMARY_TERMS)->items,
+            array_map(
+                static fn (array $row): SearchedTerm => self::searchedTerm($row),
+                $this->termRows($filter, SearchLogTermOrder::Searches, true, 1, self::SUMMARY_TERMS),
+            ),
             $this->count(
                 'SELECT COUNT(*) FROM `search_log` WHERE `created_at` >= :from AND `result_count` = 0 AND '.$conditions,
                 $parameters,
             ),
+        );
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function termRows(SearchLogFilter $filter, SearchLogTermOrder $order, bool $descending, int $page, int $perPage): array
+    {
+        [$conditions, $parameters] = $this->conditions($filter);
+        $parameters['current_from_searches'] = $filter->from->format(self::DATE_FORMAT);
+        $parameters['current_from_average'] = $filter->from->format(self::DATE_FORMAT);
+        $parameters['current_from_conversions'] = $filter->from->format(self::DATE_FORMAT);
+        $parameters['current_from_previous'] = $filter->from->format(self::DATE_FORMAT);
+        $parameters['current_from_rate_conversions'] = $filter->from->format(self::DATE_FORMAT);
+        $parameters['current_from_rate_searches'] = $filter->from->format(self::DATE_FORMAT);
+        $parameters['period_start'] = $filter->previousPeriodStart()->format(self::DATE_FORMAT);
+        $direction = $descending ? 'DESC' : 'ASC';
+
+        return $this->fetch(
+            'SELECT `term`, `lang_id`,'
+            .' SUM(`created_at` >= :current_from_searches) AS `searches`,'
+            .' COALESCE(AVG(CASE WHEN `created_at` >= :current_from_average THEN `result_count` END), 0) AS `average_results`,'
+            .' SUM(`created_at` >= :current_from_conversions AND `converted` = 1) AS `conversions`,'
+            .' SUM(`created_at` >= :current_from_rate_conversions AND `converted` = 1) / SUM(`created_at` >= :current_from_rate_searches) AS `conversion_rate`,'
+            .' SUM(`created_at` < :current_from_previous) AS `previous_searches`'
+            .' FROM `search_log`'
+            .' WHERE `created_at` >= :period_start AND '.$conditions
+            .' GROUP BY `lang_id`, `term`'
+            .' HAVING `searches` > 0'
+            .' ORDER BY '.$this->orderColumn($order).' '.$direction.', `term` ASC, `lang_id` ASC'
+            .' LIMIT '.$perPage.' OFFSET '.(($page - 1) * $perPage),
+            $parameters,
         );
     }
 
