@@ -21,13 +21,16 @@ use Thelia\Model\ModuleQuery;
 use Thelia\Module\OnAccountPaymentModuleInterface;
 
 /**
- * Counts an order placed with a payment module on account in the outstanding of its customer.
+ * Counts an order paid with a payment module on account in the outstanding of its customer, for
+ * the orders the placement did not flag itself.
  *
- * The module takes no payment and writes nothing of the credit: the order is flagged here, by
- * the core, as soon as it is placed. ORDER_BEFORE_PAYMENT is sent once the order is committed and
- * before the payment module is called, at a priority above the history and the e-mails, so that
- * nothing reads the order unflagged. An order placed with another module stays out of the
- * outstanding, and an order flagged is never unflagged here.
+ * The orders written by the order facade are flagged inside their own transaction
+ * ({@see \Thelia\Domain\Credit\Checkout\Service\CreditPlacementGuard}), so that no moment exists where
+ * the order is committed and uncounted; this listener finds them flagged and does nothing. It stays
+ * for an order that reaches ORDER_BEFORE_PAYMENT by another road (an import, a module writing orders
+ * on its own). ORDER_BEFORE_PAYMENT is sent once the order is committed and before the payment module
+ * is called, at a priority above the history and the e-mails. An order paid with another module stays
+ * out of the outstanding, and an order flagged is never unflagged here.
  */
 final readonly class CountOnAccountOrderInOutstandingListener
 {
