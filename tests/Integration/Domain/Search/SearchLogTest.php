@@ -143,6 +143,20 @@ final class SearchLogTest extends IntegrationTestCase
         self::assertFalse($session->has(SearchLogListener::LAST_SEARCH_SESSION_KEY));
     }
 
+    public function testACartAdditionAfterTheLogIsDisabledConvertsNothing(): void
+    {
+        $session = $this->visit();
+        $this->searched('lamp', 'en_US', 1);
+        $this->endRequest();
+        $this->setting(SearchLogSettings::ENABLED, '0');
+
+        $this->addToCart();
+        $this->endRequest();
+
+        self::assertSame(0, SearchLogQuery::create()->findOneByTerm('lamp')?->getConverted());
+        self::assertFalse($session->has(SearchLogListener::LAST_SEARCH_SESSION_KEY));
+    }
+
     public function testASampleRateOfZeroWritesNothingAndOfAHundredWritesEverySearch(): void
     {
         $this->visit();
@@ -256,7 +270,7 @@ final class SearchLogTest extends IntegrationTestCase
         $this->searched('lamp', 'en_US', 1);
         $this->endRequest();
 
-        foreach (['Jean.Dupont@example.com', 'rappelez moi au 06 12 34 56 78', '+33 6 12 34 56 78'] as $term) {
+        foreach (['Jean.Dupont@example.com', 'rappelez moi au 06 12 34 56 78', '+33 6 12 34 56 78', "06\u{200B}12\u{200B}34\u{200B}56\u{200B}78"] as $term) {
             $this->searched($term, 'en_US', 0);
             $this->endRequest();
         }
