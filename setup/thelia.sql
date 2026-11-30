@@ -524,6 +524,8 @@ CREATE TABLE `customer`
     `anonymized_at` DATETIME COMMENT 'when the identifying data of the account was erased, NULL as long as the account carries an identity',
     `is_guest` TINYINT DEFAULT 0 NOT NULL COMMENT 'the customer ordered without creating an account and carries no password, until the account is completed',
     `customer_group_id` INTEGER NOT NULL COMMENT 'the customer group the account belongs to, the default group until an administrator moves it',
+    `credit_blocked` TINYINT DEFAULT 0 NOT NULL COMMENT '1 when the shop refuses the customer the payment on account, whatever their available credit',
+    `credit_override_until` DATETIME COMMENT 'a one-off overrun of the credit limit is granted until this moment, NULL when none; past it the grant ends by itself',
     `created_at` DATETIME,
     `updated_at` DATETIME,
     `version` INTEGER DEFAULT 0,
@@ -981,6 +983,137 @@ CREATE TABLE `price_list_assignment`
 ) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
 
 -- ---------------------------------------------------------------------
+-- trade_terms
+-- ---------------------------------------------------------------------
+
+DROP TABLE IF EXISTS `trade_terms`;
+
+CREATE TABLE `trade_terms`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `code` VARCHAR(64) NOT NULL COMMENT 'stable machine name a deployment references a set of trade terms by, not meant as a label',
+    `payment_delay_days` INTEGER DEFAULT 0 NOT NULL COMMENT 'days between the start of the delay and the due date of an invoice',
+    `payment_delay_start` VARCHAR(16) DEFAULT 'invoice_date' NOT NULL COMMENT 'where the delay starts: invoice_date (the due date is the invoice date plus the delay) or end_of_month (the end of the month that date falls in)',
+    `early_payment_discount` DECIMAL(16,6) COMMENT 'the discount, as a percentage, for an early payment; informative, shown and never applied by the shop',
+    `free_shipping_from` DECIMAL(16,6) COMMENT 'the order amount from which delivery is free for the customers of these terms, in the currency of the shop; NULL when the terms give no free delivery',
+    `credit_limit` DECIMAL(16,6) COMMENT 'the outstanding the customers of these terms may reach by paying on account, in the currency of the shop; NULL for no right to pay on account',
+    `priority` INTEGER DEFAULT 100 NOT NULL COMMENT 'the order in which the sets are looked up for a customer, lowest first, a tie goes to the set assigned to the customer, then to their company, then to their group, then to the oldest set',
+    `active` TINYINT DEFAULT 1 NOT NULL COMMENT 'a set turned off applies to nobody, and is kept with its assignments',
+    `created_at` TIMESTAMP NULL,
+    `updated_at` TIMESTAMP NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE INDEX `trade_terms_code_unique` (`code`),
+    INDEX `idx_trade_terms_priority` (`priority`)
+) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
+
+-- ---------------------------------------------------------------------
+-- trade_terms_assignment
+-- ---------------------------------------------------------------------
+
+DROP TABLE IF EXISTS `trade_terms_assignment`;
+
+CREATE TABLE `trade_terms_assignment`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `trade_terms_id` INTEGER NOT NULL,
+    `customer_group_id` INTEGER COMMENT 'the customer group the terms are assigned to; exactly one of customer_group_id, customer_id and company_id is set',
+    `customer_id` INTEGER COMMENT 'the customer the terms are assigned to; exactly one of customer_group_id, customer_id and company_id is set',
+    `company_id` INTEGER COMMENT 'the company the terms are assigned to; exactly one of customer_group_id, customer_id and company_id is set',
+    PRIMARY KEY (`id`),
+    UNIQUE INDEX `trade_terms_assignment_group_unique` (`trade_terms_id`, `customer_group_id`),
+    UNIQUE INDEX `trade_terms_assignment_customer_unique` (`trade_terms_id`, `customer_id`),
+    UNIQUE INDEX `trade_terms_assignment_company_unique` (`trade_terms_id`, `company_id`),
+    INDEX `idx_trade_terms_assignment_customer_group_id` (`customer_group_id`),
+    INDEX `idx_trade_terms_assignment_customer_id` (`customer_id`),
+    INDEX `idx_trade_terms_assignment_company_id` (`company_id`),
+    CONSTRAINT `fk_trade_terms_assignment_trade_terms_id`
+        FOREIGN KEY (`trade_terms_id`)
+        REFERENCES `trade_terms` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_trade_terms_assignment_customer_group_id`
+        FOREIGN KEY (`customer_group_id`)
+        REFERENCES `customer_group` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_trade_terms_assignment_customer_id`
+        FOREIGN KEY (`customer_id`)
+        REFERENCES `customer` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_trade_terms_assignment_company_id`
+        FOREIGN KEY (`company_id`)
+        REFERENCES `company` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE
+) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
+
+-- ---------------------------------------------------------------------
+-- trade_terms_module
+-- ---------------------------------------------------------------------
+
+DROP TABLE IF EXISTS `trade_terms_module`;
+
+CREATE TABLE `trade_terms_module`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `trade_terms_id` INTEGER NOT NULL,
+    `module_id` INTEGER NOT NULL,
+    `access` VARCHAR(5) NOT NULL COMMENT 'deny: the payment or delivery module is closed to the customers of these terms, always; allow: once a set allows a module of a kind (payment or delivery), only the modules of that kind it allows stay open',
+    PRIMARY KEY (`id`),
+    UNIQUE INDEX `trade_terms_module_unique` (`trade_terms_id`, `module_id`),
+    INDEX `idx_trade_terms_module_module_id` (`module_id`),
+    CONSTRAINT `fk_trade_terms_module_trade_terms_id`
+        FOREIGN KEY (`trade_terms_id`)
+        REFERENCES `trade_terms` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_trade_terms_module_module_id`
+        FOREIGN KEY (`module_id`)
+        REFERENCES `module` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE
+) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
+
+-- ---------------------------------------------------------------------
+-- order_settlement
+-- ---------------------------------------------------------------------
+
+DROP TABLE IF EXISTS `order_settlement`;
+
+CREATE TABLE `order_settlement`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `order_id` INTEGER NOT NULL,
+    `amount` DECIMAL(16,6) NOT NULL COMMENT 'what the customer paid, in the currency of the order',
+    `currency_id` INTEGER NOT NULL,
+    `paid_at` DATE NOT NULL COMMENT 'the day the money was received',
+    `method` VARCHAR(100) NOT NULL COMMENT 'how it was paid: a transfer, a cheque, ...',
+    `reference` VARCHAR(255) COMMENT 'the reference of the payment, such as the number of the transfer or of the cheque',
+    `note` TEXT COMMENT 'a note of the administrator, plain text',
+    `admin_id` INTEGER NOT NULL COMMENT 'the administrator who recorded the settlement; a plain column, the settlement outlives the account',
+    `admin_login` VARCHAR(100) NOT NULL COMMENT 'the login of that administrator when the settlement was recorded',
+    `cancelled_at` DATETIME COMMENT 'when the settlement was cancelled, NULL for a settlement that counts; a settlement is never deleted',
+    `cancelled_by_admin_id` INTEGER COMMENT 'the administrator who cancelled the settlement; a plain column',
+    `cancel_reason` VARCHAR(255) COMMENT 'why the settlement was cancelled',
+    `created_at` TIMESTAMP NULL,
+    `updated_at` TIMESTAMP NULL,
+    PRIMARY KEY (`id`),
+    INDEX `idx_order_settlement_order_id` (`order_id`),
+    INDEX `idx_order_settlement_currency_id` (`currency_id`),
+    CONSTRAINT `fk_order_settlement_order_id`
+        FOREIGN KEY (`order_id`)
+        REFERENCES `order` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_order_settlement_currency_id`
+        FOREIGN KEY (`currency_id`)
+        REFERENCES `currency` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE RESTRICT
+) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
+
+-- ---------------------------------------------------------------------
 -- catalog_restriction
 -- ---------------------------------------------------------------------
 
@@ -1230,6 +1363,8 @@ CREATE TABLE `order`
     `customer_group_display_taxed_price` TINYINT DEFAULT 1 NOT NULL COMMENT 'the customer group display mode when the order was placed: 1 taxed prices, 0 untaxed prices',
     `company_id` INTEGER COMMENT 'the company the order was placed for, frozen when it was placed: NULL for an order of a customer alone, kept when the buyer leaves the company',
     `placed_by_customer_id` INTEGER COMMENT 'the account that placed the order, NULL once that account is deleted; customer_id stays the owner of the order',
+    `due_date` DATE COMMENT 'the day the invoice falls due, calculated from the invoice date and the trade terms of the customer when the order is invoiced; NULL until then, or when the customer has no terms',
+    `outstanding` TINYINT DEFAULT 0 NOT NULL COMMENT '1 when the order counts in the outstanding of its customer (a payment on account), until it is settled, cancelled or refunded',
     `created_at` DATETIME,
     `updated_at` DATETIME,
     `version` INTEGER DEFAULT 0,
@@ -1253,6 +1388,8 @@ CREATE TABLE `order`
     INDEX `idx_order_placed_by_customer_id` (`placed_by_customer_id`),
     INDEX `fi_order_sale_unit_id` (`sale_unit_id`),
     INDEX `fi_order_customer_group_id` (`customer_group_id`),
+    INDEX `idx_order_customer_id_outstanding` (`customer_id`, `outstanding`),
+    INDEX `idx_order_due_date` (`due_date`),
     CONSTRAINT `fk_order_currency_id`
         FOREIGN KEY (`currency_id`)
         REFERENCES `currency` (`id`)
@@ -5610,6 +5747,8 @@ CREATE TABLE `customer_version`
     `anonymized_at` DATETIME COMMENT 'when the identifying data of the account was erased, NULL as long as the account carries an identity',
     `is_guest` TINYINT DEFAULT 0 NOT NULL COMMENT 'the customer ordered without creating an account and carries no password, until the account is completed',
     `customer_group_id` INTEGER NOT NULL COMMENT 'the customer group the account belongs to, the default group until an administrator moves it',
+    `credit_blocked` TINYINT DEFAULT 0 NOT NULL COMMENT '1 when the shop refuses the customer the payment on account, whatever their available credit',
+    `credit_override_until` DATETIME COMMENT 'a one-off overrun of the credit limit is granted until this moment, NULL when none; past it the grant ends by itself',
     `created_at` DATETIME,
     `updated_at` DATETIME,
     `version` INTEGER DEFAULT 0 NOT NULL,
@@ -5720,6 +5859,8 @@ CREATE TABLE `order_version`
     `customer_group_display_taxed_price` TINYINT DEFAULT 1 NOT NULL COMMENT 'the customer group display mode when the order was placed: 1 taxed prices, 0 untaxed prices',
     `company_id` INTEGER COMMENT 'the company the order was placed for, frozen when it was placed: NULL for an order of a customer alone, kept when the buyer leaves the company',
     `placed_by_customer_id` INTEGER COMMENT 'the account that placed the order, NULL once that account is deleted; customer_id stays the owner of the order',
+    `due_date` DATE COMMENT 'the day the invoice falls due, calculated from the invoice date and the trade terms of the customer when the order is invoiced; NULL until then, or when the customer has no terms',
+    `outstanding` TINYINT DEFAULT 0 NOT NULL COMMENT '1 when the order counts in the outstanding of its customer (a payment on account), until it is settled, cancelled or refunded',
     `created_at` DATETIME,
     `updated_at` DATETIME,
     `version` INTEGER DEFAULT 0 NOT NULL,
@@ -6902,6 +7043,24 @@ CREATE TABLE `subscription_plan_i18n`
     CONSTRAINT `subscription_plan_i18n_fk_357957`
         FOREIGN KEY (`id`)
         REFERENCES `subscription_plan` (`id`)
+        ON DELETE CASCADE
+) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
+
+-- ---------------------------------------------------------------------
+-- trade_terms_i18n
+-- ---------------------------------------------------------------------
+
+DROP TABLE IF EXISTS `trade_terms_i18n`;
+
+CREATE TABLE `trade_terms_i18n`
+(
+    `id` INTEGER NOT NULL,
+    `locale` VARCHAR(5) DEFAULT 'en_US' NOT NULL,
+    `title` VARCHAR(255),
+    PRIMARY KEY (`id`,`locale`),
+    CONSTRAINT `trade_terms_i18n_fk_dddcf3`
+        FOREIGN KEY (`id`)
+        REFERENCES `trade_terms` (`id`)
         ON DELETE CASCADE
 ) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
 
