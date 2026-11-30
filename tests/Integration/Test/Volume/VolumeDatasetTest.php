@@ -127,6 +127,28 @@ final class VolumeDatasetTest extends IntegrationTestCase
         self::assertNotNull(ProductQuery::create()->findPk($shopProduct->getId(), $this->getPropelConnection()));
     }
 
+    public function testAGenerationThatFailsHalfWayThroughAStepLeavesWhatThePurgeNeeds(): void
+    {
+        // The tenth generated product takes this reference: with batches of seven, the generation
+        // fails on the second products batch, after the first one is written.
+        $factory = $this->createFixtureFactory();
+        $shopProduct = $factory->product($factory->category(), $factory->taxRule(), $factory->currency(), ['ref' => 'VOL-P0000010']);
+        $before = $this->tableCounts();
+
+        try {
+            $this->generate();
+            self::fail('The generation should have failed on the reference the shop already holds.');
+        } catch (\Throwable $exception) {
+            self::assertStringContainsString('VOL-P0000010', $exception->getMessage());
+        }
+        self::assertSame(7, $this->scalar("SELECT COUNT(*) FROM product WHERE ref LIKE 'VOL-P%' AND id <> ".$shopProduct->getId()));
+
+        $this->purger()->purge();
+
+        self::assertSame($before, $this->tableCounts());
+        self::assertNotNull(ProductQuery::create()->findPk($shopProduct->getId(), $this->getPropelConnection()));
+    }
+
     public function testASecondDatasetIsRefusedUntilTheFirstIsPurged(): void
     {
         $this->generate();
