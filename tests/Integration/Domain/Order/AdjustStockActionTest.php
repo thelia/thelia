@@ -16,6 +16,8 @@ namespace Thelia\Tests\Integration\Domain\Order;
 
 use Propel\Runtime\Connection\ConnectionWrapper;
 use Propel\Runtime\Propel;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Thelia\Core\Event\ProductSaleElement\StockLevelChange;
 use Thelia\Core\Event\ProductSaleElement\StockLevelChangedEvent;
 use Thelia\Core\Event\TheliaEvents;
@@ -78,6 +80,34 @@ final class AdjustStockActionTest extends ActionIntegrationTestCase
 
         self::assertSame('Nothing to pay (StockLimitTitled)', $choices['StockLimitTitled'] ?? null);
         self::assertSame('StockLimitUntitled', $choices['StockLimitUntitled'] ?? null);
+    }
+
+    public function testTheModulesOfALimitAreNamedInTheLanguageOfTheBackOffice(): void
+    {
+        (new Module())->setCode('StockLimitTranslated')->setType(BaseModule::PAYMENT_MODULE_TYPE)->setActivate(1)
+            ->setLocale('en_US')->setTitle('Nothing to pay')
+            ->setLocale('fr_FR')->setTitle('Rien à payer')->save();
+        (new Module())->setCode('StockLimitEnglishOnly')->setType(BaseModule::PAYMENT_MODULE_TYPE)->setActivate(1)
+            ->setLocale('en_US')->setTitle('English only')->save();
+        $requestStack = $this->getService(RequestStack::class);
+        $request = new Request();
+        $request->setLocale('fr_FR');
+        $requestStack->push($request);
+
+        try {
+            $choices = [];
+
+            foreach ($this->getService(AdjustStockAction::class)->describePayload() as $field) {
+                if (AdjustStockAction::FIELD_PAYMENT_MODULES === $field->name) {
+                    $choices = $field->choices;
+                }
+            }
+        } finally {
+            $requestStack->pop();
+        }
+
+        self::assertSame('Rien à payer (StockLimitTranslated)', $choices['StockLimitTranslated'] ?? null, 'The title in the language the back office is shown in.');
+        self::assertSame('English only (StockLimitEnglishOnly)', $choices['StockLimitEnglishOnly'] ?? null, 'Without a translation, the title the module has.');
     }
 
     public function testADecreaseTheStockCannotServeRefusesTheStatusChange(): void

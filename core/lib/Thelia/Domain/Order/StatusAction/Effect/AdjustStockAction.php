@@ -16,6 +16,7 @@ namespace Thelia\Domain\Order\StatusAction\Effect;
 
 use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Propel;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\ProductSaleElement\StockLevelChange;
 use Thelia\Domain\Catalog\Stock\StockLevelAnnouncer;
@@ -66,6 +67,7 @@ final readonly class AdjustStockAction implements OrderStatusActionInterface
         private ?StockReservationService $stockReservation = null,
         private ?StockLevelAnnouncer $stockLevelAnnouncer = null,
         private ?EventDispatcherInterface $dispatcher = null,
+        private ?RequestStack $requestStack = null,
     ) {
     }
 
@@ -331,10 +333,20 @@ final readonly class AdjustStockAction implements OrderStatusActionInterface
     private function moduleChoices(int $moduleType): array
     {
         $choices = [];
+        // The language the back office is shown in; a module without a title in it keeps its own.
+        $locale = $this->requestStack?->getCurrentRequest()?->getLocale();
 
         foreach (ModuleQuery::create()->filterByType($moduleType)->orderByCode()->find() as $module) {
             $code = (string) $module->getCode();
             $title = trim((string) $module->getTitle());
+
+            if (null !== $locale) {
+                $ownLocale = $module->getLocale();
+                $translated = trim((string) $module->setLocale($locale)->getTitle());
+                $module->setLocale($ownLocale);
+                $title = '' === $translated ? $title : $translated;
+            }
+
             $choices[$code] = '' === $title || $title === $code ? $code : \sprintf('%s (%s)', $title, $code);
         }
 
