@@ -46,6 +46,16 @@ final class PersonalDataInSearchTermTest extends TestCase
         yield 'an international number glued to a word' => ['tel+33612345678'];
         yield 'a French number with its first pair in brackets' => ['(06) 12 34 56 78'];
         yield 'a French number in full-width digits' => ['０６１２３４５６７８'];
+        yield 'a French number with slashes' => ['06/12/34/56/78'];
+        yield 'a French number with underscores' => ['06_12_34_56_78'];
+        yield 'a French number glued to a word' => ['tel06 12 34 56 78'];
+        yield 'a French number followed by a letter' => ['06 12 34 56 78x'];
+        yield 'an e-mail address with spaces around the at sign' => ['john @ example.com'];
+        yield 'a card number in groups' => ['4111 1111 1111 1111'];
+        yield 'a card number in one block' => ['4111111111111111'];
+        yield 'a card number with dashes' => ['5555-5555-5555-4444'];
+        yield 'an IBAN in groups' => ['FR76 3000 6000 0112 3456 7890 189'];
+        yield 'an IBAN in one block within words' => ['virement fr7630006000011234567890189 svp'];
     }
 
     /**
@@ -67,6 +77,9 @@ final class PersonalDataInSearchTermTest extends TestCase
         yield 'nine digits after a zero' => ['061234567'];
         yield 'eleven digits after a zero' => ['06123456789'];
         yield 'a number with 00 typed as one block, read as a barcode' => ['0033612345678'];
+        yield 'sixteen digits failing the card checksum' => ['4111 1111 1111 1112'];
+        yield 'an IBAN-like reference failing its checksum' => ['FR76 3000 6000 0112 3456 7890 188'];
+        yield 'an at sign between a quantity and a price' => ['lot de 3 @ 4.50'];
     }
 
     #[DataProvider('personalTerms')]

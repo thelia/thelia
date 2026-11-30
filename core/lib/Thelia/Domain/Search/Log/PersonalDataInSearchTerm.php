@@ -17,10 +17,15 @@ namespace Thelia\Domain\Search\Log;
 final readonly class PersonalDataInSearchTerm
 {
     private const string EMAIL = '/[^\s@]+@[^\s@]+\.[^\s@]+/u';
-    private const string PLUS_PHONE = '/(?<![\d+])\+\s?\d(?:[\s.\-()]*\d){7,14}(?!\d)/u';
-    private const string DOUBLE_ZERO_PHONE = '/(?<![\w+])00\s?\d(?:[\s.\-()]*\d){7,14}(?!\w)/u';
+    private const string SPACED_EMAIL = '/[^\s@]+\s?@\s?[^\s@]+\.\p{L}{2,}/u';
+    private const string PLUS_PHONE = '/(?<![\d+])\+\s?\d(?:[\s.\-\/_()]*\d){7,14}(?!\d)/u';
+    private const string DOUBLE_ZERO_PHONE = '/(?<![\d+])00\s?\d(?:[\s.\-\/_()]*\d){7,14}(?!\d)/u';
     private const string BARCODE = '/^(?:\d{8}|\d{12,14})$/';
-    private const string FRENCH_PHONE = '/(?<![\w+])(?:0[1-9]|\(0[1-9]\))(?:[\s.\-]?\d{2}){4}(?!\w)/u';
+    private const string FRENCH_PHONE = '/(?<![\d+])(?:0[1-9]|\(0[1-9]\))(?:[\s.\-\/_]?\d{2}){4}(?!\d)/u';
+    private const string CARD_NUMBER = '/(?<!\d)\d(?:[\s\-]?\d){12,18}(?!\d)/u';
+    private const string IBAN = '/(?<![a-z0-9])[a-z]{2}\d{2}(?:\s?[a-z0-9]){11,30}(?![a-z0-9])/iu';
+    private const int IBAN_MINIMUM_LENGTH = 15;
+    private const int IBAN_MAXIMUM_LENGTH = 34;
 
     public static function found(string $term): bool
     {
@@ -31,9 +36,12 @@ final readonly class PersonalDataInSearchTerm
         }
 
         return 1 === preg_match(self::EMAIL, $term)
+            || 1 === preg_match(self::SPACED_EMAIL, $term)
             || 1 === preg_match(self::PLUS_PHONE, $term)
             || 1 === preg_match(self::FRENCH_PHONE, $term)
-            || self::doubleZeroPhone($term);
+            || self::doubleZeroPhone($term)
+            || self::cardNumber($term)
+            || self::iban($term);
     }
 
     private static function doubleZeroPhone(string $term): bool
@@ -49,5 +57,82 @@ final readonly class PersonalDataInSearchTerm
         }
 
         return false;
+    }
+
+    private static function cardNumber(string $term): bool
+    {
+        if (false === preg_match_all(self::CARD_NUMBER, $term, $matches)) {
+            return false;
+        }
+
+        foreach ($matches[0] as $number) {
+            if (1 !== preg_match(self::BARCODE, $number) && self::passesLuhn((string) preg_replace('/\D/', '', $number))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static function passesLuhn(string $digits): bool
+    {
+        $sum = 0;
+        $double = false;
+
+        for ($position = \strlen($digits) - 1; $position >= 0; --$position) {
+            $digit = (int) $digits[$position];
+
+            if ($double) {
+                $digit *= 2;
+                $digit = $digit > 9 ? $digit - 9 : $digit;
+            }
+
+            $sum += $digit;
+            $double = !$double;
+        }
+
+        return 0 === $sum % 10;
+    }
+
+    private static function iban(string $term): bool
+    {
+        if (false === preg_match_all(self::IBAN, $term, $matches)) {
+            return false;
+        }
+
+        foreach ($matches[0] as $candidate) {
+            $iban = '';
+
+            foreach (preg_split('/\s+/u', strtoupper($candidate), -1, \PREG_SPLIT_NO_EMPTY) ?: [] as $group) {
+                $iban .= $group;
+                $length = \strlen($iban);
+
+                if ($length > self::IBAN_MAXIMUM_LENGTH) {
+                    break;
+                }
+
+                if ($length >= self::IBAN_MINIMUM_LENGTH && self::passesIbanChecksum($iban)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static function passesIbanChecksum(string $iban): bool
+    {
+        $rearranged = substr($iban, 4).substr($iban, 0, 4);
+        $remainder = 0;
+
+        foreach (str_split($rearranged) as $character) {
+            $value = ctype_digit($character) ? $character : (string) (\ord($character) - 55);
+
+            foreach (str_split($value) as $digit) {
+                $remainder = ($remainder * 10 + (int) $digit) % 97;
+            }
+        }
+
+        return 1 === $remainder;
     }
 }

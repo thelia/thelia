@@ -70,7 +70,7 @@ final readonly class SearchLogListener implements EventSubscriberInterface
 
             $term = mb_substr(SearchTermNormalizer::key($event->getTerm()), 0, self::TERM_LENGTH);
 
-            if ('' === $term || !$this->sampled()) {
+            if ('' === $term || PersonalDataInSearchTerm::found($term) || !$this->sampled()) {
                 return;
             }
 
@@ -95,7 +95,7 @@ final readonly class SearchLogListener implements EventSubscriberInterface
         try {
             $searchKey = $this->startedSession()?->remove(self::LAST_SEARCH_SESSION_KEY);
 
-            if (\is_string($searchKey) && '' !== $searchKey) {
+            if (\is_string($searchKey) && '' !== $searchKey && $this->settings->enabled()) {
                 $this->queue->convert(new MarkSearchConverted($searchKey));
             }
         } catch (\Throwable $exception) {
