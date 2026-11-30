@@ -107,6 +107,21 @@ final class VolumeDatasetTest extends IntegrationTestCase
         self::assertSame($first->tables['template'], $other->tables['template']);
     }
 
+    public function testTwoInstallsThatNumberTheirModulesInAnotherOrderGiveTheSameFingerprint(): void
+    {
+        $this->generate();
+        $first = VolumeDatasetFingerprint::of($this->getPropelConnection());
+
+        // Another install: the same payment and delivery modules under other identifiers.
+        foreach (['payment_module_id', 'delivery_module_id'] as $column) {
+            $this->renumberModule($this->scalar(\sprintf("SELECT MIN(%s) FROM `order` WHERE ref LIKE 'VOL-%%'", $column)), $column);
+        }
+        $second = VolumeDatasetFingerprint::of($this->getPropelConnection());
+
+        self::assertSame($first->tables['order'], $second->tables['order']);
+        self::assertSame($first->digest, $second->digest);
+    }
+
     public function testThePurgeLeavesTheShopAsItWasAndKeepsItsOwnRows(): void
     {
         $factory = $this->createFixtureFactory();
@@ -218,6 +233,25 @@ final class VolumeDatasetTest extends IntegrationTestCase
         $counts['meta_data'] = $this->scalar('SELECT COUNT(*) FROM meta_data');
 
         return $counts;
+    }
+
+    /**
+     * Gives the module another identifier, as another install would, and points the generated
+     * orders at it.
+     */
+    private function renumberModule(int $moduleId, string $orderColumn): void
+    {
+        $newId = $this->scalar('SELECT MAX(id) + 100 FROM module');
+        foreach ([
+            'CREATE TEMPORARY TABLE renumbered_module SELECT * FROM module WHERE id = '.$moduleId,
+            'UPDATE renumbered_module SET id = '.$newId,
+            "UPDATE module SET code = CONCAT(code, '-before') WHERE id = ".$moduleId,
+            'INSERT INTO module SELECT * FROM renumbered_module',
+            \sprintf("UPDATE `order` SET %s = %d WHERE ref LIKE 'VOL-%%' AND %s = %d", $orderColumn, $newId, $orderColumn, $moduleId),
+            'DROP TEMPORARY TABLE renumbered_module',
+        ] as $sql) {
+            $this->getPropelConnection()->prepare($sql)->execute();
+        }
     }
 
     private function scalar(string $sql): int
