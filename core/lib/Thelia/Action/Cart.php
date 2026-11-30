@@ -67,6 +67,7 @@ use Thelia\Domain\SaleUnit\Stock\SaleUnitStockResolver;
 use Thelia\Domain\Shipping\ProductRule\CartShippingRules;
 use Thelia\Domain\Shipping\ProductRule\ProductShippingRuleQuoter;
 use Thelia\Domain\Shipping\Service\PostageTaxBreakdownCalculator;
+use Thelia\Domain\TradeTerms\TradeTermsModuleFilter;
 use Thelia\Log\Tlog;
 use Thelia\Model\Address;
 use Thelia\Model\AddressQuery;
@@ -121,6 +122,7 @@ class Cart extends BaseAction implements EventSubscriberInterface
         protected ?CartQuantityReconciler $cartQuantityReconciler = null,
         protected ?ApplicablePriceLists $applicablePriceLists = null,
         protected ?AddressAccess $addressAccess = null,
+        protected ?TradeTermsModuleFilter $tradeTermsModuleFilter = null,
     ) {
     }
 
@@ -1303,6 +1305,11 @@ class Cart extends BaseAction implements EventSubscriberInterface
         // added after the carrier was chosen takes that carrier off the cart.
         if ($this->cartShippingRules?->for($cart)->excludes((int) $deliveryModule->getId())) {
             throw new DeliveryException(\sprintf('Delivery module %s is excluded by a product of the cart', $deliveryModule->getCode()));
+        }
+
+        // Same for a carrier the trade terms of the customer close: it is taken off the cart.
+        if (false === $this->tradeTermsModuleFilter?->isDeliveryModuleAllowed((int) $deliveryModule->getId(), $cart->getCustomer())) {
+            throw new DeliveryException(\sprintf('Delivery module %s is closed by the trade terms of the customer', $deliveryModule->getCode()));
         }
 
         $moduleInstance = $deliveryModule->getDeliveryModuleInstance($this->container);
