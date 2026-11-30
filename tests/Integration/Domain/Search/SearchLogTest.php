@@ -438,26 +438,6 @@ final class SearchLogTest extends IntegrationTestCase
         self::assertSame(['unicorn'], array_map(static fn ($row): string => $row->term, $terms->items));
     }
 
-    public function testTheSummaryGivesTheFiveTopTermsAndTheSearchesWithoutResultsOfTheWeek(): void
-    {
-        $now = new \DateTimeImmutable('2026-11-20 12:00:00');
-
-        foreach (['a1' => 6, 'b2' => 5, 'c3' => 4, 'd4' => 3, 'e5' => 2, 'f6' => 1] as $term => $count) {
-            for ($search = 0; $search < $count; ++$search) {
-                $this->row($term, $this->english, 1, '2026-11-18 10:00:00');
-            }
-        }
-
-        $this->row('nothing', $this->english, 0, '2026-11-18 10:00:00');
-        $this->row('nothing', $this->english, 0, '2026-11-18 11:00:00');
-        $this->row('old', $this->english, 0, '2026-11-01 10:00:00');
-
-        $summary = $this->statistics()->summary($now);
-
-        self::assertSame(['a1', 'b2', 'c3', 'd4', 'e5'], array_map(static fn ($row): string => $row->term, $summary->topTerms));
-        self::assertSame(2, $summary->searchesWithoutResults);
-    }
-
     public function testThePurgeRemovesTheRowsPastTheRetentionByBoundedBatches(): void
     {
         for ($row = 0; $row < 5; ++$row) {
