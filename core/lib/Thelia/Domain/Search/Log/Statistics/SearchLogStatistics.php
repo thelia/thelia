@@ -21,8 +21,6 @@ use Thelia\Model\Map\SearchLogTableMap;
 final readonly class SearchLogStatistics
 {
     public const int DEFAULT_PER_PAGE = 25;
-    public const int SUMMARY_DAYS = 7;
-    public const int SUMMARY_TERMS = 5;
     public const int MAX_PER_PAGE = 10000;
     public const int MAX_PAGE = 100000;
 
@@ -95,25 +93,6 @@ final readonly class SearchLogStatistics
             $total,
             $page,
             $perPage,
-        );
-    }
-
-    public function summary(?\DateTimeImmutable $now = null, ?int $langId = null): SearchLogSummary
-    {
-        $now ??= new \DateTimeImmutable();
-        $filter = new SearchLogFilter($now->modify(\sprintf('-%d days', self::SUMMARY_DAYS)), $now, $langId);
-        [$conditions, $parameters] = $this->conditions($filter);
-        $parameters['from'] = $filter->from->format(self::DATE_FORMAT);
-
-        return new SearchLogSummary(
-            array_map(
-                static fn (array $row): SearchedTerm => self::searchedTerm($row),
-                $this->termRows($filter, SearchLogTermOrder::Searches, true, 1, self::SUMMARY_TERMS),
-            ),
-            $this->count(
-                'SELECT COUNT(*) FROM `search_log` WHERE `created_at` >= :from AND `result_count` = 0 AND '.$conditions,
-                $parameters,
-            ),
         );
     }
 
