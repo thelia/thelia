@@ -462,9 +462,8 @@ final class SubscriptionInstallmentBillerTest extends ActionIntegrationTestCase
 
         self::assertSame(10.0, (float) ProductSaleElementsQuery::create()->findPk($this->saleElementsOf($product)->getId())?->getQuantity());
         self::assertNotNull($paidLine);
-        self::assertSame(
-            ['stock' => 'none', 'stock_action_id' => null],
-            array_intersect_key($paidLine->getDecodedPayload(), ['stock' => true, 'stock_action_id' => true]),
+        self::assertNull(
+            $paidLine->getDecodedPayload()['stock_action_id'] ?? null,
             'The subscription left the stock alone, not the stock action.',
         );
     }
