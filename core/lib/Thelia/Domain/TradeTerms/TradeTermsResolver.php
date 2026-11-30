@@ -42,6 +42,9 @@ final class TradeTermsResolver implements ResetInterface
     /** @var array<int, ApplicableTradeTerms|null> */
     private array $memo = [];
 
+    /** whether the shop has a set of terms turned on, read once for the request: a shop with none costs a customer one statement, not three */
+    private ?bool $shopHasActiveTerms = null;
+
     public function __construct(
         private readonly CustomerGroupResolver $customerGroupResolver,
         private readonly CompanyMembershipReader $companyMembershipReader,
@@ -57,7 +60,7 @@ final class TradeTermsResolver implements ResetInterface
         $customerId = (int) $customer->getId();
 
         if (!\array_key_exists($customerId, $this->memo)) {
-            $this->memo[$customerId] = $this->read(
+            $this->memo[$customerId] = false === $this->shopHasActiveTerms() ? null : $this->read(
                 $customerId,
                 $this->customerGroupResolver->groupIdOf($customer),
                 $this->companyMembershipReader->membershipOf($customerId)?->companyId ?? 0,
@@ -70,6 +73,7 @@ final class TradeTermsResolver implements ResetInterface
     public function forget(int $customerId): void
     {
         unset($this->memo[$customerId]);
+        $this->shopHasActiveTerms = null;
         $this->customerGroupResolver->forget($customerId);
         $this->companyMembershipReader->forget($customerId);
     }
@@ -77,6 +81,12 @@ final class TradeTermsResolver implements ResetInterface
     public function reset(): void
     {
         $this->memo = [];
+        $this->shopHasActiveTerms = null;
+    }
+
+    private function shopHasActiveTerms(): bool
+    {
+        return $this->shopHasActiveTerms ??= TradeTermsQuery::create()->filterByActive(1)->exists();
     }
 
     private function read(int $customerId, int $groupId, int $companyId): ?ApplicableTradeTerms

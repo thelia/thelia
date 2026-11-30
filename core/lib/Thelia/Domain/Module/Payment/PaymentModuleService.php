@@ -23,12 +23,16 @@ use Thelia\Api\Resource\ModuleI18n;
 use Thelia\Api\Resource\PaymentModule;
 use Thelia\Core\Event\Payment\IsValidPaymentEvent;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Domain\Credit\DTO\OnAccountStatus;
+use Thelia\Domain\Credit\Service\OnAccountEligibility;
 use Thelia\Domain\Customer\Service\CustomerGroupPaymentPolicy;
+use Thelia\Domain\TradeTerms\TradeTermsModuleFilter;
 use Thelia\Model\Cart;
 use Thelia\Model\Lang;
 use Thelia\Model\Module;
 use Thelia\Model\ModuleQuery;
 use Thelia\Module\BaseModule;
+use Thelia\Module\OnAccountPaymentModuleInterface;
 
 readonly class PaymentModuleService
 {
@@ -37,6 +41,8 @@ readonly class PaymentModuleService
         private EventDispatcherInterface $dispatcher,
         private ContainerInterface $container,
         private CustomerGroupPaymentPolicy $customerGroupPaymentPolicy,
+        private ?OnAccountEligibility $onAccountEligibility = null,
+        private ?TradeTermsModuleFilter $tradeTermsModuleFilter = null,
     ) {
     }
 
@@ -103,6 +109,23 @@ readonly class PaymentModuleService
             ->setCode($moduleInstance->getCode())
             ->setMinimumAmount($isValidPaymentEvent->getMinimumAmount())
             ->setMaximumAmount($isValidPaymentEvent->getMaximumAmount());
+
+        // What the front says of a module on account: why it may not be chosen, never by how much.
+        // A module the trade terms close is not the customer's to choose: no reason is given for it.
+        if ($moduleInstance instanceof OnAccountPaymentModuleInterface
+            && null !== $this->onAccountEligibility
+            && (null === $this->tradeTermsModuleFilter || $this->tradeTermsModuleFilter->isPaymentModuleAllowed((int) $paymentModule->getId(), $cart->getCustomer()))
+        ) {
+            $decision = $this->onAccountEligibility->decideForCart($cart);
+
+            if (OnAccountStatus::NotEntitled !== $decision->status) {
+                $paymentModuleApi->setOnAccount([
+                    'status' => $decision->status->value,
+                    'paymentDelayDays' => $decision->paymentDelayDays,
+                    'paymentDelayStart' => $decision->paymentDelayStart?->value,
+                ]);
+            }
+        }
 
         if ($isValidPaymentEvent->isValidModule()) {
             $paymentModuleOptionEvent = new PaymentModuleOptionEvent($paymentModule, $cart);
