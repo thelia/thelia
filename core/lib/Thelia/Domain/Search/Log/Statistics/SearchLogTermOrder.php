@@ -19,5 +19,6 @@ enum SearchLogTermOrder: string
     case Searches = 'searches';
     case AverageResults = 'average_results';
     case ConversionRate = 'conversion_rate';
+    case Trend = 'trend';
     case Term = 'term';
 }

@@ -347,6 +347,40 @@ final class SearchLogTest extends IntegrationTestCase
         self::assertSame([$this->english->getId(), $this->french->getId(), $this->english->getId()], array_map(static fn ($row): int => $row->langId, $byRate->items));
     }
 
+    public function testTheTermsAreSortedByTheChangeOfTheirSearchesOverThePreviousPeriod(): void
+    {
+        $now = new \DateTimeImmutable('2026-11-20 12:00:00');
+
+        foreach (['2026-11-19 10:00:00', '2026-11-19 11:00:00', '2026-11-19 12:00:00', '2026-11-19 13:00:00', '2026-11-19 14:00:00'] as $createdAt) {
+            $this->row('lamp', $this->english, 1, $createdAt);
+        }
+
+        foreach (['2026-11-10 10:00:00', '2026-11-10 11:00:00', '2026-11-10 12:00:00', '2026-11-10 13:00:00'] as $createdAt) {
+            $this->row('lamp', $this->english, 1, $createdAt);
+        }
+
+        $this->row('chair', $this->english, 1, '2026-11-19 10:00:00');
+        $this->row('chair', $this->english, 1, '2026-11-19 11:00:00');
+        $this->row('sofa', $this->english, 1, '2026-11-19 10:00:00');
+        $this->row('sofa', $this->english, 1, '2026-11-19 11:00:00');
+        $this->row('sofa', $this->english, 1, '2026-11-19 12:00:00');
+        $this->row('sofa', $this->english, 1, '2026-11-10 10:00:00');
+        $this->row('sofa', $this->english, 1, '2026-11-10 11:00:00');
+        $this->row('sofa', $this->english, 1, '2026-11-10 12:00:00');
+        $this->row('sofa', $this->english, 1, '2026-11-10 13:00:00');
+        $this->row('sofa', $this->english, 1, '2026-11-10 14:00:00');
+        $this->row('sofa', $this->english, 1, '2026-11-10 15:00:00');
+
+        $period = new SearchLogFilter($now->modify('-7 days'), $now);
+        $terms = fn (bool $descending): array => array_map(
+            static fn ($row): string => $row->term,
+            $this->statistics()->terms($period, SearchLogTermOrder::Trend, $descending)->items,
+        );
+
+        self::assertSame(['chair', 'lamp', 'sofa'], $terms(true));
+        self::assertSame(['sofa', 'lamp', 'chair'], $terms(false));
+    }
+
     public function testTheTermsArePagedAndFilteredByALiteralTerm(): void
     {
         $now = new \DateTimeImmutable('2026-11-20 12:00:00');
