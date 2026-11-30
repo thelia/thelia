@@ -129,6 +129,7 @@ final readonly class SearchLogStatistics
         $parameters['current_from_previous'] = $filter->from->format(self::DATE_FORMAT);
         $parameters['current_from_rate_conversions'] = $filter->from->format(self::DATE_FORMAT);
         $parameters['current_from_rate_searches'] = $filter->from->format(self::DATE_FORMAT);
+        $parameters['current_from_trend'] = $filter->from->format(self::DATE_FORMAT);
         $parameters['period_start'] = $filter->previousPeriodStart()->format(self::DATE_FORMAT);
         $direction = $descending ? 'DESC' : 'ASC';
 
@@ -138,7 +139,8 @@ final readonly class SearchLogStatistics
             .' COALESCE(AVG(CASE WHEN `created_at` >= :current_from_average THEN `result_count` END), 0) AS `average_results`,'
             .' SUM(`created_at` >= :current_from_conversions AND `converted` = 1) AS `conversions`,'
             .' SUM(`created_at` >= :current_from_rate_conversions AND `converted` = 1) / SUM(`created_at` >= :current_from_rate_searches) AS `conversion_rate`,'
-            .' SUM(`created_at` < :current_from_previous) AS `previous_searches`'
+            .' SUM(`created_at` < :current_from_previous) AS `previous_searches`,'
+            .' SUM(CASE WHEN `created_at` >= :current_from_trend THEN 1 ELSE -1 END) AS `trend`'
             .' FROM `search_log`'
             .' WHERE `created_at` >= :period_start AND '.$conditions
             .' GROUP BY `lang_id`, `term`'
@@ -178,6 +180,7 @@ final readonly class SearchLogStatistics
             SearchLogTermOrder::Searches => '`searches`',
             SearchLogTermOrder::AverageResults => '`average_results`',
             SearchLogTermOrder::ConversionRate => '`conversion_rate`',
+            SearchLogTermOrder::Trend => '`trend`',
             SearchLogTermOrder::Term => '`term`',
         };
     }
