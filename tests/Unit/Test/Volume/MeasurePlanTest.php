@@ -66,6 +66,12 @@ final class MeasurePlanTest extends TestCase
         MeasurePlan::fromArray(['pages' => [['name' => 'admin', 'path' => '/admin', 'session' => 'admin']]], []);
     }
 
+    public function testTheDefaultPlanIsReadFromTheSetupDirectoryWhichAComposerProjectInstallsAsAPackage(): void
+    {
+        self::assertSame(THELIA_SETUP_DIRECTORY.'volume/pages.yaml', MeasurePlan::defaultFile());
+        self::assertFileExists(MeasurePlan::defaultFile());
+    }
+
     public function testTheDefaultPlanOfTheRepositoryResolvesWithTheDatasetPlaceholders(): void
     {
         $plan = MeasurePlan::fromFile(\dirname(__DIR__, 4).'/setup/volume/pages.yaml', [
