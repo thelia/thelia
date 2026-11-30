@@ -834,4 +834,10 @@ INSERT IGNORE INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `descripti
     (@search_log_resource_id, 'nl_NL', NULL, NULL, NULL, NULL),
     (@search_log_resource_id, 'ru_RU', NULL, NULL, NULL, NULL);
 
+INSERT IGNORE INTO `profile_resource` (`profile_id`, `resource_id`, `access`, `created_at`, `updated_at`)
+SELECT `profile_resource`.`profile_id`, @search_log_resource_id, 8, NOW(), NOW()
+FROM `profile_resource`
+INNER JOIN `resource` ON `resource`.`id` = `profile_resource`.`resource_id`
+WHERE `resource`.`code` = 'admin.product' AND (`profile_resource`.`access` & 8) = 8;
+
 SET FOREIGN_KEY_CHECKS = 1;
