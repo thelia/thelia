@@ -75,6 +75,8 @@ final class MeasurePlanTest extends TestCase
         ]);
 
         self::assertGreaterThanOrEqual(10, \count($plan->pages));
+        // The rows per page of the default-twig lists, which its {admin_*_last_page} placeholders are counted with.
+        self::assertSame(25, MeasurePlan::read(\dirname(__DIR__, 4).'/setup/volume/pages.yaml')['back_office_page_size'] ?? null);
         self::assertNotEmpty(array_filter($plan->pages, static fn (array $page): bool => null !== $page['submit']));
         self::assertSame(['customer', 'admin'], array_keys($plan->signIns));
     }

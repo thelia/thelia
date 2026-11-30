@@ -13,6 +13,11 @@
 # counted, the post is counted and must redirect to the expect path (a refused save redirects
 # elsewhere). Saving the product changes its update date, nothing else.
 
+# Rows per page of the product, order and customer lists of the back-office theme measured
+# (25 in default-twig): the {admin_*_last_page} placeholders are counted with it. A plan without
+# it cannot use them.
+back_office_page_size: 25
+
 sign_in:
   customer:
     form: /customer/login

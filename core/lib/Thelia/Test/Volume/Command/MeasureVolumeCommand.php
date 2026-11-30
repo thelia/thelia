@@ -26,12 +26,12 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Process\Process;
 use Thelia\Core\TheliaKernel;
 use Thelia\Model\Map\ProductTableMap;
+use Thelia\Test\Volume\Measure\MeasurePlaceholders;
 use Thelia\Test\Volume\Measure\MeasurePlan;
 use Thelia\Test\Volume\Measure\MeasureReport;
 use Thelia\Test\Volume\Measure\PageMeasure;
 use Thelia\Test\Volume\Measure\QueryCountingClient;
 use Thelia\Test\Volume\VolumeDatasetFingerprint;
-use Thelia\Test\Volume\VolumeDatasetGenerator;
 use Thelia\Test\Volume\VolumeDatasetManifest;
 
 /**
@@ -45,9 +45,6 @@ use Thelia\Test\Volume\VolumeDatasetManifest;
 )]
 final class MeasureVolumeCommand extends Command
 {
-    /** Rows per page of the back-office lists. */
-    private const BACK_OFFICE_PAGE_SIZE = 25;
-
     public function __construct(
         #[Autowire('%kernel.project_dir%')]
         private readonly string $projectDirectory,
@@ -81,9 +78,10 @@ final class MeasureVolumeCommand extends Command
 
         $runs = max(1, (int) $input->getOption('runs'));
         $baseUrl = (string) $input->getOption('base-url');
-        $plan = MeasurePlan::fromFile(
-            $this->path((string) $input->getOption('plan')),
-            $this->placeholders($connection, $manifest) + [
+        $planData = MeasurePlan::read($this->path((string) $input->getOption('plan')));
+        $plan = MeasurePlan::fromArray(
+            $planData,
+            MeasurePlaceholders::of($connection, $manifest, (int) ($planData['back_office_page_size'] ?? 0)) + [
                 'admin_login' => (string) $input->getOption('admin-login'),
                 'admin_password' => (string) $input->getOption('admin-password'),
             ],
@@ -177,60 +175,6 @@ final class MeasureVolumeCommand extends Command
         }
 
         return Command::SUCCESS;
-    }
-
-    /**
-     * @return array<string, string|int>
-     */
-    private function placeholders(ConnectionInterface $connection, VolumeDatasetManifest $manifest): array
-    {
-        $product = $manifest->range('product') ?? [0, 0];
-        $category = $manifest->range('category') ?? [0, 0];
-        $order = $manifest->range('order') ?? [0, 0];
-        $customer = $manifest->range('customer') ?? [0, 0];
-        $locale = (string) $this->scalar($connection, 'SELECT locale FROM lang ORDER BY by_default DESC, id LIMIT 1');
-
-        $categoryId = (int) $this->scalar(
-            $connection,
-            'SELECT category_id FROM product_category WHERE category_id BETWEEN ? AND ? GROUP BY category_id ORDER BY COUNT(*) DESC, category_id LIMIT 1',
-            $category,
-        );
-        $customerId = (int) $this->scalar(
-            $connection,
-            'SELECT customer_id FROM `order` WHERE id BETWEEN ? AND ? GROUP BY customer_id ORDER BY COUNT(*) DESC, customer_id LIMIT 1',
-            $order,
-        );
-        if (0 === $customerId) {
-            $customerId = $customer[1];
-        }
-
-        return [
-            'locale' => $locale,
-            'product_id' => $product[1],
-            'product_url' => $this->url($connection, 'product', $product[1], $locale),
-            'category_id' => $categoryId,
-            'category_url' => $this->url($connection, 'category', $categoryId, $locale),
-            'category_products' => (int) $this->scalar($connection, 'SELECT COUNT(*) FROM product_category WHERE category_id = ?', [$categoryId]),
-            'order_id' => $order[1],
-            'customer_id' => $customerId,
-            'customer_email' => (string) $this->scalar($connection, 'SELECT email FROM customer WHERE id = ?', [$customerId]),
-            'customer_password' => VolumeDatasetGenerator::CUSTOMER_PASSWORD,
-            'admin_products_last_page' => $this->lastPage($connection, 'product'),
-            'admin_orders_last_page' => $this->lastPage($connection, 'order'),
-            'admin_customers_last_page' => $this->lastPage($connection, 'customer'),
-        ];
-    }
-
-    private function url(ConnectionInterface $connection, string $view, int $id, string $locale): string
-    {
-        $url = $this->scalar($connection, 'SELECT url FROM rewriting_url WHERE view = ? AND view_id = ? AND view_locale = ? AND redirected IS NULL ORDER BY id DESC LIMIT 1', [$view, (string) $id, $locale]);
-
-        return '/'.((string) $url);
-    }
-
-    private function lastPage(ConnectionInterface $connection, string $table): int
-    {
-        return max(1, (int) ceil((int) $this->scalar($connection, \sprintf('SELECT COUNT(*) FROM `%s`', $table)) / self::BACK_OFFICE_PAGE_SIZE));
     }
 
     /**

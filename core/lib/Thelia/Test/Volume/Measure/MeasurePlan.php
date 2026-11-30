@@ -42,19 +42,30 @@ final readonly class MeasurePlan
      */
     public static function fromFile(string $file, array $placeholders): self
     {
+        return self::fromArray(self::read($file), $placeholders);
+    }
+
+    /**
+     * The plan as written, placeholders unresolved: the rows per page of the back-office lists
+     * it declares are needed to resolve them.
+     *
+     * @return array{back_office_page_size?: int, sign_in?: array<string, array{form: string, action: string, fields?: array<string, string>}>, pages?: list<array{name: string, area?: string, path: string, session?: string, submit?: array{action: string, fields?: array<string, string>, expect: string}}>, jobs?: list<array{name: string, command: list<string>}>}
+     */
+    public static function read(string $file): array
+    {
         if (!is_file($file)) {
             throw new \InvalidArgumentException(\sprintf('No measure plan at %s.', $file));
         }
 
-        /** @var array{sign_in?: array<string, array{form: string, action: string, fields?: array<string, string>}>, pages?: list<array{name: string, area?: string, path: string, session?: string, submit?: array{action: string, fields?: array<string, string>, expect: string}}>, jobs?: list<array{name: string, command: list<string>}>} $data */
+        /** @var array{back_office_page_size?: int, sign_in?: array<string, array{form: string, action: string, fields?: array<string, string>}>, pages?: list<array{name: string, area?: string, path: string, session?: string, submit?: array{action: string, fields?: array<string, string>, expect: string}}>, jobs?: list<array{name: string, command: list<string>}>} $data */
         $data = Yaml::parseFile($file);
 
-        return self::fromArray($data, $placeholders);
+        return $data;
     }
 
     /**
-     * @param array{sign_in?: array<string, array{form: string, action: string, fields?: array<string, string>}>, pages?: list<array{name: string, area?: string, path: string, session?: string, submit?: array{action: string, fields?: array<string, string>, expect: string}}>, jobs?: list<array{name: string, command: list<string>}>} $data
-     * @param array<string, string|int>                                                                                                                                                                                                                                                                                                      $placeholders
+     * @param array{back_office_page_size?: int, sign_in?: array<string, array{form: string, action: string, fields?: array<string, string>}>, pages?: list<array{name: string, area?: string, path: string, session?: string, submit?: array{action: string, fields?: array<string, string>, expect: string}}>, jobs?: list<array{name: string, command: list<string>}>} $data
+     * @param array<string, string|int>                                                                                                                                                                                                                                                                                                                                   $placeholders
      */
     public static function fromArray(array $data, array $placeholders): self
     {
