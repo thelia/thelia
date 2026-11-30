@@ -14,7 +14,6 @@ declare(strict_types=1);
 
 namespace Thelia\Test\Volume\Command;
 
-use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Propel;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -29,6 +28,7 @@ use Thelia\Test\Volume\VolumeDatasetFingerprint;
 use Thelia\Test\Volume\VolumeDatasetGenerator;
 use Thelia\Test\Volume\VolumeDatasetManifest;
 use Thelia\Test\Volume\VolumeDatasetOptions;
+use Thelia\Test\Volume\VolumeDatasetShop;
 
 /**
  * Fills a disposable database with a large catalogue, customers and orders, to measure how the
@@ -79,7 +79,8 @@ final class GenerateVolumeDatasetCommand extends Command
 
         $connection = Propel::getConnection(ProductTableMap::DATABASE_NAME);
 
-        $foreignOrders = $this->countForeignOrders($connection);
+        $shop = new VolumeDatasetShop($connection);
+        $foreignOrders = $shop->foreignOrders();
         if ($foreignOrders > 0 && !$input->getOption('force')) {
             $io->error(\sprintf(
                 'This database holds %d order(s) the volume dataset did not write: it may be a live shop. Run again with --force only on a disposable database (a fresh demo install).',
@@ -95,8 +96,8 @@ final class GenerateVolumeDatasetCommand extends Command
             customers: (int) $input->getOption('customers'),
             categoryDepth: (int) $input->getOption('category-depth'),
             categoriesPerLevel: (int) $input->getOption('categories-per-level'),
-            locales: $this->listOption($input, 'locales') ?? $this->activeLocales($connection),
-            currencyCodes: $this->listOption($input, 'currencies') ?? $this->defaultCurrencies($connection),
+            locales: $this->listOption($input, 'locales') ?? $shop->activeLocales(),
+            currencyCodes: $this->listOption($input, 'currencies') ?? $shop->defaultCurrencyCodes(),
             seed: (int) $input->getOption('seed'),
             images: (int) $input->getOption('images'),
             baseDate: (string) $input->getOption('base-date'),
@@ -155,14 +156,6 @@ final class GenerateVolumeDatasetCommand extends Command
         ));
     }
 
-    private function countForeignOrders(ConnectionInterface $connection): int
-    {
-        $statement = $connection->prepare('SELECT COUNT(*) FROM `order` WHERE `ref` IS NULL OR `ref` NOT LIKE ?');
-        $statement->execute([VolumeDatasetManifest::REF_PREFIX.'%']);
-
-        return (int) $statement->fetchColumn();
-    }
-
     /**
      * @return list<string>|null
      */
@@ -174,28 +167,5 @@ final class GenerateVolumeDatasetCommand extends Command
         }
 
         return array_values(array_filter(array_map('trim', explode(',', $value)), static fn (string $item): bool => '' !== $item));
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function activeLocales(ConnectionInterface $connection): array
-    {
-        $statement = $connection->prepare('SELECT locale FROM lang WHERE active = 1 ORDER BY by_default DESC, id');
-        $statement->execute();
-
-        return array_map('strval', $statement->fetchAll(\PDO::FETCH_COLUMN));
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function defaultCurrencies(ConnectionInterface $connection): array
-    {
-        $statement = $connection->prepare('SELECT code FROM currency ORDER BY by_default DESC, id LIMIT 1');
-        $statement->execute();
-        $default = (string) $statement->fetchColumn();
-
-        return 'USD' === $default ? [$default] : [$default, 'USD'];
     }
 }
