@@ -177,6 +177,7 @@ readonly class LangService
 
                 if (rtrim($langDomainUrl, '/') === $request->getSchemeAndHttpHost()) {
                     $session->setLang($lang);
+                    $request->setLocale($lang->getLocale());
                     break;
                 }
             }
