@@ -132,6 +132,7 @@ Not released yet.
 
 - `thelia/core` refuses the versions affected by the advisories published on 23 and 24 November 2026: Symfony 7.4 below 7.4.24 (`expression-language`, `framework-bundle`, `html-sanitizer`, `http-client`, `http-kernel`, `mailer`, `routing`, `security-core`, `security-http`, `serializer`) and `twig/twig` and `twig/html-extra` below 3.31.1. A project that kept an older `composer.lock` gets the fixed versions with `composer update`.
 - `thelia/core` refuses `symfony/validator` below 7.4.23 ([GHSA-4qpf-57w4-m3wc](https://github.com/advisories/GHSA-4qpf-57w4-m3wc), 2 December 2026): the `public` and `private` modes of the `Ip` constraint accepted an IPv4 address written as an IPv6 one (`::ffff:127.0.0.1`), which let an address the constraint should refuse through an SSRF filter. `composer update symfony/validator` gets the fixed version.
+- Flexy no longer declares its own `format_quantity` filter (#562): `FlexyBundle\Twig\QuantityExtension` loses `getFilters()` and `formatQuantity()` and keeps `reference_unit_price`. The filter of the core, or the one of the back-office theme that writes quantities the same way, applies instead. A template that gives no language writes the quantity in the language of the request, which is the language of the session on a page of the shop. A child theme that called `formatQuantity()` uses `Thelia\Domain\Catalog\Quantity\QuantityFormatter::format()`.
 
 ## Fixed
 
