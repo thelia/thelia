@@ -32,22 +32,31 @@ final readonly class PersonalDataInSearchTerm
         $term = \Normalizer::normalize($term, \Normalizer::FORM_KC);
 
         if (!\is_string($term)) {
-            return false;
+            return true;
         }
 
-        return 1 === preg_match(self::EMAIL, $term)
-            || 1 === preg_match(self::SPACED_EMAIL, $term)
-            || 1 === preg_match(self::PLUS_PHONE, $term)
-            || 1 === preg_match(self::FRENCH_PHONE, $term)
+        return self::matches(self::EMAIL, $term)
+            || self::matches(self::SPACED_EMAIL, $term)
+            || self::matches(self::PLUS_PHONE, $term)
+            || self::matches(self::FRENCH_PHONE, $term)
             || self::doubleZeroPhone($term)
             || self::cardNumber($term)
             || self::iban($term);
     }
 
+    /**
+     * A pattern that fails to run, past the backtracking limit of a long term for instance,
+     * counts as found: a term the filter could not read is never logged.
+     */
+    private static function matches(string $pattern, string $term): bool
+    {
+        return 0 !== preg_match($pattern, $term);
+    }
+
     private static function doubleZeroPhone(string $term): bool
     {
         if (false === preg_match_all(self::DOUBLE_ZERO_PHONE, $term, $matches)) {
-            return false;
+            return true;
         }
 
         foreach ($matches[0] as $number) {
@@ -62,7 +71,7 @@ final readonly class PersonalDataInSearchTerm
     private static function cardNumber(string $term): bool
     {
         if (false === preg_match_all(self::CARD_NUMBER, $term, $matches)) {
-            return false;
+            return true;
         }
 
         foreach ($matches[0] as $number) {
@@ -97,7 +106,7 @@ final readonly class PersonalDataInSearchTerm
     private static function iban(string $term): bool
     {
         if (false === preg_match_all(self::IBAN, $term, $matches)) {
-            return false;
+            return true;
         }
 
         foreach ($matches[0] as $candidate) {
