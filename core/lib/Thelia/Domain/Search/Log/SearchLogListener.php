@@ -33,6 +33,7 @@ final readonly class SearchLogListener implements EventSubscriberInterface
 {
     public const string LAST_SEARCH_SESSION_KEY = 'thelia.search_log.last_search';
     public const int TERM_LENGTH = 255;
+    public const int TYPED_TERM_MAXIMUM_LENGTH = 1000;
 
     public function __construct(
         private SearchLogSettings $settings,
@@ -64,7 +65,11 @@ final readonly class SearchLogListener implements EventSubscriberInterface
             $session = $this->startedSession();
             $session?->remove(self::LAST_SEARCH_SESSION_KEY);
 
-            if (!mb_check_encoding($event->getTerm(), 'UTF-8') || PersonalDataInSearchTerm::found($event->getTerm())) {
+            if (
+                !mb_check_encoding($event->getTerm(), 'UTF-8')
+                || mb_strlen($event->getTerm()) > self::TYPED_TERM_MAXIMUM_LENGTH
+                || PersonalDataInSearchTerm::found($event->getTerm())
+            ) {
                 return;
             }
 

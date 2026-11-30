@@ -186,13 +186,14 @@ final class SearchLogTest extends IntegrationTestCase
         self::assertSame(2, SearchLogQuery::create()->count());
     }
 
-    public function testAnEmptyTermAnInvalidTermAndAnUnknownLocaleAreNotWritten(): void
+    public function testAnEmptyTermAnInvalidTermAnOverlongTermAndAnUnknownLocaleAreNotWritten(): void
     {
         $this->visit();
 
         $this->searched("  \u{200B} ", 'en_US', 0);
         $this->searched("lamp\xFF\xFE", 'en_US', 0);
         $this->searched('lamp', 'xx_XX', 0);
+        $this->searched(str_repeat('lamp ', 201), 'en_US', 0);
         $this->endRequest();
 
         self::assertSame(0, SearchLogQuery::create()->count());

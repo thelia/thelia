@@ -93,4 +93,19 @@ final class PersonalDataInSearchTermTest extends TestCase
     {
         self::assertFalse(PersonalDataInSearchTerm::found($term));
     }
+
+    public function testATermTheFilterCannotReadCountsAsFound(): void
+    {
+        $limit = \ini_get('pcre.backtrack_limit');
+        $jit = \ini_get('pcre.jit');
+        ini_set('pcre.jit', '0');
+        ini_set('pcre.backtrack_limit', '10');
+
+        try {
+            self::assertTrue(PersonalDataInSearchTerm::found(str_repeat('x', 300).'@'.str_repeat('y', 300).' .'));
+        } finally {
+            ini_set('pcre.backtrack_limit', (string) $limit);
+            ini_set('pcre.jit', (string) $jit);
+        }
+    }
 }
