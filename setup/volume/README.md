@@ -92,6 +92,10 @@ Run each step in the web container (`ddev ssh`, or prefix with `ddev exec`).
    The second run fails if any page gives another count. Note the machine, the database server and
    its version (in the JSON file), and whether the shared cache of API resources is on.
 
+   The plan declares the rows per page of the back-office lists (`back_office_page_size`, 25 in
+   default-twig), which the last page of each list is counted with: with another back-office
+   theme, copy the plan, set its value and pass the copy with `--plan`.
+
 5. **Walk the shop by hand** at each size: a category, a product, the cart, the back-office lists.
    The suites do not see everything a person does.
 
