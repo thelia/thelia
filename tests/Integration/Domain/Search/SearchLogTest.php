@@ -365,16 +365,33 @@ final class SearchLogTest extends IntegrationTestCase
         $this->row('unicorn', $this->english, 0, '2026-11-19 10:00:00');
         $this->row('teleport', $this->english, 0, '2026-11-19 09:00:00');
         $this->row('teleport', $this->english, 0, '2026-11-19 11:00:00');
-        $this->row('teleport', $this->english, 3, '2026-11-19 12:00:00');
         $this->row('lamp', $this->english, 5, '2026-11-19 12:00:00');
         $this->row('dragon', $this->english, 0, '2026-11-01 12:00:00');
+        $this->row('phaser', $this->english, 4, '2026-11-18 08:00:00');
+        $this->row('phaser', $this->english, 0, '2026-11-19 09:30:00');
+        $this->row('phaser', $this->english, 0, '2026-11-19 10:30:00');
 
         $terms = $this->statistics()->termsWithoutResults(new SearchLogFilter($now->modify('-7 days'), $now));
 
-        self::assertSame(2, $terms->total);
-        self::assertSame(['teleport', 'unicorn'], array_map(static fn ($row): string => $row->term, $terms->items));
-        self::assertSame([2, 1], array_map(static fn ($row): int => $row->searches, $terms->items));
+        self::assertSame(3, $terms->total);
+        self::assertSame(['teleport', 'phaser', 'unicorn'], array_map(static fn ($row): string => $row->term, $terms->items));
+        self::assertSame([2, 2, 1], array_map(static fn ($row): int => $row->searches, $terms->items));
         self::assertSame('2026-11-19 11:00:00', $terms->items[0]->lastSearchedAt->format('Y-m-d H:i:s'));
+        self::assertSame('2026-11-19 10:30:00', $terms->items[1]->lastSearchedAt->format('Y-m-d H:i:s'));
+    }
+
+    public function testATermWhoseLastSearchFoundResultsLeavesTheSearchesWithoutResults(): void
+    {
+        $now = new \DateTimeImmutable('2026-11-20 12:00:00');
+        $this->row('teleport', $this->english, 0, '2026-11-19 09:00:00');
+        $this->row('teleport', $this->english, 0, '2026-11-19 11:00:00');
+        $this->row('teleport', $this->english, 3, '2026-11-19 12:00:00');
+        $this->row('unicorn', $this->english, 0, '2026-11-19 10:00:00');
+
+        $terms = $this->statistics()->termsWithoutResults(new SearchLogFilter($now->modify('-7 days'), $now));
+
+        self::assertSame(1, $terms->total);
+        self::assertSame(['unicorn'], array_map(static fn ($row): string => $row->term, $terms->items));
     }
 
     public function testTheSummaryGivesTheFiveTopTermsAndTheSearchesWithoutResultsOfTheWeek(): void
@@ -410,6 +427,16 @@ final class SearchLogTest extends IntegrationTestCase
         self::assertSame(6, SearchLogQuery::create()->count());
         self::assertSame(5, $purger->purge(90, false, 2));
         self::assertSame(['recent'], SearchLogQuery::create()->select(['Term'])->find()->getData());
+    }
+
+    public function testOneBatchOfThePurgeRemovesNoMoreThanItsSize(): void
+    {
+        for ($row = 0; $row < 5; ++$row) {
+            $this->row('old '.$row, $this->english, 1, (new \DateTimeImmutable('-100 days'))->format('Y-m-d H:i:s'));
+        }
+
+        self::assertSame(2, (new SearchLogPurger())->purgeBatch(new \DateTimeImmutable('-90 days'), 2));
+        self::assertSame(['old 2', 'old 3', 'old 4'], SearchLogQuery::create()->orderById()->select(['Term'])->find()->getData());
     }
 
     public function testTheMaintenancePurgeRemovesTheSearchLogPastItsRetention(): void
