@@ -72,6 +72,7 @@ final class MeasurePlanTest extends TestCase
             'product_url' => '/p.html', 'product_id' => 1, 'category_url' => '/c.html', 'category_id' => 1, 'order_id' => 1,
             'customer_id' => 1, 'customer_email' => 'c@example.com', 'customer_password' => 'p', 'admin_login' => 'a',
             'admin_password' => 'p', 'admin_products_last_page' => 2, 'admin_orders_last_page' => 2, 'admin_customers_last_page' => 2,
+            'price_import_file' => '/tmp/prices.csv',
         ]);
 
         self::assertGreaterThanOrEqual(10, \count($plan->pages));
@@ -79,5 +80,6 @@ final class MeasurePlanTest extends TestCase
         self::assertSame(25, MeasurePlan::read(\dirname(__DIR__, 4).'/setup/volume/pages.yaml')['back_office_page_size'] ?? null);
         self::assertNotEmpty(array_filter($plan->pages, static fn (array $page): bool => null !== $page['submit']));
         self::assertSame(['customer', 'admin'], array_keys($plan->signIns));
+        self::assertContains(['name' => 'import-product-prices', 'command' => ['import', 'thelia.import.price', '/tmp/prices.csv']], $plan->jobs);
     }
 }
