@@ -25,6 +25,12 @@ use Propel\Runtime\Connection\ConnectionInterface;
 final readonly class VolumeDatasetFingerprint
 {
     /**
+     * Columns holding the identifier of a module. An install numbers its modules in the order it
+     * finds them, so two fresh installs give a module two identifiers: the digest reads its code.
+     */
+    private const MODULE_COLUMNS = ['order' => ['payment_module_id', 'delivery_module_id']];
+
+    /**
      * @param array<string, int>    $rows   rows read, per table
      * @param array<string, string> $tables digest of the rows of each table
      */
@@ -40,6 +46,7 @@ final readonly class VolumeDatasetFingerprint
         $manifest = VolumeDatasetManifest::load($connection)
             ?? throw new \RuntimeException('No volume dataset in this database.');
 
+        $moduleCodes = self::moduleCodes($connection);
         $context = hash_init('sha256');
         $rows = [];
         $tables = [];
@@ -54,8 +61,13 @@ final readonly class VolumeDatasetFingerprint
             $count = 0;
             $tableContext = hash_init('sha256');
             hash_update($context, $table."\n");
-            while (false !== $row = $statement->fetch(\PDO::FETCH_NUM)) {
-                $line = json_encode($row, \JSON_THROW_ON_ERROR)."\n";
+            while (false !== $row = $statement->fetch(\PDO::FETCH_ASSOC)) {
+                foreach (self::MODULE_COLUMNS[$table] ?? [] as $column) {
+                    if (null !== $row[$column]) {
+                        $row[$column] = $moduleCodes[(int) $row[$column]] ?? $row[$column];
+                    }
+                }
+                $line = json_encode(array_values($row), \JSON_THROW_ON_ERROR)."\n";
                 hash_update($context, $line);
                 hash_update($tableContext, $line);
                 ++$count;
@@ -65,5 +77,20 @@ final readonly class VolumeDatasetFingerprint
         }
 
         return new self(hash_final($context), $rows, $tables);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private static function moduleCodes(ConnectionInterface $connection): array
+    {
+        $statement = $connection->prepare('SELECT id, code FROM module');
+        $statement->execute();
+        $codes = [];
+        while (false !== $row = $statement->fetch(\PDO::FETCH_NUM)) {
+            $codes[(int) $row[0]] = (string) $row[1];
+        }
+
+        return $codes;
     }
 }
