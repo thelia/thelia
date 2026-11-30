@@ -117,7 +117,7 @@ final class VolumeDatasetGenerator
      */
     public function generate(VolumeDatasetOptions $options, ?callable $progress = null): VolumeDatasetManifest
     {
-        if (null !== VolumeDatasetManifest::load($this->connection)) {
+        if (null !== VolumeDatasetManifest::load()) {
             throw new \RuntimeException('A volume dataset is already in this database: purge it before generating another one.');
         }
 
@@ -161,7 +161,7 @@ final class VolumeDatasetGenerator
 
     private function saveManifest(): void
     {
-        $this->manifest->save($this->connection, $this->date(0));
+        $this->manifest->save();
     }
 
     private function writeStructure(): void

@@ -77,14 +77,14 @@ final readonly class VolumeDatasetPurger
             $filesystem->remove(rtrim($this->mediaDirectory, '/').'/'.$file);
         }
 
-        VolumeDatasetManifest::delete($this->connection);
+        VolumeDatasetManifest::delete();
 
         return $deleted;
     }
 
     private function manifest(): VolumeDatasetManifest
     {
-        return VolumeDatasetManifest::load($this->connection)
+        return VolumeDatasetManifest::load()
             ?? throw new \RuntimeException('No volume dataset in this database.');
     }
 

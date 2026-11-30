@@ -43,7 +43,7 @@ final readonly class VolumeDatasetFingerprint
 
     public static function of(ConnectionInterface $connection): self
     {
-        $manifest = VolumeDatasetManifest::load($connection)
+        $manifest = VolumeDatasetManifest::load()
             ?? throw new \RuntimeException('No volume dataset in this database.');
 
         $moduleCodes = self::moduleCodes($connection);

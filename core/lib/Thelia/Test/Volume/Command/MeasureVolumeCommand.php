@@ -70,7 +70,7 @@ final class MeasureVolumeCommand extends Command
     {
         $io = new SymfonyStyle($input, $output);
         $connection = Propel::getConnection(ProductTableMap::DATABASE_NAME);
-        $manifest = VolumeDatasetManifest::load($connection);
+        $manifest = VolumeDatasetManifest::load();
         if (null === $manifest) {
             $io->error('No volume dataset in this database: run thelia:test:volume:generate first.');
 
