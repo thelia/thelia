@@ -8,20 +8,19 @@ that wants "how many visits reached the cart page" still needs a web analytics
 tool, plugged in for instance with the GoogleTagManager module; this screen
 starts at the first cart row.
 
-The screen needs the `admin.order` resource. A second tab, "Searches without
-result", needs `admin.product` and is hidden without it. The export link needs
-`admin.export`.
+The screen needs the `admin.order` resource. A link to the searches without
+results, read from the core search log, shows to an administrator who holds
+`admin.search.log`. The export link needs `admin.export`.
 
 This document is the map for developers who work on the feature. The behavior
 itself is specified by the test suites named below.
 
-## Period and tabs
+## Period
 
-Two query parameters, both optional:
+One query parameter, optional:
 
 - `period`: one of the dashboard presets (`today`, `7days`, `30days`,
   `90days`, `month`, `year`), default `30days`.
-- `current_tab`: `funnel` (default) or `search`.
 
 ## The six steps
 
@@ -98,41 +97,14 @@ When the period holds more orders than carts still carrying a payment module,
 the screen adds a note under the table: steps 3 and 4 only count the carts that
 still hold the choice, and the checkout clears it on a return to the cart page.
 
-## Searches without result
+## Searches without results
 
-The second tab reads the search log of the optional TntSearch module, product
-index only, grouped by term and locale, keeping the terms whose last search
-found nothing. The core never references the module's classes, which only
-exist once the module is installed. `SearchLogReaderFactory` reads the module
-row to know whether it is active, `TntSearchSchemaProbe` asks
-`information_schema` whether `tnt_search_log` exists and whether it carries
-`search_count`, and `TntSearchLogReader` reads the table with plain SQL behind
-the `SearchLogReader` interface.
-
-TntSearch 4.0 writes one row per term and locale and overwrites the hit count
-on every search: the list the tab shows is alphabetical, with no indication of
-how often a term was searched. From TntSearch 4.1, the module also maintains a
-`search_count` column; the reader then sorts the zero-result list by number of
-searches and a second table lists the most searched terms overall
-(`topSearchedTerms()`). `SearchLogAvailability` tells the template which case
-it is in.
-
-The log holds the searches the module runs itself and, from TntSearch 4.1, the
-searches a front theme announces with `Thelia\Core\Event\Product\ProductSearchedEvent`
-(term, locale, number of products found), dispatched under its class name.
-Flexy queries the catalogue through the front API, not through the module: it
-raises the event once per submitted search, on the first page of results, and
-not for the suggestions shown while typing nor for the further pages of the
-same results. The module logs it on the product index, one line per term and
-locale, its count increased at each search. TntSearch 4.0 does not listen to
-the event, and a theme that searches through the module does not need to raise
-it.
-
-When the module is missing or inactive, the tab explains what to install
-instead of showing an empty table. A button opens the module's synonyms
-screen, `/admin/module/TntSearch/synonym`, so a merchant can turn a
-zero-result term into a hit. Search terms are visitor input and are escaped
-wherever they are displayed.
+The screen no longer reads the search log of the TntSearch module. The searched
+terms and the searches without results come from the core search log
+(`search_log`, `Thelia\Domain\Search\Log`), whatever engine runs the search,
+and have their own screens under Reports: `/admin/reports/search/terms` and
+`/admin/reports/search/without-results`, behind `admin.search.log`. The
+conversion report only links to the second one.
 
 ## Export
 
@@ -163,8 +135,6 @@ of such a period only counts the carts and orders created after that time.
 - Steps 3 and 4 are a lower bound: the checkout clears the choices they read.
 - A period that reaches before the cart purge horizon is computed from the
   horizon, on the screen as in the export (see above).
-- The searches of the shop reach the log only with TntSearch 4.1 or later, and
-  only from a theme that raises `ProductSearchedEvent` (Flexy does).
 - Step 1 counts empty carts: a bot or a visitor who never added a line still
   creates a row.
 - A cart emptied after having had a line looks, at read time, like it never
@@ -182,9 +152,7 @@ of such a period only counts the carts and orders created after that time.
 | Funnel calculator | `core/lib/Thelia/Domain/Report/ConversionFunnel/ConversionFunnelCalculator.php` |
 | Cart purge horizon | `core/lib/Thelia/Domain/Cart/Service/CartPurgeHorizon.php` |
 | Export | `core/lib/Thelia/Domain/DataTransfer/Export/Type/ConversionFunnelExport.php` |
-| Search log reading | `default-twig` theme, `src/Service/Report/SearchLog/` |
-| Shop search event | `core/lib/Thelia/Core/Event/Product/ProductSearchedEvent.php`, raised by Flexy's `ProductSearch::countSubmitted()` |
-| Shop search logging | TntSearch module, `EventListener/LogSearchResultListener.php` |
+| Search log and its screens | `core/lib/Thelia/Domain/Search/Log/`, `default-twig` theme `src/Service/SearchLog/` |
 | Back-office screen | `default-twig` theme, `/admin/reports/conversion` |
 
 ## Test suites
@@ -194,7 +162,4 @@ of such a period only counts the carts and orders created after that time.
 - `tests/Integration/Domain/DataTransfer/ConversionFunnelExportTest.php`
 - `tests/Integration/Command/MaintenancePurgeCommandTest.php`
 - `templates/backOffice/default-twig/tests/Service/Report/ConversionReportProviderTest.php`
-- `templates/backOffice/default-twig/tests/Service/Report/SearchLog/TntSearchSchemaProbeTest.php`
-- `templates/backOffice/default-twig/tests/Service/Report/SearchLog/TntSearchLogReaderTest.php`
-- `templates/frontOffice/flexy/tests/Unit/SubmittedSearchEventTest.php`
-- `local/modules/TntSearch/Tests/Integration/LogShopSearchTest.php` (TntSearch module)
+- `templates/backOffice/default-twig/tests/Http/ConversionReportScreenTest.php`
