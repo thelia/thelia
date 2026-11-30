@@ -253,7 +253,7 @@ jobs:
       contents: write
     steps:
       - name: Download the results
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v8
         with:
           name: lighthouse
           path: lighthouse
