@@ -125,14 +125,16 @@ final class VolumeDatasetGenerator
         $this->progress = $progress;
         $this->references = VolumeDatasetReferences::resolve($this->connection, $options);
         $this->random = new Randomizer(new Mt19937($options->seed));
-        $this->inserter = new BatchInserter($this->connection, $this->batchSize);
+        // The manifest is saved before each batch: the identifiers a batch takes are recorded before
+        // its rows exist, so a generation stopped half-way through a step leaves what the purge needs.
+        $this->inserter = new BatchInserter($this->connection, $this->batchSize, $this->saveManifest(...));
         $this->manifest = new VolumeDatasetManifest();
         $this->manifest->recordOptions($options->toArray());
         $this->baseTimestamp = (new \DateTimeImmutable($options->baseDate, new \DateTimeZone('UTC')))->getTimestamp();
         $this->usedUrls = $this->existingUrls();
 
         // The marker goes in first: a generation stopped half-way still leaves what the purge needs.
-        $this->manifest->save($this->connection, $this->date(0));
+        $this->saveManifest();
 
         $this->timed('structure', $this->writeStructure(...));
         $this->timed('categories', $this->writeCategories(...));
@@ -141,7 +143,7 @@ final class VolumeDatasetGenerator
         $this->timed('customers', $this->writeCustomers(...));
         $this->timed('orders', $this->writeOrders(...));
 
-        $this->manifest->save($this->connection, $this->date(0));
+        $this->saveManifest();
 
         return $this->manifest;
     }
@@ -154,6 +156,11 @@ final class VolumeDatasetGenerator
         $start = hrtime(true);
         $step();
         $this->manifest->recordDuration($name, (hrtime(true) - $start) / 1e9);
+        $this->saveManifest();
+    }
+
+    private function saveManifest(): void
+    {
         $this->manifest->save($this->connection, $this->date(0));
     }
 
@@ -287,8 +294,10 @@ final class VolumeDatasetGenerator
         $filesystem = new Filesystem();
         for ($index = 1; $index <= $this->options->images; ++$index) {
             $file = \sprintf(self::IMAGE_FILE_PATTERN, $index);
-            $filesystem->copy($sources[($index - 1) % \count($sources)], rtrim($this->mediaDirectory, '/').'/images/product/'.$file, true);
+            // Recorded before it is copied, for the same reason as the identifiers of a batch.
             $this->manifest->recordFile('images/product/'.$file);
+            $this->saveManifest();
+            $filesystem->copy($sources[($index - 1) % \count($sources)], rtrim($this->mediaDirectory, '/').'/images/product/'.$file, true);
             $this->imageFiles[] = $file;
         }
     }

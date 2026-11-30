@@ -16,6 +16,7 @@ namespace Thelia\Tests\Unit\Test\Volume;
 
 use PHPUnit\Framework\TestCase;
 use Propel\Runtime\Connection\ConnectionInterface;
+use Propel\Runtime\Connection\StatementInterface;
 use Thelia\Test\Volume\BatchInserter;
 
 final class BatchInserterTest extends TestCase
@@ -34,6 +35,24 @@ final class BatchInserterTest extends TestCase
         $inserter = new BatchInserter($this->createStub(ConnectionInterface::class), 3);
 
         self::assertSame([], iterator_to_array($inserter->batches([]), false));
+    }
+
+    public function testTheCallbackRunsBeforeEachStatement(): void
+    {
+        $calls = [];
+        $connection = $this->createStub(ConnectionInterface::class);
+        $connection->method('prepare')->willReturnCallback(function () use (&$calls): StatementInterface {
+            $calls[] = 'statement';
+
+            return $this->createStub(StatementInterface::class);
+        });
+        $inserter = new BatchInserter($connection, 3, static function () use (&$calls): void {
+            $calls[] = 'before';
+        });
+
+        $inserter->insert('product', ['id'], array_map(static fn (int $id): array => [$id], range(1, 7)));
+
+        self::assertSame(['before', 'statement', 'before', 'statement', 'before', 'statement'], $calls);
     }
 
     public function testABatchHoldsAtLeastOneRow(): void

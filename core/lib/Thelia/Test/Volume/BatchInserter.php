@@ -30,9 +30,14 @@ final class BatchInserter
     /** @var array<string, int> */
     private array $writtenRows = [];
 
+    /**
+     * @param (\Closure(): void)|null $beforeEachBatch called before each statement, so that a caller can record
+     *                                                 what a batch is about to write before a failure can leave it half done
+     */
     public function __construct(
         private readonly ConnectionInterface $connection,
         private readonly int $batchSize = self::DEFAULT_BATCH_SIZE,
+        private readonly ?\Closure $beforeEachBatch = null,
     ) {
         if ($batchSize < 1) {
             throw new \InvalidArgumentException('A batch holds at least one row.');
@@ -108,6 +113,10 @@ final class BatchInserter
             foreach ($row as $value) {
                 $parameters[] = $value;
             }
+        }
+
+        if (null !== $this->beforeEachBatch) {
+            ($this->beforeEachBatch)();
         }
 
         $this->connection->beginTransaction();
