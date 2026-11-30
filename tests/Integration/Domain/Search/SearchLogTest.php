@@ -157,6 +157,15 @@ final class SearchLogTest extends IntegrationTestCase
         self::assertFalse($session->has(SearchLogListener::LAST_SEARCH_SESSION_KEY));
     }
 
+    public function testTheAddressesOfOneIpv6NetworkShareTheirLimit(): void
+    {
+        $queue = static::getContainer()->get(SearchLogQueue::class);
+
+        self::assertSame($queue->limiterKey('2001:db8:1:2::1'), $queue->limiterKey('2001:db8:1:2:ffff:abcd:1234:5678'));
+        self::assertNotSame($queue->limiterKey('2001:db8:1:2::1'), $queue->limiterKey('2001:db8:1:3::1'));
+        self::assertNotSame($queue->limiterKey('203.0.113.42'), $queue->limiterKey('203.0.113.43'));
+    }
+
     public function testASampleRateOfZeroWritesNothingAndOfAHundredWritesEverySearch(): void
     {
         $this->visit();
