@@ -1639,4 +1639,6 @@ return [
     'Days without an order after which a customer is dormant in the customer reports (180 when invalid)' => 'Jours sans commande après lesquels un client est dormant dans les rapports clients (180 si invalide)',
     'Invitation to join a company, sent to the person invited' => 'Invitation à rejoindre une société, envoyée à la personne invitée',
     'Join {{ company_name }} on {{ config("store_name") }}' => 'Rejoignez {{ company_name }} sur {{ config("store_name") }}',
+    'Whether an order not invoiced nor shipped yet counts in the outstanding of a customer (1 = yes, 0 = no)' => 'Une commande ni facturée ni expédiée compte-t-elle dans l\'encours d\'un client (1 = oui, 0 = non)',
+    'Customer credit' => 'Crédit client',
 ];

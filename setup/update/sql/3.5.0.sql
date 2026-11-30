@@ -471,4 +471,272 @@ PREPARE add_column_statement FROM @statement;
 EXECUTE add_column_statement;
 DEALLOCATE PREPARE add_column_statement;
 
+-- ---------------------------------------------------------------------
+-- Trade terms and credit account
+--
+-- A set of trade terms (`trade_terms`, titled in `trade_terms_i18n`) names the
+-- commercial conditions of a customer: payment delay, early payment discount,
+-- free delivery threshold, credit limit. It is assigned to a customer group, a
+-- customer or a company (`trade_terms_assignment`) and allows or denies payment
+-- and delivery modules (`trade_terms_module`). `order_settlement` holds what a
+-- customer paid on an order, never deleted, only cancelled. `order.outstanding`
+-- flags the orders that count in the outstanding of their customer,
+-- `order.due_date` is the day an invoice falls due, and `customer.credit_blocked`
+-- and `customer.credit_override_until` are the decisions of the shop on the
+-- credit of a customer. A shop that uses none of it is untouched: every new
+-- column is nullable or defaults to 0, and no row is rewritten.
+--
+-- The setting `credit_outstanding_includes_unshipped` says whether an order not
+-- invoiced nor shipped yet counts in the outstanding (INSERT IGNORE leaves a
+-- value a shop already wrote). The right `admin.customer.credit` is granted to
+-- no profile.
+--
+-- Replayable, as the company block: each table is created through
+-- PREPARE/EXECUTE only when it is missing, each column, index and foreign key
+-- is added only when missing.
+-- ---------------------------------------------------------------------
+
+SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'trade_terms');
+SET @statement := IF(@create_table, 'CREATE TABLE `trade_terms`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `code` VARCHAR(64) NOT NULL COMMENT \'stable machine name a deployment references a set of trade terms by, not meant as a label\',
+    `payment_delay_days` INTEGER DEFAULT 0 NOT NULL COMMENT \'days between the start of the delay and the due date of an invoice\',
+    `payment_delay_start` VARCHAR(16) DEFAULT \'invoice_date\' NOT NULL COMMENT \'where the delay starts: invoice_date (the due date is the invoice date plus the delay) or end_of_month (the end of the month that date falls in)\',
+    `early_payment_discount` DECIMAL(16,6) COMMENT \'the discount, as a percentage, for an early payment; informative, shown and never applied by the shop\',
+    `free_shipping_from` DECIMAL(16,6) COMMENT \'the order amount from which delivery is free for the customers of these terms, in the currency of the shop; NULL when the terms give no free delivery\',
+    `credit_limit` DECIMAL(16,6) COMMENT \'the outstanding the customers of these terms may reach by paying on account, in the currency of the shop; NULL for no right to pay on account\',
+    `priority` INTEGER DEFAULT 100 NOT NULL COMMENT \'the order in which the sets are looked up for a customer, lowest first, a tie goes to the set assigned to the customer, then to their company, then to their group, then to the oldest set\',
+    `active` TINYINT DEFAULT 1 NOT NULL COMMENT \'a set turned off applies to nobody, and is kept with its assignments\',
+    `created_at` TIMESTAMP NULL,
+    `updated_at` TIMESTAMP NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE INDEX `trade_terms_code_unique` (`code`),
+    INDEX `idx_trade_terms_priority` (`priority`)
+) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC;', 'DO 0');
+PREPARE create_table_statement FROM @statement;
+EXECUTE create_table_statement;
+DEALLOCATE PREPARE create_table_statement;
+
+SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'trade_terms_i18n');
+SET @statement := IF(@create_table, 'CREATE TABLE `trade_terms_i18n`
+(
+    `id` INTEGER NOT NULL,
+    `locale` VARCHAR(5) DEFAULT \'en_US\' NOT NULL,
+    `title` VARCHAR(255),
+    PRIMARY KEY (`id`,`locale`),
+    CONSTRAINT `trade_terms_i18n_fk_dddcf3`
+        FOREIGN KEY (`id`)
+        REFERENCES `trade_terms` (`id`)
+        ON DELETE CASCADE
+) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC;', 'DO 0');
+PREPARE create_table_statement FROM @statement;
+EXECUTE create_table_statement;
+DEALLOCATE PREPARE create_table_statement;
+
+SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'trade_terms_assignment');
+SET @statement := IF(@create_table, 'CREATE TABLE `trade_terms_assignment`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `trade_terms_id` INTEGER NOT NULL,
+    `customer_group_id` INTEGER COMMENT \'the customer group the terms are assigned to; exactly one of customer_group_id, customer_id and company_id is set\',
+    `customer_id` INTEGER COMMENT \'the customer the terms are assigned to; exactly one of customer_group_id, customer_id and company_id is set\',
+    `company_id` INTEGER COMMENT \'the company the terms are assigned to; exactly one of customer_group_id, customer_id and company_id is set\',
+    PRIMARY KEY (`id`),
+    UNIQUE INDEX `trade_terms_assignment_group_unique` (`trade_terms_id`, `customer_group_id`),
+    UNIQUE INDEX `trade_terms_assignment_customer_unique` (`trade_terms_id`, `customer_id`),
+    UNIQUE INDEX `trade_terms_assignment_company_unique` (`trade_terms_id`, `company_id`),
+    INDEX `idx_trade_terms_assignment_customer_group_id` (`customer_group_id`),
+    INDEX `idx_trade_terms_assignment_customer_id` (`customer_id`),
+    INDEX `idx_trade_terms_assignment_company_id` (`company_id`),
+    CONSTRAINT `fk_trade_terms_assignment_trade_terms_id`
+        FOREIGN KEY (`trade_terms_id`)
+        REFERENCES `trade_terms` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_trade_terms_assignment_customer_group_id`
+        FOREIGN KEY (`customer_group_id`)
+        REFERENCES `customer_group` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_trade_terms_assignment_customer_id`
+        FOREIGN KEY (`customer_id`)
+        REFERENCES `customer` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_trade_terms_assignment_company_id`
+        FOREIGN KEY (`company_id`)
+        REFERENCES `company` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE
+) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC;', 'DO 0');
+PREPARE create_table_statement FROM @statement;
+EXECUTE create_table_statement;
+DEALLOCATE PREPARE create_table_statement;
+
+SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'trade_terms_module');
+SET @statement := IF(@create_table, 'CREATE TABLE `trade_terms_module`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `trade_terms_id` INTEGER NOT NULL,
+    `module_id` INTEGER NOT NULL,
+    `access` VARCHAR(5) NOT NULL COMMENT \'deny: the payment or delivery module is closed to the customers of these terms, always; allow: once a set allows a module of a kind (payment or delivery), only the modules of that kind it allows stay open\',
+    PRIMARY KEY (`id`),
+    UNIQUE INDEX `trade_terms_module_unique` (`trade_terms_id`, `module_id`),
+    INDEX `idx_trade_terms_module_module_id` (`module_id`),
+    CONSTRAINT `fk_trade_terms_module_trade_terms_id`
+        FOREIGN KEY (`trade_terms_id`)
+        REFERENCES `trade_terms` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_trade_terms_module_module_id`
+        FOREIGN KEY (`module_id`)
+        REFERENCES `module` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE
+) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC;', 'DO 0');
+PREPARE create_table_statement FROM @statement;
+EXECUTE create_table_statement;
+DEALLOCATE PREPARE create_table_statement;
+
+SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_settlement');
+SET @statement := IF(@create_table, 'CREATE TABLE `order_settlement`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `order_id` INTEGER NOT NULL,
+    `amount` DECIMAL(16,6) NOT NULL COMMENT \'what the customer paid, in the currency of the order\',
+    `currency_id` INTEGER NOT NULL,
+    `paid_at` DATE NOT NULL COMMENT \'the day the money was received\',
+    `method` VARCHAR(100) NOT NULL COMMENT \'how it was paid: a transfer, a cheque, ...\',
+    `reference` VARCHAR(255) COMMENT \'the reference of the payment, such as the number of the transfer or of the cheque\',
+    `note` TEXT COMMENT \'a note of the administrator, plain text\',
+    `admin_id` INTEGER NOT NULL COMMENT \'the administrator who recorded the settlement; a plain column, the settlement outlives the account\',
+    `admin_login` VARCHAR(100) NOT NULL COMMENT \'the login of that administrator when the settlement was recorded\',
+    `cancelled_at` DATETIME COMMENT \'when the settlement was cancelled, NULL for a settlement that counts; a settlement is never deleted\',
+    `cancelled_by_admin_id` INTEGER COMMENT \'the administrator who cancelled the settlement; a plain column\',
+    `cancel_reason` VARCHAR(255) COMMENT \'why the settlement was cancelled\',
+    `created_at` TIMESTAMP NULL,
+    `updated_at` TIMESTAMP NULL,
+    PRIMARY KEY (`id`),
+    INDEX `idx_order_settlement_order_id` (`order_id`),
+    INDEX `idx_order_settlement_currency_id` (`currency_id`),
+    CONSTRAINT `fk_order_settlement_order_id`
+        FOREIGN KEY (`order_id`)
+        REFERENCES `order` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_order_settlement_currency_id`
+        FOREIGN KEY (`currency_id`)
+        REFERENCES `currency` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE RESTRICT
+) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC;', 'DO 0');
+PREPARE create_table_statement FROM @statement;
+EXECUTE create_table_statement;
+DEALLOCATE PREPARE create_table_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'customer' AND `COLUMN_NAME` = 'credit_blocked');
+SET @statement := IF(@add_column, 'ALTER TABLE `customer` ADD COLUMN `credit_blocked` TINYINT DEFAULT 0 NOT NULL COMMENT ''1 when the shop refuses the customer the payment on account, whatever their available credit'' AFTER `customer_group_id`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'customer' AND `COLUMN_NAME` = 'credit_override_until');
+SET @statement := IF(@add_column, 'ALTER TABLE `customer` ADD COLUMN `credit_override_until` DATETIME COMMENT ''a one-off overrun of the credit limit is granted until this moment, NULL when none; past it the grant ends by itself'' AFTER `credit_blocked`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'customer_version' AND `COLUMN_NAME` = 'credit_blocked');
+SET @statement := IF(@add_column, 'ALTER TABLE `customer_version` ADD COLUMN `credit_blocked` TINYINT DEFAULT 0 NOT NULL COMMENT ''1 when the shop refuses the customer the payment on account, whatever their available credit'' AFTER `customer_group_id`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'customer_version' AND `COLUMN_NAME` = 'credit_override_until');
+SET @statement := IF(@add_column, 'ALTER TABLE `customer_version` ADD COLUMN `credit_override_until` DATETIME COMMENT ''a one-off overrun of the credit limit is granted until this moment, NULL when none; past it the grant ends by itself'' AFTER `credit_blocked`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order' AND `COLUMN_NAME` = 'due_date');
+SET @statement := IF(@add_column, 'ALTER TABLE `order` ADD COLUMN `due_date` DATE COMMENT ''the day the invoice falls due, calculated from the invoice date and the trade terms of the customer when the order is invoiced; NULL until then, or when the customer has no terms'' AFTER `placed_by_customer_id`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order' AND `COLUMN_NAME` = 'outstanding');
+SET @statement := IF(@add_column, 'ALTER TABLE `order` ADD COLUMN `outstanding` TINYINT DEFAULT 0 NOT NULL COMMENT ''1 when the order counts in the outstanding of its customer (a payment on account), until it is settled, cancelled or refunded'' AFTER `due_date`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_version' AND `COLUMN_NAME` = 'due_date');
+SET @statement := IF(@add_column, 'ALTER TABLE `order_version` ADD COLUMN `due_date` DATE COMMENT ''the day the invoice falls due, calculated from the invoice date and the trade terms of the customer when the order is invoiced; NULL until then, or when the customer has no terms'' AFTER `placed_by_customer_id`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_version' AND `COLUMN_NAME` = 'outstanding');
+SET @statement := IF(@add_column, 'ALTER TABLE `order_version` ADD COLUMN `outstanding` TINYINT DEFAULT 0 NOT NULL COMMENT ''1 when the order counts in the outstanding of its customer (a payment on account), until it is settled, cancelled or refunded'' AFTER `due_date`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_index := (SELECT COUNT(*) = 0 FROM `information_schema`.`STATISTICS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order' AND `INDEX_NAME` = 'idx_order_customer_id_outstanding');
+SET @statement := IF(@add_index, 'ALTER TABLE `order` ADD INDEX `idx_order_customer_id_outstanding` (`customer_id`, `outstanding`)', 'DO 0');
+PREPARE add_index_statement FROM @statement;
+EXECUTE add_index_statement;
+DEALLOCATE PREPARE add_index_statement;
+
+SET @add_index := (SELECT COUNT(*) = 0 FROM `information_schema`.`STATISTICS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order' AND `INDEX_NAME` = 'idx_order_due_date');
+SET @statement := IF(@add_index, 'ALTER TABLE `order` ADD INDEX `idx_order_due_date` (`due_date`)', 'DO 0');
+PREPARE add_index_statement FROM @statement;
+EXECUTE add_index_statement;
+DEALLOCATE PREPARE add_index_statement;
+
+INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`, `updated_at`) VALUES
+    ('credit_outstanding_includes_unshipped', '1', 0, 0, NOW(), NOW());
+
+INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`)
+SELECT `config`.`id`, 'en_US', 'Whether an order not invoiced nor shipped yet counts in the outstanding of a customer (1 = yes, 0 = no)', NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'credit_outstanding_includes_unshipped'
+UNION ALL
+SELECT `config`.`id`, 'fr_FR', 'Une commande ni facturée ni expédiée compte-t-elle dans l\'encours d\'un client (1 = oui, 0 = non)', NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'credit_outstanding_includes_unshipped'
+UNION ALL
+SELECT `config`.`id`, 'cs_CZ', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'credit_outstanding_includes_unshipped'
+UNION ALL
+SELECT `config`.`id`, 'de_DE', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'credit_outstanding_includes_unshipped'
+UNION ALL
+SELECT `config`.`id`, 'es_ES', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'credit_outstanding_includes_unshipped'
+UNION ALL
+SELECT `config`.`id`, 'it_IT', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'credit_outstanding_includes_unshipped'
+UNION ALL
+SELECT `config`.`id`, 'nl_NL', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'credit_outstanding_includes_unshipped'
+UNION ALL
+SELECT `config`.`id`, 'ru_RU', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'credit_outstanding_includes_unshipped';
+
+-- The back office needs the resource to exist before a profile can be granted it.
+INSERT IGNORE INTO `resource` (`code`, `created_at`, `updated_at`) VALUES
+    ('admin.customer.credit', NOW(), NOW());
+
+SET @customer_credit_resource_id := (SELECT `id` FROM `resource` WHERE `code` = 'admin.customer.credit');
+
+INSERT IGNORE INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`) VALUES
+    (@customer_credit_resource_id, 'cs_CZ', NULL, NULL, NULL, NULL),
+    (@customer_credit_resource_id, 'de_DE', NULL, NULL, NULL, NULL),
+    (@customer_credit_resource_id, 'en_US', 'Customer credit', NULL, NULL, NULL),
+    (@customer_credit_resource_id, 'es_ES', NULL, NULL, NULL, NULL),
+    (@customer_credit_resource_id, 'fr_FR', 'Crédit client', NULL, NULL, NULL),
+    (@customer_credit_resource_id, 'it_IT', NULL, NULL, NULL, NULL),
+    (@customer_credit_resource_id, 'nl_NL', NULL, NULL, NULL, NULL),
+    (@customer_credit_resource_id, 'ru_RU', NULL, NULL, NULL, NULL);
+
 SET FOREIGN_KEY_CHECKS = 1;
