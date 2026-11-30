@@ -116,6 +116,19 @@ final class ProductSearchSubmittedApiTest extends ApiTestCase
         self::assertSame(0, SearchLogQuery::create()->count());
     }
 
+    public function testOnlyAnAbsentPageOrThePageOneIsLogged(): void
+    {
+        foreach (['-1', 'abc', '1.5', '01'] as $page) {
+            $this->jsonRequest('GET', '/api/front/products?title=zephyrlamp&locale=fr_FR&searchSubmitted=1&page='.$page);
+        }
+
+        self::assertSame(0, SearchLogQuery::create()->count());
+
+        $this->read('/api/front/products?title=zephyrlamp&locale=fr_FR&searchSubmitted=1&page=1');
+
+        self::assertSame(1, SearchLogQuery::create()->count());
+    }
+
     public function testASubmittedSearchWithoutTermIsNotLogged(): void
     {
         $this->read('/api/front/products?searchSubmitted=1');

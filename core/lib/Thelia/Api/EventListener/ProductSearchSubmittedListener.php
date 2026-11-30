@@ -69,15 +69,14 @@ final readonly class ProductSearchSubmittedListener
     {
         $query = $request->query->all();
         $submitted = $query[self::PARAMETER] ?? null;
-        $page = $query['page'] ?? 1;
+        $page = $query['page'] ?? '1';
 
         if (!$request->isMethod(Request::METHOD_GET)
             || Product::class !== $request->attributes->get('_api_resource_class')
             || !\is_scalar($submitted)
             || true !== filter_var($submitted, \FILTER_VALIDATE_BOOL, \FILTER_NULL_ON_FAILURE)
             || !\is_string($query['title'] ?? null)
-            || !\is_scalar($page)
-            || (int) $page > 1
+            || '1' !== $page
         ) {
             return false;
         }

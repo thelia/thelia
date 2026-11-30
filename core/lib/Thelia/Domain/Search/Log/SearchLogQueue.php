@@ -24,6 +24,8 @@ use Thelia\Domain\Search\Log\Message\RecordSearch;
 
 final class SearchLogQueue implements ResetInterface
 {
+    private const int IPV6_NETWORK_BYTES = 8;
+
     /** @var list<array{RecordSearch, ?string}> */
     private array $searches = [];
 
@@ -42,7 +44,18 @@ final class SearchLogQueue implements ResetInterface
 
     public function limiterKey(string $clientIp): string
     {
-        return hash_hmac('sha256', $clientIp, $this->secret);
+        return hash_hmac('sha256', self::network($clientIp), $this->secret);
+    }
+
+    private static function network(string $clientIp): string
+    {
+        if (false === filter_var($clientIp, \FILTER_VALIDATE_IP, \FILTER_FLAG_IPV6)) {
+            return $clientIp;
+        }
+
+        $address = inet_pton($clientIp);
+
+        return false === $address ? $clientIp : bin2hex(substr($address, 0, self::IPV6_NETWORK_BYTES)).'::/64';
     }
 
     public function record(RecordSearch $search, ?string $clientIp): void
