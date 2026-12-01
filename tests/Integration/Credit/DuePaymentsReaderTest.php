@@ -62,6 +62,18 @@ final class DuePaymentsReaderTest extends CreditTestCase
         self::assertSame('250.000000', $byRef[$partly->getId()]->remaining, 'What it adds to the outstanding is in the default currency.');
     }
 
+    public function testARateWithoutAnExactBinaryValueConvertsAsTheOutstandingDoes(): void
+    {
+        $customer = $this->customer();
+        $this->orderOf($customer, '1000', ['currencyRate' => 0.85]);
+
+        $page = $this->page(new DuePaymentsFilter(customerId: (int) $customer->getId()));
+
+        self::assertSame($this->calculator()->outstandingWithoutMemo((int) $customer->getId()), $page->remainingTotal);
+        self::assertSame($page->remainingTotal, $page->rows[0]->remaining);
+        self::assertSame('1176.470588', $page->rows[0]->remaining);
+    }
+
     public function testTheOldestDueDateComesFirstAndAnOrderWithoutDueDateLast(): void
     {
         $customer = $this->customer();

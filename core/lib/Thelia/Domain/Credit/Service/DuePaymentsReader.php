@@ -194,7 +194,7 @@ final readonly class DuePaymentsReader
                     priced.id, priced.ref, priced.customer_id, priced.company_id, priced.currency_id, priced.created_at, priced.due_date,
                     priced.total, priced.settled,
                     CAST(priced.total - priced.settled AS DECIMAL(16,6)) AS balance,
-                    CAST(GREATEST(priced.total - priced.settled, 0) / CASE WHEN priced.currency_rate > 0 THEN priced.currency_rate ELSE 1 END AS DECIMAL(16,6)) AS remaining
+                    CAST(GREATEST(priced.total - priced.settled, 0) / CASE WHEN priced.currency_rate > 0 THEN CAST(priced.currency_rate AS DECIMAL(16,6)) ELSE 1 END AS DECIMAL(16,6)) AS remaining
                 FROM priced
                 WHERE priced.total - priced.settled > 0'.$bracket.'
             )';
