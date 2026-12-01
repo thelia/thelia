@@ -51,6 +51,7 @@ SET @statement := IF(@create_table, 'CREATE TABLE `company`
     `notification_email` VARCHAR(255) COMMENT \'receives a copy of every e-mail about an order of the company\',
     `internal_note` TEXT COMMENT \'a note for the shop administrators, never shown to the company\',
     `billing_address_id` INTEGER COMMENT \'the address invoices of the company are made out to, NULL when none is chosen\',
+    `approval_threshold` DECIMAL(16,6) COMMENT \'an order of a buyer of the company above this amount, taxes and delivery included, in the default currency, waits for an approver; NULL for no threshold\',
     `created_at` TIMESTAMP NULL,
     `updated_at` TIMESTAMP NULL,
     PRIMARY KEY (`id`),
@@ -114,6 +115,7 @@ SET @statement := IF(@create_table, 'CREATE TABLE `company_customer`
     `order_limit` DECIMAL(16,6) COMMENT \'the most the buyer may spend on one order, taxes and delivery included, in the default currency; NULL for no limit\',
     `period_limit` DECIMAL(16,6) COMMENT \'the most the buyer may spend over one period, taxes and delivery included, in the default currency; NULL for no limit\',
     `period` VARCHAR(10) COMMENT \'the period period_limit counts over: week, month or year\',
+    `approval_always` TINYINT DEFAULT 0 NOT NULL COMMENT \'1 when every order of the buyer waits for an approver of the company\',
     `created_at` TIMESTAMP NULL,
     `updated_at` TIMESTAMP NULL,
     PRIMARY KEY (`id`),
@@ -1368,5 +1370,318 @@ INNER JOIN `resource` AS `language_resource`
 INNER JOIN `resource` AS `translations_resource`
     ON `translations_resource`.`code` = 'admin.configuration.translations'
 WHERE (`language_access`.`access` & 2) = 2;
+
+-- ---------------------------------------------------------------------
+-- Order approval requests
+--
+-- A buyer of a company whose order goes over one of their limits, over the
+-- approval threshold of the company (`company.approval_threshold`), or who
+-- has every order approved (`company_customer.approval_always`), freezes the
+-- cart in an `order_approval_request` with its lines
+-- (`order_approval_request_item`) and waits for an approver; every decision
+-- is kept in `order_approval_request_event`. A cart rebuilt from an accepted
+-- request names it (`cart.order_approval_request_id`). Three settings and
+-- three e-mails come with them. A shop without a company is untouched.
+--
+-- Replayable: each table is created only when it is missing, each column,
+-- index and foreign key added only when missing, and the settings and the
+-- e-mails are inserted with INSERT IGNORE, which keeps what a shop changed.
+-- ---------------------------------------------------------------------
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'company' AND `COLUMN_NAME` = 'approval_threshold');
+SET @statement := IF(@add_column, 'ALTER TABLE `company` ADD COLUMN `approval_threshold` DECIMAL(16,6) COMMENT ''an order of a buyer of the company above this amount, taxes and delivery included, in the default currency, waits for an approver; NULL for no threshold'' AFTER `billing_address_id`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'company_customer' AND `COLUMN_NAME` = 'approval_always');
+SET @statement := IF(@add_column, 'ALTER TABLE `company_customer` ADD COLUMN `approval_always` TINYINT DEFAULT 0 NOT NULL COMMENT ''1 when every order of the buyer waits for an approver of the company'' AFTER `period`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_approval_request');
+SET @statement := IF(@create_table, 'CREATE TABLE `order_approval_request`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `company_id` INTEGER NOT NULL COMMENT \'the company the order is asked for\',
+    `customer_id` INTEGER COMMENT \'the buyer who asked; NULL once that account is deleted\',
+    `status` VARCHAR(16) DEFAULT \'pending\' NOT NULL COMMENT \'pending, accepted, rejected, expired or cancelled; only a pending request changes\',
+    `trigger_reasons` TEXT NOT NULL COMMENT \'JSON list of the rules that asked for the approval, each with its code, its message and its details\',
+    `buyer_comment` TEXT COMMENT \'what the buyer wrote to the approvers\',
+    `currency_id` INTEGER NOT NULL COMMENT \'the currency the cart was priced in, which the order is placed in\',
+    `total_amount` DECIMAL(16,6) DEFAULT 0.000000 NOT NULL COMMENT \'what the order costs, taxes, delivery and gift wrapping included and discount removed, in the currency of the request, as frozen\',
+    `total_amount_default_currency` DECIMAL(16,6) DEFAULT 0.000000 NOT NULL COMMENT \'the same total in the default currency, at the rate of the moment it was frozen\',
+    `postage` DECIMAL(16,6) DEFAULT 0.000000 NOT NULL,
+    `postage_tax` DECIMAL(16,6) DEFAULT 0.000000 NOT NULL,
+    `postage_tax_rule_title` VARCHAR(255),
+    `discount` DECIMAL(16,6) DEFAULT 0.000000 NOT NULL,
+    `delivery_address` TEXT COMMENT \'JSON copy of the delivery address of the cart; emptied when the buyer is anonymized\',
+    `invoice_address` TEXT COMMENT \'JSON copy of the invoice address of the cart; emptied when the buyer is anonymized\',
+    `delivery_module_id` INTEGER,
+    `payment_module_id` INTEGER,
+    `customer_payment_method_id` INTEGER COMMENT \'the stored payment method the cart named, a plain column\',
+    `gift_wrapping_id` INTEGER COMMENT \'the gift wrapping the cart named, a plain column\',
+    `gift_message` TEXT,
+    `delivery_date` DATE,
+    `delivery_slot_id` INTEGER COMMENT \'the delivery slot the cart named, a plain column\',
+    `expires_at` DATETIME NOT NULL COMMENT \'a pending request is expired from this moment on, whether or not the expiry command ran\',
+    `reminded_at` DATETIME COMMENT \'when the approvers were reminded, NULL while they were not\',
+    `decided_at` DATETIME,
+    `decided_by_customer_id` INTEGER COMMENT \'the approver of the company who decided, NULL when an administrator did or once that account is deleted\',
+    `decided_by_admin_id` INTEGER COMMENT \'the administrator who decided in place of an approver\',
+    `decision_reason` TEXT COMMENT \'the reason of a refusal or of a closing, shown to the buyer\',
+    `order_id` INTEGER COMMENT \'the order placed from the accepted request; one at most\',
+    `created_at` TIMESTAMP NULL,
+    `updated_at` TIMESTAMP NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE INDEX `order_approval_request_order_id_unique` (`order_id`),
+    INDEX `idx_order_approval_request_company_id_status` (`company_id`, `status`),
+    INDEX `idx_order_approval_request_status_expires_at` (`status`, `expires_at`),
+    INDEX `idx_order_approval_request_customer_id` (`customer_id`),
+    INDEX `idx_order_approval_request_currency_id` (`currency_id`),
+    INDEX `idx_order_approval_request_delivery_module_id` (`delivery_module_id`),
+    INDEX `idx_order_approval_request_payment_module_id` (`payment_module_id`),
+    INDEX `idx_order_approval_request_decided_by_customer_id` (`decided_by_customer_id`),
+    INDEX `idx_order_approval_request_decided_by_admin_id` (`decided_by_admin_id`),
+    CONSTRAINT `fk_order_approval_request_company_id`
+        FOREIGN KEY (`company_id`)
+        REFERENCES `company` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_order_approval_request_customer_id`
+        FOREIGN KEY (`customer_id`)
+        REFERENCES `customer` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE SET NULL,
+    CONSTRAINT `fk_order_approval_request_currency_id`
+        FOREIGN KEY (`currency_id`)
+        REFERENCES `currency` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE RESTRICT,
+    CONSTRAINT `fk_order_approval_request_delivery_module_id`
+        FOREIGN KEY (`delivery_module_id`)
+        REFERENCES `module` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE SET NULL,
+    CONSTRAINT `fk_order_approval_request_payment_module_id`
+        FOREIGN KEY (`payment_module_id`)
+        REFERENCES `module` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE SET NULL,
+    CONSTRAINT `fk_order_approval_request_decided_by_customer_id`
+        FOREIGN KEY (`decided_by_customer_id`)
+        REFERENCES `customer` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE SET NULL,
+    CONSTRAINT `fk_order_approval_request_decided_by_admin_id`
+        FOREIGN KEY (`decided_by_admin_id`)
+        REFERENCES `admin` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE SET NULL,
+    CONSTRAINT `fk_order_approval_request_order_id`
+        FOREIGN KEY (`order_id`)
+        REFERENCES `order` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE SET NULL
+) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC;', 'DO 0');
+PREPARE create_table_statement FROM @statement;
+EXECUTE create_table_statement;
+DEALLOCATE PREPARE create_table_statement;
+
+SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_approval_request_item');
+SET @statement := IF(@create_table, 'CREATE TABLE `order_approval_request_item`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `order_approval_request_id` INTEGER NOT NULL,
+    `product_id` INTEGER COMMENT \'NULL once the product is deleted\',
+    `product_sale_elements_id` INTEGER COMMENT \'NULL once the sale element is deleted: the line can no longer be ordered\',
+    `product_ref` VARCHAR(255),
+    `product_sale_elements_ref` VARCHAR(255),
+    `title` VARCHAR(255) NOT NULL COMMENT \'the title of the product in the language of the buyer when the cart was frozen\',
+    `quantity` DOUBLE DEFAULT 1 NOT NULL,
+    `price` DECIMAL(16,6) DEFAULT 0.000000 NOT NULL COMMENT \'the unit price without taxes, as the cart line held it\',
+    `promo_price` DECIMAL(16,6) DEFAULT 0.000000 NOT NULL COMMENT \'the unit promotional price without taxes, as the cart line held it\',
+    `promo` TINYINT DEFAULT 0 NOT NULL,
+    `taxed_price` DECIMAL(16,6) DEFAULT 0.000000 NOT NULL COMMENT \'the unit price the buyer is charged, taxes included, as frozen\',
+    `taxes` TEXT COMMENT \'JSON list of the taxes of one unit as frozen: title, description, amount, promo_amount\',
+    `bundle_composition` TEXT,
+    `price_list_id` INTEGER COMMENT \'the price list the cart line was priced by, a plain column\',
+    `subscription_plan_id` INTEGER COMMENT \'the subscription plan of the cart line, a plain column\',
+    `position` INTEGER DEFAULT 0 NOT NULL,
+    PRIMARY KEY (`id`),
+    INDEX `idx_order_approval_request_item_request_id` (`order_approval_request_id`),
+    INDEX `idx_order_approval_request_item_product_id` (`product_id`),
+    INDEX `idx_order_approval_request_item_pse_id` (`product_sale_elements_id`),
+    CONSTRAINT `fk_order_approval_request_item_request_id`
+        FOREIGN KEY (`order_approval_request_id`)
+        REFERENCES `order_approval_request` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_order_approval_request_item_product_id`
+        FOREIGN KEY (`product_id`)
+        REFERENCES `product` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE SET NULL,
+    CONSTRAINT `fk_order_approval_request_item_pse_id`
+        FOREIGN KEY (`product_sale_elements_id`)
+        REFERENCES `product_sale_elements` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE SET NULL
+) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC;', 'DO 0');
+PREPARE create_table_statement FROM @statement;
+EXECUTE create_table_statement;
+DEALLOCATE PREPARE create_table_statement;
+
+SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_approval_request_event');
+SET @statement := IF(@create_table, 'CREATE TABLE `order_approval_request_event`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `order_approval_request_id` INTEGER NOT NULL,
+    `action` VARCHAR(32) NOT NULL COMMENT \'what happened: created, commented, accepted, rejected, expired, cancelled, extended, reminded, resumed or ordered\',
+    `actor_type` VARCHAR(16) NOT NULL COMMENT \'who did it: customer, admin or system\',
+    `customer_id` INTEGER COMMENT \'the account that acted, NULL for an administrator, the system or once that account is deleted\',
+    `admin_id` INTEGER COMMENT \'the administrator who acted\',
+    `actor_name` VARCHAR(255) COMMENT \'the name of who acted, as it was then; emptied when that customer is anonymized\',
+    `comment` TEXT,
+    `created_at` DATETIME NOT NULL,
+    PRIMARY KEY (`id`),
+    INDEX `idx_order_approval_request_event_request_id` (`order_approval_request_id`),
+    INDEX `idx_order_approval_request_event_customer_id` (`customer_id`),
+    INDEX `idx_order_approval_request_event_admin_id` (`admin_id`),
+    CONSTRAINT `fk_order_approval_request_event_request_id`
+        FOREIGN KEY (`order_approval_request_id`)
+        REFERENCES `order_approval_request` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_order_approval_request_event_customer_id`
+        FOREIGN KEY (`customer_id`)
+        REFERENCES `customer` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE SET NULL,
+    CONSTRAINT `fk_order_approval_request_event_admin_id`
+        FOREIGN KEY (`admin_id`)
+        REFERENCES `admin` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE SET NULL
+) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC;', 'DO 0');
+PREPARE create_table_statement FROM @statement;
+EXECUTE create_table_statement;
+DEALLOCATE PREPARE create_table_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'cart' AND `COLUMN_NAME` = 'order_approval_request_id');
+SET @statement := IF(@add_column, 'ALTER TABLE `cart` ADD COLUMN `order_approval_request_id` INTEGER COMMENT ''the accepted approval request the cart was rebuilt from: its lines keep the frozen prices of the request; NULL for any other cart'' AFTER `set_aside_cart_id`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_index := (SELECT COUNT(*) = 0 FROM `information_schema`.`STATISTICS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'cart' AND `INDEX_NAME` = 'idx_cart_order_approval_request_id');
+SET @statement := IF(@add_index, 'ALTER TABLE `cart` ADD INDEX `idx_cart_order_approval_request_id` (`order_approval_request_id`)', 'DO 0');
+PREPARE add_index_statement FROM @statement;
+EXECUTE add_index_statement;
+DEALLOCATE PREPARE add_index_statement;
+
+SET @add_foreign_key := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLE_CONSTRAINTS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'cart' AND `CONSTRAINT_NAME` = 'fk_cart_order_approval_request_id');
+SET @statement := IF(@add_foreign_key, 'ALTER TABLE `cart` ADD CONSTRAINT `fk_cart_order_approval_request_id` FOREIGN KEY (`order_approval_request_id`) REFERENCES `order_approval_request` (`id`) ON UPDATE RESTRICT ON DELETE SET NULL', 'DO 0');
+PREPARE add_foreign_key_statement FROM @statement;
+EXECUTE add_foreign_key_statement;
+DEALLOCATE PREPARE add_foreign_key_statement;
+
+INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`, `updated_at`) VALUES
+    ('order_approval_expiry_days', '7', 0, 0, NOW(), NOW()),
+    ('order_approval_reminder_hours', '24', 0, 0, NOW(), NOW()),
+    ('order_approval_self_approval', '0', 0, 0, NOW(), NOW());
+
+INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`)
+SELECT `config`.`id`, 'cs_CZ', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'order_approval_expiry_days'
+UNION ALL
+SELECT `config`.`id`, 'de_DE', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'order_approval_expiry_days'
+UNION ALL
+SELECT `config`.`id`, 'en_US', 'Days a pending order approval request waits for a decision before it expires (7 when invalid)', NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'order_approval_expiry_days'
+UNION ALL
+SELECT `config`.`id`, 'es_ES', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'order_approval_expiry_days'
+UNION ALL
+SELECT `config`.`id`, 'fr_FR', 'Jours pendant lesquels une demande de validation de commande attend une décision avant d\'expirer (7 si invalide)', NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'order_approval_expiry_days'
+UNION ALL
+SELECT `config`.`id`, 'it_IT', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'order_approval_expiry_days'
+UNION ALL
+SELECT `config`.`id`, 'nl_NL', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'order_approval_expiry_days'
+UNION ALL
+SELECT `config`.`id`, 'ru_RU', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'order_approval_expiry_days';
+
+INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`)
+SELECT `config`.`id`, 'cs_CZ', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'order_approval_reminder_hours'
+UNION ALL
+SELECT `config`.`id`, 'de_DE', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'order_approval_reminder_hours'
+UNION ALL
+SELECT `config`.`id`, 'en_US', 'Hours before the expiry of a pending order approval request at which the approvers are reminded (0 for no reminder)', NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'order_approval_reminder_hours'
+UNION ALL
+SELECT `config`.`id`, 'es_ES', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'order_approval_reminder_hours'
+UNION ALL
+SELECT `config`.`id`, 'fr_FR', 'Heures avant l\'expiration d\'une demande de validation de commande auxquelles les valideurs reçoivent un rappel (0 pour aucun rappel)', NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'order_approval_reminder_hours'
+UNION ALL
+SELECT `config`.`id`, 'it_IT', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'order_approval_reminder_hours'
+UNION ALL
+SELECT `config`.`id`, 'nl_NL', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'order_approval_reminder_hours'
+UNION ALL
+SELECT `config`.`id`, 'ru_RU', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'order_approval_reminder_hours';
+
+INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`)
+SELECT `config`.`id`, 'cs_CZ', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'order_approval_self_approval'
+UNION ALL
+SELECT `config`.`id`, 'de_DE', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'order_approval_self_approval'
+UNION ALL
+SELECT `config`.`id`, 'en_US', 'Let a buyer who may approve orders approve their own requests (1) or not (0)', NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'order_approval_self_approval'
+UNION ALL
+SELECT `config`.`id`, 'es_ES', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'order_approval_self_approval'
+UNION ALL
+SELECT `config`.`id`, 'fr_FR', 'Autoriser un acheteur qui peut valider les commandes à valider ses propres demandes (1) ou non (0)', NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'order_approval_self_approval'
+UNION ALL
+SELECT `config`.`id`, 'it_IT', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'order_approval_self_approval'
+UNION ALL
+SELECT `config`.`id`, 'nl_NL', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'order_approval_self_approval'
+UNION ALL
+SELECT `config`.`id`, 'ru_RU', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'order_approval_self_approval';
+
+INSERT IGNORE INTO `message` (`name`, `secured`, `text_template_file_name`, `html_template_file_name`, `created_at`, `updated_at`) VALUES
+    ('order_approval_requested', NULL, 'order_approval_requested.txt', 'order_approval_requested.html', NOW(), NOW()),
+    ('order_approval_decided', NULL, 'order_approval_decided.txt', 'order_approval_decided.html', NOW(), NOW()),
+    ('order_approval_reminder', NULL, 'order_approval_reminder.txt', 'order_approval_reminder.html', NOW(), NOW());
+
+SET @order_approval_requested_message_id := (SELECT `id` FROM `message` WHERE `name` = 'order_approval_requested');
+
+INSERT IGNORE INTO `message_i18n` (`id`, `locale`, `title`, `subject`) VALUES
+    (@order_approval_requested_message_id, 'cs_CZ', 'Žádost o schválení objednávky odeslaná schvalovatelům firmy', 'Žádost o schválení objednávky od {{ requester_name }} v {{ config("store_name") }}'),
+    (@order_approval_requested_message_id, 'de_DE', 'An die Genehmiger eines Unternehmens gesendete Anfrage zur Bestellfreigabe', 'Bestellfreigabe angefordert von {{ requester_name }} bei {{ config("store_name") }}'),
+    (@order_approval_requested_message_id, 'en_US', 'Order approval request sent to the approvers of a company', 'Order approval requested by {{ requester_name }} on {{ config("store_name") }}'),
+    (@order_approval_requested_message_id, 'es_ES', 'Solicitud de aprobación de pedido enviada a los aprobadores de una empresa', 'Aprobación de pedido solicitada por {{ requester_name }} en {{ config("store_name") }}'),
+    (@order_approval_requested_message_id, 'fr_FR', 'Demande de validation de commande envoyée aux valideurs d\'une société', 'Validation de commande demandée par {{ requester_name }} sur {{ config("store_name") }}'),
+    (@order_approval_requested_message_id, 'it_IT', 'Richiesta di approvazione dell\'ordine inviata agli approvatori di un\'azienda', 'Approvazione dell\'ordine richiesta da {{ requester_name }} su {{ config("store_name") }}'),
+    (@order_approval_requested_message_id, 'nl_NL', 'Verzoek om goedkeuring van een bestelling, verstuurd aan de goedkeurders van een bedrijf', 'Goedkeuring van bestelling aangevraagd door {{ requester_name }} bij {{ config("store_name") }}'),
+    (@order_approval_requested_message_id, 'ru_RU', 'Запрос на утверждение заказа, отправленный утверждающим компании', 'Запрос на утверждение заказа от {{ requester_name }} в {{ config("store_name") }}');
+
+SET @order_approval_decided_message_id := (SELECT `id` FROM `message` WHERE `name` = 'order_approval_decided');
+
+INSERT IGNORE INTO `message_i18n` (`id`, `locale`, `title`, `subject`) VALUES
+    (@order_approval_decided_message_id, 'cs_CZ', 'Rozhodnutí o žádosti o schválení objednávky odeslané kupujícímu', '{% if status == "accepted" %}Vaše objednávka v {{ config("store_name") }} je schválena{% elseif status == "rejected" %}Vaše objednávka v {{ config("store_name") }} byla zamítnuta{% else %}Vaše žádost o schválení objednávky v {{ config("store_name") }} je uzavřena{% endif %}'),
+    (@order_approval_decided_message_id, 'de_DE', 'Entscheidung über eine Anfrage zur Bestellfreigabe, an den anfragenden Einkäufer gesendet', '{% if status == "accepted" %}Ihre Bestellung bei {{ config("store_name") }} ist freigegeben{% elseif status == "rejected" %}Ihre Bestellung bei {{ config("store_name") }} wurde abgelehnt{% else %}Ihre Anfrage zur Bestellfreigabe bei {{ config("store_name") }} ist abgeschlossen{% endif %}'),
+    (@order_approval_decided_message_id, 'en_US', 'Decision on an order approval request, sent to the buyer who asked', '{% if status == "accepted" %}Your order on {{ config("store_name") }} is approved{% elseif status == "rejected" %}Your order on {{ config("store_name") }} is declined{% else %}Your order approval request on {{ config("store_name") }} is closed{% endif %}'),
+    (@order_approval_decided_message_id, 'es_ES', 'Decisión sobre una solicitud de aprobación de pedido, enviada al comprador que la hizo', '{% if status == "accepted" %}Su pedido en {{ config("store_name") }} ha sido aprobado{% elseif status == "rejected" %}Su pedido en {{ config("store_name") }} ha sido rechazado{% else %}Su solicitud de aprobación de pedido en {{ config("store_name") }} está cerrada{% endif %}'),
+    (@order_approval_decided_message_id, 'fr_FR', 'Décision sur une demande de validation de commande, envoyée à l\'acheteur qui l\'a faite', '{% if status == "accepted" %}Votre commande sur {{ config("store_name") }} est validée{% elseif status == "rejected" %}Votre commande sur {{ config("store_name") }} est refusée{% else %}Votre demande de validation de commande sur {{ config("store_name") }} est close{% endif %}'),
+    (@order_approval_decided_message_id, 'it_IT', 'Decisione su una richiesta di approvazione dell\'ordine, inviata all\'acquirente che l\'ha fatta', '{% if status == "accepted" %}Il tuo ordine su {{ config("store_name") }} è approvato{% elseif status == "rejected" %}Il tuo ordine su {{ config("store_name") }} è rifiutato{% else %}La tua richiesta di approvazione su {{ config("store_name") }} è chiusa{% endif %}'),
+    (@order_approval_decided_message_id, 'nl_NL', 'Beslissing over een verzoek om goedkeuring van een bestelling, verstuurd aan de aanvrager', '{% if status == "accepted" %}Uw bestelling bij {{ config("store_name") }} is goedgekeurd{% elseif status == "rejected" %}Uw bestelling bij {{ config("store_name") }} is afgewezen{% else %}Uw verzoek om goedkeuring bij {{ config("store_name") }} is gesloten{% endif %}'),
+    (@order_approval_decided_message_id, 'ru_RU', 'Решение по запросу на утверждение заказа, отправленное покупателю', '{% if status == "accepted" %}Ваш заказ в {{ config("store_name") }} утверждён{% elseif status == "rejected" %}Ваш заказ в {{ config("store_name") }} отклонён{% else %}Ваш запрос на утверждение заказа в {{ config("store_name") }} закрыт{% endif %}');
+
+SET @order_approval_reminder_message_id := (SELECT `id` FROM `message` WHERE `name` = 'order_approval_reminder');
+
+INSERT IGNORE INTO `message_i18n` (`id`, `locale`, `title`, `subject`) VALUES
+    (@order_approval_reminder_message_id, 'cs_CZ', 'Připomínka odeslaná schvalovatelům firmy před vypršením žádosti o schválení objednávky', 'Žádost o schválení objednávky v {{ config("store_name") }} brzy vyprší'),
+    (@order_approval_reminder_message_id, 'de_DE', 'Erinnerung an die Genehmiger eines Unternehmens vor Ablauf einer Anfrage zur Bestellfreigabe', 'Eine Anfrage zur Bestellfreigabe bei {{ config("store_name") }} läuft bald ab'),
+    (@order_approval_reminder_message_id, 'en_US', 'Reminder sent to the approvers of a company before an order approval request expires', 'An order approval request expires soon on {{ config("store_name") }}'),
+    (@order_approval_reminder_message_id, 'es_ES', 'Recordatorio enviado a los aprobadores de una empresa antes de que caduque una solicitud de aprobación de pedido', 'Una solicitud de aprobación de pedido caduca pronto en {{ config("store_name") }}'),
+    (@order_approval_reminder_message_id, 'fr_FR', 'Rappel envoyé aux valideurs d\'une société avant l\'expiration d\'une demande de validation de commande', 'Une demande de validation de commande expire bientôt sur {{ config("store_name") }}'),
+    (@order_approval_reminder_message_id, 'it_IT', 'Promemoria inviato agli approvatori di un\'azienda prima della scadenza di una richiesta di approvazione dell\'ordine', 'Una richiesta di approvazione dell\'ordine su {{ config("store_name") }} scade a breve'),
+    (@order_approval_reminder_message_id, 'nl_NL', 'Herinnering aan de goedkeurders van een bedrijf voordat een verzoek om goedkeuring van een bestelling verloopt', 'Een verzoek om goedkeuring van een bestelling bij {{ config("store_name") }} verloopt binnenkort'),
+    (@order_approval_reminder_message_id, 'ru_RU', 'Напоминание утверждающим компании перед истечением срока запроса на утверждение заказа', 'Срок запроса на утверждение заказа в {{ config("store_name") }} скоро истекает');
 
 SET FOREIGN_KEY_CHECKS = 1;

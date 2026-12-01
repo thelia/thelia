@@ -650,6 +650,7 @@
     <column defaultValue="NULL" description="receives a copy of every e-mail about an order of the company" name="notification_email" size="255" type="VARCHAR" />
     <column defaultValue="NULL" description="a note for the shop administrators, never shown to the company" name="internal_note" type="LONGVARCHAR" />
     <column defaultValue="NULL" description="the address invoices of the company are made out to, NULL when none is chosen" name="billing_address_id" type="INTEGER" />
+    <column defaultValue="NULL" description="an order of a buyer of the company above this amount, taxes and delivery included, in the default currency, waits for an approver; NULL for no threshold" name="approval_threshold" scale="6" size="16" type="DECIMAL" />
     <foreign-key foreignTable="address" name="fk_company_billing_address_id" onDelete="SET NULL" onUpdate="RESTRICT" phpName="BillingAddress" refPhpName="BilledCompany">
       <reference foreign="id" local="billing_address_id" />
     </foreign-key>
@@ -690,6 +691,7 @@
     <column defaultValue="NULL" description="the most the buyer may spend on one order, taxes and delivery included, in the default currency; NULL for no limit" name="order_limit" scale="6" size="16" type="DECIMAL" />
     <column defaultValue="NULL" description="the most the buyer may spend over one period, taxes and delivery included, in the default currency; NULL for no limit" name="period_limit" scale="6" size="16" type="DECIMAL" />
     <column defaultValue="NULL" description="the period period_limit counts over: week, month or year" name="period" size="10" type="VARCHAR" />
+    <column defaultValue="0" description="1 when every order of the buyer waits for an approver of the company" name="approval_always" required="true" type="TINYINT" />
     <foreign-key foreignTable="company" name="fk_company_customer_company_id" onDelete="CASCADE" onUpdate="RESTRICT">
       <reference foreign="id" local="company_id" />
     </foreign-key>
@@ -935,6 +937,157 @@
     <behavior name="timestampable">
       <parameter name="disable_updated_at" value="true" />
     </behavior>
+  </table>
+  <table name="order_approval_request" namespace="Thelia\Model">
+    <column autoIncrement="true" name="id" primaryKey="true" required="true" type="INTEGER" />
+    <column description="the company the order is asked for" name="company_id" required="true" type="INTEGER" />
+    <column defaultValue="NULL" description="the buyer who asked; NULL once that account is deleted" name="customer_id" type="INTEGER" />
+    <column defaultValue="pending" description="pending, accepted, rejected, expired or cancelled; only a pending request changes" name="status" required="true" size="16" type="VARCHAR" />
+    <column description="JSON list of the rules that asked for the approval, each with its code, its message and its details" name="trigger_reasons" required="true" type="LONGVARCHAR" />
+    <column defaultValue="NULL" description="what the buyer wrote to the approvers" name="buyer_comment" type="LONGVARCHAR" />
+    <column description="the currency the cart was priced in, which the order is placed in" name="currency_id" required="true" type="INTEGER" />
+    <column defaultValue="0.000000" description="what the order costs, taxes, delivery and gift wrapping included and discount removed, in the currency of the request, as frozen" name="total_amount" required="true" scale="6" size="16" type="DECIMAL" />
+    <column defaultValue="0.000000" description="the same total in the default currency, at the rate of the moment it was frozen" name="total_amount_default_currency" required="true" scale="6" size="16" type="DECIMAL" />
+    <column defaultValue="0.000000" name="postage" required="true" scale="6" size="16" type="DECIMAL" />
+    <column defaultValue="0.000000" name="postage_tax" required="true" scale="6" size="16" type="DECIMAL" />
+    <column defaultValue="NULL" name="postage_tax_rule_title" size="255" type="VARCHAR" />
+    <column defaultValue="0.000000" name="discount" required="true" scale="6" size="16" type="DECIMAL" />
+    <column defaultValue="NULL" description="JSON copy of the delivery address of the cart; emptied when the buyer is anonymized" name="delivery_address" type="LONGVARCHAR" />
+    <column defaultValue="NULL" description="JSON copy of the invoice address of the cart; emptied when the buyer is anonymized" name="invoice_address" type="LONGVARCHAR" />
+    <column defaultValue="NULL" name="delivery_module_id" type="INTEGER" />
+    <column defaultValue="NULL" name="payment_module_id" type="INTEGER" />
+    <column defaultValue="NULL" description="the stored payment method the cart named, a plain column" name="customer_payment_method_id" type="INTEGER" />
+    <column defaultValue="NULL" description="the gift wrapping the cart named, a plain column" name="gift_wrapping_id" type="INTEGER" />
+    <column defaultValue="NULL" name="gift_message" type="LONGVARCHAR" />
+    <column defaultValue="NULL" name="delivery_date" type="DATE" />
+    <column defaultValue="NULL" description="the delivery slot the cart named, a plain column" name="delivery_slot_id" type="INTEGER" />
+    <column description="a pending request is expired from this moment on, whether or not the expiry command ran" name="expires_at" required="true" type="DATETIME" />
+    <column defaultValue="NULL" description="when the approvers were reminded, NULL while they were not" name="reminded_at" type="DATETIME" />
+    <column defaultValue="NULL" name="decided_at" type="DATETIME" />
+    <column defaultValue="NULL" description="the approver of the company who decided, NULL when an administrator did or once that account is deleted" name="decided_by_customer_id" type="INTEGER" />
+    <column defaultValue="NULL" description="the administrator who decided in place of an approver" name="decided_by_admin_id" type="INTEGER" />
+    <column defaultValue="NULL" description="the reason of a refusal or of a closing, shown to the buyer" name="decision_reason" type="LONGVARCHAR" />
+    <column defaultValue="NULL" description="the order placed from the accepted request; one at most" name="order_id" type="INTEGER" />
+    <foreign-key foreignTable="company" name="fk_order_approval_request_company_id" onDelete="CASCADE" onUpdate="RESTRICT">
+      <reference foreign="id" local="company_id" />
+    </foreign-key>
+    <foreign-key foreignTable="customer" name="fk_order_approval_request_customer_id" onDelete="SET NULL" onUpdate="RESTRICT" phpName="Requester" refPhpName="RequestedOrderApproval">
+      <reference foreign="id" local="customer_id" />
+    </foreign-key>
+    <foreign-key foreignTable="currency" name="fk_order_approval_request_currency_id" onDelete="RESTRICT" onUpdate="RESTRICT">
+      <reference foreign="id" local="currency_id" />
+    </foreign-key>
+    <foreign-key foreignTable="module" name="fk_order_approval_request_delivery_module_id" onDelete="SET NULL" onUpdate="RESTRICT" phpName="DeliveryModule" refPhpName="OrderApprovalRequestDelivered">
+      <reference foreign="id" local="delivery_module_id" />
+    </foreign-key>
+    <foreign-key foreignTable="module" name="fk_order_approval_request_payment_module_id" onDelete="SET NULL" onUpdate="RESTRICT" phpName="PaymentModule" refPhpName="OrderApprovalRequestPaid">
+      <reference foreign="id" local="payment_module_id" />
+    </foreign-key>
+    <foreign-key foreignTable="customer" name="fk_order_approval_request_decided_by_customer_id" onDelete="SET NULL" onUpdate="RESTRICT" phpName="DecidedByCustomer" refPhpName="DecidedOrderApproval">
+      <reference foreign="id" local="decided_by_customer_id" />
+    </foreign-key>
+    <foreign-key foreignTable="admin" name="fk_order_approval_request_decided_by_admin_id" onDelete="SET NULL" onUpdate="RESTRICT" phpName="DecidedByAdmin" refPhpName="DecidedOrderApproval">
+      <reference foreign="id" local="decided_by_admin_id" />
+    </foreign-key>
+    <foreign-key foreignTable="order" name="fk_order_approval_request_order_id" onDelete="SET NULL" onUpdate="RESTRICT">
+      <reference foreign="id" local="order_id" />
+    </foreign-key>
+    <unique name="order_approval_request_order_id_unique">
+      <unique-column name="order_id" />
+    </unique>
+    <index name="idx_order_approval_request_company_id_status">
+      <index-column name="company_id" />
+      <index-column name="status" />
+    </index>
+    <index name="idx_order_approval_request_status_expires_at">
+      <index-column name="status" />
+      <index-column name="expires_at" />
+    </index>
+    <index name="idx_order_approval_request_customer_id">
+      <index-column name="customer_id" />
+    </index>
+    <index name="idx_order_approval_request_currency_id">
+      <index-column name="currency_id" />
+    </index>
+    <index name="idx_order_approval_request_delivery_module_id">
+      <index-column name="delivery_module_id" />
+    </index>
+    <index name="idx_order_approval_request_payment_module_id">
+      <index-column name="payment_module_id" />
+    </index>
+    <index name="idx_order_approval_request_decided_by_customer_id">
+      <index-column name="decided_by_customer_id" />
+    </index>
+    <index name="idx_order_approval_request_decided_by_admin_id">
+      <index-column name="decided_by_admin_id" />
+    </index>
+    <behavior name="timestampable" />
+  </table>
+  <table name="order_approval_request_item" namespace="Thelia\Model">
+    <column autoIncrement="true" name="id" primaryKey="true" required="true" type="INTEGER" />
+    <column name="order_approval_request_id" required="true" type="INTEGER" />
+    <column defaultValue="NULL" description="NULL once the product is deleted" name="product_id" type="INTEGER" />
+    <column defaultValue="NULL" description="NULL once the sale element is deleted: the line can no longer be ordered" name="product_sale_elements_id" type="INTEGER" />
+    <column defaultValue="NULL" name="product_ref" size="255" type="VARCHAR" />
+    <column defaultValue="NULL" name="product_sale_elements_ref" size="255" type="VARCHAR" />
+    <column description="the title of the product in the language of the buyer when the cart was frozen" name="title" required="true" size="255" type="VARCHAR" />
+    <column defaultValue="1" name="quantity" required="true" type="DOUBLE" />
+    <column defaultValue="0.000000" description="the unit price without taxes, as the cart line held it" name="price" required="true" scale="6" size="16" type="DECIMAL" />
+    <column defaultValue="0.000000" description="the unit promotional price without taxes, as the cart line held it" name="promo_price" required="true" scale="6" size="16" type="DECIMAL" />
+    <column defaultValue="0" name="promo" required="true" type="TINYINT" />
+    <column defaultValue="0.000000" description="the unit price the buyer is charged, taxes included, as frozen" name="taxed_price" required="true" scale="6" size="16" type="DECIMAL" />
+    <column defaultValue="NULL" description="JSON list of the taxes of one unit as frozen: title, description, amount, promo_amount" name="taxes" type="LONGVARCHAR" />
+    <column defaultValue="NULL" name="bundle_composition" type="LONGVARCHAR" />
+    <column defaultValue="NULL" description="the price list the cart line was priced by, a plain column" name="price_list_id" type="INTEGER" />
+    <column defaultValue="NULL" description="the subscription plan of the cart line, a plain column" name="subscription_plan_id" type="INTEGER" />
+    <column defaultValue="0" name="position" required="true" type="INTEGER" />
+    <foreign-key foreignTable="order_approval_request" name="fk_order_approval_request_item_request_id" onDelete="CASCADE" onUpdate="RESTRICT">
+      <reference foreign="id" local="order_approval_request_id" />
+    </foreign-key>
+    <foreign-key foreignTable="product" name="fk_order_approval_request_item_product_id" onDelete="SET NULL" onUpdate="RESTRICT">
+      <reference foreign="id" local="product_id" />
+    </foreign-key>
+    <foreign-key foreignTable="product_sale_elements" name="fk_order_approval_request_item_pse_id" onDelete="SET NULL" onUpdate="RESTRICT">
+      <reference foreign="id" local="product_sale_elements_id" />
+    </foreign-key>
+    <index name="idx_order_approval_request_item_request_id">
+      <index-column name="order_approval_request_id" />
+    </index>
+    <index name="idx_order_approval_request_item_product_id">
+      <index-column name="product_id" />
+    </index>
+    <index name="idx_order_approval_request_item_pse_id">
+      <index-column name="product_sale_elements_id" />
+    </index>
+  </table>
+  <table name="order_approval_request_event" namespace="Thelia\Model">
+    <column autoIncrement="true" name="id" primaryKey="true" required="true" type="INTEGER" />
+    <column name="order_approval_request_id" required="true" type="INTEGER" />
+    <column description="what happened: created, commented, accepted, rejected, expired, cancelled, extended, reminded, resumed or ordered" name="action" required="true" size="32" type="VARCHAR" />
+    <column description="who did it: customer, admin or system" name="actor_type" required="true" size="16" type="VARCHAR" />
+    <column defaultValue="NULL" description="the account that acted, NULL for an administrator, the system or once that account is deleted" name="customer_id" type="INTEGER" />
+    <column defaultValue="NULL" description="the administrator who acted" name="admin_id" type="INTEGER" />
+    <column defaultValue="NULL" description="the name of who acted, as it was then; emptied when that customer is anonymized" name="actor_name" size="255" type="VARCHAR" />
+    <column defaultValue="NULL" name="comment" type="LONGVARCHAR" />
+    <column name="created_at" required="true" type="DATETIME" />
+    <foreign-key foreignTable="order_approval_request" name="fk_order_approval_request_event_request_id" onDelete="CASCADE" onUpdate="RESTRICT">
+      <reference foreign="id" local="order_approval_request_id" />
+    </foreign-key>
+    <foreign-key foreignTable="customer" name="fk_order_approval_request_event_customer_id" onDelete="SET NULL" onUpdate="RESTRICT">
+      <reference foreign="id" local="customer_id" />
+    </foreign-key>
+    <foreign-key foreignTable="admin" name="fk_order_approval_request_event_admin_id" onDelete="SET NULL" onUpdate="RESTRICT">
+      <reference foreign="id" local="admin_id" />
+    </foreign-key>
+    <index name="idx_order_approval_request_event_request_id">
+      <index-column name="order_approval_request_id" />
+    </index>
+    <index name="idx_order_approval_request_event_customer_id">
+      <index-column name="customer_id" />
+    </index>
+    <index name="idx_order_approval_request_event_admin_id">
+      <index-column name="admin_id" />
+    </index>
   </table>
   <table name="price_list" namespace="Thelia\Model">
     <column autoIncrement="true" name="id" primaryKey="true" required="true" type="INTEGER" />
@@ -2330,6 +2483,7 @@
     <column defaultValue="NULL" description="the quote the cart carries the accepted revision of, NULL for an ordinary cart" name="quote_id" type="INTEGER" />
     <column defaultValue="NULL" description="the number of the accepted revision of the quote" name="quote_revision" type="INTEGER" />
     <column defaultValue="NULL" description="the ordinary cart of the buyer, set aside while the cart of a quote takes its place" name="set_aside_cart_id" type="INTEGER" />
+    <column defaultValue="NULL" description="the accepted approval request the cart was rebuilt from: its lines keep the frozen prices of the request; NULL for any other cart" name="order_approval_request_id" type="INTEGER" />
     <foreign-key foreignTable="customer" name="fk_cart_customer_id" onDelete="CASCADE" onUpdate="RESTRICT">
       <reference foreign="id" local="customer_id" />
     </foreign-key>
@@ -2366,6 +2520,9 @@
     <foreign-key foreignTable="cart" name="fk_cart_set_aside_cart_id" onDelete="SET NULL" onUpdate="RESTRICT" phpName="SetAsideCart" refPhpName="CartOfQuote">
       <reference foreign="id" local="set_aside_cart_id" />
     </foreign-key>
+    <foreign-key foreignTable="order_approval_request" name="fk_cart_order_approval_request_id" onDelete="SET NULL" onUpdate="RESTRICT">
+      <reference foreign="id" local="order_approval_request_id" />
+    </foreign-key>
 
     <index name="idx_cart_customer_id">
       <index-column name="customer_id" />
@@ -2396,6 +2553,9 @@
     </index>
     <index name="idx_cart_set_aside_cart_id">
       <index-column name="set_aside_cart_id" />
+    </index>
+    <index name="idx_cart_order_approval_request_id">
+      <index-column name="order_approval_request_id" />
     </index>
     <unique name="token_UNIQUE">
       <unique-column name="token" />

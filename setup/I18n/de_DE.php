@@ -1207,4 +1207,10 @@ return [
     'Quote {{ quote_ref }} accepted on {{ config("store_name") }}' => 'Angebot {{ quote_ref }} angenommen bei {{ config("store_name") }}',
     'Message sent to the shop managers when a buyer turns a quote down' => 'Nachricht an die Shop-Verantwortlichen, wenn ein Käufer ein Angebot ablehnt',
     'Quote {{ quote_ref }} rejected on {{ config("store_name") }}' => 'Angebot {{ quote_ref }} abgelehnt bei {{ config("store_name") }}',
+    'Order approval request sent to the approvers of a company' => 'An die Genehmiger eines Unternehmens gesendete Anfrage zur Bestellfreigabe',
+    'Order approval requested by {{ requester_name }} on {{ config("store_name") }}' => 'Bestellfreigabe angefordert von {{ requester_name }} bei {{ config("store_name") }}',
+    'Decision on an order approval request, sent to the buyer who asked' => 'Entscheidung über eine Anfrage zur Bestellfreigabe, an den anfragenden Einkäufer gesendet',
+    '{% if status == "accepted" %}Your order on {{ config("store_name") }} is approved{% elseif status == "rejected" %}Your order on {{ config("store_name") }} is declined{% else %}Your order approval request on {{ config("store_name") }} is closed{% endif %}' => '{% if status == "accepted" %}Ihre Bestellung bei {{ config("store_name") }} ist freigegeben{% elseif status == "rejected" %}Ihre Bestellung bei {{ config("store_name") }} wurde abgelehnt{% else %}Ihre Anfrage zur Bestellfreigabe bei {{ config("store_name") }} ist abgeschlossen{% endif %}',
+    'Reminder sent to the approvers of a company before an order approval request expires' => 'Erinnerung an die Genehmiger eines Unternehmens vor Ablauf einer Anfrage zur Bestellfreigabe',
+    'An order approval request expires soon on {{ config("store_name") }}' => 'Eine Anfrage zur Bestellfreigabe bei {{ config("store_name") }} läuft bald ab',
 ];

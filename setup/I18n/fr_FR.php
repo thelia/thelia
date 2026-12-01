@@ -1659,4 +1659,13 @@ return [
     'Quote {{ quote_ref }} accepted on {{ config("store_name") }}' => 'Devis {{ quote_ref }} accepté sur {{ config("store_name") }}',
     'Message sent to the shop managers when a buyer turns a quote down' => 'Message envoyé aux gestionnaires de la boutique quand un acheteur refuse un devis',
     'Quote {{ quote_ref }} rejected on {{ config("store_name") }}' => 'Devis {{ quote_ref }} refusé sur {{ config("store_name") }}',
+    'Days a pending order approval request waits for a decision before it expires (7 when invalid)' => 'Jours pendant lesquels une demande de validation de commande attend une décision avant d\'expirer (7 si invalide)',
+    'Hours before the expiry of a pending order approval request at which the approvers are reminded (0 for no reminder)' => 'Heures avant l\'expiration d\'une demande de validation de commande auxquelles les valideurs reçoivent un rappel (0 pour aucun rappel)',
+    'Let a buyer who may approve orders approve their own requests (1) or not (0)' => 'Autoriser un acheteur qui peut valider les commandes à valider ses propres demandes (1) ou non (0)',
+    'Order approval request sent to the approvers of a company' => 'Demande de validation de commande envoyée aux valideurs d\'une société',
+    'Order approval requested by {{ requester_name }} on {{ config("store_name") }}' => 'Validation de commande demandée par {{ requester_name }} sur {{ config("store_name") }}',
+    'Decision on an order approval request, sent to the buyer who asked' => 'Décision sur une demande de validation de commande, envoyée à l\'acheteur qui l\'a faite',
+    '{% if status == "accepted" %}Your order on {{ config("store_name") }} is approved{% elseif status == "rejected" %}Your order on {{ config("store_name") }} is declined{% else %}Your order approval request on {{ config("store_name") }} is closed{% endif %}' => '{% if status == "accepted" %}Votre commande sur {{ config("store_name") }} est validée{% elseif status == "rejected" %}Votre commande sur {{ config("store_name") }} est refusée{% else %}Votre demande de validation de commande sur {{ config("store_name") }} est close{% endif %}',
+    'Reminder sent to the approvers of a company before an order approval request expires' => 'Rappel envoyé aux valideurs d\'une société avant l\'expiration d\'une demande de validation de commande',
+    'An order approval request expires soon on {{ config("store_name") }}' => 'Une demande de validation de commande expire bientôt sur {{ config("store_name") }}',
 ];

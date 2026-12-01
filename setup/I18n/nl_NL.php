@@ -505,4 +505,10 @@ return [
     'Quote {{ quote_ref }} accepted on {{ config("store_name") }}' => 'Offerte {{ quote_ref }} geaccepteerd bij {{ config("store_name") }}',
     'Message sent to the shop managers when a buyer turns a quote down' => 'Bericht aan de winkelbeheerders wanneer een koper een offerte afwijst',
     'Quote {{ quote_ref }} rejected on {{ config("store_name") }}' => 'Offerte {{ quote_ref }} afgewezen bij {{ config("store_name") }}',
+    'Order approval request sent to the approvers of a company' => 'Verzoek om goedkeuring van een bestelling, verstuurd aan de goedkeurders van een bedrijf',
+    'Order approval requested by {{ requester_name }} on {{ config("store_name") }}' => 'Goedkeuring van bestelling aangevraagd door {{ requester_name }} bij {{ config("store_name") }}',
+    'Decision on an order approval request, sent to the buyer who asked' => 'Beslissing over een verzoek om goedkeuring van een bestelling, verstuurd aan de aanvrager',
+    '{% if status == "accepted" %}Your order on {{ config("store_name") }} is approved{% elseif status == "rejected" %}Your order on {{ config("store_name") }} is declined{% else %}Your order approval request on {{ config("store_name") }} is closed{% endif %}' => '{% if status == "accepted" %}Uw bestelling bij {{ config("store_name") }} is goedgekeurd{% elseif status == "rejected" %}Uw bestelling bij {{ config("store_name") }} is afgewezen{% else %}Uw verzoek om goedkeuring bij {{ config("store_name") }} is gesloten{% endif %}',
+    'Reminder sent to the approvers of a company before an order approval request expires' => 'Herinnering aan de goedkeurders van een bedrijf voordat een verzoek om goedkeuring van een bestelling verloopt',
+    'An order approval request expires soon on {{ config("store_name") }}' => 'Een verzoek om goedkeuring van een bestelling bij {{ config("store_name") }} verloopt binnenkort',
 ];
