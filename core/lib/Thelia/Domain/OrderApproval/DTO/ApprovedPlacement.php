@@ -20,18 +20,24 @@ use Thelia\Model\OrderProductTax;
 
 /**
  * The order being placed from a cart rebuilt from an accepted request: the request it claims,
- * the currency it was frozen in, and the taxes frozen for each of its lines. The order carries
- * those amounts whatever the currency or the tax rules became since.
+ * the currency it was frozen in, the taxes frozen for each of its lines, the postage and the gift
+ * wrapping as frozen. The order carries those amounts whatever the currency, the tax rules or
+ * the rates of the carrier became since.
  */
 final readonly class ApprovedPlacement
 {
     /**
      * @param array<int, list<array{title: string|null, description: string|null, amount: string, promo_amount: string}>> $taxesByCartItemId
+     * @param array<string, mixed>|null                                                                                   $giftWrapping      the wrapping line as frozen ({@see \Thelia\Domain\Order\Service\GiftWrappingLineFactory::freeze()}), null when none was
      */
     public function __construct(
         public int $requestId,
         public Currency $currency,
         private array $taxesByCartItemId,
+        public string $postage = '0.000000',
+        public string $postageTax = '0.000000',
+        public ?string $postageTaxRuleTitle = null,
+        public ?array $giftWrapping = null,
     ) {
     }
 

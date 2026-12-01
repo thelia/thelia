@@ -76,7 +76,17 @@ final readonly class OrderApprovalPlacement
             $taxes[(int) $line->getId()] = $frozen;
         }
 
-        return new ApprovedPlacement((int) $request->getId(), $request->getCurrency() ?? throw new \LogicException('A request is frozen in a currency.'), $taxes);
+        $giftWrapping = null === $request->getGiftWrapping() ? null : json_decode($request->getGiftWrapping(), true);
+
+        return new ApprovedPlacement(
+            (int) $request->getId(),
+            $request->getCurrency() ?? throw new \LogicException('A request is frozen in a currency.'),
+            $taxes,
+            OrderApprovalAmount::normalize($request->getPostage()),
+            OrderApprovalAmount::normalize($request->getPostageTax()),
+            $request->getPostageTaxRuleTitle(),
+            \is_array($giftWrapping) ? $giftWrapping : null,
+        );
     }
 
     /**

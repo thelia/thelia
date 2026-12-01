@@ -16,6 +16,7 @@ namespace Thelia\Tests\Integration\OrderApproval;
 
 use Symfony\Component\HttpFoundation\UriSigner;
 use Symfony\Component\Lock\LockFactory;
+use Thelia\Domain\Checkout\Service\GiftWrappingProvider;
 use Thelia\Domain\OrderApproval\DTO\OrderApprovalLineView;
 use Thelia\Domain\OrderApproval\Exception\OrderApprovalAlreadyDecidedException;
 use Thelia\Domain\OrderApproval\Exception\OrderApprovalDecisionRefusedException;
@@ -30,12 +31,15 @@ use Thelia\Domain\OrderApproval\Service\OrderApprovalLinks;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalMaintenance;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalPlacement;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalReader;
+use Thelia\Domain\Shipping\Service\PostageHandler;
 use Thelia\Model\Cart;
 use Thelia\Model\CartItemQuery;
 use Thelia\Model\CartQuery;
 use Thelia\Model\ConfigQuery;
+use Thelia\Model\GiftWrapping;
 use Thelia\Model\OrderApprovalRequestEventQuery;
 use Thelia\Model\OrderApprovalRequestItemQuery;
+use Thelia\Model\OrderProduct;
 use Thelia\Model\OrderProductQuery;
 use Thelia\Model\OrderProductTaxQuery;
 use Thelia\Model\OrderQuery;
@@ -218,6 +222,34 @@ final class OrderApprovalSafetyTest extends OrderApprovalTestCase
         self::assertSame((int) $frozenIn->getId(), (int) $order->getCurrencyId(), 'The order is in the currency the request was frozen in.');
         self::assertSame('300.000000', $line?->getPrice());
         self::assertSame(['Frozen VAT' => '60.000000'], OrderProductTaxQuery::create()->filterByOrderProductId($line?->getId())->find()->toKeyValue('Title', 'Amount'));
+    }
+
+    public function testTheOrderCarriesTheFrozenPostageAndWrappingWhateverTheCarrierAndTheShopQuoteAtTheResume(): void
+    {
+        [$buyer, $approver] = $this->buyerAndApprover();
+        $wrapping = (new GiftWrapping())->setCode('approval-box-'.uniqid())->setPrice('5')->setTaxRuleId((int) $this->fixtures->taxRule(['isDefault' => false])->getId())->setActive(1);
+        $wrapping->setLocale('en_US')->setTitle('Box');
+        $wrapping->save($this->getPropelConnection());
+        $cart = $this->readyCart($buyer, '300', postage: '10');
+        $cart->setGiftWrappingId((int) $wrapping->getId())->save($this->getPropelConnection());
+        $this->getService(GiftWrappingProvider::class)->forgetCache();
+
+        $request = $this->submit($cart, $buyer);
+        $this->accept($request, $approver);
+
+        // The carrier and the wrapping cost more by the time the buyer comes back, and the payment
+        // step quotes the carrier again.
+        $this->carrierPostage = 25.0;
+        $wrapping->setPrice('9')->save($this->getPropelConnection());
+        $this->getService(GiftWrappingProvider::class)->forgetCache();
+        $rebuilt = $this->resume($request, $buyer);
+        $this->getService(PostageHandler::class)->handlePostageOnCart($rebuilt);
+        self::assertSame(25.0, (float) $rebuilt->getPostage(), 'The carrier quoted the rebuilt cart again: without that this proves nothing.');
+
+        $order = $this->place($rebuilt, $buyer);
+
+        self::assertSame(10.0, (float) $order->getPostage(), 'The order carries the frozen postage.');
+        self::assertSame(5.0, (float) OrderProductQuery::create()->filterByOrderId($order->getId())->filterByLineType(OrderProduct::LINE_TYPE_SERVICE)->findOne()?->getPrice(), 'The wrapping at its frozen price.');
     }
 
     public function testACompanyNeitherSeesNorDecidesTheRequestsOfAnother(): void

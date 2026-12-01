@@ -959,6 +959,7 @@
     <column defaultValue="NULL" description="the stored payment method the cart named, a plain column" name="customer_payment_method_id" type="INTEGER" />
     <column defaultValue="NULL" description="the gift wrapping the cart named, a plain column" name="gift_wrapping_id" type="INTEGER" />
     <column defaultValue="NULL" name="gift_message" type="LONGVARCHAR" />
+    <column defaultValue="NULL" description="JSON copy of the gift wrapping line as frozen: code, title, description, price without taxes, tax rule, taxes" name="gift_wrapping" type="LONGVARCHAR" />
     <column defaultValue="NULL" name="delivery_date" type="DATE" />
     <column defaultValue="NULL" description="the delivery slot the cart named, a plain column" name="delivery_slot_id" type="INTEGER" />
     <column description="a pending request is expired from this moment on, whether or not the expiry command ran" name="expires_at" required="true" type="DATETIME" />
