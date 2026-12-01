@@ -1,0 +1,215 @@
+# Order approval
+
+A buyer of a company whose order goes over a rule of the company does not pay at once: the cart is frozen in an
+approval request, an approver of the company accepts or rejects it, and the buyer pays only once it is accepted, at the
+prices that were frozen. An order is only ever born from an accepted request: a request is not an order status, it does
+not count in the statistics, and it takes no order number.
+
+It is written for developers who work on the feature, build a theme screen or a module on top of it. The behavior itself
+is specified by the test suites named at the end.
+
+## The model
+
+```mermaid
+erDiagram
+    company ||--o{ order_approval_request : "company_id"
+    customer ||--o{ order_approval_request : "customer_id, the buyer who asked"
+    order_approval_request ||--o{ order_approval_request_item : "frozen lines"
+    order_approval_request ||--o{ order_approval_request_event : "history"
+    order_approval_request |o--o| order : "order_id, one at most"
+    order_approval_request ||--o{ cart : "cart.order_approval_request_id, the rebuilt cart"
+
+    order_approval_request {
+        string status "pending, accepted, rejected, expired, cancelled"
+        text trigger_reasons "JSON: code, message, details of each rule"
+        text buyer_comment
+        int currency_id "the order is placed in it"
+        decimal total_amount "taxes, postage and wrapping included, discount removed"
+        decimal total_amount_default_currency
+        text delivery_address "JSON copy of the cart address"
+        text invoice_address "JSON copy of the cart address"
+        datetime expires_at
+        datetime reminded_at
+        datetime decided_at
+        int decided_by_customer_id "an approver of the company"
+        int decided_by_admin_id "an administrator in place of an approver"
+        text decision_reason
+    }
+    order_approval_request_item {
+        int product_sale_elements_id "NULL once deleted"
+        string title
+        double quantity
+        decimal price "without taxes, as the cart line held it"
+        decimal promo_price
+        decimal taxed_price "what the buyer is charged for one unit"
+        text taxes "JSON: the tax lines of one unit"
+    }
+    order_approval_request_event {
+        string action "created, commented, accepted, rejected, expired, cancelled, extended, reminded, resumed, ordered"
+        string actor_type "customer, admin, system"
+        string actor_name "as it was then"
+        text comment
+    }
+```
+
+Two columns of #244 complete the rules: `company.approval_threshold` (an amount in the default currency, NULL for none)
+and `company_customer.approval_always` (0 or 1).
+
+The status is a constrained column, not a workflow engine: only a pending request changes, once. `OrderApprovalStatus`
+holds the five values, and every change is a conditional update that only moves a request still in the state it was read
+in.
+
+## The rules
+
+`OrderApprovalRuleEvaluator` asks every rule once per attempt to pay, never when the cart is shown. The four rules of the
+core:
+
+| Rule | Code of the trigger | When |
+|------|---------------------|------|
+| `OrderLimitRule` | `company-order-limit-exceeded` | the order goes over the limit of one order of the buyer |
+| `PeriodLimitRule` | `company-period-limit-exceeded` | the order and the orders of the period go over the limit of the period |
+| `CompanyThresholdRule` | `company.approval_threshold` | the order goes over the threshold of the company |
+| `AlwaysApproveRule` | `company.approval_always` | every order of the buyer |
+
+Amounts are judged in the default currency, taxes, postage and gift wrapping included. Every rule that triggers is kept
+on the request, with its message.
+
+The limits of #244 are no longer refusals in the tunnel: the step `company.spending_limit` only refuses what no approver
+can lift (a suspended company, a company without a billing address, a role without `order.place`). The placement still
+refuses an order over a limit that no approver accepted: going over one there means the checkout did not ask.
+
+A module adds a rule by implementing `Thelia\Domain\OrderApproval\Rule\OrderApprovalRuleInterface`: autoconfiguration
+tags it `thelia.order_approval.rule` and `RegisterOrderApprovalRulePass` hands it to the evaluator. `#[AsTaggedItem(priority: …)]`
+asks it earlier.
+
+## The checkout
+
+```mermaid
+sequenceDiagram
+    participant T as Theme or API
+    participant P as CheckoutPaymentService
+    participant G as OrderApprovalGate
+    participant S as OrderApprovalSubmitter
+    T->>P: pay / place
+    P->>G: releaseAChangedCart (before the prices are settled)
+    P->>P: settle the prices of the lines
+    P->>G: stopIfApprovalIsRequired
+    G->>S: submit (a rule triggered)
+    S-->>T: OrderApprovalRequestedException, cart frozen and emptied
+```
+
+The gate sits in `CheckoutPaymentService::payAndReturnOutcome()`, which every placement from the front office goes
+through: `CheckoutFacade::pay()`, `CheckoutPlacementService::place()` (front API) and the express payment buttons. A
+customer without a company costs nothing: the evaluator answers on the membership the checkout already read.
+
+When a rule triggers, `OrderApprovalRequestedException` (a `CheckoutException`, code `order-approval-requested`, detail
+`approvalRequestId`) tells the caller that nothing was placed. A theme sends the buyer to the page that explains the wait;
+a theme that does not know about approvals shows the message. The front API answers `202 Accepted` with
+`approvalRequestId`, `status`, `expiresAt` and `message`.
+
+The freeze copies the lines (offered lines left out), their taxes as the order would compute them, the total, the
+currency, the addresses, the carrier, the payment module and the delivery choices, then empties the cart and gives back
+the stock it held, in one transaction. The stock is not held while the request waits.
+
+## Decisions
+
+`OrderApprovalDecider` makes every change of state under the lock `thelia.order_approval.<id>` (`symfony/lock`) and a
+conditional update: two decisions at once give one decision and one refusal.
+
+- `accept()` refuses a line that can no longer be ordered (`OrderApprovalLinesUnavailableException` lists the lines: deleted,
+  hidden, or short of stock when the shop checks its stock).
+- `reject()` needs a reason, stored without markup and shown to the buyer.
+- A pending request past `expires_at` is expired the moment a decision meets it (`OrderApprovalExpiredException`), whether
+  or not the command ran.
+- `cancel()` closes a pending request, or an accepted one not ordered yet; the cart rebuilt from it loses its frozen prices.
+- `extend()` gives a pending request a new expiry and reminds the approvers again.
+
+Who decides is checked by `OrderApprovalAccess`: a buyer of the same company whose role grants `order.approve`, never the
+buyer who asked unless the setting `order_approval_self_approval` is 1. A request of another company is answered as one
+that does not exist. An administrator decides through `OrderApprovalAdministration`, under the rights of the orders
+(`admin.order`, VIEW to read, UPDATE to act): the history records them as an administrator, and the journal of the
+administration gets a line.
+
+A buyer who leaves the company (detached, or anonymized) has their pending requests and their accepted ones not ordered
+closed, without an e-mail.
+
+## Paying an accepted request
+
+```mermaid
+sequenceDiagram
+    participant B as Buyer
+    participant F as Theme route checkout.approval.resume
+    participant R as OrderApprovalResumer
+    participant O as OrderFacade
+    B->>F: signed link from the e-mail
+    F->>R: resume(full URL, signed-in customer)
+    R-->>F: rebuilt cart (cart.order_approval_request_id set)
+    F->>B: payment step of the tunnel
+    B->>O: pay
+    O->>O: frozen currency and taxes, claim of the request in the order transaction
+```
+
+The link is signed and dated (`UriSigner`, 72 hours): it names the request in its `request` query parameter and nothing
+else. Any fault — altered, expired, another buyer's request, a request not accepted or already ordered — gives the same
+`OrderApprovalResumeRefusedException`. The resume is rate limited per client (`order_approval_resume_per_client`).
+
+The cart is rebuilt once: followed again, the link hands back the same cart while it still holds what was approved. Its
+lines keep the frozen prices (`CartLinePricer` leaves a cart naming a request alone) and the rules are not asked again.
+The order is written in the currency of the request with the frozen taxes of each line, and claims the request inside its
+own transaction (`order_id` set only while empty): a second order of the same request is rolled back, whatever the server.
+A cart the buyer changed since loses its request and is priced and judged like any other.
+
+## For a theme
+
+| Need | Call |
+|------|------|
+| List the requests of a buyer (their company's when they approve or see the company's orders) | `OrderApprovalReader::listFor(Customer, OrderApprovalListFilter)` |
+| List for the back office, by company, status, buyer | `OrderApprovalReader::list(OrderApprovalListFilter)`, `pendingCount(?companyId)` |
+| One request, lines with price gap and availability, history | `OrderApprovalReader::viewFor(id, Customer)` / `view(id)` |
+| Show a decision button | `OrderApprovalAccess::mayDecide(Customer, OrderApprovalRequest)` |
+| Decide as an approver | `OrderApprovalDecider::accept()` / `reject()` with `OrderApprovalActor::customer()` |
+| Comment as the buyer | `OrderApprovalCommenter::comment(id, Customer, text)` |
+| Rebuild the cart | `OrderApprovalResumer::resume(signedUrl, Customer)` |
+
+Routes the core links to from its e-mails: `checkout.approval.resume` (no path parameter) and `account.approval.show`
+(parameter `approvalRequestId`). Without them, the links fall back to `/checkout/approval/resume` and
+`/account/approvals/{id}` under `url_site`.
+
+## E-mails
+
+| Message | To | Variables |
+|---------|----|-----------|
+| `order_approval_requested` | each approver | `approval_request_id`, `company_name`, `requester_name`, `requester_email`, `approver_name`, `total`, `currency_code`, `triggers`, `trigger_codes`, `buyer_comment`, `created_at`, `expires_at`, `lines` (`title`, `product_ref`, `quantity`, `unit_price`, `total`), `approval_url` |
+| `order_approval_decided` | the buyer | the same common ones, `status` (`accepted`, `rejected`, `expired`, `cancelled`), `reason`, `decided_by_shop`, `decided_by_name`, `resume_url` and `resume_link_lifetime_hours` (accepted only), `approval_url` |
+| `order_approval_reminder` | each approver | as `order_approval_requested` |
+
+Amounts and dates are formatted in the language of the recipient. No e-mail carries a link that decides by a click.
+
+## Settings and command
+
+| Setting | Default | |
+|---------|---------|---|
+| `order_approval_expiry_days` | 7 | days a pending request waits |
+| `order_approval_reminder_hours` | 24 | hours before the expiry at which the approvers are reminded, 0 for none |
+| `order_approval_self_approval` | 0 | 1 lets a buyer who approves orders approve their own |
+
+`php Thelia order-approval:process [--batch-size=100]`, to schedule (every hour for instance), writes the expiry of the
+requests past their delay and sends the reminders, by bounded batches. Running it again changes nothing.
+
+## Events
+
+`TheliaEvents::ORDER_APPROVAL_CREATE`, `ORDER_APPROVAL_DECIDE` (accepted, rejected) and `ORDER_APPROVAL_CLOSE` (expired,
+cancelled) carry an `OrderApprovalRequestEvent` (request, action, actor), sent once the transaction is committed.
+
+## Personal data
+
+The export of a buyer lists their requests. The anonymization empties the copies of the addresses and the comment of the
+buyer, and the name of the buyer in the history of every request; the amounts and lines stay, for the company.
+
+## Tests
+
+- `tests/Unit/Domain/OrderApproval/`: the four rules alone and together, the signed link, amounts and text.
+- `tests/Integration/OrderApproval/`: the walk of the US, concurrent decisions, double resume, links refused alike,
+  departure from the company, frozen amounts across a change of currency and taxes, two companies, expiry, command,
+  back office, comment, anonymization, and a customer without a company placed without any statement of the approval.
+- `tests/Integration/Company/OrderSpendingLimitStepTest.php`, `OrderSpendingCheckoutTest.php`: the limits as triggers.
