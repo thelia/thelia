@@ -48,4 +48,10 @@ return [
     '{% if recipient == "shop" %}Subscription {{ subscription_ref }} suspended after {{ failure_count }} failed charges{% else %}Your subscription {{ subscription_ref }} on {{ config("store_name") }} is suspended{% endif %}' => '{% if recipient == "shop" %}Předplatné {{ subscription_ref }} pozastaveno po {{ failure_count }} neúspěšných platbách{% else %}Vaše předplatné {{ subscription_ref }} na {{ config("store_name") }} je pozastaveno{% endif %}',
     'Your subscription {{ subscription_ref }} on {{ config("store_name") }} is cancelled' => 'Vaše předplatné {{ subscription_ref }} na {{ config("store_name") }} bylo zrušeno',
     'Join {{ company_name }} on {{ config("store_name") }}' => 'Připojte se k {{ company_name }} na {{ config("store_name") }}',
+    'Order approval request sent to the approvers of a company' => 'Žádost o schválení objednávky odeslaná schvalovatelům firmy',
+    'Order approval requested by {{ requester_name }} on {{ config("store_name") }}' => 'Žádost o schválení objednávky od {{ requester_name }} v {{ config("store_name") }}',
+    'Decision on an order approval request, sent to the buyer who asked' => 'Rozhodnutí o žádosti o schválení objednávky odeslané kupujícímu',
+    '{% if status == "accepted" %}Your order on {{ config("store_name") }} is approved{% elseif status == "rejected" %}Your order on {{ config("store_name") }} is declined{% else %}Your order approval request on {{ config("store_name") }} is closed{% endif %}' => '{% if status == "accepted" %}Vaše objednávka v {{ config("store_name") }} je schválena{% elseif status == "rejected" %}Vaše objednávka v {{ config("store_name") }} byla zamítnuta{% else %}Vaše žádost o schválení objednávky v {{ config("store_name") }} je uzavřena{% endif %}',
+    'Reminder sent to the approvers of a company before an order approval request expires' => 'Připomínka odeslaná schvalovatelům firmy před vypršením žádosti o schválení objednávky',
+    'An order approval request expires soon on {{ config("store_name") }}' => 'Žádost o schválení objednávky v {{ config("store_name") }} brzy vyprší',
 ];
