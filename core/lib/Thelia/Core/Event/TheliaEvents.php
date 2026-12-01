@@ -226,6 +226,19 @@ final class TheliaEvents
 
     // -- END CREDIT EVENTS ---------------------------------------------------------
 
+    // -- ORDER APPROVAL EVENTS -----------------------------------------------
+
+    /** Sent once the cart of a buyer is frozen in an approval request, after its transaction ({@see \Thelia\Domain\OrderApproval\Event\OrderApprovalRequestEvent}). */
+    public const ORDER_APPROVAL_CREATE = 'action.order_approval.create';
+
+    /** Sent once an approver, or an administrator in their place, accepted or rejected a request, on the same terms. */
+    public const ORDER_APPROVAL_DECIDE = 'action.order_approval.decide';
+
+    /** Sent once a request expired, or was closed by the shop, on the same terms. */
+    public const ORDER_APPROVAL_CLOSE = 'action.order_approval.close';
+
+    // -- END ORDER APPROVAL EVENTS ---------------------------------------------------
+
     // -- FOLDER EVENTS -----------------------------------------------
 
     public const FOLDER_CREATE = 'action.createFolder';

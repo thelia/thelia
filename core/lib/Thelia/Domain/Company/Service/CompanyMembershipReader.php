@@ -62,7 +62,7 @@ class CompanyMembershipReader implements ResetInterface
 
     private function read(int $customerId): ?CompanyMembership
     {
-        /** @var array{CompanyId: int|string, OrderLimit: string|null, PeriodLimit: string|null, Period: string|null, RoleCode: string, RolePermissions: string, CompanyActive: int|string, CompanyBillingAddressId: int|string|null}|null $row */
+        /** @var array{CompanyId: int|string, OrderLimit: string|null, PeriodLimit: string|null, Period: string|null, ApprovalAlways: int|string, RoleCode: string, RolePermissions: string, CompanyActive: int|string, CompanyBillingAddressId: int|string|null, CompanyApprovalThreshold: string|null}|null $row */
         $row = CompanyCustomerQuery::create()
             ->filterByCustomerId($customerId)
             ->joinCompany()
@@ -71,7 +71,8 @@ class CompanyMembershipReader implements ResetInterface
             ->withColumn('CompanyRole.Permissions', 'RolePermissions')
             ->withColumn('Company.Active', 'CompanyActive')
             ->withColumn('Company.BillingAddressId', 'CompanyBillingAddressId')
-            ->select(['CompanyId', 'OrderLimit', 'PeriodLimit', 'Period', 'RoleCode', 'RolePermissions', 'CompanyActive', 'CompanyBillingAddressId'])
+            ->withColumn('Company.ApprovalThreshold', 'CompanyApprovalThreshold')
+            ->select(['CompanyId', 'OrderLimit', 'PeriodLimit', 'Period', 'ApprovalAlways', 'RoleCode', 'RolePermissions', 'CompanyActive', 'CompanyBillingAddressId', 'CompanyApprovalThreshold'])
             ->findOne();
 
         if (null === $row) {
@@ -88,6 +89,8 @@ class CompanyMembershipReader implements ResetInterface
             orderLimit: null === $row['OrderLimit'] ? null : (string) $row['OrderLimit'],
             periodLimit: null === $row['PeriodLimit'] ? null : (string) $row['PeriodLimit'],
             period: null === $row['Period'] ? null : (string) $row['Period'],
+            approvalThreshold: null === $row['CompanyApprovalThreshold'] ? null : (string) $row['CompanyApprovalThreshold'],
+            approvalAlways: 1 === (int) $row['ApprovalAlways'],
         );
     }
 }

@@ -142,6 +142,13 @@ return static function (ContainerConfigurator $container): void {
                 'limit' => 60,
                 'interval' => '1 hour',
             ],
+            // Links that rebuild the cart of an accepted order approval request: a buyer follows
+            // theirs once or twice; a caller forging signatures does not get far.
+            'order_approval_resume_per_client' => [
+                'policy' => 'sliding_window',
+                'limit' => 30,
+                'interval' => '1 hour',
+            ],
             'admin_two_factor_failures_per_account' => [
                 'policy' => 'sliding_window',
                 'limit' => 10,

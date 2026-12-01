@@ -38,6 +38,7 @@ use Thelia\Domain\Checkout\Exception\CheckoutPlacementInProgressException;
 use Thelia\Domain\Checkout\Exception\CheckoutRefusedException;
 use Thelia\Domain\Checkout\Exception\GuestCheckoutNotAllowedException;
 use Thelia\Domain\Checkout\Exception\InvalidPaymentException;
+use Thelia\Domain\Checkout\Exception\OrderApprovalRequestedException;
 use Thelia\Domain\Checkout\Service\CheckoutPlacementService;
 use Thelia\Domain\Checkout\Service\ExpressPaymentCheckoutGuard;
 use Thelia\Domain\Order\Exception\BundleLineNotOrderableException;
@@ -111,6 +112,16 @@ final readonly class CheckoutPlacementProcessor implements ProcessorInterface
             ));
         } catch (CheckoutRefusedException $refusal) {
             return $this->refusalResponse($refusal);
+        } catch (OrderApprovalRequestedException $approvalRequested) {
+            // Not a refusal: the company of the buyer sends the order to an approver. The cart is
+            // frozen in the request and emptied, nothing was placed; the client tells the buyer
+            // to wait, and the e-mail of the decision brings them back to pay.
+            return new JsonResponse([
+                'approvalRequestId' => (int) $approvalRequested->request->getId(),
+                'status' => (string) $approvalRequested->request->getStatus(),
+                'expiresAt' => $approvalRequested->request->getExpiresAt()?->format(\DATE_ATOM),
+                'message' => $approvalRequested->getMessage(),
+            ], Response::HTTP_ACCEPTED);
         } catch (CheckoutPlacementInProgressException $inProgress) {
             // 409 and not 202: there is nothing to poll, and the caller is expected to
             // post again — by then the request that holds the placement has an order to
