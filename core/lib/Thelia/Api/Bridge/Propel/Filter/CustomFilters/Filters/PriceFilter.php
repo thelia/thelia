@@ -25,7 +25,6 @@ use Thelia\Api\Resource\FilterValue;
 use Thelia\Domain\Catalog\Product\VisitorPriceReader;
 use Thelia\Domain\Pricing\PriceVisibility\PriceVisibilityResolver;
 use Thelia\Domain\Taxation\TaxEngine\Calculator;
-use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorInterface;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorResolverTrait;
 use Thelia\Domain\Taxation\TaxEngine\TaxEngine;
 use Thelia\Domain\Taxation\TaxEngine\TaxType\FixAmountTaxType;
@@ -316,6 +315,7 @@ final class PriceFilter implements TheliaFilterInterface, TheliaAggregatedFilter
         $calculatorByTaxRule = [];
         $displayed = [];
         $pricedOneByOne = [];
+        $pricedByTaxRule = [];
 
         foreach ($taxRuleIdByProduct as $productId => $taxRuleId) {
             $untaxed = $untaxedByProduct[$productId];
@@ -337,7 +337,16 @@ final class PriceFilter implements TheliaFilterInterface, TheliaAggregatedFilter
                 continue;
             }
 
-            $displayed[$productId] = round((float) $calculator->getTaxedPrice($untaxed), 2);
+            $pricedByTaxRule[$taxRuleId][$productId] = $untaxed;
+        }
+
+        foreach ($pricedByTaxRule as $taxRuleId => $untaxedOfRule) {
+            /** @var Calculator $calculator */
+            $calculator = $calculatorByTaxRule[$taxRuleId];
+
+            foreach ($calculator->getTaxedPrices($untaxedOfRule) as $productId => $taxed) {
+                $displayed[$productId] = round((float) $taxed, 2);
+            }
         }
 
         if ($pricedOneByOne !== []) {
@@ -380,15 +389,15 @@ final class PriceFilter implements TheliaFilterInterface, TheliaAggregatedFilter
     /**
      * One calculator for every product of a tax rule, when nothing in it reads the product: the
      * calculator Thelia ships, and taxes that are a percentage or a fixed amount. It prices each
-     * of them as Product::getTaxedPrice() would, without hydrating nine thousand products to
-     * hand each its own. A calculator a module supplies, or a tax that reads the product (a
+     * of them as Product::getTaxedPrice() would, in one batch, without hydrating nine thousand
+     * products to hand each its own. A calculator a module supplies, or a tax that reads the product (a
      * feature amount, a type a module adds), answers false: those products are priced one by one.
      */
-    private function productIndependentCalculator(TaxRule $taxRule, Country $country): TaxCalculatorInterface|false
+    private function productIndependentCalculator(TaxRule $taxRule, Country $country): Calculator|false
     {
         $calculator = $this->createTaxCalculator();
 
-        if (Calculator::class !== $calculator::class) {
+        if (!$calculator instanceof Calculator || Calculator::class !== $calculator::class) {
             return false;
         }
 

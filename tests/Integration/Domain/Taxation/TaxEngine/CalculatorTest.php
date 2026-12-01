@@ -112,6 +112,26 @@ final class CalculatorTest extends IntegrationTestCase
         self::assertEqualsWithDelta(100.0, $calculator->getUntaxedPrice(121.0), 0.0001);
     }
 
+    public function testABatchIsTaxedAsEachAmountWouldBeOnItsOwn(): void
+    {
+        $country = $this->country();
+        // Two rates of one type: the type service is shared, each tax keeps its own rate.
+        $calculator = (new Calculator())->load(
+            $this->productTaxedBy($country, [
+                1 => [$this->percentTax('10'), $this->percentTax('5')],
+                2 => [$this->percentTax('20'), $this->constantTax('3')],
+            ]),
+            $country,
+        );
+        $untaxed = ['first' => 100.0, 7 => 19.99, 'third' => 0.0];
+
+        $oneByOne = array_map(static fn (float $amount): float => (float) $calculator->getTaxedPrice($amount), $untaxed);
+        $batch = array_map(floatval(...), $calculator->getTaxedPrices($untaxed));
+
+        self::assertSame($oneByOne, $batch);
+        self::assertEqualsWithDelta(141.0, $batch['first'], 0.0001);
+    }
+
     public function testAConstantAmountIsAddedToThePriceAndTakenOffItAgain(): void
     {
         $country = $this->country();
