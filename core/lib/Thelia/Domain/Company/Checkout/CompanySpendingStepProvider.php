@@ -14,32 +14,25 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Company\Checkout;
 
-use Propel\Runtime\Exception\PropelException;
-use Psr\Clock\ClockInterface;
-use Thelia\Domain\Checkout\Service\ExpressCheckoutTotal;
 use Thelia\Domain\Checkout\Service\Step\CheckoutStepProviderInterface;
 use Thelia\Domain\Checkout\Service\Step\CheckoutStepViolationCollectorInterface;
 use Thelia\Domain\Company\Checkout\Exception\CompanyOrderRefusedException;
 use Thelia\Domain\Company\Checkout\Service\CompanySpendingJudge;
-use Thelia\Domain\Company\Checkout\Service\CompanySpendingReader;
-use Thelia\Domain\Company\Checkout\Service\SpendingAmount;
-use Thelia\Domain\Company\Checkout\Service\SpendingPeriod;
 use Thelia\Domain\Company\DTO\CompanyMembership;
 use Thelia\Domain\Company\Service\CompanyMembershipReader;
 use Thelia\Model\Cart;
 
 /**
- * What the company of a buyer lets them order: the company must be active, the role must allow
- * the order, and the order, with what the buyer already ordered over the period, must stay
- * within their limits.
+ * What the company of a buyer lets them order: the company must be active, have a billing
+ * address, and the role must allow the order.
+ *
+ * The limits of the buyer are not refusals here: an order that goes over one of them waits for
+ * an approver of the company ({@see \Thelia\Domain\OrderApproval\Rule\OrderLimitRule},
+ * {@see \Thelia\Domain\OrderApproval\Rule\PeriodLimitRule}), and only the placement, which
+ * writes an order no approver accepted, still refuses it ({@see Service\CompanyPlacementGuard}).
  *
  * A cart whose buyer belongs to no company has nothing to settle here: the step is left out of
- * its tunnel and answers nothing. The placement asks it for every cart whatever is shown, and
- * asks it once more, locked, when it writes the order ({@see Service\CompanyPlacementGuard}).
- *
- * The amount is the total the tunnel charges, postage and gift wrapping included, brought back
- * to the default currency the limits are written in. A cart not priced yet — no carrier, no
- * address — is judged on what does not depend on an amount.
+ * its tunnel and answers nothing.
  */
 final readonly class CompanySpendingStepProvider implements CheckoutStepProviderInterface, CheckoutStepViolationCollectorInterface
 {
@@ -48,9 +41,6 @@ final readonly class CompanySpendingStepProvider implements CheckoutStepProvider
     public function __construct(
         private CompanyMembershipReader $membershipReader,
         private CompanySpendingJudge $judge,
-        private CompanySpendingReader $spending,
-        private ExpressCheckoutTotal $checkoutTotal,
-        private ClockInterface $clock,
     ) {
     }
 
@@ -60,7 +50,7 @@ final readonly class CompanySpendingStepProvider implements CheckoutStepProvider
     }
 
     /**
-     * Next to the delivery, whose postage is part of the amount judged, and before the payment.
+     * Next to the delivery and before the payment.
      */
     public function defaultPosition(): int
     {
@@ -88,26 +78,12 @@ final readonly class CompanySpendingStepProvider implements CheckoutStepProvider
 
     /**
      * @return list<CompanyOrderRefusedException>
-     *
-     * @throws PropelException
      */
     public function collectRefusals(Cart $cart): array
     {
         $membership = $this->membershipOf($cart);
 
-        if (null === $membership) {
-            return [];
-        }
-
-        return $this->judge->refusalsFor(
-            $membership,
-            $this->totalOf($cart),
-            fn (): string => $this->spending->spentSince(
-                $membership->companyId,
-                $membership->customerId,
-                SpendingPeriod::from((string) $membership->period)->startAt($this->clock->now()),
-            ),
-        );
+        return null === $membership ? [] : $this->judge->blockingRefusalsFor($membership);
     }
 
     public function componentName(): ?string
@@ -120,21 +96,5 @@ final readonly class CompanySpendingStepProvider implements CheckoutStepProvider
         $customerId = $cart->getCustomerId();
 
         return null === $customerId ? null : $this->membershipReader->membershipOf((int) $customerId);
-    }
-
-    /**
-     * @throws PropelException
-     */
-    private function totalOf(Cart $cart): ?string
-    {
-        $total = $this->checkoutTotal->of($cart);
-
-        if (null === $total) {
-            return null;
-        }
-
-        $rate = $cart->getCurrency()?->getRate() ?? 1.0;
-
-        return SpendingAmount::fromFloat($total / ($rate > 0 ? $rate : 1.0));
     }
 }

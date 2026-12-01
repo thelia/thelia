@@ -84,13 +84,27 @@ final readonly class CompanyPlacementGuard
     /**
      * Judges the order that was just written, lines included, against the company of its buyer.
      *
+     * An order an approver of the company accepted ($approved) is not judged on the limits of
+     * the buyer again: going over them is what the approval was asked for. What no approver can
+     * lift — a suspended company, a role that lost the permission to order — still refuses it.
+     *
      * @throws CompanyOrderRefusedException
      */
-    public function verify(BuyerPlacementHold $hold, Order $order, ConnectionInterface $connection): void
+    public function verify(BuyerPlacementHold $hold, Order $order, ConnectionInterface $connection, bool $approved = false): void
     {
         $membership = $this->membershipReader->membershipOf($hold->customerId);
 
         if (null === $membership) {
+            return;
+        }
+
+        if ($approved) {
+            $refusals = $this->judge->blockingRefusalsFor($membership);
+
+            if ([] !== $refusals) {
+                throw $refusals[0];
+            }
+
             return;
         }
 

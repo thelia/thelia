@@ -1,0 +1,205 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * This file is part of the Thelia package.
+ * http://www.thelia.net
+ *
+ * (c) OpenStudio <info@thelia.net>
+ *
+ * For the full copyright and license information, please view the LICENSE
+ * file that was distributed with this source code.
+ */
+
+namespace Thelia\Domain\OrderApproval\Service;
+
+use Propel\Runtime\ActiveQuery\Criteria;
+use Propel\Runtime\Connection\ConnectionInterface;
+use Propel\Runtime\Exception\PropelException;
+use Thelia\Domain\OrderApproval\DTO\ApprovedPlacement;
+use Thelia\Domain\OrderApproval\Exception\OrderApprovalAlreadyDecidedException;
+use Thelia\Domain\OrderApproval\OrderApprovalActor;
+use Thelia\Domain\OrderApproval\OrderApprovalEventAction;
+use Thelia\Domain\OrderApproval\OrderApprovalStatus;
+use Thelia\Model\Cart;
+use Thelia\Model\CartItem;
+use Thelia\Model\CartItemQuery;
+use Thelia\Model\Order;
+use Thelia\Model\OrderApprovalRequest;
+use Thelia\Model\OrderApprovalRequestItem;
+use Thelia\Model\OrderApprovalRequestItemQuery;
+use Thelia\Model\OrderApprovalRequestQuery;
+
+/**
+ * What the placement of an order asks about a cart rebuilt from an accepted request.
+ *
+ * A cart that names no request — every cart but those — costs nothing here: the column is read
+ * off the cart already loaded. A cart that names one is still approved while it holds exactly the
+ * frozen lines, at the frozen prices, in the frozen currency, and while the request is accepted
+ * and not ordered yet. Its order is then written in the frozen currency with the frozen taxes,
+ * and claims the request inside its own transaction: a second order of the same request is
+ * refused by the database, whatever the server it runs on.
+ *
+ * A cart the buyer changed since is no longer approved: it loses the request and is ordered
+ * like any other cart, its prices settled again and the limits of the buyer judged again.
+ */
+final readonly class OrderApprovalPlacement
+{
+    public function __construct(private OrderApprovalHistory $history)
+    {
+    }
+
+    /**
+     * @throws PropelException
+     */
+    public function prepare(Cart $cart): ?ApprovedPlacement
+    {
+        if (null === $cart->getOrderApprovalRequestId()) {
+            return null;
+        }
+
+        $request = $this->stillApprovedRequestOf($cart);
+
+        if (null === $request) {
+            $this->release($cart);
+
+            return null;
+        }
+
+        $taxes = [];
+        $items = $this->itemsOf($request);
+
+        foreach ($this->payableLinesOf($cart) as $index => $line) {
+            /** @var list<array{title: string|null, description: string|null, amount: string, promo_amount: string}> $frozen */
+            $frozen = json_decode((string) $items[$index]->getTaxes(), true) ?: [];
+            $taxes[(int) $line->getId()] = $frozen;
+        }
+
+        return new ApprovedPlacement((int) $request->getId(), $request->getCurrency() ?? throw new \LogicException('A request is frozen in a currency.'), $taxes);
+    }
+
+    /**
+     * Whether the cart still holds what its request approved; a cart naming no request is not approved.
+     *
+     * @throws PropelException
+     */
+    public function isStillApproved(Cart $cart): bool
+    {
+        return null !== $cart->getOrderApprovalRequestId() && null !== $this->stillApprovedRequestOf($cart);
+    }
+
+    /**
+     * The cart no longer stands for its request: its prices are settled again from now on.
+     *
+     * @throws PropelException
+     */
+    public function release(Cart $cart, ?ConnectionInterface $connection = null): void
+    {
+        if (null === $cart->getOrderApprovalRequestId()) {
+            return;
+        }
+
+        $cart->setOrderApprovalRequestId(null)->save($connection);
+    }
+
+    /**
+     * Inside the transaction of the order, before its reference is taken: the request is the
+     * order's, once. A second order of the same request — another node, a link used twice — finds
+     * it claimed and is rolled back.
+     *
+     * @throws OrderApprovalAlreadyDecidedException
+     */
+    public function claim(ApprovedPlacement $placement, Order $order, ConnectionInterface $connection): void
+    {
+        $statement = $connection->prepare(
+            'UPDATE order_approval_request SET order_id = :order_id, updated_at = NOW()
+            WHERE id = :id AND order_id IS NULL AND status = :accepted',
+        );
+        $statement->bindValue(':order_id', (int) $order->getId(), \PDO::PARAM_INT);
+        $statement->bindValue(':id', $placement->requestId, \PDO::PARAM_INT);
+        $statement->bindValue(':accepted', OrderApprovalStatus::Accepted->value);
+        $statement->execute();
+
+        if (1 !== $statement->rowCount()) {
+            throw new OrderApprovalAlreadyDecidedException(OrderApprovalStatus::Accepted);
+        }
+
+        $this->history->record($placement->requestId, OrderApprovalEventAction::Ordered, OrderApprovalActor::system(), (string) $order->getId(), $connection);
+    }
+
+    /**
+     * @throws PropelException
+     */
+    private function stillApprovedRequestOf(Cart $cart): ?OrderApprovalRequest
+    {
+        $request = OrderApprovalRequestQuery::create()->findPk((int) $cart->getOrderApprovalRequestId());
+
+        if (null === $request) {
+            return null;
+        }
+
+        $request->reload();
+
+        if (OrderApprovalStatus::Accepted->value !== $request->getStatus()
+            || null !== $request->getOrderId()
+            || (int) $request->getCustomerId() !== (int) $cart->getCustomerId()
+            || (int) $request->getCurrencyId() !== (int) $cart->getCurrencyId()
+        ) {
+            return null;
+        }
+
+        return $this->holdsTheFrozenLines($cart, $this->itemsOf($request)) ? $request : null;
+    }
+
+    /**
+     * @param list<OrderApprovalRequestItem> $items
+     */
+    private function holdsTheFrozenLines(Cart $cart, array $items): bool
+    {
+        $lines = $this->payableLinesOf($cart);
+
+        if (\count($lines) !== \count($items)) {
+            return false;
+        }
+
+        foreach ($lines as $index => $line) {
+            $item = $items[$index];
+
+            if ((int) $line->getProductSaleElementsId() !== (int) $item->getProductSaleElementsId()
+                || abs((float) $line->getQuantity() - (float) $item->getQuantity()) > 1e-9
+                || OrderApprovalAmount::normalize($line->getPrice()) !== OrderApprovalAmount::normalize($item->getPrice())
+                || OrderApprovalAmount::normalize($line->getPromoPrice()) !== OrderApprovalAmount::normalize($item->getPromoPrice())
+                || (int) $line->getPromo() !== (int) $item->getPromo()
+            ) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @return list<OrderApprovalRequestItem>
+     */
+    private function itemsOf(OrderApprovalRequest $request): array
+    {
+        return [...OrderApprovalRequestItemQuery::create()
+            ->filterByOrderApprovalRequestId((int) $request->getId())
+            ->orderByPosition()
+            ->orderById()
+            ->find()];
+    }
+
+    /**
+     * @return list<CartItem>
+     */
+    private function payableLinesOf(Cart $cart): array
+    {
+        return [...CartItemQuery::create()
+            ->filterByCartId((int) $cart->getId())
+            ->filterByIsOffered(1, Criteria::NOT_EQUAL)
+            ->orderById()
+            ->find()];
+    }
+}

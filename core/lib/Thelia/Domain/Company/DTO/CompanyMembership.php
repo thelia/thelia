@@ -17,7 +17,9 @@ namespace Thelia\Domain\Company\DTO;
 /**
  * What a customer is within a company: which one, under which role, with what limits.
  *
- * The limits are DECIMAL strings in the default currency, null for no limit.
+ * The limits are DECIMAL strings in the default currency, null for no limit. The approval
+ * threshold of the company and the "always approve" flag of the buyer say when an order waits
+ * for an approver instead of being paid at once.
  */
 final readonly class CompanyMembership
 {
@@ -34,6 +36,8 @@ final readonly class CompanyMembership
         public ?string $orderLimit,
         public ?string $periodLimit,
         public ?string $period,
+        public ?string $approvalThreshold = null,
+        public bool $approvalAlways = false,
     ) {
     }
 

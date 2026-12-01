@@ -37,6 +37,7 @@ use Thelia\Domain\Checkout\Exception\GuestCheckoutNotAllowedException;
 use Thelia\Domain\Checkout\Exception\InvalidPaymentException;
 use Thelia\Domain\Checkout\Exception\QuoteDeliveryImposedException;
 use Thelia\Domain\Checkout\Exception\QuoteRequiredException;
+use Thelia\Domain\Checkout\Exception\OrderApprovalRequestedException;
 use Thelia\Domain\Customer\Service\CustomerGroupPaymentPolicy;
 use Thelia\Domain\Module\Payment\PaymentCartContext;
 use Thelia\Domain\Order\Exception\CartAlreadyOrderedException;
@@ -44,6 +45,7 @@ use Thelia\Domain\Order\OrderFacade;
 use Thelia\Domain\Order\Service\GuestOrderAccessLimiter;
 use Thelia\Domain\Order\Service\GuestOrderAccessService;
 use Thelia\Domain\Order\Service\OrderFingerprint;
+use Thelia\Domain\OrderApproval\Service\OrderApprovalGate;
 use Thelia\Domain\Payment\DTO\PaymentComposition;
 use Thelia\Domain\Payment\Exception\PaymentCompositionRefusedException;
 use Thelia\Domain\Payment\Exception\StoredMethodPaymentRateLimitedException;
@@ -88,6 +90,7 @@ readonly class CheckoutPaymentService
         private ?QuoteOrderSlot $quoteOrderSlot = null,
         private ?QuoteCartDeliveryGuard $quoteDeliveryGuard = null,
         private ?CartPostageGuard $cartPostageGuard = null,
+        private ?OrderApprovalGate $approvalGate = null,
     ) {
     }
 
@@ -133,6 +136,7 @@ readonly class CheckoutPaymentService
      * @throws CartAlreadyOrderedException             when this very cart was turned into an order by another request
      * @throws QuoteRequiredException                  when the shop only sells through quotes and this cart is no quote
      * @throws QuoteDeliveryImposedException           when the cart of a quote ships with another carrier or to another address than its quote
+     * @throws OrderApprovalRequestedException         when the company of the buyer sends the order to an approver: the cart is frozen in the request and emptied, nothing is placed
      * @throws TheliaProcessException                  when nothing answered ORDER_PAY with an order
      * @throws \Exception
      */
@@ -161,6 +165,10 @@ readonly class CheckoutPaymentService
         // called by those who pay without validating first: the order is never written for one.
         $this->cartGuard->checkLinesAreAvailable($cart);
 
+        // A cart rebuilt from an accepted approval request keeps its frozen prices only while it
+        // holds what was approved: one the buyer changed since is priced again below, like any other.
+        $this->approvalGate?->releaseAChangedCart($cart);
+
         // First of everything that reads an amount: the coupon, the postage the cart carries,
         // the fingerprint, the parts of a split payment and the order itself all start from
         // the lines. A line a group moved since the buyer filled the cart is priced again and
@@ -186,6 +194,12 @@ readonly class CheckoutPaymentService
         if ($unpaidOrder instanceof Order && $this->mayBePresentedAgain($unpaidOrder, $cart, $request, $composition)) {
             return $this->payAgain($unpaidOrder, $cart);
         }
+
+        // The company of the buyer may want an approver to see this order first: the cart, priced
+        // above, is then frozen in an approval request and emptied, and nothing is placed or charged.
+        // Asked after the payment retry above, whose order already exists, and before anything is
+        // cancelled or written.
+        $this->approvalGate?->stopIfApprovalIsRequired($cart);
 
         $this->refuseAStoredMethodPaymentOverTheAllowance($cart, $request->paymentModuleId, $composition);
 

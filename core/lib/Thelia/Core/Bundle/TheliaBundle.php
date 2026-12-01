@@ -35,6 +35,7 @@ use Thelia\Core\DependencyInjection\Compiler\RegisterCouponPass;
 use Thelia\Core\DependencyInjection\Compiler\RegisterFormExtensionPass;
 use Thelia\Core\DependencyInjection\Compiler\RegisterFormPass;
 use Thelia\Core\DependencyInjection\Compiler\RegisterHookListenersPass;
+use Thelia\Core\DependencyInjection\Compiler\RegisterOrderApprovalRulePass;
 use Thelia\Core\DependencyInjection\Compiler\RegisterRouterPass;
 use Thelia\Core\DependencyInjection\Compiler\RegisterSerializerPass;
 use Thelia\Core\DependencyInjection\Compiler\RegisterTemplateTranslationsPass;
@@ -81,6 +82,7 @@ class TheliaBundle extends Bundle
             ->addCompilerPass(new RegisterRouterPass())
             ->addCompilerPass(new RegisterCouponPass())
             ->addCompilerPass(new RegisterCouponConditionPass())
+            ->addCompilerPass(new RegisterOrderApprovalRulePass())
             ->addCompilerPass(new RegisterArchiverPass())
             ->addCompilerPass(new RegisterSerializerPass())
             ->addCompilerPass(new RegisterFormExtensionPass())

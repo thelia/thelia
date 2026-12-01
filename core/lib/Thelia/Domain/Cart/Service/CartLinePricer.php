@@ -134,10 +134,18 @@ final readonly class CartLinePricer
     }
 
     /**
+     * The lines whose price the catalog settles. None for a cart rebuilt from an accepted order
+     * approval request: its lines keep the prices the approver saw, as long as the cart names the
+     * request ({@see \Thelia\Domain\OrderApproval\Service\OrderApprovalPlacement}).
+     *
      * @return list<CartItem>
      */
     private function payableLines(Cart $cart): array
     {
+        if (null !== $cart->getOrderApprovalRequestId()) {
+            return [];
+        }
+
         $lines = [];
 
         foreach ($cart->getCartItems() as $line) {
