@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\OrderApproval;
 
+use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\HttpFoundation\Request;
 use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Domain\Customer\Service\CustomerAnonymizer;
@@ -26,6 +27,7 @@ use Thelia\Domain\OrderApproval\Service\OrderApprovalAdministration;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalCommenter;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalReader;
 use Thelia\Model\AdminLogQuery;
+use Thelia\Model\Event\CustomerEvent;
 use Thelia\Model\OrderApprovalRequestEventQuery;
 
 /**
@@ -116,6 +118,25 @@ final class OrderApprovalAdministrationTest extends OrderApprovalTestCase
 
         $this->expectException(OrderApprovalNotFoundException::class);
         $commenter->comment((int) $request->getId(), $approver, 'Not mine to write');
+    }
+
+    public function testADeletedBuyerLeavesNoAddressNorNameInTheRequests(): void
+    {
+        [$buyer] = $this->buyerAndApprover();
+        $request = $this->submit($this->readyCart($buyer, '300'), $buyer);
+        $this->getService(OrderApprovalCommenter::class)->comment((int) $request->getId(), $buyer, 'For the new office');
+        self::assertNotNull($request->getDeliveryAddress());
+        $buyerId = (int) $buyer->getId();
+
+        $this->dispatcher->dispatch(new CustomerEvent($buyer), TheliaEvents::CUSTOMER_DELETEACCOUNT);
+
+        $this->fresh($request);
+        self::assertNull($request->getCustomerId(), 'The account is gone.');
+        self::assertNull($request->getDeliveryAddress());
+        self::assertNull($request->getInvoiceAddress());
+        self::assertNull($request->getBuyerComment());
+        self::assertSame(0, OrderApprovalRequestEventQuery::create()->filterByOrderApprovalRequestId($request->getId())->filterByActorType(OrderApprovalActor::CUSTOMER)->filterByActorName(null, \Propel\Runtime\ActiveQuery\Criteria::ISNOTNULL)->count(), 'The name of the buyer is gone from the history.');
+        self::assertGreaterThan(0, $buyerId);
     }
 
     public function testAnErasedBuyerLeavesNoAddressNorNameInTheRequests(): void
