@@ -25,6 +25,7 @@ use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Catalog\Stock\StockReservationService;
 use Thelia\Domain\Checkout\Service\ExpressCheckoutTotal;
 use Thelia\Domain\Company\Service\CompanyMembershipReader;
+use Thelia\Domain\Order\Service\GiftWrappingLineFactory;
 use Thelia\Domain\Order\Service\TaxProvider;
 use Thelia\Domain\OrderApproval\Event\OrderApprovalRequestEvent;
 use Thelia\Domain\OrderApproval\OrderApprovalActor;
@@ -62,6 +63,7 @@ final readonly class OrderApprovalSubmitter
         private OrderApprovalRuleEvaluator $evaluator,
         private ExpressCheckoutTotal $checkoutTotal,
         private TaxProvider $taxProvider,
+        private GiftWrappingLineFactory $giftWrappingLineFactory,
         private OrderApprovalHistory $history,
         private OrderApprovalSettings $settings,
         private OrderApprovalNotifier $notifier,
@@ -88,6 +90,7 @@ final readonly class OrderApprovalSubmitter
         $currency = $cart->getCurrency() ?? Currency::getDefaultCurrency();
         $total = $this->checkoutTotal->of($cart);
         $lines = $this->linesOf($cart, $taxedFor?->getCountry(), $locale);
+        $giftWrapping = null === $taxedFor?->getCountry() ? null : $this->giftWrappingLineFactory->freeze($cart, $taxedFor->getCountry(), $taxedFor->getState(), $locale, $cart->isVatExempted());
         $now = $this->clock->now();
 
         $request = (new OrderApprovalRequest())
@@ -109,6 +112,7 @@ final readonly class OrderApprovalSubmitter
             ->setCustomerPaymentMethodId($cart->getCustomerPaymentMethodId())
             ->setGiftWrappingId($cart->getGiftWrappingId())
             ->setGiftMessage($cart->getGiftMessage())
+            ->setGiftWrapping(null === $giftWrapping ? null : json_encode($giftWrapping, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE))
             ->setDeliveryDate($cart->getDeliveryDate())
             ->setDeliverySlotId($cart->getDeliverySlotId())
             ->setExpiresAt($now->modify(\sprintf('+%d days', $this->settings->expiryDays())));

@@ -67,6 +67,23 @@ readonly class GiftWrappingLineFactory
         ConnectionInterface $connection,
         bool $vatExempted = false,
     ): ?OrderProduct {
+        $frozen = $this->freeze($cart, $taxCountry, $taxState, $locale, $vatExempted);
+
+        return null === $frozen ? null : $this->createFrozen($placedOrder, $frozen, $connection);
+    }
+
+    /**
+     * The line the wrapping of the cart would be, as plain data: what an order approval
+     * request keeps, so that the order placed once it is accepted carries the wrapping at the
+     * price and with the taxes the approver saw, whatever the shop changed since. Null when
+     * the cart names no wrapping the shop still offers.
+     *
+     * @return array{code: string, title: string|null, description: string|null, price: string, tax_rule_title: string|null, tax_rule_description: string|null, taxes: list<array{title: string|null, description: string|null, amount: string}>}|null
+     *
+     * @throws PropelException
+     */
+    public function freeze(CartModel $cart, Country $taxCountry, ?State $taxState, string $locale, bool $vatExempted = false): ?array
+    {
         $giftWrapping = $this->giftWrappingProvider->findActive(
             null === $cart->getGiftWrappingId() ? null : (int) $cart->getGiftWrappingId()
         );
@@ -76,36 +93,66 @@ readonly class GiftWrappingLineFactory
         }
 
         $untaxedPrice = (float) $giftWrapping->getPrice();
-        $taxRule = $giftWrapping->getTaxRule();
-        $taxes = $vatExempted ? [] : $this->computeTaxes($taxRule, $taxCountry, $taxState, $untaxedPrice, $locale);
+        $taxes = $vatExempted ? [] : $this->computeTaxes($giftWrapping->getTaxRule(), $taxCountry, $taxState, $untaxedPrice, $locale);
         $taxRuleI18n = $this->translationProvider->getTaxRuleTranslation($locale, (int) $giftWrapping->getTaxRuleId());
 
+        return [
+            'code' => (string) $giftWrapping->getCode(),
+            'title' => $this->giftWrappingProvider->title($giftWrapping, $locale),
+            'description' => $this->giftWrappingProvider->description($giftWrapping, $locale),
+            'price' => (string) $untaxedPrice,
+            'tax_rule_title' => $taxRuleI18n->getTitle(),
+            'tax_rule_description' => $taxRuleI18n->getDescription(),
+            'taxes' => array_map(static fn (OrderProductTax $tax): array => [
+                'title' => $tax->getTitle(),
+                'description' => $tax->getDescription(),
+                'amount' => (string) $tax->getAmount(),
+            ], $taxes),
+        ];
+    }
+
+    /**
+     * Writes the service line and its taxes from what {@see freeze()} answered.
+     *
+     * @param array{code: string, title: string|null, description: string|null, price: string, tax_rule_title: string|null, tax_rule_description: string|null, taxes: list<array{title: string|null, description: string|null, amount: string}>} $frozen
+     *
+     * @throws PropelException
+     */
+    public function createFrozen(ModelOrder $placedOrder, array $frozen, ConnectionInterface $connection): OrderProduct
+    {
         $orderProduct = (new OrderProduct())
             ->setOrderId($placedOrder->getId())
             // No catalogue reference to copy, so the code of the service stands in: an
             // export grouping by reference then groups the wrappings together, which is
             // the reading a merchant wants of them.
-            ->setProductRef((string) $giftWrapping->getCode())
-            ->setProductSaleElementsRef((string) $giftWrapping->getCode())
+            ->setProductRef($frozen['code'])
+            ->setProductSaleElementsRef($frozen['code'])
             ->setProductSaleElementsId(null)
-            ->setTitle($this->giftWrappingProvider->title($giftWrapping, $locale))
-            ->setDescription($this->giftWrappingProvider->description($giftWrapping, $locale))
+            ->setTitle($frozen['title'])
+            ->setDescription($frozen['description'])
             ->setQuantity(1)
-            ->setPrice((string) $untaxedPrice)
+            ->setPrice($frozen['price'])
             ->setPromoPrice('0.000000')
             ->setWasNew(0)
             ->setWasInPromo(0)
             ->setVirtual(0)
             ->setIsOffered(0)
-            ->setTaxRuleTitle($taxRuleI18n->getTitle())
-            ->setTaxRuleDescription($taxRuleI18n->getDescription())
+            ->setTaxRuleTitle($frozen['tax_rule_title'])
+            ->setTaxRuleDescription($frozen['tax_rule_description'])
             ->setLineType(OrderProduct::LINE_TYPE_SERVICE);
 
         $orderProduct->save($connection);
 
-        foreach ($taxes as $tax) {
-            $tax->setOrderProductId($orderProduct->getId());
-            $tax->save($connection);
+        foreach ($frozen['taxes'] as $tax) {
+            // The line is never in promotion, and the column is not nullable: the promo
+            // amount mirrors the plain one so a reader taking either reads the same tax.
+            (new OrderProductTax())
+                ->setOrderProductId($orderProduct->getId())
+                ->setTitle((string) $tax['title'])
+                ->setDescription($tax['description'])
+                ->setAmount($tax['amount'])
+                ->setPromoAmount($tax['amount'])
+                ->save($connection);
         }
 
         return $orderProduct;

@@ -58,6 +58,9 @@ abstract class OrderApprovalTestCase extends OrderCompanyTestCase
 
     private ?Country $servedCountry = null;
 
+    /** What the carrier quotes for any cart, taxes included. */
+    protected float $carrierPostage = 0.0;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -97,13 +100,13 @@ abstract class OrderApprovalTestCase extends OrderCompanyTestCase
     /**
      * A cart ready to be paid: a carrier serving the country of its addresses, a payment module.
      */
-    protected function readyCart(Customer $buyer, string $price, ?Currency $currency = null): Cart
+    protected function readyCart(Customer $buyer, string $price, ?Currency $currency = null, string $postage = '0'): Cart
     {
         $country = $this->servedCountry();
         $delivery = ModuleQuery::create()->findOneByCode('CustomDelivery') ?? throw new \RuntimeException('No delivery module installed.');
         $payment = ModuleQuery::create()->findOneByCode('Cheque') ?? throw new \RuntimeException('No payment module installed.');
 
-        $cart = $this->cartOf($buyer, $price, currency: $currency);
+        $cart = $this->cartOf($buyer, $price, postage: $postage, currency: $currency);
         $cart
             ->setAddressDeliveryId($this->fixtures->cartAddress(null, $country)->getId())
             ->setAddressInvoiceId($this->fixtures->cartAddress(null, $country)->getId())
@@ -210,9 +213,9 @@ abstract class OrderApprovalTestCase extends OrderCompanyTestCase
         (new CountryArea())->setAreaId($area->getId())->setCountryId($country->getId())->save($this->getPropelConnection());
         (new AreaDeliveryModule())->setAreaId($area->getId())->setDeliveryModuleId($delivery->getId())->save($this->getPropelConnection());
 
-        $this->listen(TheliaEvents::MODULE_DELIVERY_GET_POSTAGE, static function (DeliveryPostageEvent $event): void {
+        $this->listen(TheliaEvents::MODULE_DELIVERY_GET_POSTAGE, function (DeliveryPostageEvent $event): void {
             $event->setValidModule(true);
-            $event->setPostage(new OrderPostage(0.0, 0.0, 'VAT'));
+            $event->setPostage(new OrderPostage($this->carrierPostage, 0.0, 'VAT'));
             $event->stopPropagation();
         }, 512);
         $this->listen(TheliaEvents::MODULE_PAYMENT_IS_VALID, static function (IsValidPaymentEvent $event): void {

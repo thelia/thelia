@@ -1423,6 +1423,7 @@ SET @statement := IF(@create_table, 'CREATE TABLE `order_approval_request`
     `customer_payment_method_id` INTEGER COMMENT \'the stored payment method the cart named, a plain column\',
     `gift_wrapping_id` INTEGER COMMENT \'the gift wrapping the cart named, a plain column\',
     `gift_message` TEXT,
+    `gift_wrapping` TEXT COMMENT \'JSON copy of the gift wrapping line as frozen: code, title, description, price without taxes, tax rule, taxes\',
     `delivery_date` DATE,
     `delivery_slot_id` INTEGER COMMENT \'the delivery slot the cart named, a plain column\',
     `expires_at` DATETIME NOT NULL COMMENT \'a pending request is expired from this moment on, whether or not the expiry command ran\',
@@ -1488,6 +1489,12 @@ SET @statement := IF(@create_table, 'CREATE TABLE `order_approval_request`
 PREPARE create_table_statement FROM @statement;
 EXECUTE create_table_statement;
 DEALLOCATE PREPARE create_table_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_approval_request' AND `COLUMN_NAME` = 'gift_wrapping');
+SET @statement := IF(@add_column, 'ALTER TABLE `order_approval_request` ADD COLUMN `gift_wrapping` TEXT COMMENT ''JSON copy of the gift wrapping line as frozen: code, title, description, price without taxes, tax rule, taxes'' AFTER `gift_message`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
 
 SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_approval_request_item');
 SET @statement := IF(@create_table, 'CREATE TABLE `order_approval_request_item`

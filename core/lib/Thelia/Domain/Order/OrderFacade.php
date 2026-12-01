@@ -245,6 +245,14 @@ readonly class OrderFacade
 
             $placedOrder = $this->orderFactory->createFromSessionOrder($sessionOrder, $currency, $lang, $cart, $customer);
 
+            // The postage the approver saw, whatever the carrier quotes for the cart now.
+            if (null !== $approved) {
+                $placedOrder
+                    ->setPostage($approved->postage)
+                    ->setPostageTax($approved->postageTax)
+                    ->setPostageTaxRuleTitle($approved->postageTaxRuleTitle);
+            }
+
             // Decided once, here, on the cart that is being turned into an order,
             // and never asked again afterwards: from now on the answer is the
             // vat_exempted the billing address was frozen with.
@@ -430,15 +438,22 @@ readonly class OrderFacade
             // the service the shop is selling beside them. Nothing is written when the
             // buyer picked no wrapping, which is every order placed on a shop that offers
             // none — those orders are byte for byte the orders they were before.
-            $this->giftWrappingLineFactory->createFor(
-                $placedOrder,
-                $cart,
-                $taxCountry,
-                OrderAddressQuery::create()->findPk($placedOrder->getDeliveryOrderAddressId())?->getState(),
-                (string) $lang->getLocale(),
-                $connection,
-                $vatExempted,
-            );
+            // An approved cart is wrapped as it was frozen, or not at all when it was not.
+            if (null !== $approved) {
+                if (null !== $approved->giftWrapping) {
+                    $this->giftWrappingLineFactory->createFrozen($placedOrder, $approved->giftWrapping, $connection);
+                }
+            } else {
+                $this->giftWrappingLineFactory->createFor(
+                    $placedOrder,
+                    $cart,
+                    $taxCountry,
+                    OrderAddressQuery::create()->findPk($placedOrder->getDeliveryOrderAddressId())?->getState(),
+                    (string) $lang->getLocale(),
+                    $connection,
+                    $vatExempted,
+                );
+            }
 
             // The order is whole: judged on its own amount and on what the buyer ordered before it
             // over the period. A refusal rolls everything back, before the slot is taken.

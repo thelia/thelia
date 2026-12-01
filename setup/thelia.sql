@@ -1147,6 +1147,7 @@ CREATE TABLE `order_approval_request`
     `customer_payment_method_id` INTEGER COMMENT 'the stored payment method the cart named, a plain column',
     `gift_wrapping_id` INTEGER COMMENT 'the gift wrapping the cart named, a plain column',
     `gift_message` TEXT,
+    `gift_wrapping` TEXT COMMENT 'JSON copy of the gift wrapping line as frozen: code, title, description, price without taxes, tax rule, taxes',
     `delivery_date` DATE,
     `delivery_slot_id` INTEGER COMMENT 'the delivery slot the cart named, a plain column',
     `expires_at` DATETIME NOT NULL COMMENT 'a pending request is expired from this moment on, whether or not the expiry command ran',
