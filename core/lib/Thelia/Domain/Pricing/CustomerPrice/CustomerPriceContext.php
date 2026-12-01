@@ -273,7 +273,7 @@ final class CustomerPriceContext implements CustomerPriceContextInterface, Reset
         $currencyId = (int) $currency->getId();
         $customerRate = $this->customerDiscountRate->rateOf($customer);
 
-        $basePrices = $this->basePriceLoader->load($productSaleElementsIds);
+        $basePrices = $this->basePriceLoader->load($productSaleElementsIds, $currencyId);
         $groupPrices = $groupsHavePrices
             ? $this->customerGroupPriceLoader->load($productSaleElementsIds, $groupId, $currency)
             : [];

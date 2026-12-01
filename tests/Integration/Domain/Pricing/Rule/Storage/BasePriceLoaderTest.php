@@ -109,6 +109,25 @@ final class BasePriceLoaderTest extends ActionIntegrationTestCase
         }
     }
 
+    public function testAReaderNamingItsCurrencyGetsThatCurrencyAloneAtTheSamePrice(): void
+    {
+        $typed = $this->factory->currency(['code' => 'XTS', 'symbol' => 'X', 'rate' => 3.0, 'visible' => 1]);
+        $converted = $this->factory->currency(['code' => 'XTT', 'symbol' => 'Y', 'rate' => 2.0, 'visible' => 0]);
+        $pse = $this->defaultPseFor($this->catalogProduct());
+        $this->factory->productPrice($pse, $typed, ['price' => '150.000000', 'promoPrice' => '120.000000']);
+
+        $everyCurrency = $this->loader->load([$pse->getId()])[$pse->getId()];
+
+        foreach ([$typed, $converted] as $currency) {
+            $currencyId = (int) $currency->getId();
+            $oneCurrency = $this->loader->load([$pse->getId()], $currencyId)[$pse->getId()];
+
+            self::assertSame([$currencyId], array_keys($oneCurrency->untaxedPriceByCurrencyId));
+            self::assertSame($everyCurrency->in($currencyId), $oneCurrency->in($currencyId));
+            self::assertSame($everyCurrency->promoIn($currencyId), $oneCurrency->promoIn($currencyId));
+        }
+    }
+
     public function testAnIdThatIsNotAnIntegerNeverWidensTheStatement(): void
     {
         $pse = $this->defaultPseFor($this->catalogProduct());
