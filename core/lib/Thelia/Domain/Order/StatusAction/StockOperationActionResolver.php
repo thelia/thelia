@@ -22,6 +22,7 @@ use Thelia\Domain\Order\StatusAction\Effect\AdjustStockAction;
 use Thelia\Model\ModuleQuery;
 use Thelia\Model\Order;
 use Thelia\Model\OrderStatus;
+use Thelia\Model\OrderStatusAction;
 
 /**
  * Finds the stock action that decides the stock operation of a status change: the first
@@ -70,7 +71,7 @@ final readonly class StockOperationActionResolver
         // Read once, and only when an action carries a limit.
         $activeModuleCodes = null;
 
-        foreach ($this->runner->actionsFor($previousStatusId, $newStatusId) as $action) {
+        foreach ($this->inDecisionOrder($this->runner->actionsFor($previousStatusId, $newStatusId), $newStatusId) as $action) {
             if (AdjustStockAction::getType() !== $action->getActionType()) {
                 continue;
             }
@@ -97,6 +98,25 @@ final readonly class StockOperationActionResolver
         }
 
         return new StockActionResolution(null, $refusedPayloads);
+    }
+
+    /**
+     * The actions of the status the order moves to come before those of the canonical status
+     * it stands for, each in position order: a merchant who sets a stock action on "Canceled
+     * by the customer" means it for that status, whatever the action of "Canceled" says.
+     *
+     * @param list<OrderStatusAction> $actions
+     *
+     * @return list<OrderStatusAction>
+     */
+    private function inDecisionOrder(array $actions, int $newStatusId): array
+    {
+        usort(
+            $actions,
+            static fn (OrderStatusAction $first, OrderStatusAction $second): int => (int) ($newStatusId !== $first->getToStatusId()) <=> (int) ($newStatusId !== $second->getToStatusId()),
+        );
+
+        return $actions;
     }
 
     /**
