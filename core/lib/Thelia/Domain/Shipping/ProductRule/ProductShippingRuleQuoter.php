@@ -102,11 +102,11 @@ final readonly class ProductShippingRuleQuoter
      *
      * @return list<DeliveryModuleOption>
      */
-    public function quoteOptions(Module $module, Cart $cart, Country $country, callable $askCarrier): array
+    public function quoteOptions(Module $module, Cart $cart, Country $country, callable $askCarrier, ?State $state = null): array
     {
         $options = $this->quoteOptionsWithProductRules($module, $cart, $country, $askCarrier);
 
-        if (true === $this->tradeTermsFreeShipping?->appliesTo($cart, $country, null)) {
+        if (true === $this->tradeTermsFreeShipping?->appliesTo($cart, $country, $state)) {
             foreach ($options as $option) {
                 if ($option instanceof DeliveryModuleOption && null !== $option->getPostage()) {
                     $option->setPostage(0.0)->setPostageTax(0.0)->setPostageUntaxed(0.0);
