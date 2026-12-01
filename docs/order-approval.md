@@ -28,6 +28,7 @@ erDiagram
         decimal total_amount_default_currency
         text delivery_address "JSON copy of the cart address"
         text invoice_address "JSON copy of the cart address"
+        text gift_wrapping "JSON copy of the wrapping line: price, tax rule, taxes"
         datetime expires_at
         datetime reminded_at
         datetime decided_at
@@ -104,8 +105,8 @@ customer without a company costs nothing: the evaluator answers on the membershi
 
 When a rule triggers, `OrderApprovalRequestedException` (a `CheckoutException`, code `order-approval-requested`, detail
 `approvalRequestId`) tells the caller that nothing was placed. A theme sends the buyer to the page that explains the wait;
-a theme that does not know about approvals shows the message. The front API answers `202 Accepted` with
-`approvalRequestId`, `status`, `expiresAt` and `message`.
+a theme that does not know about approvals shows the message. The front API and the express confirmation route answer
+`202 Accepted` with `approvalRequestId`, `status`, `expiresAt` and `message`; the express module is told nothing was placed.
 
 The freeze copies the lines (offered lines left out), their taxes as the order would compute them, the total, the
 currency, the addresses, the carrier, the payment module and the delivery choices, then empties the cart and gives back
@@ -155,7 +156,8 @@ else. Any fault — altered, expired, another buyer's request, a request not acc
 
 The cart is rebuilt once: followed again, the link hands back the same cart while it still holds what was approved. Its
 lines keep the frozen prices (`CartLinePricer` leaves a cart naming a request alone) and the rules are not asked again.
-The order is written in the currency of the request with the frozen taxes of each line, and claims the request inside its
+The order is written in the currency of the request with the frozen taxes of each line, the frozen postage (whatever the
+carrier quotes for the rebuilt cart) and the frozen gift wrapping line, and claims the request inside its
 own transaction (`order_id` set only while empty): a second order of the same request is rolled back, whatever the server.
 A cart the buyer changed since loses its request and is priced and judged like any other.
 
@@ -203,7 +205,7 @@ cancelled) carry an `OrderApprovalRequestEvent` (request, action, actor), sent o
 
 ## Personal data
 
-The export of a buyer lists their requests. The anonymization empties the copies of the addresses and the comment of the
+The export of a buyer lists their requests. The anonymization, and the deletion of the account, empty the copies of the addresses and the comment of the
 buyer, and the name of the buyer in the history of every request; the amounts and lines stay, for the company.
 
 ## Tests
