@@ -112,7 +112,7 @@ class RulePreviewService
             return [];
         }
 
-        $basePrices = $this->basePriceLoader->load($productSaleElementsIds);
+        $basePrices = $this->basePriceLoader->load($productSaleElementsIds, (int) $currency->getId());
         $taxCalculators = $this->taxCalculatorLoader->forProducts(array_map(
             static fn (BasePrices $prices): int => $prices->productId,
             $basePrices,
