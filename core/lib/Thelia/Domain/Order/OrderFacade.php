@@ -56,6 +56,7 @@ use Thelia\Domain\Order\Service\TaxProvider;
 use Thelia\Domain\Order\Service\TranslationProvider;
 use Thelia\Domain\Order\Service\VirtualProductContext;
 use Thelia\Domain\Order\Service\VirtualProductHandler;
+use Thelia\Domain\OrderApproval\Service\OrderApprovalPlacement;
 use Thelia\Domain\Payment\Enum\OrderPaymentPartState;
 use Thelia\Domain\Payment\Exception\PaymentCompositionRefusedException;
 use Thelia\Domain\Payment\OrderPaymentComposer;
@@ -116,6 +117,7 @@ readonly class OrderFacade
         private ?StockLevelAnnouncer $stockLevelAnnouncer = null,
         private ?CompanyPlacementGuard $companyPlacement = null,
         private ?CompanyBillingAddressImposer $companyBillingAddress = null,
+        private ?OrderApprovalPlacement $approvalPlacement = null,
     ) {
         // A facade built without them sells as a shop that does not reserve its stock.
         $this->sellableStock = $sellableStock ?? new SellableStock(new NoReservedQuantity(), new SaleUnitAvailableStock($saleUnitContext, $saleUnitStockResolver));
@@ -183,6 +185,15 @@ readonly class OrderFacade
         // The buyer of a company, when the order is placed for them at the keyboard (the same
         // placements that freeze consent answers): their limits are judged inside the transaction.
         $companyBuyer = $recordConsentAnswers ? $this->companyPlacement?->prepare($customer) : null;
+
+        // A cart rebuilt from an accepted approval request is ordered as it was approved: in the
+        // currency it was frozen in, with the taxes frozen for its lines. Read off the cart: any
+        // other cart costs nothing here.
+        $approved = $this->approvalPlacement?->prepare($cart);
+
+        if (null !== $approved) {
+            $currency = $approved->currency;
+        }
 
         $connection = $this->orderTransactionManager->begin();
 
@@ -336,7 +347,7 @@ readonly class OrderFacade
                 // lines worth zero: the totals are read back from those rows, so their
                 // absence is what keeps the amounts as invoiced once the buyer's number
                 // is revoked or the shop turns the setting off.
-                $taxDetails = $vatExempted ? [] : $this->taxProvider->computeTaxesForCartItem(
+                $taxDetails = $vatExempted ? [] : $approved?->taxesOf($cartItem) ?? $this->taxProvider->computeTaxesForCartItem(
                     $product,
                     $taxCountry,
                     (float) $cartItem->getPrice(),
@@ -408,7 +419,7 @@ readonly class OrderFacade
             // The order is whole: judged on its own amount and on what the buyer ordered before it
             // over the period. A refusal rolls everything back, before the slot is taken.
             if (null !== $companyBuyer) {
-                $this->companyPlacement->verify($companyBuyer, $placedOrder, $connection);
+                $this->companyPlacement->verify($companyBuyer, $placedOrder, $connection, null !== $approved);
             }
 
             // The place in the delivery slot, taken by a conditional update like the stock
@@ -424,6 +435,11 @@ readonly class OrderFacade
             }
 
             $this->persistPaymentParts($placedOrder, $cart, $connection);
+
+            // The approved request is this order's, once: a second order of it is rolled back here.
+            if (null !== $approved) {
+                $this->approvalPlacement?->claim($approved, $placedOrder, $connection);
+            }
 
             // Allocate the ref from the gapless sequence as the very last
             // operation: the counter lock is only held for the commit window,

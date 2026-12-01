@@ -1,0 +1,282 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * This file is part of the Thelia package.
+ * http://www.thelia.net
+ *
+ * (c) OpenStudio <info@thelia.net>
+ *
+ * For the full copyright and license information, please view the LICENSE
+ * file that was distributed with this source code.
+ */
+
+namespace Thelia\Domain\OrderApproval\Service;
+
+use Propel\Runtime\ActiveQuery\Criteria;
+use Propel\Runtime\Connection\ConnectionInterface;
+use Propel\Runtime\Exception\PropelException;
+use Propel\Runtime\Map\TableMap;
+use Propel\Runtime\Propel;
+use Psr\Clock\ClockInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Thelia\Core\Event\TheliaEvents;
+use Thelia\Domain\Catalog\Stock\StockReservationService;
+use Thelia\Domain\Checkout\Service\ExpressCheckoutTotal;
+use Thelia\Domain\Company\Service\CompanyMembershipReader;
+use Thelia\Domain\Order\Service\TaxProvider;
+use Thelia\Domain\OrderApproval\Event\OrderApprovalRequestEvent;
+use Thelia\Domain\OrderApproval\OrderApprovalActor;
+use Thelia\Domain\OrderApproval\OrderApprovalEventAction;
+use Thelia\Domain\OrderApproval\OrderApprovalSettings;
+use Thelia\Domain\OrderApproval\OrderApprovalStatus;
+use Thelia\Domain\OrderApproval\Rule\OrderApprovalTrigger;
+use Thelia\Model\Cart;
+use Thelia\Model\CartAddress;
+use Thelia\Model\CartItem;
+use Thelia\Model\CartItemQuery;
+use Thelia\Model\Country;
+use Thelia\Model\Currency;
+use Thelia\Model\Map\OrderApprovalRequestTableMap;
+use Thelia\Model\OrderApprovalRequest;
+use Thelia\Model\OrderProductTax;
+use Thelia\Model\ProductI18nQuery;
+
+/**
+ * Freezes the cart of a buyer in an approval request and empties the cart.
+ *
+ * The request keeps what the order would be: the lines with their prices and their taxes, the
+ * total, the currency, a copy of the addresses, the carrier, the payment module and the delivery
+ * choices. Written in one transaction with the emptying of the cart, so that a cart is never both
+ * frozen and still holding its lines, nor emptied for nothing. The lines are read in one statement
+ * and written in one statement; the stock the cart held is given back, as the stock is not held
+ * while the request waits.
+ *
+ * Works without a session: the front API and the command line freeze a cart the same way.
+ */
+final readonly class OrderApprovalSubmitter
+{
+    public function __construct(
+        private CompanyMembershipReader $membershipReader,
+        private OrderApprovalRuleEvaluator $evaluator,
+        private ExpressCheckoutTotal $checkoutTotal,
+        private TaxProvider $taxProvider,
+        private OrderApprovalHistory $history,
+        private OrderApprovalSettings $settings,
+        private OrderApprovalNotifier $notifier,
+        private EventDispatcherInterface $dispatcher,
+        private ClockInterface $clock,
+        private ?StockReservationService $stockReservation = null,
+    ) {
+    }
+
+    /**
+     * @param list<OrderApprovalTrigger> $triggers why the order waits, as the rules answered
+     *
+     * @throws PropelException
+     * @throws \Throwable      nothing is written when the freeze fails
+     */
+    public function submit(Cart $cart, array $triggers): OrderApprovalRequest
+    {
+        $customer = $cart->getCustomer() ?? throw new \LogicException('Only the cart of a customer is submitted for approval.');
+        $membership = $this->membershipReader->membershipOf($customer)
+            ?? throw new \LogicException('Only the cart of a buyer of a company is submitted for approval.');
+
+        $locale = $customer->getCustomerLang()->getLocale();
+        $taxedFor = $this->checkoutTotal->addressTheCartIsTaxedFor($cart);
+        $currency = $cart->getCurrency() ?? Currency::getDefaultCurrency();
+        $total = $this->checkoutTotal->of($cart);
+        $lines = $this->linesOf($cart, $taxedFor?->getCountry(), $locale);
+        $now = $this->clock->now();
+
+        $request = (new OrderApprovalRequest())
+            ->setCompanyId($membership->companyId)
+            ->setCustomerId((int) $customer->getId())
+            ->setStatus(OrderApprovalStatus::Pending->value)
+            ->setTriggerReasons(json_encode(array_map(static fn (OrderApprovalTrigger $trigger): array => $trigger->toArray(), $triggers), \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE))
+            ->setCurrencyId((int) $currency->getId())
+            ->setTotalAmount(null === $total ? OrderApprovalAmount::ZERO : OrderApprovalAmount::fromFloat($total))
+            ->setTotalAmountDefaultCurrency($this->evaluator->totalInDefaultCurrency($cart) ?? OrderApprovalAmount::ZERO)
+            ->setPostage(OrderApprovalAmount::normalize($cart->getPostage()))
+            ->setPostageTax(OrderApprovalAmount::normalize($cart->getPostageTax()))
+            ->setPostageTaxRuleTitle($cart->getPostageTaxRuleTitle())
+            ->setDiscount(OrderApprovalAmount::normalize($cart->getDiscount()))
+            ->setDeliveryAddress(self::snapshot($cart->getCartAddressRelatedByAddressDeliveryId()))
+            ->setInvoiceAddress(self::snapshot($cart->getCartAddressRelatedByAddressInvoiceId()))
+            ->setDeliveryModuleId($cart->getDeliveryModuleId())
+            ->setPaymentModuleId($cart->getPaymentModuleId())
+            ->setCustomerPaymentMethodId($cart->getCustomerPaymentMethodId())
+            ->setGiftWrappingId($cart->getGiftWrappingId())
+            ->setGiftMessage($cart->getGiftMessage())
+            ->setDeliveryDate($cart->getDeliveryDate())
+            ->setDeliverySlotId($cart->getDeliverySlotId())
+            ->setExpiresAt($now->modify(\sprintf('+%d days', $this->settings->expiryDays())));
+
+        $connection = Propel::getWriteConnection(OrderApprovalRequestTableMap::DATABASE_NAME);
+        $connection->beginTransaction();
+
+        try {
+            $request->save($connection);
+            $this->insertLines((int) $request->getId(), $lines, $connection);
+            $this->history->record((int) $request->getId(), OrderApprovalEventAction::Created, OrderApprovalActor::customer($customer), null, $connection);
+            $this->emptyTheCart($cart, $connection);
+
+            $connection->commit();
+        } catch (\Throwable $throwable) {
+            $connection->rollBack();
+
+            throw $throwable;
+        }
+
+        $cart->clearCartItems();
+
+        $this->dispatcher->dispatch(
+            new OrderApprovalRequestEvent($request, OrderApprovalEventAction::Created, OrderApprovalActor::customer($customer)),
+            TheliaEvents::ORDER_APPROVAL_CREATE,
+        );
+        $this->notifier->requestToApprovers($request);
+
+        return $request;
+    }
+
+    /**
+     * The copy of an address of the cart a request keeps, as JSON, without its identifiers.
+     */
+    public static function snapshot(?CartAddress $address): ?string
+    {
+        if (null === $address) {
+            return null;
+        }
+
+        $fields = $address->toArray(TableMap::TYPE_FIELDNAME);
+        unset($fields['id'], $fields['created_at'], $fields['updated_at']);
+
+        foreach ($fields as $name => $value) {
+            if ($value instanceof \DateTimeInterface) {
+                $fields[$name] = $value->format('Y-m-d H:i:s');
+            }
+        }
+
+        return json_encode($fields, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * The lines the buyer pays for, in the order of the cart. A line a coupon offers is left out:
+     * it is the coupon's, and is offered again when the coupon applies to the rebuilt cart.
+     *
+     * @return list<array<string, int|float|string|null>>
+     *
+     * @throws PropelException
+     */
+    private function linesOf(Cart $cart, ?Country $taxCountry, string $locale): array
+    {
+        /** @var list<CartItem> $items */
+        $items = [...CartItemQuery::create()
+            ->filterByCartId((int) $cart->getId())
+            ->filterByIsOffered(1, Criteria::NOT_EQUAL)
+            ->joinWithProduct()
+            ->joinWithProductSaleElements()
+            ->orderById()
+            ->find()];
+
+        $titles = [];
+
+        /** @var array{Id: int|string, Title: string|null} $row */
+        foreach (ProductI18nQuery::create()
+            ->filterById(array_map(static fn (CartItem $item): int => (int) $item->getProductId(), $items))
+            ->filterByLocale($locale)
+            ->select(['Id', 'Title'])
+            ->find() as $row) {
+            $titles[(int) $row['Id']] = $row['Title'];
+        }
+
+        $vatExempted = $cart->isVatExempted();
+        $lines = [];
+
+        foreach ($items as $position => $item) {
+            $product = $item->getProduct();
+            $promo = 1 === (int) $item->getPromo();
+            $price = OrderApprovalAmount::normalize($item->getPrice());
+            $promoPrice = OrderApprovalAmount::normalize($item->getPromoPrice());
+            $taxes = [];
+
+            if (!$vatExempted && null !== $taxCountry) {
+                /** @var OrderProductTax $tax */
+                foreach ($this->taxProvider->computeTaxesForCartItem($product, $taxCountry, (float) $price, (float) $promoPrice, $locale) ?? [] as $tax) {
+                    $taxes[] = [
+                        'title' => $tax->getTitle(),
+                        'description' => $tax->getDescription(),
+                        'amount' => OrderApprovalAmount::normalize($tax->getAmount()),
+                        'promo_amount' => OrderApprovalAmount::normalize($tax->getPromoAmount()),
+                    ];
+                }
+            }
+
+            $taxed = OrderApprovalAmount::add(
+                $promo ? $promoPrice : $price,
+                ...array_map(static fn (array $tax): string => $promo ? $tax['promo_amount'] : $tax['amount'], $taxes),
+            );
+
+            $lines[] = [
+                'product_id' => (int) $item->getProductId(),
+                'product_sale_elements_id' => (int) $item->getProductSaleElementsId(),
+                'product_ref' => $product->getRef(),
+                'product_sale_elements_ref' => $item->getProductSaleElements()?->getRef(),
+                'title' => mb_substr((string) ($titles[(int) $item->getProductId()] ?? $product->getRef()), 0, 255),
+                'quantity' => (float) $item->getQuantity(),
+                'price' => $price,
+                'promo_price' => $promoPrice,
+                'promo' => $promo ? 1 : 0,
+                'taxed_price' => $taxed,
+                'taxes' => json_encode($taxes, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE),
+                'bundle_composition' => $item->getBundleComposition(),
+                'price_list_id' => $item->getPriceListId(),
+                'subscription_plan_id' => $item->getSubscriptionPlanId(),
+                'position' => $position,
+            ];
+        }
+
+        return $lines;
+    }
+
+    /**
+     * @param list<array<string, int|float|string|null>> $lines
+     */
+    private function insertLines(int $requestId, array $lines, ConnectionInterface $connection): void
+    {
+        if ([] === $lines) {
+            return;
+        }
+
+        $columns = ['order_approval_request_id', ...array_keys($lines[0])];
+        $row = '('.implode(', ', array_fill(0, \count($columns), '?')).')';
+        $statement = $connection->prepare(
+            'INSERT INTO order_approval_request_item ('.implode(', ', $columns).') VALUES '.implode(', ', array_fill(0, \count($lines), $row)),
+        );
+
+        $values = [];
+
+        foreach ($lines as $line) {
+            $values[] = $requestId;
+
+            foreach ($line as $value) {
+                $values[] = $value;
+            }
+        }
+
+        $statement->execute($values);
+    }
+
+    /**
+     * The cart is free again: no line, no discount, and the stock it held handed back.
+     */
+    private function emptyTheCart(Cart $cart, ConnectionInterface $connection): void
+    {
+        $this->stockReservation?->releaseCart((int) $cart->getId(), $connection);
+
+        CartItemQuery::create()->filterByCartId((int) $cart->getId())->delete($connection);
+
+        $cart->setDiscount('0')->save($connection);
+    }
+}
