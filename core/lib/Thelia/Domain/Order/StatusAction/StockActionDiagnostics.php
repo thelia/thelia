@@ -157,9 +157,11 @@ final readonly class StockActionDiagnostics
      */
     private function covers(OrderStatusAction $earlier, array $earlierPayload, OrderStatusAction $later, array $laterPayload): bool
     {
-        // The later action is read for a change into its status, which also reads the actions of
-        // the canonical status it is equivalent to; same for the status a transition comes from.
-        if (!\in_array($earlier->getToStatusId(), $this->catalog->equivalentIds((int) $later->getToStatusId()), true)) {
+        // For a change into its status, the later action is read before those of the canonical
+        // status that status stands for (StockOperationActionResolver): only an earlier action
+        // of the same status can win over it. The status a transition comes from may be an
+        // equivalent one.
+        if ($earlier->getToStatusId() !== $later->getToStatusId()) {
             return false;
         }
 
