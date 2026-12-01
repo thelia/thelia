@@ -19,9 +19,11 @@ use Thelia\Core\Event\Payment\IsValidPaymentEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Checkout\DTO\CheckoutPlacementRequest;
 use Thelia\Domain\Checkout\Exception\CheckoutRefusedException;
+use Thelia\Domain\Checkout\Exception\OrderApprovalRequestedException;
 use Thelia\Domain\Checkout\Service\CheckoutPlacementService;
 use Thelia\Domain\Checkout\Service\ConsentProvider;
 use Thelia\Domain\Company\Checkout\CompanySpendingStepProvider;
+use Thelia\Domain\OrderApproval\Service\OrderApprovalReader;
 use Thelia\Model\Area;
 use Thelia\Model\AreaDeliveryModule;
 use Thelia\Model\Cart;
@@ -115,7 +117,7 @@ final class OrderSpendingCheckoutTest extends OrderCompanyTestCase
         self::assertNull(OrderQuery::create()->filterByCartId($cart->getId())->findOne(), 'Nothing was written for the cart.');
     }
 
-    public function testACartOverTheLimitIsRefusedByTheCheckoutBeforeAnythingIsWritten(): void
+    public function testACartOverTheLimitIsSentToAnApproverAndNothingIsPlaced(): void
     {
         [$buyer, $company] = $this->limitedBuyer();
         $this->orderInTheBooks($buyer, $company, '1800');
@@ -123,9 +125,12 @@ final class OrderSpendingCheckoutTest extends OrderCompanyTestCase
 
         try {
             $this->placement()->place($this->requestFor($cart, $buyer));
-            self::fail('An order over the limit of the period was placed.');
-        } catch (CheckoutRefusedException $refusal) {
-            self::assertSame(['company-period-limit-exceeded'], array_map(static fn ($violation): string => $violation->code, $refusal->violations));
+            self::fail('An order over the limit of the period was placed without an approval.');
+        } catch (OrderApprovalRequestedException $requested) {
+            self::assertSame(['company-period-limit-exceeded'], array_map(
+                static fn ($trigger): string => $trigger->code,
+                OrderApprovalReader::triggersOf($requested->request),
+            ));
         }
 
         self::assertNull(OrderQuery::create()->filterByCartId($cart->getId())->findOne());
