@@ -34,6 +34,7 @@ use Thelia\Model\Customer;
 use Thelia\Model\Map\CartTableMap;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
 use Thelia\Model\ModuleQuery;
+use Thelia\Model\OrderApprovalRequestQuery;
 use Thelia\Model\OrderPostage;
 use Thelia\Model\OrderStatus;
 
@@ -127,7 +128,7 @@ final class CompanyCheckoutTest extends CompanyAccountTestCase
         self::assertStringNotContainsString((string) $title, $page->filter('.CheckoutSteps')->text());
     }
 
-    public function testAnOrderAboveTheLimitOfTheBuyerIsRefusedWithTheReasonAndOneWithinItIsNot(): void
+    public function testAnOrderAboveTheLimitOfTheBuyerStillReachesThePaymentStepWhereItWillWaitForAnApprover(): void
     {
         $buyer = $this->buyer($this->companyWithBillingAddress(), CompanyRoleCode::BUYER);
         $this->companies->changeLimits($buyer, '500', null, null);
@@ -136,13 +137,11 @@ final class CompanyCheckoutTest extends CompanyAccountTestCase
         $this->get('/checkout/payment');
         self::assertSame(200, $this->statusCode(), 'Control: an order within the limit goes on to the payment.');
 
+        // Going over a limit is no longer a refusal of the tunnel: the payment sends the order to an approver.
         $this->signInWithCart($buyer, $this->cartAtThePaymentStep($buyer, '600'));
         $this->get('/checkout/payment');
-        self::assertResponseRedirects();
-        $refused = $this->client->followRedirect();
-
-        self::assertStringContainsString('exceeds', $refused->filter('body')->text(), 'The sentence of the core is on the page the buyer lands on.');
-        self::assertStringContainsString('500', $refused->filter('body')->text());
+        self::assertSame(200, $this->statusCode());
+        self::assertSame(0, OrderApprovalRequestQuery::create()->filterByCustomerId($buyer->getId())->count(), 'The rules are asked when the buyer pays, not when the page is shown.');
     }
 
     public function testTheBuyerOfACompanyWithoutBillingAddressIsSentBackWithTheReasonAndOneOfACompanyWithItIsNot(): void
