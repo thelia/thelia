@@ -1,0 +1,29 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * This file is part of the Thelia package.
+ * http://www.thelia.net
+ *
+ * (c) OpenStudio <info@thelia.net>
+ *
+ * For the full copyright and license information, please view the LICENSE
+ * file that was distributed with this source code.
+ */
+
+namespace Thelia\Domain\Credit\DTO;
+
+/**
+ * What narrows the orders still to be settled: a customer, a company (the orders placed for it) and
+ * a bracket of ageing. No field set: every order that counts in an outstanding.
+ */
+final readonly class DuePaymentsFilter
+{
+    public function __construct(
+        public ?int $customerId = null,
+        public ?int $companyId = null,
+        public ?AgeingBracket $bracket = null,
+    ) {
+    }
+}
