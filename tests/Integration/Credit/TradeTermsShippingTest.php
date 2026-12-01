@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Credit;
 
+use Thelia\Api\Resource\DeliveryModuleOption;
 use Thelia\Core\Template\Loop\LoopExecutor;
 use Thelia\Domain\Cart\Service\CartGuard;
 use Thelia\Domain\Checkout\Exception\InvalidDeliveryException;
@@ -94,6 +95,31 @@ final class TradeTermsShippingTest extends OnAccountCheckoutTestCase
 
         self::assertSame(9.9, $this->quotedPostage($this->readyCart($noThreshold, '500'))->getAmount());
         self::assertSame(9.9, $this->quotedPostage($this->readyCart($this->customer(), '500'))->getAmount());
+    }
+
+    public function testTheListedDeliveryOptionsFollowTheOwnFreeDelivery(): void
+    {
+        $customer = $this->customer();
+        $this->assignTo($this->terms('franco', ['FreeShippingFrom' => '100']), $customer);
+
+        self::assertSame(0.0, $this->quotedOption($this->readyCart($customer, '250'))->getPostage());
+        self::assertSame(9.9, $this->quotedOption($this->readyCart($customer, '99.99'))->getPostage());
+    }
+
+    private function quotedOption(Cart $cart): DeliveryModuleOption
+    {
+        $address = $cart->getCartAddressRelatedByAddressDeliveryId();
+        $this->getService(\Thelia\Domain\TradeTerms\TradeTermsResolver::class)->reset();
+
+        $options = $this->getService(ProductShippingRuleQuoter::class)->quoteOptions(
+            $this->deliveryModule(),
+            $cart,
+            $address->getCountry(),
+            static fn (): array => [(new DeliveryModuleOption())->setCode('standard')->setPostage(9.9)->setPostageTax(0.0)->setPostageUntaxed(9.9)],
+            $address->getState(),
+        );
+
+        return $options[0] ?? throw new \LogicException('The carrier listed nothing.');
     }
 
     private function isEligible(Cart $cart): bool

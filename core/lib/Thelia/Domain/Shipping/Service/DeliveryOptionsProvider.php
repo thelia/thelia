@@ -47,7 +47,7 @@ final readonly class DeliveryOptionsProvider
         // The prices listed to the buyer follow the shipping rules of the products,
         // as the postage charged afterwards does.
         $options = null !== $this->productShippingRuleQuoter
-            ? $this->productShippingRuleQuoter->quoteOptions($module, $cart, $country, $askCarrier)
+            ? $this->productShippingRuleQuoter->quoteOptions($module, $cart, $country, $askCarrier, $state)
             : $askCarrier($cart);
 
         // A module hands its options over through an untyped setter: what it listed is checked, not assumed.
