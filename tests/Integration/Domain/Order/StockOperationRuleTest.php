@@ -340,20 +340,27 @@ final class StockOperationRuleTest extends ActionIntegrationTestCase
         self::assertSame(['NoSuchModule'], $diagnostics->missingModules($ignored));
     }
 
-    public function testAnActionOfACanonicalStatusOverridesTheOnesOfACustomStatusEquivalentToIt(): void
+    public function testTheActionOfACustomStatusWinsOverTheOneOfTheCanonicalStatusItStandsFor(): void
     {
         $this->factory->orderStatus(['code' => 'canceled_by_customer', 'equivalentCode' => OrderStatus::CODE_CANCELED]);
-        $this->factory->orderStatus(['code' => 'refunded_by_shop', 'equivalentCode' => OrderStatus::CODE_REFUNDED]);
         $canonical = $this->stockAction(OrderStatusActionTrigger::ENTER, null, OrderStatus::CODE_CANCELED, AdjustStockAction::OPERATION_NONE, 1);
         $custom = $this->stockAction(OrderStatusActionTrigger::ENTER, null, 'canceled_by_customer', AdjustStockAction::OPERATION_INCREASE, 2);
-        $customFirst = $this->stockAction(OrderStatusActionTrigger::ENTER, null, 'refunded_by_shop', AdjustStockAction::OPERATION_NONE, 3);
-        $canonicalAfter = $this->stockAction(OrderStatusActionTrigger::ENTER, null, OrderStatus::CODE_REFUNDED, AdjustStockAction::OPERATION_INCREASE, 4);
+        $canceledByTheCustomer = $this->createProductSaleElements(10);
+        $canceledByTheShop = $this->createProductSaleElements(10);
+        $byTheCustomer = $this->orderOf($canceledByTheCustomer, 3, OrderStatus::CODE_PAID);
+        $byTheShop = $this->orderOf($canceledByTheShop, 3, OrderStatus::CODE_PAID);
+
+        $this->moveOrderTo($byTheCustomer, 'canceled_by_customer');
+        $this->moveOrderTo($byTheShop, OrderStatus::CODE_CANCELED);
+
+        self::assertSame(13.0, $this->stockOf($canceledByTheCustomer), 'The action of the custom status decides, although the one of the canonical status is placed before it.');
+        self::assertSame(['stock' => 'increase', 'stock_action_id' => $custom->getId()], $this->stockOfLastStatusLine($byTheCustomer));
+        self::assertSame(10.0, $this->stockOf($canceledByTheShop), 'A change into the canonical status does not read the actions of a custom one.');
 
         $overriddenActions = $this->getService(StockActionDiagnostics::class)->overriddenActions();
 
-        self::assertSame($canonical->getId(), $overriddenActions[$custom->getId()] ?? null, 'A change into the custom status reads the actions of the canonical one first.');
-        self::assertArrayNotHasKey($canonicalAfter->getId(), $overriddenActions, 'A change into the canonical status does not read the actions of a custom one.');
-        self::assertArrayNotHasKey($customFirst->getId(), $overriddenActions);
+        self::assertArrayNotHasKey($custom->getId(), $overriddenActions, 'The action of the custom status applies: the back office must not say it never does.');
+        self::assertArrayNotHasKey($canonical->getId(), $overriddenActions);
     }
 
     public function testAStockActionFiredByAnOrderEditNeitherOverridesNorIsOverridden(): void
