@@ -1617,4 +1617,10 @@ return [
     'Quote {{ quote_ref }} accepted on {{ config("store_name") }}' => 'Коммерческое предложение {{ quote_ref }} принято в {{ config("store_name") }}',
     'Message sent to the shop managers when a buyer turns a quote down' => 'Сообщение, отправляемое менеджерам магазина, когда покупатель отклоняет коммерческое предложение',
     'Quote {{ quote_ref }} rejected on {{ config("store_name") }}' => 'Коммерческое предложение {{ quote_ref }} отклонено в {{ config("store_name") }}',
+    'Order approval request sent to the approvers of a company' => 'Запрос на утверждение заказа, отправленный утверждающим компании',
+    'Order approval requested by {{ requester_name }} on {{ config("store_name") }}' => 'Запрос на утверждение заказа от {{ requester_name }} в {{ config("store_name") }}',
+    'Decision on an order approval request, sent to the buyer who asked' => 'Решение по запросу на утверждение заказа, отправленное покупателю',
+    '{% if status == "accepted" %}Your order on {{ config("store_name") }} is approved{% elseif status == "rejected" %}Your order on {{ config("store_name") }} is declined{% else %}Your order approval request on {{ config("store_name") }} is closed{% endif %}' => '{% if status == "accepted" %}Ваш заказ в {{ config("store_name") }} утверждён{% elseif status == "rejected" %}Ваш заказ в {{ config("store_name") }} отклонён{% else %}Ваш запрос на утверждение заказа в {{ config("store_name") }} закрыт{% endif %}',
+    'Reminder sent to the approvers of a company before an order approval request expires' => 'Напоминание утверждающим компании перед истечением срока запроса на утверждение заказа',
+    'An order approval request expires soon on {{ config("store_name") }}' => 'Срок запроса на утверждение заказа в {{ config("store_name") }} скоро истекает',
 ];
