@@ -70,6 +70,11 @@ class PaginationExtension implements QueryResultCollectionExtensionInterface
             $limit = $ceiling;
         }
 
-        return $query->paginate($page, $limit);
+        // ModelCriteria::paginate(), with a pager that counts a grouped collection by its key.
+        $pager = new PrimaryKeyCountPager($query->isKeepQuery() ? clone $query : $query, (int) $limit);
+        $pager->setPage((int) $page);
+        $pager->init();
+
+        return $pager;
     }
 }
