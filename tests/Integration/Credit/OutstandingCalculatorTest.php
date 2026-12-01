@@ -126,6 +126,16 @@ final class OutstandingCalculatorTest extends CreditTestCase
         self::assertSame('600.000000', $this->calculator()->balanceOfOrder((int) $order->getId()));
     }
 
+    public function testARateWithoutAnExactBinaryValueConvertsAsTheCheckoutConvertsIt(): void
+    {
+        $customer = $this->customer();
+        // 0.85 is stored in a FLOAT column as 0.8500000238...: divided as such, 1000 gives 1176.470555,
+        // where the checkout, which reads the rate as 0.85, judges 1176.470588.
+        $this->orderOf($customer, '1000', ['currencyRate' => 0.85]);
+
+        self::assertSame('1176.470588', $this->calculator()->outstandingWithoutMemo((int) $customer->getId()));
+    }
+
     public function testAnOrderEditedDownUnderWhatWasSettledDoesNotLendToTheOthers(): void
     {
         $customer = $this->customer();
