@@ -65,6 +65,16 @@ final class OnAccountPlacementTest extends OnAccountCheckoutTestCase
         self::assertSame('400.000000', $this->getService(\Thelia\Domain\Credit\Service\OutstandingCalculator::class)->outstandingWithoutMemo((int) $buyer->getId()));
     }
 
+    public function testTheOutstandingTheRequestRemembersCountsTheOrderJustPlaced(): void
+    {
+        $buyer = $this->creditCustomer('1000');
+
+        $this->placeOnAccount($this->readyCart($buyer, '400'), $buyer);
+
+        // Judged before the flag, the remembered outstanding must not stay at 0 for the rest of the request.
+        self::assertSame('400.000000', $this->getService(\Thelia\Domain\Credit\Service\OutstandingCalculator::class)->outstandingOf((int) $buyer->getId()));
+    }
+
     public function testAnOrderPaidAnotherWayIsNotCounted(): void
     {
         $buyer = $this->creditCustomer('1000');

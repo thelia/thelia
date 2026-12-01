@@ -98,6 +98,9 @@ final readonly class CreditPlacementGuard
         }
 
         $order->setOutstanding(1)->setDisableVersioning(true)->save($connection);
+
+        // Read before the flag, the outstanding the request remembers leaves this order out.
+        $this->outstandingCalculator->forget($hold->customerId);
     }
 
     /**
