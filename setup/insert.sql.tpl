@@ -147,7 +147,10 @@ INSERT INTO `config` (`id`, `name`, `value`, `secured`, `hidden`, `created_at`, 
 (136, 'search_log_retention_days', '90', 0, 0, NOW(), NOW()),
 (137, 'quote_mode', 'disabled', 0, 0, NOW(), NOW()),
 (138, 'quote_validity_days', '30', 0, 0, NOW(), NOW()),
-(139, 'quote_ref_format', 'QUO%08d', 0, 0, NOW(), NOW())
+(139, 'quote_ref_format', 'QUO%08d', 0, 0, NOW(), NOW()),
+(140, 'order_approval_expiry_days', '7', 0, 0, NOW(), NOW()),
+(141, 'order_approval_reminder_hours', '24', 0, 0, NOW(), NOW()),
+(142, 'order_approval_self_approval', '0', 0, 0, NOW(), NOW())
 
 ;
 
@@ -2331,7 +2334,10 @@ INSERT INTO `message` (`id`, `name`, `secured`, `text_layout_file_name`, `text_t
 (19, 'quote_sent', NULL, NULL, 'quote_sent.txt', NULL, 'quote_sent.html', NOW(), NOW()),
 (20, 'quote_countered', NULL, NULL, 'quote_countered.txt', NULL, 'quote_countered.html', NOW(), NOW()),
 (21, 'quote_accepted', NULL, NULL, 'quote_accepted.txt', NULL, 'quote_accepted.html', NOW(), NOW()),
-(22, 'quote_rejected', NULL, NULL, 'quote_rejected.txt', NULL, 'quote_rejected.html', NOW(), NOW())
+(22, 'quote_rejected', NULL, NULL, 'quote_rejected.txt', NULL, 'quote_rejected.html', NOW(), NOW()),
+(23, 'order_approval_requested', NULL, NULL, 'order_approval_requested.txt', NULL, 'order_approval_requested.html', NOW(), NOW()),
+(24, 'order_approval_decided', NULL, NULL, 'order_approval_decided.txt', NULL, 'order_approval_decided.html', NOW(), NOW()),
+(25, 'order_approval_reminder', NULL, NULL, 'order_approval_reminder.txt', NULL, 'order_approval_reminder.html', NOW(), NOW())
 ;
 
 /**
@@ -2454,7 +2460,10 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (136, '{{ locale }}', {{ intl('Days a search stays in the search log before the maintenance purge removes it', locale) }}, NULL, NULL, NULL),
     (137, '{{ locale }}', {{ intl('How buyers ask for quotes: disabled (no quote), alongside (a quote or an immediate order) or only (an order only through a quote)', locale) }}, NULL, NULL, NULL),
     (138, '{{ locale }}', {{ intl('Days a quote stays valid after it is sent (30 when invalid)', locale) }}, NULL, NULL, NULL),
-    (139, '{{ locale }}', {{ intl('Format of the reference of a quote, a printf pattern for its sequence number (QUO%08d when invalid)', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
+    (139, '{{ locale }}', {{ intl('Format of the reference of a quote, a printf pattern for its sequence number (QUO%08d when invalid)', locale) }}, NULL, NULL, NULL),
+    (140, '{{ locale }}', {{ intl('Days a pending order approval request waits for a decision before it expires (7 when invalid)', locale) }}, NULL, NULL, NULL),
+    (141, '{{ locale }}', {{ intl('Hours before the expiry of a pending order approval request at which the approvers are reminded (0 for no reminder)', locale) }}, NULL, NULL, NULL),
+    (142, '{{ locale }}', {{ intl('Let a buyer who may approve orders approve their own requests (1) or not (0)', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
 
 {% endfor %}
 ;
@@ -4243,7 +4252,10 @@ INSERT INTO `message_i18n` (`id`, `locale`, `title`, `subject`, `text_message`, 
     (19, '{{ locale }}', {{ intl('Message sent to the customer when the shop sends a quote', locale) }}, {{ intl('Your quote {{ quote_ref }} on {{ config("store_name") }}', locale) }}, NULL, NULL),
     (20, '{{ locale }}', {{ intl('Message sent to the shop managers when a buyer counters a quote', locale) }}, {{ intl('Counter-proposal on quote {{ quote_ref }} on {{ config("store_name") }}', locale) }}, NULL, NULL),
     (21, '{{ locale }}', {{ intl('Message sent to the shop managers when a buyer accepts a quote', locale) }}, {{ intl('Quote {{ quote_ref }} accepted on {{ config("store_name") }}', locale) }}, NULL, NULL),
-    (22, '{{ locale }}', {{ intl('Message sent to the shop managers when a buyer turns a quote down', locale) }}, {{ intl('Quote {{ quote_ref }} rejected on {{ config("store_name") }}', locale) }}, NULL, NULL){% if not loop.last %},{% endif %}
+    (22, '{{ locale }}', {{ intl('Message sent to the shop managers when a buyer turns a quote down', locale) }}, {{ intl('Quote {{ quote_ref }} rejected on {{ config("store_name") }}', locale) }}, NULL, NULL),
+    (23, '{{ locale }}', {{ intl('Order approval request sent to the approvers of a company', locale) }}, {{ intl('Order approval requested by {{ requester_name }} on {{ config("store_name") }}', locale) }}, NULL, NULL),
+    (24, '{{ locale }}', {{ intl('Decision on an order approval request, sent to the buyer who asked', locale) }}, {{ intl('{% if status == "accepted" %}Your order on {{ config("store_name") }} is approved{% elseif status == "rejected" %}Your order on {{ config("store_name") }} is declined{% else %}Your order approval request on {{ config("store_name") }} is closed{% endif %}', locale) }}, NULL, NULL),
+    (25, '{{ locale }}', {{ intl('Reminder sent to the approvers of a company before an order approval request expires', locale) }}, {{ intl('An order approval request expires soon on {{ config("store_name") }}', locale) }}, NULL, NULL){% if not loop.last %},{% endif %}
 
 {% endfor %}
 ;
