@@ -19,6 +19,7 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Checkout\Enum\CheckoutDisplayMode;
 use Thelia\Domain\Company\Checkout\CompanySpendingStepProvider;
+use Thelia\Domain\Credit\Checkout\OnAccountCreditStepProvider;
 use Thelia\Model\CheckoutStep;
 use Thelia\Model\CheckoutStepQuery;
 use Thelia\Model\ConfigQuery;
@@ -135,14 +136,15 @@ final class CheckoutStepConfigurationTest extends WebIntegrationTestCase
         $this->assertPageRenders(self::SCREEN_URL);
         $content = (string) $this->client->getResponse()->getContent();
 
-        // The step of the company accounts has no row in a new shop: the screen creates it,
-        // after the delivery whose postage it judges.
+        // The steps of the company accounts and of the credit have no row in a new shop: the
+        // screen creates them, after the delivery whose postage they judge.
         $codes = $this->renderedCodes();
         self::assertSame(
             [
                 CheckoutStep::CODE_CART,
                 CheckoutStep::CODE_DELIVERY,
                 CompanySpendingStepProvider::CODE,
+                OnAccountCreditStepProvider::CODE,
                 CheckoutStep::CODE_PAYMENT,
                 CheckoutStep::CODE_CONFIRMATION,
             ],
@@ -332,8 +334,9 @@ final class CheckoutStepConfigurationTest extends WebIntegrationTestCase
                 'test_gift_message' => 2,
                 CheckoutStep::CODE_DELIVERY => 3,
                 CompanySpendingStepProvider::CODE => 4,
-                CheckoutStep::CODE_PAYMENT => 5,
-                CheckoutStep::CODE_CONFIRMATION => 6,
+                OnAccountCreditStepProvider::CODE => 5,
+                CheckoutStep::CODE_PAYMENT => 6,
+                CheckoutStep::CODE_CONFIRMATION => 7,
             ],
             $this->storedPositions(),
             'The moved step takes the place asked for and the list is renumbered around it.',
@@ -356,8 +359,9 @@ final class CheckoutStepConfigurationTest extends WebIntegrationTestCase
                 CheckoutStep::CODE_CART => 1,
                 CheckoutStep::CODE_DELIVERY => 2,
                 CompanySpendingStepProvider::CODE => 3,
-                CheckoutStep::CODE_PAYMENT => 4,
-                CheckoutStep::CODE_CONFIRMATION => 5,
+                OnAccountCreditStepProvider::CODE => 4,
+                CheckoutStep::CODE_PAYMENT => 5,
+                CheckoutStep::CODE_CONFIRMATION => 6,
             ],
             $this->storedPositions(),
             'The checkout opens on the cart: moving it down is refused and nothing is renumbered.',
