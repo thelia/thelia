@@ -18,6 +18,7 @@ use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Api\Bridge\Propel\Extension\PrimaryKeyCountPager;
 use Thelia\Model\Category;
+use Thelia\Model\ConfigQuery;
 use Thelia\Model\Currency;
 use Thelia\Model\Map\ProductTableMap;
 use Thelia\Model\ProductQuery;
@@ -78,6 +79,39 @@ final class PrimaryKeyCountPagerTest extends IntegrationTestCase
         $selected = (clone $query)->getSelectColumns();
 
         self::assertSame($selected, PrimaryKeyCountPager::countingQuery($query)->getSelectColumns());
+    }
+
+    /**
+     * A long listing reads the keys of its page first, then their rows: the page holds the same
+     * rows, in the order of the query and not in the order of their keys.
+     */
+    public function testALongListingServesTheRowsOfItsPageInTheOrderOfTheQuery(): void
+    {
+        $connection = $this->getPropelConnection();
+        $rows = [];
+
+        // The key rises with the name, the value falls: an order on the value is not the order of the keys.
+        foreach (range(1, 520) as $index) {
+            $rows[] = \sprintf("('pager_keys_first_%03d', '%03d', 0, 1)", $index, 521 - $index);
+        }
+
+        $connection->exec('INSERT INTO config (name, value, secured, hidden) VALUES '.implode(', ', $rows));
+
+        $listing = static fn (): ModelCriteria => ConfigQuery::create()
+            ->filterByName('pager_keys_first_%', Criteria::LIKE)
+            ->groupById()
+            ->orderByValue();
+
+        $pager = new PrimaryKeyCountPager($listing(), 25);
+        $pager->setPage(4);
+        $pager->init($connection);
+
+        $names = static fn (iterable $configs): array => array_map(static fn ($config): string => $config->getName(), iterator_to_array($configs));
+        $expected = array_map(static fn (int $index): string => \sprintf('pager_keys_first_%03d', $index), range(445, 421));
+
+        self::assertSame(520, $pager->getNbResults());
+        self::assertSame($expected, array_values($names($pager->getResults())));
+        self::assertSame($expected, array_values($names($listing()->offset(75)->limit(25)->find($connection))));
     }
 
     private function listing(): ModelCriteria
