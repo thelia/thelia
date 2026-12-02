@@ -22,7 +22,6 @@ use Thelia\Domain\Pricing\Rule\Audience\CustomerAudience;
 use Thelia\Domain\Pricing\Rule\Engine\PriceChainEvaluator;
 use Thelia\Domain\Pricing\Rule\Engine\RuleEffect;
 use Thelia\Domain\Pricing\Rule\Storage\BasePriceLoader;
-use Thelia\Domain\Pricing\Rule\Storage\BasePrices;
 use Thelia\Domain\Pricing\Rule\Storage\PublicPriceReader;
 use Thelia\Domain\Pricing\Rule\Storage\RuleEffectFactory;
 use Thelia\Domain\Pricing\Rule\Storage\ScopeReader;
@@ -125,10 +124,7 @@ class CatalogPriceRuleResolver implements CatalogPriceResolverInterface
         }
 
         $basePrices = $this->basePriceLoader->load(array_keys($namedCovered), (int) $currency->getId());
-        $taxCalculators = $this->taxCalculatorLoader->forProducts(array_map(
-            static fn (BasePrices $prices): int => $prices->productId,
-            $basePrices,
-        ));
+        $taxCalculators = $this->taxCalculatorLoader->forBasePrices($basePrices);
         $effectsByRuleId = $this->ruleEffectFactory->effectsIn($rules, $currency);
         $currencyId = (int) $currency->getId();
         $resolved = [];
