@@ -2,7 +2,8 @@ name: lighthouse
 
 # Measures the storefront of a demo shop served as in production (APP_ENV=prod, compiled and
 # precompressed assets, Apache with the shipped public/.htaccess, HTTP/2 over TLS) with Lighthouse
-# CI, on the pages of setup/audit/lighthouserc.default.yaml, desktop and mobile, three runs per page.
+# CI, on the pages of setup/audit/lighthouserc.default.yaml, desktop and mobile, three runs per page,
+# then measures the same pages for eco-design with the EcoIndex plugin of Lighthouse (`ecoindex` preset).
 # The medians fail the job when they are worse than setup/audit/lighthouse-budget.json allows.
 # Not on every pull request: a shared runner makes the measure slow and noisy. The nightly run
 # catches a regression of the themes, which are taken from their development branch.
@@ -46,6 +47,10 @@ jobs:
       LIGHTHOUSE_CUSTOMER_PASSWORD: thelia
       LHCI_VERSION: 0.15.1
       PUPPETEER_VERSION: 25.16.0
+      # The EcoIndex plugin is built on Lighthouse 13: the eco-design pass has its own Lighthouse CI, which
+      # leaves the performance figures measured with Lighthouse 12 as they were. Same Puppeteer, same Chrome.
+      ECOINDEX_LHCI_VERSION: 0.16.1
+      ECOINDEX_PLUGIN_VERSION: 7.4.2
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -179,6 +184,9 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/lhci" --no-audit --no-fund "@lhci/cli@$LHCI_VERSION" "puppeteer@$PUPPETEER_VERSION"
           echo "$RUNNER_TEMP/lhci/node_modules/.bin" >> "$GITHUB_PATH"
+          # Installed in the directory the eco-design pass runs from: Lighthouse imports the plugin from there.
+          npm install --prefix "$RUNNER_TEMP/lighthouse/ecoindex" --no-audit --no-fund \
+            "@lhci/cli@$ECOINDEX_LHCI_VERSION" "lighthouse-plugin-ecoindex-core@$ECOINDEX_PLUGIN_VERSION" "puppeteer@$PUPPETEER_VERSION"
 
       - name: Measure
         env:
@@ -199,11 +207,13 @@ jobs:
           theme="flexy $(composer show thelia/flexy --format=json | php -r '$p = json_decode(stream_get_contents(STDIN), true); echo implode(" ", $p["versions"]), " ", substr($p["source"]["reference"] ?? "", 0, 9);')"
           machine="$(nproc) vCPU $(lscpu | sed -n 's/^Model name: *//p'), $(free -g | awk '/^Mem:/ {print $2}') GB, $RUNNER_OS $RUNNER_ARCH GitHub-hosted runner"
 
-          for preset in desktop mobile; do
+          for preset in desktop mobile ecoindex; do
             directory="$RUNNER_TEMP/lighthouse/$preset"
             mkdir -p "$directory"
+            lhci=lhci
+            [ "$preset" = ecoindex ] && lhci="$directory/node_modules/.bin/lhci"
             node setup/audit/lighthouse.mjs config --origin "$ORIGIN" --preset "$preset" --output "$directory/lighthouserc.yaml"
-            (cd "$directory" && lhci collect --config=lighthouserc.yaml)
+            (cd "$directory" && "$lhci" collect --config=lighthouserc.yaml)
             node setup/audit/lighthouse.mjs summary --preset "$preset" --results "$directory/.lighthouseci" \
               --markdown "$RUNNER_TEMP/lighthouse/summary-$preset.md" --json "$RUNNER_TEMP/lighthouse/summary-$preset.json" \
               --date "$(date -u +%F)" --version "$version" --commit "${MEASURED_COMMIT::9}" --theme "$theme" --machine "$machine"
@@ -212,11 +222,13 @@ jobs:
       - name: Compare with the budget
         run: |
           status=0
-          for preset in desktop mobile; do
+          for preset in desktop mobile ecoindex; do
             directory="$RUNNER_TEMP/lighthouse/$preset"
+            lhci=lhci
+            [ "$preset" = ecoindex ] && lhci="$directory/node_modules/.bin/lhci"
             echo "::group::$preset"
             node setup/audit/lighthouse.mjs assertions --preset "$preset" --output "$directory/assertions.json" \
-              && (cd "$directory" && lhci assert --config=assertions.json) || status=1
+              && (cd "$directory" && "$lhci" assert --config=assertions.json) || status=1
             echo "::endgroup::"
           done
           exit $status
@@ -264,6 +276,6 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           cd lighthouse
-          cat summary-desktop.md summary-mobile.md > lighthouse.md
-          gh release upload "$RELEASE_TAG" lighthouse.md summary-desktop.json summary-mobile.json \
+          cat summary-desktop.md summary-mobile.md summary-ecoindex.md > lighthouse.md
+          gh release upload "$RELEASE_TAG" lighthouse.md summary-desktop.json summary-mobile.json summary-ecoindex.json \
             --repo "$GITHUB_REPOSITORY" --clobber

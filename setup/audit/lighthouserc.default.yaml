@@ -1,9 +1,10 @@
 # Lighthouse CI configuration of the storefront audit. It is a template: `__DOMAIN__` and
 # `__PRESET__` are replaced by `node setup/audit/lighthouse.mjs config`, which writes the
 # effective configuration (setup/audit/lighthouserc.yaml by default, ignored by git) for the
-# origin and the preset (desktop or mobile) given on its command line.
+# origin and the preset (desktop, mobile or ecoindex) given on its command line.
 # The `lighthouse` workflow measures the demo shop with it and compares the medians with
-# setup/audit/lighthouse-budget.json.
+# setup/audit/lighthouse-budget.json. The `ecoindex` preset measures the same pages, with the same runs and
+# sign-in, for eco-design: its configuration replaces `preset` and `onlyCategories` (see setup/audit/ecoindex.config.mjs).
 ci:
   collect:
     # Method
@@ -33,7 +34,8 @@ ci:
         - "best-practices"
         - "seo"
     # Url list, also audited by tests/Playwright/specs/accessibility.spec.ts (account pages signed in;
-    # the sign-in and sign-up forms are audited signed out)
+    # the sign-in and sign-up forms are audited signed out) and by the eco-design measure (`ecoindex` preset):
+    # the one list of the measured pages.
     url:
       - "http://__DOMAIN__"
       - "http://__DOMAIN__/contact"
