@@ -632,6 +632,35 @@ final class ProductSaleElementActionTest extends ActionIntegrationTestCase
         self::assertSame(2.0, $reloaded->getLowStockThreshold());
     }
 
+    public function testUpdateWritesLeavesAndClearsThePurchasePrice(): void
+    {
+        [$product, $pse, $currency] = $this->productWithASaleElement();
+
+        $this->dispatch($this->updateEventOf($product, $pse, $currency)->setPurchasePrice(12.5), TheliaEvents::PRODUCT_UPDATE_PRODUCT_SALE_ELEMENT);
+        self::assertEquals(12.5, ProductSaleElementsQuery::create()->findPk($pse->getId())->getPurchasePrice());
+
+        $this->dispatch($this->updateEventOf($product, $pse, $currency), TheliaEvents::PRODUCT_UPDATE_PRODUCT_SALE_ELEMENT);
+        self::assertEquals(12.5, ProductSaleElementsQuery::create()->findPk($pse->getId())->getPurchasePrice(), 'An event that does not carry the price leaves it alone.');
+
+        $this->dispatch($this->updateEventOf($product, $pse, $currency)->setPurchasePrice(null), TheliaEvents::PRODUCT_UPDATE_PRODUCT_SALE_ELEMENT);
+        self::assertNull(ProductSaleElementsQuery::create()->findPk($pse->getId())->getPurchasePrice(), 'Null is not entered, not a cost of zero.');
+    }
+
+    public function testUpdateRefusesANegativePurchasePrice(): void
+    {
+        [$product, $pse, $currency] = $this->productWithASaleElement();
+        $pse->setPurchasePrice('4')->save();
+
+        try {
+            $this->dispatch($this->updateEventOf($product, $pse, $currency)->setPurchasePrice(-1.0), TheliaEvents::PRODUCT_UPDATE_PRODUCT_SALE_ELEMENT);
+            self::fail('A negative purchase price is refused.');
+        } catch (\InvalidArgumentException $refusal) {
+            self::assertStringContainsString('purchase price', $refusal->getMessage());
+        }
+
+        self::assertEquals(4.0, ProductSaleElementsQuery::create()->findPk($pse->getId())->getPurchasePrice());
+    }
+
     public function testUpdateTellsTheListenersWhenTheStockChanges(): void
     {
         [$product, $pse, $currency] = $this->productWithASaleElement();
