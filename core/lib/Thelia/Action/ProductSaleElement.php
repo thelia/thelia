@@ -168,6 +168,12 @@ class ProductSaleElement extends BaseAction implements EventSubscriberInterface
             $written = true;
         }
 
+        if ($event->hasPurchasePrice()) {
+            self::refuseANegative('purchase price', $event->getPurchasePrice());
+            $salesElement->setPurchasePrice(null === $event->getPurchasePrice() ? null : (string) $event->getPurchasePrice());
+            $written = true;
+        }
+
         return $written;
     }
 
