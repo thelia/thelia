@@ -14,17 +14,12 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Sale;
 
-use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Propel;
 use Thelia\Domain\Pricing\CurrencyConverter;
-use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorFactoryInterface;
-use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorInterface;
-use Thelia\Model\Country;
+use Thelia\Domain\Pricing\Rule\Storage\TaxCalculatorLoader;
 use Thelia\Model\Currency;
 use Thelia\Model\Customer;
 use Thelia\Model\Map\SaleTableMap;
-use Thelia\Model\Product;
-use Thelia\Model\ProductQuery;
 use Thelia\Model\Sale;
 
 /**
@@ -46,7 +41,7 @@ class ReservedSalePriceResolver
 {
     public function __construct(
         private readonly SaleDiscountCalculator $saleDiscountCalculator,
-        private readonly TaxCalculatorFactoryInterface $taxCalculatorFactory,
+        private readonly TaxCalculatorLoader $taxCalculatorLoader,
         private readonly CurrencyConverter $currencyConverter,
         private readonly SaleAudienceChecker $saleAudienceChecker,
     ) {
@@ -81,7 +76,10 @@ class ReservedSalePriceResolver
             return [];
         }
 
-        $taxCalculators = $this->loadTaxCalculators($rows);
+        $taxCalculators = $this->taxCalculatorLoader->forProducts(array_map(
+            static fn (array $row): int => (int) $row['product_id'],
+            $rows,
+        ));
 
         $resolved = [];
 
@@ -280,36 +278,5 @@ class ReservedSalePriceResolver
         $promoPrice = $this->currencyConverter->fromDefaultCurrency((float) $row['default_promo_price'], $currency);
 
         return null === $price || null === $promoPrice ? null : [$price, $promoPrice];
-    }
-
-    /**
-     * One tax calculator per product of the batch, all products loaded at once.
-     *
-     * The calculator is loaded on the shop location, the same country
-     * Thelia\Action\Sale uses to write a public promo price — which is what makes
-     * the two paths agree to the cent.
-     *
-     * @param list<array<string, mixed>> $rows
-     *
-     * @return array<int, TaxCalculatorInterface>
-     */
-    private function loadTaxCalculators(array $rows): array
-    {
-        $productIds = array_values(array_unique(array_map(
-            static fn (array $row): int => (int) $row['product_id'],
-            $rows,
-        )));
-
-        $shopLocation = Country::getShopLocation();
-        $calculators = [];
-
-        /** @var Product $product */
-        foreach (ProductQuery::create()->filterById($productIds, Criteria::IN)->find() as $product) {
-            $calculators[(int) $product->getId()] = $this->taxCalculatorFactory
-                ->createTaxCalculator()
-                ->load($product, $shopLocation);
-        }
-
-        return $calculators;
     }
 }
