@@ -25,6 +25,9 @@ class ModuleDeleteEvent extends ModuleEvent
 {
     protected bool $delete_data = false;
 
+    // The Composer package whose files the delete left in place, null when the files went.
+    protected ?string $composerPackageKept = null;
+
     public function __construct(
         protected int $module_id,
         protected bool $assume_delete = false,
@@ -54,6 +57,18 @@ class ModuleDeleteEvent extends ModuleEvent
     public function setDeleteData(bool $delete_data): self
     {
         $this->delete_data = $delete_data;
+
+        return $this;
+    }
+
+    public function getComposerPackageKept(): ?string
+    {
+        return $this->composerPackageKept;
+    }
+
+    public function setComposerPackageKept(?string $composerPackageKept): self
+    {
+        $this->composerPackageKept = $composerPackageKept;
 
         return $this;
     }
