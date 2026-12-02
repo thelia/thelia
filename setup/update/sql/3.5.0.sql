@@ -2225,4 +2225,19 @@ INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description
     (@overstock_coverage_days_config_id, 'nl_NL', 'Aantal dagen verwachte verkoop dat een voorraad mag dekken voordat het overvoorraadrapport hem vermeldt (180 indien ongeldig)', NULL, NULL, NULL),
     (@overstock_coverage_days_config_id, 'ru_RU', 'Число дней прогнозных продаж, которое может покрывать запас, прежде чем его укажет отчёт об избытке запасов (180, если значение недопустимо)', NULL, NULL, NULL);
 
+-- ---------------------------------------------------------------------
+-- Purchase price of a sale element
+--
+-- `product_sale_elements.purchase_price` is the unit cost of the combination, the
+-- figure a stock valuation needs. Empty means not entered, which is not the same
+-- as a cost of zero: no existing shop changes behaviour and no row is rewritten.
+-- The column is added only when missing, so the script can be replayed.
+-- ---------------------------------------------------------------------
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'product_sale_elements' AND `COLUMN_NAME` = 'purchase_price');
+SET @statement := IF(@add_column, 'ALTER TABLE `product_sale_elements` ADD `purchase_price` DECIMAL(16,6) COMMENT \'the unit cost of the combination, in the currency of the shop accounts; NULL: not entered (0 is a real cost). Never shown on the front\' AFTER `reference_unit_quantity`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
 SET FOREIGN_KEY_CHECKS = 1;

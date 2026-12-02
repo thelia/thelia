@@ -412,6 +412,16 @@ class ProductSaleElements implements PropelResourceInterface
     #[PositiveOrZero(groups: [self::GROUP_ADMIN_WRITE, Product::GROUP_ADMIN_WRITE])]
     public ?float $lowStockThreshold = null;
 
+    #[Groups([
+        self::GROUP_ADMIN_READ,
+        self::GROUP_ADMIN_WRITE,
+        Product::GROUP_ADMIN_WRITE,
+        Product::GROUP_ADMIN_READ_SINGLE,
+    ])]
+    #[ApiProperty(description: 'Unit cost of the combination, in the currency of the shop accounts. Null: not entered, which is not a cost of zero. Never exposed to the front.')]
+    #[PositiveOrZero(groups: [self::GROUP_ADMIN_WRITE, Product::GROUP_ADMIN_WRITE])]
+    public ?float $purchasePrice = null;
+
     #[Relation(targetResource: Brand::class, relationAlias: 'ManufacturerBrand')]
     #[Groups([
         self::GROUP_ADMIN_READ,
@@ -810,6 +820,18 @@ class ProductSaleElements implements PropelResourceInterface
     public function setLowStockThreshold(?float $lowStockThreshold): self
     {
         $this->lowStockThreshold = $lowStockThreshold;
+
+        return $this;
+    }
+
+    public function getPurchasePrice(): ?float
+    {
+        return $this->purchasePrice;
+    }
+
+    public function setPurchasePrice(?float $purchasePrice): self
+    {
+        $this->purchasePrice = $purchasePrice;
 
         return $this;
     }

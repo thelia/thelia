@@ -427,6 +427,7 @@ CREATE TABLE `product_sale_elements`
     `quantity_decimals` TINYINT DEFAULT 0 NOT NULL COMMENT 'how many decimals a quantity may carry: 0 sells by the piece, more sells by measure',
     `unit_quantity` DECIMAL(16,6) COMMENT 'what one unit sold contains, in unit_code (0.75 for a 75 cl bottle), NULL when no reference price is shown',
     `reference_unit_quantity` DECIMAL(16,6) COMMENT 'the quantity the reference price is given for, in unit_code (1 for a price per litre)',
+    `purchase_price` DECIMAL(16,6) COMMENT 'the unit cost of the combination, in the currency of the shop accounts; NULL: not entered (0 is a real cost). Never shown on the front',
     `unit_code` VARCHAR(16) COMMENT 'the normalized code of the unit of measure (kg, l, m...), NULL when the combination has none',
     `created_at` DATETIME,
     `updated_at` DATETIME,
