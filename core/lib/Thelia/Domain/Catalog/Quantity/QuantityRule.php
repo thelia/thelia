@@ -33,6 +33,9 @@ final readonly class QuantityRule
         public ?float $unitQuantity = null,
         public ?float $referenceUnitQuantity = null,
         public ?UnitCode $unitCode = null,
+        public ?float $maxQuantity = null,
+        public ?float $packagingQuantity = null,
+        public ?PackagingCode $packagingCode = null,
     ) {
         if ($decimals < 0 || $decimals > QuantityScale::MAXIMUM_DECIMALS) {
             throw InvalidQuantityRuleException::decimalsOutOfRange($decimals);
@@ -61,6 +64,26 @@ final readonly class QuantityRule
         if (null !== $referenceUnitQuantity && QuantityScale::micro($referenceUnitQuantity) <= 0) {
             throw InvalidQuantityRuleException::notPositive('reference unit quantity');
         }
+
+        if (null !== $maxQuantity) {
+            if (!QuantityScale::fits($maxQuantity, $decimals)) {
+                throw InvalidQuantityRuleException::moreDecimalsThanAllowed('maximum quantity', $decimals);
+            }
+
+            if (null === $this->largestScaledQuantity()) {
+                throw InvalidQuantityRuleException::maximumBelowSmallestQuantity();
+            }
+        }
+
+        if (null !== $packagingQuantity) {
+            if (QuantityScale::micro($packagingQuantity) <= 0) {
+                throw InvalidQuantityRuleException::notPositive('packaging quantity');
+            }
+
+            if (!QuantityScale::fits($packagingQuantity, $decimals)) {
+                throw InvalidQuantityRuleException::moreDecimalsThanAllowed('packaging quantity', $decimals);
+            }
+        }
     }
 
     /**
@@ -81,6 +104,60 @@ final readonly class QuantityRule
             unitQuantity: null === $unitQuantity ? null : (float) $unitQuantity,
             referenceUnitQuantity: null === $referenceUnitQuantity ? null : (float) $referenceUnitQuantity,
             unitCode: null === $unitCode ? null : UnitCode::tryFrom($unitCode),
+            maxQuantity: null === $productSaleElements->getMaxQuantity() ? null : (float) $productSaleElements->getMaxQuantity(),
+            packagingQuantity: null === $productSaleElements->getPackagingQuantity() ? null : (float) $productSaleElements->getPackagingQuantity(),
+            packagingCode: null === $productSaleElements->getPackagingCode() ? null : PackagingCode::tryFrom($productSaleElements->getPackagingCode()),
+        );
+    }
+
+    /**
+     * @throws InvalidQuantityRuleException when the combination's own values make no rule
+     */
+    public static function ofCatalog(ProductSaleElements $productSaleElements): self
+    {
+        $measure = self::measureOf($productSaleElements);
+
+        try {
+            return $measure->withConstraints(self::catalogConstraintsOf($productSaleElements));
+        } catch (InvalidQuantityRuleException) {
+            return $measure->withConstraints(QuantityConstraints::fromProductSaleElements($productSaleElements));
+        }
+    }
+
+    public static function catalogConstraintsOf(ProductSaleElements $productSaleElements): QuantityConstraints
+    {
+        $product = $productSaleElements->getProduct();
+
+        return QuantityConstraints::fromProductSaleElements($productSaleElements)
+            ->over(null === $product ? new QuantityConstraints() : QuantityConstraints::fromProduct($product));
+    }
+
+    public static function measureOf(ProductSaleElements $productSaleElements): self
+    {
+        $unitQuantity = $productSaleElements->getUnitQuantity();
+        $referenceUnitQuantity = $productSaleElements->getReferenceUnitQuantity();
+        $unitCode = $productSaleElements->getUnitCode();
+
+        return new self(
+            decimals: $productSaleElements->getQuantityDecimals() ?? 0,
+            unitQuantity: null === $unitQuantity ? null : (float) $unitQuantity,
+            referenceUnitQuantity: null === $referenceUnitQuantity ? null : (float) $referenceUnitQuantity,
+            unitCode: null === $unitCode ? null : UnitCode::tryFrom($unitCode),
+        );
+    }
+
+    public function withConstraints(QuantityConstraints $constraints): self
+    {
+        return new self(
+            minQuantity: $constraints->minQuantity ?? 1.0,
+            step: $constraints->step ?? 1.0,
+            decimals: $this->decimals,
+            unitQuantity: $this->unitQuantity,
+            referenceUnitQuantity: $this->referenceUnitQuantity,
+            unitCode: $this->unitCode,
+            maxQuantity: $constraints->maxQuantity,
+            packagingQuantity: $constraints->packagingQuantity,
+            packagingCode: $constraints->packagingCode,
         );
     }
 
@@ -96,6 +173,18 @@ final readonly class QuantityRule
             ->setUnitQuantity(null === $this->unitQuantity ? null : self::decimalColumn($this->unitQuantity))
             ->setReferenceUnitQuantity(null === $this->referenceUnitQuantity ? null : self::decimalColumn($this->referenceUnitQuantity))
             ->setUnitCode($this->unitCode?->value);
+    }
+
+    public function largestQuantity(): ?float
+    {
+        $largest = $this->largestScaledQuantity();
+
+        return null === $largest ? null : QuantityScale::unscaled($largest, $this->decimals);
+    }
+
+    public function hasPackaging(): bool
+    {
+        return null !== $this->packagingQuantity;
     }
 
     public function isSoldByMeasure(): bool
@@ -136,6 +225,18 @@ final readonly class QuantityRule
         $minimum = QuantityScale::scaledDown($this->minQuantity, $this->decimals);
 
         return intdiv($minimum + $step - 1, $step) * $step;
+    }
+
+    public function largestScaledQuantity(): ?int
+    {
+        if (null === $this->maxQuantity) {
+            return null;
+        }
+
+        $step = $this->scaledStep();
+        $largest = intdiv(QuantityScale::scaledDown($this->maxQuantity, $this->decimals), $step) * $step;
+
+        return $largest < $this->smallestScaledQuantity() ? null : $largest;
     }
 
     private static function decimalColumn(float $value): string

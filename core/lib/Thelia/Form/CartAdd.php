@@ -21,12 +21,15 @@ use Symfony\Component\Validator\Constraints\Callback;
 use Symfony\Component\Validator\Constraints\GreaterThanOrEqual;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
+use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Core\Translation\Translator;
 use Thelia\Domain\Catalog\Bundle\BundleDisplayedStock;
 use Thelia\Domain\Catalog\Quantity\InvalidQuantityRuleException;
 use Thelia\Domain\Catalog\Quantity\NotPositiveQuantityException;
+use Thelia\Domain\Catalog\Quantity\QuantityJudge;
 use Thelia\Domain\Catalog\Quantity\QuantityPolicy;
 use Thelia\Domain\Catalog\Quantity\QuantityRefusedException;
+use Thelia\Domain\Catalog\Quantity\QuantityRule;
 use Thelia\Domain\Catalog\Quantity\UnreadableQuantityException;
 use Thelia\Domain\Catalog\Stock\SellableStock;
 use Thelia\Domain\Catalog\Stock\VisitorSellableStock;
@@ -49,6 +52,7 @@ class CartAdd extends BaseForm
         protected readonly ?BundleDisplayedStock $bundleDisplayedStock = null,
         protected readonly ?VisitorSellableStock $visitorSellableStock = null,
         protected readonly ?QuantityPolicy $quantityPolicy = null,
+        protected readonly ?QuantityJudge $quantityJudge = null,
     ) {
     }
 
@@ -196,7 +200,11 @@ class CartAdd extends BaseForm
         }
 
         try {
-            ($this->quantityPolicy ?? new QuantityPolicy())->assertAcceptable((float) $value, $productSaleElements);
+            $session = $this->getRequest()->hasSession() ? $this->getRequest()->getSession() : null;
+            $customer = $session instanceof Session ? $session->getCustomerUser() : null;
+            null === $this->quantityJudge
+                ? ($this->quantityPolicy ?? new QuantityPolicy())->decide((float) $value, QuantityRule::ofCatalog($productSaleElements), QuantityJudge::mode())
+                : $this->quantityJudge->decide((float) $value, $productSaleElements, $customer);
         } catch (QuantityRefusedException|NotPositiveQuantityException|UnreadableQuantityException|InvalidQuantityRuleException $refusal) {
             $context->addViolation($refusal->getMessage());
         }

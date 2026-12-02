@@ -16,6 +16,7 @@ namespace Thelia\Domain\Catalog\Product\DTO;
 
 use Thelia\Domain\Catalog\Bundle\BundleDiscountType;
 use Thelia\Domain\Catalog\Bundle\BundlePriceMode;
+use Thelia\Domain\Catalog\Quantity\QuantityConstraints;
 use Thelia\Domain\Shared\Contract\DTOEventActionInterface;
 use Thelia\Domain\Shipping\ProductRule\ShippingSurchargeMode;
 
@@ -46,6 +47,7 @@ readonly class ProductUpdateDTO implements DTOEventActionInterface
         public ?BundlePriceMode $bundlePriceMode = null,
         public ?string $bundleDiscount = null,
         public ?BundleDiscountType $bundleDiscountType = null,
+        public ?QuantityConstraints $quantityConstraints = null,
     ) {
     }
 
@@ -76,6 +78,7 @@ readonly class ProductUpdateDTO implements DTOEventActionInterface
             'bundle_price_mode' => $this->bundlePriceMode?->value,
             'bundle_discount' => $this->bundleDiscount,
             'bundle_discount_type' => $this->bundleDiscountType?->value,
+            'quantity_constraints' => $this->quantityConstraints,
         ];
     }
 }

@@ -26,6 +26,9 @@ use Thelia\Model\Event\PriceListAssignmentEvent;
 use Thelia\Model\Event\PriceListEvent;
 use Thelia\Model\Event\PriceListItemEvent;
 use Thelia\Model\Event\ProductEvent;
+use Thelia\Model\Event\QuantityRuleAssignmentEvent;
+use Thelia\Model\Event\QuantityRuleEvent;
+use Thelia\Model\Event\QuantityRuleItemEvent;
 use Thelia\Model\PriceList;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\IntegrationTestCase;
@@ -66,7 +69,7 @@ final class SharedCacheInvalidationPriceDisplayTest extends IntegrationTestCase
     {
         $subscribed = SharedCacheInvalidationListener::getSubscribedEvents();
 
-        foreach ([PriceListEvent::POST_SAVE, PriceListEvent::POST_DELETE, PriceListItemEvent::POST_SAVE, PriceListItemEvent::POST_DELETE, PriceListAssignmentEvent::POST_SAVE, PriceListAssignmentEvent::POST_DELETE, CatalogRestrictionEvent::POST_SAVE, CatalogRestrictionEvent::POST_DELETE] as $eventName) {
+        foreach ([PriceListEvent::POST_SAVE, PriceListEvent::POST_DELETE, PriceListItemEvent::POST_SAVE, PriceListItemEvent::POST_DELETE, PriceListAssignmentEvent::POST_SAVE, PriceListAssignmentEvent::POST_DELETE, CatalogRestrictionEvent::POST_SAVE, CatalogRestrictionEvent::POST_DELETE, QuantityRuleEvent::POST_SAVE, QuantityRuleEvent::POST_DELETE, QuantityRuleItemEvent::POST_SAVE, QuantityRuleItemEvent::POST_DELETE, QuantityRuleAssignmentEvent::POST_SAVE, QuantityRuleAssignmentEvent::POST_DELETE] as $eventName) {
             self::assertArrayHasKey($eventName, $subscribed);
             self::assertSame('onWholeShopChange', $subscribed[$eventName][0], $eventName);
         }

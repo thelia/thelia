@@ -29,6 +29,8 @@ use Thelia\Domain\Catalog\Bundle\BundleCompositionService;
 use Thelia\Domain\Catalog\Bundle\BundlePriceMode;
 use Thelia\Domain\Catalog\Bundle\Exception\BundleDefinitionException;
 use Thelia\Domain\Catalog\Bundle\Exception\InvalidBundleCompositionException;
+use Thelia\Domain\Catalog\Quantity\QuantityConstraints;
+use Thelia\Domain\Catalog\Quantity\QuantityRuleMode;
 use Thelia\Domain\Pricing\BundleEffectivePriceSource;
 use Thelia\Domain\Pricing\BundleQuoter;
 use Thelia\Domain\Pricing\CustomerPrice\CustomerPriceContextInterface;
@@ -492,6 +494,25 @@ final class CartBundleActionTest extends ActionIntegrationTestCase
             $this->add($cart, $example['bundle'], 3, $this->composition($example, 2));
         } finally {
             self::assertSame(0, CartItemQuery::create()->filterByCartId($cart->getId())->count());
+        }
+    }
+
+    public function testAQuantityTheShopRaisesIsStillHeldToTheAvailabilityOfTheBundle(): void
+    {
+        $example = $this->exampleBundle($this->factory, $this->service);
+        $cart = $this->cart();
+        $bundle = $this->saleElementsOf($example['bundle']);
+        (new QuantityConstraints(minQuantity: 3.0))->applyToProductSaleElements($bundle);
+        $bundle->save();
+        ConfigQuery::write(QuantityRuleMode::CONFIG_KEY, QuantityRuleMode::RoundUp->value);
+
+        try {
+            $this->add($cart, $example['bundle'], 1, $this->composition($example, 2));
+            self::fail('Three bundles were taken where two are available.');
+        } catch (NotEnoughStockException) {
+            self::assertSame(0, CartItemQuery::create()->filterByCartId($cart->getId())->count());
+        } finally {
+            ConfigQuery::write(QuantityRuleMode::CONFIG_KEY, QuantityRuleMode::Refuse->value);
         }
     }
 

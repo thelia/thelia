@@ -138,7 +138,8 @@ class CatalogActivityProbe implements ResetInterface
                     SELECT 1 FROM `catalog_restriction` default_restriction
                     WHERE default_restriction.customer_group_id = (SELECT id FROM `customer_group` WHERE is_default = 1 ORDER BY id LIMIT 1)
                 ) AS default_group_catalog_restrictions,
-                EXISTS (SELECT 1 FROM `cart_item` WHERE price_list_id IS NOT NULL) AS cart_lines_priced_by_price_lists',
+                EXISTS (SELECT 1 FROM `cart_item` WHERE price_list_id IS NOT NULL) AS cart_lines_priced_by_price_lists,
+                EXISTS (SELECT 1 FROM `quantity_rule` WHERE active = 1) AS quantity_rules',
             CatalogPriceRule::AUDIENCE_MODE_PUBLIC,
             Sale::AUDIENCE_MODE_PUBLIC,
             "'".PriceDisplayMode::CONFIG_KEY."'",
@@ -165,6 +166,7 @@ class CatalogActivityProbe implements ResetInterface
             hasDefaultGroupPriceLists: 1 === (int) ($row['default_group_price_lists'] ?? 0),
             hasDefaultGroupCatalogRestrictions: 1 === (int) ($row['default_group_catalog_restrictions'] ?? 0),
             hasCartLinesPricedByPriceLists: 1 === (int) ($row['cart_lines_priced_by_price_lists'] ?? 0),
+            hasQuantityRules: 1 === (int) ($row['quantity_rules'] ?? 0),
         );
     }
 }

@@ -40,10 +40,16 @@ use Thelia\Model\Event\PriceListAssignmentEvent;
 use Thelia\Model\Event\PriceListEvent;
 use Thelia\Model\Event\PriceListItemEvent;
 use Thelia\Model\Event\ProductEvent;
+use Thelia\Model\Event\QuantityRuleAssignmentEvent;
+use Thelia\Model\Event\QuantityRuleEvent;
+use Thelia\Model\Event\QuantityRuleItemEvent;
 use Thelia\Model\PriceList;
 use Thelia\Model\PriceListAssignment;
 use Thelia\Model\PriceListItem;
 use Thelia\Model\Product;
+use Thelia\Model\QuantityRule;
+use Thelia\Model\QuantityRuleAssignment;
+use Thelia\Model\QuantityRuleItem;
 
 /**
  * Flushes the data access cache whenever catalog or content data changes.
@@ -100,6 +106,12 @@ class ResourceCacheInvalidationListener implements EventSubscriberInterface
         PriceListAssignmentEvent::POST_DELETE,
         CatalogRestrictionEvent::POST_SAVE,
         CatalogRestrictionEvent::POST_DELETE,
+        QuantityRuleEvent::POST_SAVE,
+        QuantityRuleEvent::POST_DELETE,
+        QuantityRuleItemEvent::POST_SAVE,
+        QuantityRuleItemEvent::POST_DELETE,
+        QuantityRuleAssignmentEvent::POST_SAVE,
+        QuantityRuleAssignmentEvent::POST_DELETE,
     ];
 
     private const CATALOG_SCOPE_MODELS = [
@@ -107,6 +119,9 @@ class ResourceCacheInvalidationListener implements EventSubscriberInterface
         PriceListItem::class,
         PriceListAssignment::class,
         CatalogRestriction::class,
+        QuantityRule::class,
+        QuantityRuleItem::class,
+        QuantityRuleAssignment::class,
     ];
 
     private const CUSTOMER_GROUP_MODELS = [

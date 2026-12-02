@@ -27,4 +27,6 @@ enum QuantityAdjustment: string
 
     /** More decimals than the combination sells in. */
     case TooManyDecimals = 'too_many_decimals';
+
+    case AboveMaximum = 'above_maximum';
 }

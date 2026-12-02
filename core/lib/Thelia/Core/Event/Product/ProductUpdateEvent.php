@@ -16,6 +16,7 @@ namespace Thelia\Core\Event\Product;
 
 use Thelia\Domain\Catalog\Bundle\BundleDiscountType;
 use Thelia\Domain\Catalog\Bundle\BundlePriceMode;
+use Thelia\Domain\Catalog\Quantity\QuantityConstraints;
 use Thelia\Domain\Shipping\ProductRule\ShippingSurchargeMode;
 
 class ProductUpdateEvent extends ProductCreateEvent
@@ -28,6 +29,7 @@ class ProductUpdateEvent extends ProductCreateEvent
     protected ?bool $guestCheckoutForbidden = null;
     protected ?float $shippingSurcharge = null;
     protected ?ShippingSurchargeMode $shippingSurchargeMode = null;
+    protected ?QuantityConstraints $quantityConstraints = null;
     protected ?bool $freeShipping = null;
     protected ?bool $isBundle = null;
     protected ?BundlePriceMode $bundlePriceMode = null;
@@ -148,6 +150,18 @@ class ProductUpdateEvent extends ProductCreateEvent
     public function setShippingSurcharge(?float $shippingSurcharge): static
     {
         $this->shippingSurcharge = $shippingSurcharge;
+
+        return $this;
+    }
+
+    public function getQuantityConstraints(): ?QuantityConstraints
+    {
+        return $this->quantityConstraints;
+    }
+
+    public function setQuantityConstraints(?QuantityConstraints $quantityConstraints): static
+    {
+        $this->quantityConstraints = $quantityConstraints;
 
         return $this;
     }

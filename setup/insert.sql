@@ -144,7 +144,8 @@ INSERT INTO `config` (`id`, `name`, `value`, `secured`, `hidden`, `created_at`, 
 (133, 'credit_outstanding_includes_unshipped', '1', 0, 0, NOW(), NOW()),
 (134, 'search_log_enabled', '1', 0, 0, NOW(), NOW()),
 (135, 'search_log_sample_rate', '100', 0, 0, NOW(), NOW()),
-(136, 'search_log_retention_days', '90', 0, 0, NOW(), NOW())
+(136, 'search_log_retention_days', '90', 0, 0, NOW(), NOW()),
+(137, 'quantity_rule_mode', 'refuse', 0, 0, NOW(), NOW())
 
 ;
 
@@ -2442,6 +2443,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (134, 'cs_CZ', NULL, NULL, NULL, NULL),
     (135, 'cs_CZ', NULL, NULL, NULL, NULL),
     (136, 'cs_CZ', NULL, NULL, NULL, NULL),
+    (137, 'cs_CZ', NULL, NULL, NULL, NULL),
     (1, 'de_DE', 'Verfügbaren Lagerbestand prüfen (1) oder ignorieren (0) beim Anzeigen und Änderung der bestellte Menge', NULL, NULL, NULL),
     (2, 'de_DE', 'Name der aktiven Front Office Template', NULL, NULL, NULL),
     (3, 'de_DE', 'Name der aktiven Back Office Template', NULL, NULL, NULL),
@@ -2554,6 +2556,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (134, 'de_DE', NULL, NULL, NULL, NULL),
     (135, 'de_DE', NULL, NULL, NULL, NULL),
     (136, 'de_DE', NULL, NULL, NULL, NULL),
+    (137, 'de_DE', NULL, NULL, NULL, NULL),
     (1, 'en_US', 'Check available product stock (1) or ignore it (0) when displaying and changing ordered quantity', NULL, NULL, NULL),
     (2, 'en_US', 'Name of the active front-office template', NULL, NULL, NULL),
     (3, 'en_US', 'Name of the active back-office template', NULL, NULL, NULL),
@@ -2666,6 +2669,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (134, 'en_US', 'Keep a log of the searches of the shop (1 = yes, 0 = no)', NULL, NULL, NULL),
     (135, 'en_US', 'Share of the searches written in the search log, in percent (100 = all)', NULL, NULL, NULL),
     (136, 'en_US', 'Days a search stays in the search log before the maintenance purge removes it', NULL, NULL, NULL),
+    (137, 'en_US', 'What the shop does with a quantity the rules of a product do not sell: refuse (tell the buyer) or round_up (raise it to the next quantity sold and tell the buyer)', NULL, NULL, NULL),
     (1, 'es_ES', 'Comprobar disponibilidad de stock de producto (1) o ignorar (0) cuando se muestra o cambia cantidad en pedido', NULL, NULL, NULL),
     (2, 'es_ES', 'Nombre de la plantilla activa de recepción', NULL, NULL, NULL),
     (3, 'es_ES', 'Nombe de la plantilla del administrador activo', NULL, NULL, NULL),
@@ -2778,6 +2782,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (134, 'es_ES', NULL, NULL, NULL, NULL),
     (135, 'es_ES', NULL, NULL, NULL, NULL),
     (136, 'es_ES', NULL, NULL, NULL, NULL),
+    (137, 'es_ES', NULL, NULL, NULL, NULL),
     (1, 'fr_FR', 'Vérifier la présence de produits en stock (1) ou l\'ignorer (0) lors de l\'affichage et la modification des quantités commandées', NULL, NULL, NULL),
     (2, 'fr_FR', 'Nom du modèle de front-office actif', NULL, NULL, NULL),
     (3, 'fr_FR', 'Nom du modèle de back-office actif', NULL, NULL, NULL),
@@ -2890,6 +2895,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (134, 'fr_FR', 'Tenir un journal des recherches de la boutique (1 = oui, 0 = non)', NULL, NULL, NULL),
     (135, 'fr_FR', 'Part des recherches écrites dans le journal de recherche, en pourcentage (100 = toutes)', NULL, NULL, NULL),
     (136, 'fr_FR', 'Nombre de jours pendant lesquels une recherche reste dans le journal avant que la purge de maintenance la supprime', NULL, NULL, NULL),
+    (137, 'fr_FR', 'Ce que fait la boutique d\'une quantité que les règles d\'un produit ne vendent pas : refuse (le signaler à l\'acheteur) ou round_up (la porter à la quantité vendue suivante et le signaler)', NULL, NULL, NULL),
     (1, 'it_IT', NULL, NULL, NULL, NULL),
     (2, 'it_IT', NULL, NULL, NULL, NULL),
     (3, 'it_IT', NULL, NULL, NULL, NULL),
@@ -3002,6 +3008,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (134, 'it_IT', NULL, NULL, NULL, NULL),
     (135, 'it_IT', NULL, NULL, NULL, NULL),
     (136, 'it_IT', NULL, NULL, NULL, NULL),
+    (137, 'it_IT', NULL, NULL, NULL, NULL),
     (1, 'nl_NL', NULL, NULL, NULL, NULL),
     (2, 'nl_NL', NULL, NULL, NULL, NULL),
     (3, 'nl_NL', NULL, NULL, NULL, NULL),
@@ -3114,6 +3121,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (134, 'nl_NL', NULL, NULL, NULL, NULL),
     (135, 'nl_NL', NULL, NULL, NULL, NULL),
     (136, 'nl_NL', NULL, NULL, NULL, NULL),
+    (137, 'nl_NL', NULL, NULL, NULL, NULL),
     (1, 'ru_RU', 'Проверять доступный запас товара (1) или игнорировать его (0) при отображении и изменении количества в заказе', NULL, NULL, NULL),
     (2, 'ru_RU', 'Имя активного шаблона магазина', NULL, NULL, NULL),
     (3, 'ru_RU', 'Имя активного шаблона админки', NULL, NULL, NULL),
@@ -3225,7 +3233,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (133, 'ru_RU', NULL, NULL, NULL, NULL),
     (134, 'ru_RU', NULL, NULL, NULL, NULL),
     (135, 'ru_RU', NULL, NULL, NULL, NULL),
-    (136, 'ru_RU', NULL, NULL, NULL, NULL)
+    (136, 'ru_RU', NULL, NULL, NULL, NULL),
+    (137, 'ru_RU', NULL, NULL, NULL, NULL)
 ;
 
 -- Insert I18n front hooks

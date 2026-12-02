@@ -43,13 +43,68 @@ final readonly class QuantityPolicy
      */
     public function assertAcceptable(float $requested, ProductSaleElements|QuantityRule $rule): float
     {
+        return (float) $this->decide($requested, $rule, QuantityRuleMode::Refuse)->quantity;
+    }
+
+    /**
+     * @throws NotPositiveQuantityException
+     * @throws QuantityRefusedException
+     * @throws UnreadableQuantityException
+     */
+    public function decide(float $requested, ProductSaleElements|QuantityRule $rule, QuantityRuleMode $mode, ?float $held = null): QuantityDecision
+    {
+        $rule = self::ruleOf($rule);
         $decision = $this->normalize($requested, $rule);
 
-        if ($decision->isAdjusted() || null === $decision->quantity) {
-            throw new QuantityRefusedException($decision);
+        if (!$decision->isAdjusted() && null !== $decision->quantity) {
+            return $decision;
         }
 
-        return $decision->quantity;
+        $raised = $this->roundUp($requested, $rule);
+
+        if (QuantityRuleMode::RoundUp === $mode && null !== $held && QuantityScale::micro($requested) < QuantityScale::micro($held)) {
+            if (null !== $decision->quantity && QuantityAdjustment::AboveMaximum !== $decision->adjustment) {
+                return new QuantityDecision($requested, $decision->quantity, $decision->adjustment, $rule, $decision->quantity);
+            }
+
+            throw new QuantityRefusedException(new QuantityDecision($requested, $decision->quantity, $decision->adjustment, $rule, $raised->quantity));
+        }
+
+        if (QuantityRuleMode::RoundUp === $mode && null !== $raised->quantity) {
+            return new QuantityDecision($requested, $raised->quantity, $raised->adjustment, $rule, $raised->quantity, true);
+        }
+
+        throw new QuantityRefusedException(new QuantityDecision($requested, $decision->quantity, $decision->adjustment, $rule, $raised->quantity));
+    }
+
+    /**
+     * @throws NotPositiveQuantityException
+     * @throws UnreadableQuantityException
+     */
+    public function roundUp(float $requested, ProductSaleElements|QuantityRule $rule): QuantityDecision
+    {
+        $rule = self::ruleOf($rule);
+        self::assertReadable($requested);
+
+        $unit = QuantityScale::microPerUnit($rule->decimals);
+        $scaled = intdiv(QuantityScale::micro($requested) + $unit - 1, $unit);
+        $step = $rule->scaledStep();
+        $smallest = $rule->smallestScaledQuantity();
+        $raised = max($smallest, intdiv($scaled + $step - 1, $step) * $step);
+        $largest = $rule->largestScaledQuantity();
+
+        if (null !== $largest && $raised > $largest) {
+            return new QuantityDecision($requested, null, QuantityAdjustment::AboveMaximum, $rule);
+        }
+
+        $adjustment = match (true) {
+            $scaled < $smallest => QuantityAdjustment::BelowMinimum,
+            !QuantityScale::fits($requested, $rule->decimals) => QuantityAdjustment::TooManyDecimals,
+            $raised !== $scaled => QuantityAdjustment::OffStep,
+            default => null,
+        };
+
+        return new QuantityDecision($requested, QuantityScale::unscaled($raised, $rule->decimals), $adjustment, $rule);
     }
 
     /**
@@ -62,15 +117,7 @@ final readonly class QuantityPolicy
     public function normalize(float $requested, ProductSaleElements|QuantityRule $rule): QuantityDecision
     {
         $rule = self::ruleOf($rule);
-
-        if (is_nan($requested) || $requested > self::LARGEST_QUANTITY) {
-            throw new UnreadableQuantityException((string) $requested);
-        }
-
-        // A millionth is the finest quantity stored: anything finer is nothing.
-        if ($requested <= 0 || QuantityScale::micro($requested) <= 0) {
-            throw new NotPositiveQuantityException($requested);
-        }
+        self::assertReadable($requested);
 
         $scaled = QuantityScale::scaledDown($requested, $rule->decimals);
         $step = $rule->scaledStep();
@@ -78,6 +125,12 @@ final readonly class QuantityPolicy
 
         if ($kept < $rule->smallestScaledQuantity()) {
             return new QuantityDecision($requested, null, QuantityAdjustment::BelowMinimum, $rule);
+        }
+
+        $largest = $rule->largestScaledQuantity();
+
+        if (null !== $largest && $kept > $largest) {
+            return new QuantityDecision($requested, QuantityScale::unscaled($largest, $rule->decimals), QuantityAdjustment::AboveMaximum, $rule);
         }
 
         $adjustment = match (true) {
@@ -140,6 +193,18 @@ final readonly class QuantityPolicy
         }
 
         return (float) ($parts[1].('' === $integerPart ? '0' : $integerPart).('' === $fractionPart ? '' : '.'.$fractionPart));
+    }
+
+    private static function assertReadable(float $requested): void
+    {
+        if (is_nan($requested) || $requested > self::LARGEST_QUANTITY) {
+            throw new UnreadableQuantityException((string) $requested);
+        }
+
+        // A millionth is the finest quantity stored: anything finer is nothing.
+        if ($requested <= 0 || QuantityScale::micro($requested) <= 0) {
+            throw new NotPositiveQuantityException($requested);
+        }
     }
 
     private static function ruleOf(ProductSaleElements|QuantityRule $rule): QuantityRule

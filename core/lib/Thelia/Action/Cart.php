@@ -50,8 +50,11 @@ use Thelia\Domain\Catalog\Bundle\BundlePriceMode;
 use Thelia\Domain\Catalog\Bundle\Exception\InvalidBundleCompositionException;
 use Thelia\Domain\Catalog\Quantity\InvalidQuantityRuleException;
 use Thelia\Domain\Catalog\Quantity\NotPositiveQuantityException;
+use Thelia\Domain\Catalog\Quantity\QuantityDecision;
+use Thelia\Domain\Catalog\Quantity\QuantityJudge;
 use Thelia\Domain\Catalog\Quantity\QuantityPolicy;
 use Thelia\Domain\Catalog\Quantity\QuantityRefusedException;
+use Thelia\Domain\Catalog\Quantity\QuantityRule;
 use Thelia\Domain\Catalog\Quantity\QuantityScale;
 use Thelia\Domain\Catalog\Quantity\UnreadableQuantityException;
 use Thelia\Domain\Catalog\Stock\SellableStock;
@@ -123,6 +126,7 @@ class Cart extends BaseAction implements EventSubscriberInterface
         protected ?ApplicablePriceLists $applicablePriceLists = null,
         protected ?AddressAccess $addressAccess = null,
         protected ?TradeTermsModuleFilter $tradeTermsModuleFilter = null,
+        protected ?QuantityJudge $quantityJudge = null,
     ) {
     }
 
@@ -327,7 +331,15 @@ class Cart extends BaseAction implements EventSubscriberInterface
         // here: refused with the valid quantities, never brought to them silently. A gift
         // a promotion adds is not sold, and is held to none of them.
         if (!$event->isOfferedByAPromotion()) {
-            $this->assertTheRulesAccept(($appends ? (float) $cartItem->getQuantity() : 0.0) + $quantity, $productSaleElements);
+            $held = $appends ? (float) $cartItem->getQuantity() : 0.0;
+            $decision = $this->decideTheQuantity($held + $quantity, $productSaleElements, $cart);
+
+            if ($decision->roundedUp) {
+                $quantity = round((float) $decision->quantity - $held, QuantityScale::MAXIMUM_DECIMALS);
+                $event->setQuantity($quantity);
+            }
+
+            $event->setQuantityDecision($decision);
         }
 
         // The stock of the sale unit the visitor buys from, when it keeps one: the
@@ -343,6 +355,10 @@ class Cart extends BaseAction implements EventSubscriberInterface
             $saleUnitQuantity = ConfigQuery::checkAvailableStock()
                 ? ($event->getBundleAvailability() ?? $this->cartLineAvailability?->forLine($productSaleElements, $bundleComposition))
                 : null;
+
+            if (null !== $saleUnitQuantity && $event->getQuantityDecision()?->roundedUp) {
+                $this->assertStock($productSaleElements, ($appends ? (float) $cartItem->getQuantity() : 0.0) + $quantity, $saleUnitQuantity);
+            }
         } else {
             // What the cart may hold of the sale element, from the one place that decides it:
             // its stock, what its sale mode allows below zero, less what other carts reserve.
@@ -472,7 +488,9 @@ class Cart extends BaseAction implements EventSubscriberInterface
                 $productSaleElements = $cartItem->getProductSaleElements();
 
                 if ($quantity > 0 && null !== $productSaleElements) {
-                    $this->assertTheRulesAccept($quantity, $productSaleElements);
+                    $decision = $this->decideTheQuantity($quantity, $productSaleElements, $cart, (float) $cartItem->getQuantity());
+                    $quantity = (float) $decision->quantity;
+                    $event->setQuantity($quantity)->setQuantityDecision($decision);
                 }
 
                 $event->setCartItem(
@@ -693,10 +711,11 @@ class Cart extends BaseAction implements EventSubscriberInterface
     /**
      * @throws CartQuantityRefusedException when the rules of the combination do not sell this quantity
      */
-    private function assertTheRulesAccept(float $quantity, ProductSaleElements $productSaleElements): void
+    private function decideTheQuantity(float $quantity, ProductSaleElements $productSaleElements, CartModel $cart, ?float $held = null): QuantityDecision
     {
         try {
-            ($this->quantityPolicy ?? new QuantityPolicy())->assertAcceptable($quantity, $productSaleElements);
+            return $this->quantityJudge?->decide($quantity, $productSaleElements, null === $cart->getCustomerId() ? null : $cart->getCustomer(), $held)
+                ?? ($this->quantityPolicy ?? new QuantityPolicy())->decide($quantity, QuantityRule::ofCatalog($productSaleElements), QuantityJudge::mode(), $held);
         } catch (QuantityRefusedException $refusal) {
             throw CartQuantityRefusedException::byTheRules($refusal);
         } catch (NotPositiveQuantityException|UnreadableQuantityException|InvalidQuantityRuleException $refusal) {
@@ -1039,7 +1058,7 @@ class Cart extends BaseAction implements EventSubscriberInterface
                 $kept = $quantity;
             }
 
-            $decision = $reconciler->decide($productSaleElements, $kept);
+            $decision = $reconciler->decide($productSaleElements, $kept, null === $cart->getCustomerId() ? null : $cart->getCustomer());
 
             if (null !== $decision) {
                 $adjustments[] = new CartItemQuantityAdjustedEvent($cartItem, $decision);

@@ -18,10 +18,12 @@ use Thelia\Core\Security\SecurityContext;
 use Thelia\Domain\Catalog\DTO\ReferenceQuantity;
 use Thelia\Domain\Catalog\DTO\ReferenceQuantityLines;
 use Thelia\Domain\Catalog\Quantity\QuantityRule;
+use Thelia\Domain\Catalog\Quantity\QuantityRuleMode;
 use Thelia\Domain\QuickOrder\DTO\Candidate;
 use Thelia\Domain\QuickOrder\DTO\QuickOrderLine;
 use Thelia\Domain\QuickOrder\Enum\LineStatus;
 use Thelia\Domain\QuickOrder\Service\ReferenceResolver;
+use Thelia\Model\ConfigQuery;
 use Thelia\Model\Currency;
 use Thelia\Model\Customer;
 use Thelia\Model\Product;
@@ -80,6 +82,23 @@ final class ReferenceResolverTest extends IntegrationTestCase
         self::assertSame(LineStatus::QuantityRefused, $refused->status);
         self::assertSame('Sold by 6: 6, 12, 18…', $refused->refusalReason);
         self::assertSame(LineStatus::Resolved, $accepted->status);
+    }
+
+    public function testAShopThatRoundsUpShowsTheLineAtTheQuantityTheCartWillHold(): void
+    {
+        $saleElements = $this->defaultSaleElementsOf($this->product());
+        (new QuantityRule(minQuantity: 2.0, step: 6.0))->applyTo($saleElements);
+        $saleElements->save($this->getPropelConnection());
+        ConfigQuery::write(QuantityRuleMode::CONFIG_KEY, QuantityRuleMode::RoundUp->value);
+
+        try {
+            $line = $this->resolveOne((string) $saleElements->getRef(), 7);
+        } finally {
+            ConfigQuery::write(QuantityRuleMode::CONFIG_KEY, QuantityRuleMode::Refuse->value);
+        }
+
+        self::assertSame(LineStatus::Resolved, $line->status);
+        self::assertSame(12.0, $line->quantity);
     }
 
     public function testACombinationSoldByMeasureTakesTheDecimalsItIsSoldWith(): void

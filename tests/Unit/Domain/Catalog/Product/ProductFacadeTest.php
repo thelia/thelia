@@ -347,6 +347,7 @@ class ProductFacadeTest extends TestCase
                 'bundle_price_mode' => null,
                 'bundle_discount' => null,
                 'bundle_discount_type' => null,
+                'quantity_constraints' => null,
             ],
             $dto->toArray(),
         );

@@ -51,6 +51,11 @@ CREATE TABLE `product`
     `bundle_discount` DECIMAL(16,6) DEFAULT 0 NOT NULL COMMENT 'discount of a computed bundle, in percent or in the currency amount (see bundle_discount_type)',
     `bundle_discount_type` VARCHAR(16) DEFAULT 'percent' NOT NULL COMMENT 'percent or amount',
     `price_display_mode` VARCHAR(16) COMMENT 'how the prices of the product show: visible, logged_in (identified customers only) or on_request (no price, a request button), NULL follows the shop setting price_display_mode',
+    `min_quantity` DECIMAL(16,6) COMMENT 'default smallest quantity of a cart line, for the combinations of this product that leave theirs empty',
+    `quantity_step` DECIMAL(16,6) COMMENT 'default quantity step of a cart line, for the combinations of this product that leave theirs empty',
+    `max_quantity` DECIMAL(16,6) COMMENT 'default largest quantity of a cart line, for the combinations of this product that leave theirs empty',
+    `packaging_quantity` DECIMAL(16,6) COMMENT 'default number of units one package holds, for the combinations of this product that leave theirs empty',
+    `packaging_code` VARCHAR(16) COMMENT 'default kind of package, for the combinations of this product that leave theirs empty',
     `created_at` DATETIME,
     `updated_at` DATETIME,
     `version` INTEGER DEFAULT 0,
@@ -421,12 +426,15 @@ CREATE TABLE `product_sale_elements`
     `preorder_limit` DOUBLE COMMENT 'units that can be sold below zero stock when out_of_stock_policy is 2',
     `restock_date` DATE COMMENT 'date the stock is expected again, shown on preorders',
     `low_stock_threshold` DOUBLE COMMENT 'stock level at or under which the shop owner is alerted; null: the shop-wide threshold',
-    `min_quantity` DECIMAL(16,6) DEFAULT 1 NOT NULL COMMENT 'the smallest quantity a cart line of this combination may hold',
-    `quantity_step` DECIMAL(16,6) DEFAULT 1 NOT NULL COMMENT 'the quantity of a cart line is a multiple of this step',
+    `min_quantity` DECIMAL(16,6) COMMENT 'the smallest quantity a cart line of this combination may hold; NULL takes the one of the product, then 1',
+    `quantity_step` DECIMAL(16,6) COMMENT 'the quantity of a cart line is a multiple of this step; NULL takes the one of the product, then 1',
     `quantity_decimals` TINYINT DEFAULT 0 NOT NULL COMMENT 'how many decimals a quantity may carry: 0 sells by the piece, more sells by measure',
     `unit_quantity` DECIMAL(16,6) COMMENT 'what one unit sold contains, in unit_code (0.75 for a 75 cl bottle), NULL when no reference price is shown',
     `reference_unit_quantity` DECIMAL(16,6) COMMENT 'the quantity the reference price is given for, in unit_code (1 for a price per litre)',
     `unit_code` VARCHAR(16) COMMENT 'the normalized code of the unit of measure (kg, l, m...), NULL when the combination has none',
+    `max_quantity` DECIMAL(16,6) COMMENT 'the largest quantity a cart line of this combination may hold; NULL takes the one of the product, then no limit',
+    `packaging_quantity` DECIMAL(16,6) COMMENT 'how many units sold one package holds (12 for a carton of twelve), for display and entry; NULL takes the one of the product, then no package',
+    `packaging_code` VARCHAR(16) COMMENT 'the kind of package (box, carton, pallet...); NULL takes the one of the product',
     `created_at` DATETIME,
     `updated_at` DATETIME,
     PRIMARY KEY (`id`),
@@ -1119,6 +1127,108 @@ CREATE TABLE `order_settlement`
         REFERENCES `order_settlement` (`id`)
         ON UPDATE RESTRICT
         ON DELETE SET NULL
+) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
+
+-- ---------------------------------------------------------------------
+-- quantity_rule
+-- ---------------------------------------------------------------------
+
+DROP TABLE IF EXISTS `quantity_rule`;
+
+CREATE TABLE `quantity_rule`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `code` VARCHAR(64) NOT NULL COMMENT 'stable machine name a deployment references a quantity rule by, not meant as a label',
+    `priority` INTEGER DEFAULT 100 NOT NULL COMMENT 'the order in which the quantity rules are looked up for a customer, lowest first, a tie goes to the rule assigned to the customer, then to the company, then to the group, then to the oldest rule',
+    `active` TINYINT DEFAULT 1 NOT NULL COMMENT 'a rule turned off applies to nobody, and is kept with its lines and assignments',
+    `created_at` TIMESTAMP NULL,
+    `updated_at` TIMESTAMP NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE INDEX `quantity_rule_code_unique` (`code`),
+    INDEX `idx_quantity_rule_priority` (`priority`)
+) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
+
+-- ---------------------------------------------------------------------
+-- quantity_rule_item
+-- ---------------------------------------------------------------------
+
+DROP TABLE IF EXISTS `quantity_rule_item`;
+
+CREATE TABLE `quantity_rule_item`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `quantity_rule_id` INTEGER NOT NULL,
+    `product_id` INTEGER COMMENT 'the product the line targets; exactly one of product_id and product_sale_elements_id is set, a line on a combination wins over a line on its product in the same rule',
+    `product_sale_elements_id` INTEGER COMMENT 'the combination the line targets; exactly one of product_id and product_sale_elements_id is set, a line on a combination wins over a line on its product in the same rule',
+    `min_quantity` DECIMAL(16,6) COMMENT 'NULL keeps the value of the catalog',
+    `quantity_step` DECIMAL(16,6) COMMENT 'NULL keeps the value of the catalog',
+    `max_quantity` DECIMAL(16,6) COMMENT 'NULL keeps the value of the catalog',
+    `packaging_quantity` DECIMAL(16,6) COMMENT 'NULL keeps the value of the catalog',
+    `packaging_code` VARCHAR(16) COMMENT 'NULL keeps the value of the catalog',
+    `created_at` TIMESTAMP NULL,
+    `updated_at` TIMESTAMP NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE INDEX `quantity_rule_item_product_unique` (`quantity_rule_id`, `product_id`),
+    UNIQUE INDEX `quantity_rule_item_pse_unique` (`quantity_rule_id`, `product_sale_elements_id`),
+    INDEX `idx_quantity_rule_item_product_id` (`product_id`),
+    INDEX `idx_quantity_rule_item_product_sale_elements_id` (`product_sale_elements_id`),
+    CONSTRAINT `fk_quantity_rule_item_quantity_rule_id`
+        FOREIGN KEY (`quantity_rule_id`)
+        REFERENCES `quantity_rule` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_quantity_rule_item_product_id`
+        FOREIGN KEY (`product_id`)
+        REFERENCES `product` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_quantity_rule_item_product_sale_elements_id`
+        FOREIGN KEY (`product_sale_elements_id`)
+        REFERENCES `product_sale_elements` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE
+) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
+
+-- ---------------------------------------------------------------------
+-- quantity_rule_assignment
+-- ---------------------------------------------------------------------
+
+DROP TABLE IF EXISTS `quantity_rule_assignment`;
+
+CREATE TABLE `quantity_rule_assignment`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `quantity_rule_id` INTEGER NOT NULL,
+    `customer_group_id` INTEGER COMMENT 'the customer group the rule is assigned to; exactly one of customer_group_id, customer_id and company_id is set',
+    `customer_id` INTEGER COMMENT 'the customer the rule is assigned to; exactly one of customer_group_id, customer_id and company_id is set',
+    `company_id` INTEGER COMMENT 'the company the rule is assigned to; exactly one of customer_group_id, customer_id and company_id is set',
+    PRIMARY KEY (`id`),
+    UNIQUE INDEX `quantity_rule_assignment_group_unique` (`quantity_rule_id`, `customer_group_id`),
+    UNIQUE INDEX `quantity_rule_assignment_customer_unique` (`quantity_rule_id`, `customer_id`),
+    UNIQUE INDEX `quantity_rule_assignment_company_unique` (`quantity_rule_id`, `company_id`),
+    INDEX `idx_quantity_rule_assignment_customer_group_id` (`customer_group_id`),
+    INDEX `idx_quantity_rule_assignment_customer_id` (`customer_id`),
+    INDEX `idx_quantity_rule_assignment_company_id` (`company_id`),
+    CONSTRAINT `fk_quantity_rule_assignment_quantity_rule_id`
+        FOREIGN KEY (`quantity_rule_id`)
+        REFERENCES `quantity_rule` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_quantity_rule_assignment_customer_group_id`
+        FOREIGN KEY (`customer_group_id`)
+        REFERENCES `customer_group` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_quantity_rule_assignment_customer_id`
+        FOREIGN KEY (`customer_id`)
+        REFERENCES `customer` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_quantity_rule_assignment_company_id`
+        FOREIGN KEY (`company_id`)
+        REFERENCES `company` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE
 ) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
 
 -- ---------------------------------------------------------------------
@@ -4943,6 +5053,24 @@ CREATE TABLE `price_list_i18n`
 ) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
 
 -- ---------------------------------------------------------------------
+-- quantity_rule_i18n
+-- ---------------------------------------------------------------------
+
+DROP TABLE IF EXISTS `quantity_rule_i18n`;
+
+CREATE TABLE `quantity_rule_i18n`
+(
+    `id` INTEGER NOT NULL,
+    `locale` VARCHAR(5) DEFAULT 'en_US' NOT NULL,
+    `title` VARCHAR(255),
+    PRIMARY KEY (`id`,`locale`),
+    CONSTRAINT `quantity_rule_i18n_fk_9a3c71`
+        FOREIGN KEY (`id`)
+        REFERENCES `quantity_rule` (`id`)
+        ON DELETE CASCADE
+) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
+
+-- ---------------------------------------------------------------------
 -- folder_i18n
 -- ---------------------------------------------------------------------
 
@@ -5715,6 +5843,11 @@ CREATE TABLE `product_version`
     `bundle_discount` DECIMAL(16,6) DEFAULT 0 NOT NULL COMMENT 'discount of a computed bundle, in percent or in the currency amount (see bundle_discount_type)',
     `bundle_discount_type` VARCHAR(16) DEFAULT 'percent' NOT NULL COMMENT 'percent or amount',
     `price_display_mode` VARCHAR(16) COMMENT 'how the prices of the product show: visible, logged_in (identified customers only) or on_request (no price, a request button), NULL follows the shop setting price_display_mode',
+    `min_quantity` DECIMAL(16,6) COMMENT 'default smallest quantity of a cart line, for the combinations of this product that leave theirs empty',
+    `quantity_step` DECIMAL(16,6) COMMENT 'default quantity step of a cart line, for the combinations of this product that leave theirs empty',
+    `max_quantity` DECIMAL(16,6) COMMENT 'default largest quantity of a cart line, for the combinations of this product that leave theirs empty',
+    `packaging_quantity` DECIMAL(16,6) COMMENT 'default number of units one package holds, for the combinations of this product that leave theirs empty',
+    `packaging_code` VARCHAR(16) COMMENT 'default kind of package, for the combinations of this product that leave theirs empty',
     `created_at` DATETIME,
     `updated_at` DATETIME,
     `version` INTEGER DEFAULT 0 NOT NULL,

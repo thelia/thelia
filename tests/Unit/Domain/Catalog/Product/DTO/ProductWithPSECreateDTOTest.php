@@ -52,6 +52,7 @@ final class ProductWithPSECreateDTOTest extends TestCase
                 'mpn' => null,
                 'manufacturer_brand_id' => null,
                 'quantity_rule' => null,
+                'quantity_constraints' => null,
             ],
             $combination->toArray(),
         );
@@ -92,6 +93,7 @@ final class ProductWithPSECreateDTOTest extends TestCase
                 'mpn' => null,
                 'manufacturer_brand_id' => null,
                 'quantity_rule' => null,
+                'quantity_constraints' => null,
             ],
             $combination->toArray(),
         );

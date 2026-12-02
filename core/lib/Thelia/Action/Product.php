@@ -54,6 +54,7 @@ use Thelia\Domain\Catalog\Bundle\BundlePriceMode;
 use Thelia\Domain\Catalog\Product\Exception\ProductAssociationTypeNotFoundException;
 use Thelia\Domain\Catalog\Product\Exception\ProductNotFoundException;
 use Thelia\Domain\Catalog\Product\Exception\SelfAssociationException;
+use Thelia\Domain\Catalog\Quantity\QuantityConstraints;
 use Thelia\Domain\Media\DeletedItemMedia;
 use Thelia\Domain\Media\PendingMediaDeletions;
 use Thelia\Domain\Sale\ReservedSaleVisibility;
@@ -256,6 +257,7 @@ class Product extends BaseAction implements EventSubscriberInterface
                 ->setShippingSurcharge((float) $event->getOriginalProduct()->getShippingSurcharge())
                 ->setShippingSurchargeMode(ShippingSurchargeMode::tryFrom((int) $event->getOriginalProduct()->getShippingSurchargeMode()) ?? ShippingSurchargeMode::PerLine)
                 ->setFreeShipping((bool) $event->getOriginalProduct()->getFreeShipping())
+                ->setQuantityConstraints(QuantityConstraints::fromProduct($event->getOriginalProduct()))
                 ->setIsBundle((bool) $event->getOriginalProduct()->getIsBundle())
                 ->setBundlePriceMode(BundlePriceMode::tryFrom((string) $event->getOriginalProduct()->getBundlePriceMode()) ?? BundlePriceMode::Fixed)
                 ->setBundleDiscount((string) $event->getOriginalProduct()->getBundleDiscount())
@@ -435,6 +437,8 @@ class Product extends BaseAction implements EventSubscriberInterface
             if (null !== $event->getShippingSurcharge()) {
                 $product->setShippingSurcharge((string) max(0.0, $event->getShippingSurcharge()));
             }
+
+            $event->getQuantityConstraints()?->applyToProduct($product);
 
             if (null !== $event->getShippingSurchargeMode()) {
                 $product->setShippingSurchargeMode($event->getShippingSurchargeMode()->value);
