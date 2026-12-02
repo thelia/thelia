@@ -446,7 +446,7 @@ class Calculator implements TaxCalculatorInterface
     /**
      * @param callable(Tax): TaxTypeInterface $typeOf
      */
-    private function taxedPriceWith(float $untaxedPrice, callable $typeOf, ?OrderProductTaxCollection $taxCollection, ?string $askedLocale): int|float
+    private function taxedPriceWith(float $untaxedPrice, callable $typeOf, ?OrderProductTaxCollection $taxCollection, ?string $askedLocale): float
     {
         $taxedPrice = $untaxedPrice;
         $currentPosition = 1;
