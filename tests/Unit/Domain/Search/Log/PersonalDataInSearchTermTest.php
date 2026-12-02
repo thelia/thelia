@@ -56,6 +56,11 @@ final class PersonalDataInSearchTermTest extends TestCase
         yield 'a card number with dashes' => ['5555-5555-5555-4444'];
         yield 'an IBAN in groups' => ['FR76 3000 6000 0112 3456 7890 189'];
         yield 'an IBAN in one block within words' => ['virement fr7630006000011234567890189 svp'];
+        yield 'a card number followed by its security code' => ['4111 1111 1111 1111 123'];
+        yield 'a card number after a quantity' => ['2 4111 1111 1111 1111'];
+        yield 'a card number in one block followed by a month' => ['4111111111111111 12'];
+        yield 'a card number followed by more than nineteen digits in all' => ['4111 1111 1111 1111 1234 5'];
+        yield 'an e-mail address with spaces around its dots' => ['jean.dupont @ gmail . com'];
     }
 
     /**

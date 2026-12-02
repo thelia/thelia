@@ -93,7 +93,7 @@ final readonly class SearchLogListener implements EventSubscriberInterface
 
     public function onCartItemAdded(CartEvent $event): void
     {
-        if ($event->isOfferedByAPromotion()) {
+        if ($event->isOfferedByAPromotion() || null === $event->getCartItem()) {
             return;
         }
 
