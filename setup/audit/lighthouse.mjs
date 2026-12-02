@@ -277,7 +277,8 @@ export function summarize(lhrs, paths, runs, metrics = METRICS) {
 
 function format(metric, value, values = {}) {
   if (null === value) return 'n/a';
-  if ('ecoindex' === metric.key) return `${Math.round(value)} (${values.grade})`;
+  // One decimal: rounded to the unit, 79.6 would read 80 next to the grade B it has.
+  if ('ecoindex' === metric.key) return `${value.toFixed(1)} (${values.grade})`;
   switch (metric.unit) {
     case 'ms': return `${(value / 1000).toFixed(2)} s`;
     case 'unitless': return value.toFixed(3);
