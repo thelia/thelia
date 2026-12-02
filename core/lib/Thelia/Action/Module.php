@@ -33,6 +33,7 @@ use Thelia\Core\Event\UpdatePositionEvent;
 use Thelia\Core\File\Exception\FileNotFoundException;
 use Thelia\Core\Translation\Translator;
 use Thelia\Domain\DataTransfer\Service\HandlerCleaner;
+use Thelia\Domain\Module\ComposerManagedModule;
 use Thelia\Domain\Module\Exception\ModuleException;
 use Thelia\Domain\Payment\CustomerPaymentMethodService;
 use Thelia\Domain\Payment\Exception\StoredMethodPaymentRateLimitedException;
@@ -309,8 +310,22 @@ class Module extends BaseAction implements EventSubscriberInterface
                     $instance->destroy($con, $event->getDeleteData());
                 });
 
-                $fs = new Filesystem();
-                $fs->remove($path);
+                // Composer owns the files of a module it installed: removing them would leave
+                // composer.json requiring a package that is gone, and the next install would
+                // bring the module back. Its code leaves with `composer remove`.
+                $composerModules = new ComposerManagedModule(THELIA_VENDOR);
+
+                if ($composerModules->isManaged($path)) {
+                    $event->setComposerPackageKept($composerModules->packageName($path) ?? (string) $module->getCode());
+                    Tlog::getInstance()->addNotice(\sprintf(
+                        'Module "%s" deleted, its files kept: Composer installed it, run "composer remove %s" to remove its code.',
+                        $module->getCode(),
+                        $event->getComposerPackageKept(),
+                    ));
+                } else {
+                    $fs = new Filesystem();
+                    $fs->remove($path);
+                }
             } catch (\ReflectionException) {
                 // Happens probably because the module directory has been deleted.
                 // Log a warning, and delete the database entry.
