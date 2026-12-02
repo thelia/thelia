@@ -2,7 +2,9 @@
 // Storefront performance audit, around Lighthouse CI (see setup/audit/lighthouserc.default.yaml).
 //
 //   node setup/audit/lighthouse.mjs config --origin https://shop.test --preset desktop [--output file]
-//       Writes the effective Lighthouse CI configuration from the template.
+//       Writes the effective Lighthouse CI configuration from the template. The `ecoindex` preset measures the same
+//       pages for eco-design with the EcoIndex plugin of Lighthouse (see setup/audit/ecoindex.config.mjs): it also
+//       writes ecoindex.config.mjs next to the output, where Lighthouse CI must find the plugin installed.
 //   node setup/audit/lighthouse.mjs assertions --preset desktop [--budget file] [--output file]
 //       Writes the Lighthouse CI assertions of a preset from setup/audit/lighthouse-budget.json.
 //   node setup/audit/lighthouse.mjs summary --preset desktop --results .lighthouseci [--markdown file] [--json file]
@@ -22,8 +24,9 @@ const AUDIT_DIR = dirname(fileURLToPath(import.meta.url));
 const TEMPLATE = resolve(AUDIT_DIR, 'lighthouserc.default.yaml');
 const BUDGET = resolve(AUDIT_DIR, 'lighthouse-budget.json');
 const SIGN_IN_SCRIPT = resolve(AUDIT_DIR, 'sign-in.cjs');
-const GREENIT = resolve(AUDIT_DIR, 'greenit.default.yaml');
-const PRESETS = ['desktop', 'mobile'];
+const ECOINDEX_CONFIG = resolve(AUDIT_DIR, 'ecoindex.config.mjs');
+const ECOINDEX_CATEGORY = 'lighthouse-plugin-ecoindex-core';
+const PRESETS = ['desktop', 'mobile', 'ecoindex'];
 
 // What is compared and published for each page. `better` says which way a change is a regression.
 export const METRICS = [
@@ -38,6 +41,27 @@ export const METRICS = [
   { key: 'total-byte-weight', label: 'Transferred', unit: 'bytes', better: 'lower', assertion: 'total-byte-weight' },
   { key: 'requests', label: 'Requests', unit: 'count', better: 'lower', assertion: 'resource-summary:total:count' },
 ];
+
+// What the eco-design measure compares and publishes: the EcoIndex and the three quantities it is computed from,
+// read from the audits of the plugin. Its water and greenhouse gas figures are left out on purpose: they are
+// the EcoIndex converted by fixed factors, not a footprint of the shop.
+export const ECOINDEX_METRICS = [
+  { key: 'ecoindex', label: 'EcoIndex', unit: 'score', better: 'higher', audit: 'eco-index-score', scale: 100, assertion: 'eco-index-score' },
+  { key: 'dom-elements', label: 'DOM elements', unit: 'count', better: 'lower', audit: 'eco-index-nodes', assertion: 'eco-index-nodes' },
+  { key: 'total-byte-weight', label: 'Transferred', unit: 'bytes', better: 'lower', audit: 'eco-index-size', assertion: 'eco-index-size' },
+  { key: 'requests', label: 'Requests', unit: 'count', better: 'lower', audit: 'eco-index-requests', assertion: 'eco-index-requests' },
+];
+
+// Grades of the EcoIndex (ecoindex.fr): the first whose floor the score is above.
+const ECOINDEX_GRADES = [[80, 'A'], [70, 'B'], [55, 'C'], [40, 'D'], [25, 'E'], [10, 'F'], [-Infinity, 'G']];
+
+export function metricsOf(preset) {
+  return 'ecoindex' === preset ? ECOINDEX_METRICS : METRICS;
+}
+
+export function ecoIndexGrade(score) {
+  return ECOINDEX_GRADES.find(([floor]) => score > floor)[1];
+}
 
 function fail(message) {
   console.error(`lighthouse.mjs: ${message}`);
@@ -80,16 +104,6 @@ export function templatePaths(template = readFileSync(TEMPLATE, 'utf8')) {
   return paths;
 }
 
-/** The eco-design audit measures the same pages: its list follows this one. */
-function checkGreenitList(paths) {
-  const greenit = [...readFileSync(GREENIT, 'utf8').matchAll(/^\s*url:\s*"https?:\/\/__DOMAIN__([^"]*)"/gm)].map((match) => match[1] || '/');
-  const differences = [
-    ...paths.filter((path) => !greenit.includes(path)).map((path) => `${path} is missing`),
-    ...greenit.filter((path) => !paths.includes(path)).map((path) => `${path} is not in the Lighthouse list`),
-  ];
-  if (differences.length) fail(`${GREENIT} no longer lists the pages of ${TEMPLATE}: ${differences.join(', ')}`);
-}
-
 function templateRuns(template) {
   const match = template.match(/^\s*numberOfRuns:\s*(\d+)/m);
 
@@ -105,14 +119,33 @@ export function effectiveConfig(template, { origin, preset, outputDirectory }) {
   let config = template.replaceAll(/https?:\/\/__DOMAIN__/g, base);
   // Lighthouse CI requires the script relative to the directory it runs from.
   config = config.replaceAll('__SIGN_IN_SCRIPT__', relative(outputDirectory, SIGN_IN_SCRIPT) || 'sign-in.cjs');
-  // Mobile is what Lighthouse measures without a preset: it has no "mobile" preset to name.
-  config = 'mobile' === preset
-    ? config.replace(/^\s*preset:\s*"__PRESET__"\s*\n/m, '')
-    : config.replaceAll('__PRESET__', preset);
+  if ('ecoindex' === preset) {
+    config = ecoIndexSettings(config);
+  } else {
+    // Mobile is what Lighthouse measures without a preset: it has no "mobile" preset to name.
+    config = 'mobile' === preset
+      ? config.replace(/^\s*preset:\s*"__PRESET__"\s*\n/m, '')
+      : config.replaceAll('__PRESET__', preset);
+  }
   const leftover = config.split('\n').find((line) => !line.trimStart().startsWith('#') && /__[A-Z_]+__/.test(line));
   if (leftover) fail(`a placeholder of the template was left unreplaced: ${leftover.trim()}`);
 
   return config;
+}
+
+/**
+ * The eco-design pass: same pages, runs and sign-in, but the Lighthouse configuration of the EcoIndex plugin
+ * (its viewport and gatherers, see ecoindex.config.mjs) in place of the preset, and its category only.
+ */
+function ecoIndexSettings(config) {
+  const withConfig = config.replace(/^(\s*)preset:\s*"__PRESET__"\s*$/m, '$1configPath: "ecoindex.config.mjs"');
+  const withCategory = withConfig.replace(
+    /^(\s*)onlyCategories:\s*\n(?:\1\s+-\s*"[^"]*"\s*\n)+/m,
+    (_, indent) => `${indent}onlyCategories:\n${indent}  - "${ECOINDEX_CATEGORY}"\n`,
+  );
+  if (withConfig === config || withCategory === withConfig) fail(`${TEMPLATE} has no preset or category list left to replace for the ecoindex preset`);
+
+  return withCategory;
 }
 
 function readBudget(file = BUDGET) {
@@ -138,7 +171,7 @@ function toleranceOf(budget, preset, path, metric) {
  */
 export function unassertedFor(budget, preset, paths) {
   const unasserted = [];
-  for (const metric of METRICS) {
+  for (const metric of metricsOf(preset)) {
     const pages = paths.filter((path) => false === toleranceOf(budget, preset, path, metric)?.assert);
     if (!pages.length) continue;
     const reasons = [...new Set(pages.map((path) => toleranceOf(budget, preset, path, metric).reason))];
@@ -161,7 +194,7 @@ export function assertionsFor(budget, preset) {
 
   const assertMatrix = paths.map((path) => {
     const assertions = {};
-    for (const metric of METRICS) {
+    for (const metric of metricsOf(preset)) {
       const value = reference.pages[path][metric.key];
       if (typeof value !== 'number') fail(`no ${preset} reference of ${metric.key} for ${path} in ${budget.file}`);
       const tolerance = toleranceOf(budget, preset, path, metric);
@@ -185,6 +218,11 @@ export function assertionsFor(budget, preset) {
 }
 
 function valueOf(lhr, metric) {
+  if (metric.audit) {
+    const value = lhr.audits[metric.audit]?.numericValue;
+
+    return typeof value === 'number' ? value * (metric.scale ?? 1) : null;
+  }
   if ('score' === metric.unit) {
     const score = lhr.categories[metric.key]?.score;
 
@@ -215,7 +253,7 @@ function pathOf(url) {
 }
 
 /** Medians of each page, refusing a page that was not measured as itself or not measured enough. */
-export function summarize(lhrs, paths, runs) {
+export function summarize(lhrs, paths, runs, metrics = METRICS) {
   const problems = [];
   const pages = {};
   for (const path of paths) {
@@ -227,8 +265,9 @@ export function summarize(lhrs, paths, runs) {
       const final = pathOf(lhr.finalDisplayedUrl ?? lhr.finalUrl);
       if (final !== path) problems.push(`${path}: measured ${final} instead (redirect)`);
     }
-    pages[path] = Object.fromEntries(METRICS.map((metric) => [metric.key, median(measured.map((lhr) => valueOf(lhr, metric)))]));
-    for (const metric of METRICS) {
+    pages[path] = Object.fromEntries(metrics.map((metric) => [metric.key, median(measured.map((lhr) => valueOf(lhr, metric)))]));
+    if (typeof pages[path].ecoindex === 'number') pages[path].grade = ecoIndexGrade(pages[path].ecoindex);
+    for (const metric of metrics) {
       if (null === pages[path][metric.key] && measured.length) problems.push(`${path}: no value for ${metric.key}`);
     }
   }
@@ -236,8 +275,9 @@ export function summarize(lhrs, paths, runs) {
   return { pages, problems };
 }
 
-function format(metric, value) {
+function format(metric, value, values = {}) {
   if (null === value) return 'n/a';
+  if ('ecoindex' === metric.key) return `${Math.round(value)} (${values.grade})`;
   switch (metric.unit) {
     case 'ms': return `${(value / 1000).toFixed(2)} s`;
     case 'unitless': return value.toFixed(3);
@@ -247,7 +287,8 @@ function format(metric, value) {
 }
 
 function markdown(preset, environment, pages, unasserted) {
-  const header = ['Page', ...METRICS.map((metric) => metric.label)];
+  const metrics = metricsOf(preset);
+  const header = ['Page', ...metrics.map((metric) => metric.label)];
   const lines = [
     `### ${preset}`,
     '',
@@ -259,7 +300,7 @@ function markdown(preset, environment, pages, unasserted) {
     `| ${header.map(() => '---').join(' | ')} |`,
   ];
   for (const [path, values] of Object.entries(pages)) {
-    lines.push(`| \`${path}\` | ${METRICS.map((metric) => format(metric, values[metric.key])).join(' | ')} |`);
+    lines.push(`| \`${path}\` | ${metrics.map((metric) => format(metric, values[metric.key], values)).join(' | ')} |`);
   }
   if (unasserted.length) {
     lines.push('', 'Published without a threshold, as they move too much between two measures of the same code:');
@@ -283,7 +324,7 @@ function summary(options) {
   if (!lhrs.length) fail(`no Lighthouse result in ${directory}`);
 
   const paths = templatePaths(template);
-  const { pages, problems } = summarize(lhrs, paths, runs);
+  const { pages, problems } = summarize(lhrs, paths, runs, metricsOf(preset));
   const unasserted = unassertedFor(readBudget(options.budget), preset, paths);
   const first = lhrs[0];
   const environment = {
@@ -315,13 +356,15 @@ function main() {
     case 'config': {
       if (!options.origin) fail('--origin is required');
       const output = options.output ?? resolve(AUDIT_DIR, 'lighthouserc.yaml');
-      checkGreenitList(templatePaths());
+      const preset = presetOf(options);
       const config = effectiveConfig(readFileSync(TEMPLATE, 'utf8'), {
         origin: options.origin,
-        preset: presetOf(options),
+        preset,
         outputDirectory: dirname(resolve(output)),
       });
       write(output, config);
+      // Lighthouse imports its configuration and the plugin from there: the plugin is installed in that directory.
+      if ('ecoindex' === preset) write(resolve(dirname(resolve(output)), 'ecoindex.config.mjs'), readFileSync(ECOINDEX_CONFIG, 'utf8'));
       break;
     }
     case 'assertions': {
