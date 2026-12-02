@@ -371,6 +371,7 @@
     <column defaultValue="0" description="how many decimals a quantity may carry: 0 sells by the piece, more sells by measure" name="quantity_decimals" required="true" type="TINYINT" />
     <column description="what one unit sold contains, in unit_code (0.75 for a 75 cl bottle), NULL when no reference price is shown" name="unit_quantity" scale="6" size="16" type="DECIMAL" />
     <column description="the quantity the reference price is given for, in unit_code (1 for a price per litre)" name="reference_unit_quantity" scale="6" size="16" type="DECIMAL" />
+    <column description="the unit cost of the combination, in the currency of the shop accounts; NULL: not entered (0 is a real cost). Never shown on the front" name="purchase_price" scale="6" size="16" type="DECIMAL" />
     <column description="the normalized code of the unit of measure (kg, l, m...), NULL when the combination has none" name="unit_code" size="16" type="VARCHAR" />
     <foreign-key foreignTable="product" name="fk_product_sale_element_product_id" onDelete="CASCADE" onUpdate="RESTRICT">
       <reference foreign="id" local="product_id" />
