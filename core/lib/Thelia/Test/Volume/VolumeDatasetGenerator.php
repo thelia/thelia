@@ -394,7 +394,9 @@ final class VolumeDatasetGenerator
             $pseId = $this->nextId('product_sale_elements');
             $pseRef = $productRef.'-'.$rank;
             $cents = $basePrice + $rank * 500;
-            $digits = \sprintf('200%09d', $pseId);
+            // Numbered from the first combination of the dataset, not from its identifier: the
+            // rows the shop holds decide where the identifiers start.
+            $digits = \sprintf('200%09d', $pseId - $this->manifest->range('product_sale_elements')[0] + 1);
             $rows['pse'][] = [
                 $pseId, $productId, $pseRef, $this->random->getInt(0, 100), $rank + 1, 1, $promo ? 1 : 0,
                 1 === $this->random->getInt(1, 10) ? 1 : 0, \sprintf('%.2f', $this->random->getInt(10, 3000) / 100),
@@ -520,7 +522,7 @@ final class VolumeDatasetGenerator
                 $statusCode = $this->statusFor($age);
 
                 $cartId = $this->nextId('cart');
-                $rows['cart'][] = [$cartId, 'volume-cart-'.$cartId, $customer['id'], $currencyId, $created, $created];
+                $rows['cart'][] = [$cartId, 'volume-cart-'.$number, $customer['id'], $currencyId, $created, $created];
 
                 $addressIds = [];
                 foreach (['invoice', 'delivery'] as $unused) {
