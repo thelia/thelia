@@ -25,6 +25,7 @@ use Thelia\Domain\Search\Log\Message\RecordSearch;
 final class SearchLogQueue implements ResetInterface
 {
     private const int IPV6_NETWORK_BYTES = 8;
+    private const string IPV4_MAPPED_PREFIX = "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff";
 
     /** @var list<array{RecordSearch, ?string}> */
     private array $searches = [];
@@ -55,7 +56,15 @@ final class SearchLogQueue implements ResetInterface
 
         $address = inet_pton($clientIp);
 
-        return false === $address ? $clientIp : bin2hex(substr($address, 0, self::IPV6_NETWORK_BYTES)).'::/64';
+        if (false === $address) {
+            return $clientIp;
+        }
+
+        if (str_starts_with($address, self::IPV4_MAPPED_PREFIX)) {
+            return (string) inet_ntop(substr($address, \strlen(self::IPV4_MAPPED_PREFIX)));
+        }
+
+        return bin2hex(substr($address, 0, self::IPV6_NETWORK_BYTES)).'::/64';
     }
 
     public function record(RecordSearch $search, ?string $clientIp): void

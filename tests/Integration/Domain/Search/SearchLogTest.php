@@ -164,6 +164,8 @@ final class SearchLogTest extends IntegrationTestCase
         self::assertSame($queue->limiterKey('2001:db8:1:2::1'), $queue->limiterKey('2001:db8:1:2:ffff:abcd:1234:5678'));
         self::assertNotSame($queue->limiterKey('2001:db8:1:2::1'), $queue->limiterKey('2001:db8:1:3::1'));
         self::assertNotSame($queue->limiterKey('203.0.113.42'), $queue->limiterKey('203.0.113.43'));
+        self::assertSame($queue->limiterKey('203.0.113.42'), $queue->limiterKey('::ffff:203.0.113.42'), 'An IPv4 address written as IPv6 keeps its own limit.');
+        self::assertNotSame($queue->limiterKey('::ffff:203.0.113.42'), $queue->limiterKey('::ffff:198.51.100.9'));
     }
 
     public function testASampleRateOfZeroWritesNothingAndOfAHundredWritesEverySearch(): void
@@ -291,6 +293,29 @@ final class SearchLogTest extends IntegrationTestCase
         self::assertSame(['lamp'], SearchLogQuery::create()->find()->getColumnValues('term'));
         self::assertFalse($session->has(SearchLogListener::LAST_SEARCH_SESSION_KEY));
         self::assertSame(0, SearchLogQuery::create()->findOneByTerm('lamp')?->getConverted());
+    }
+
+    public function testACartAdditionThatAddsNoLineConvertsNothing(): void
+    {
+        $this->visit();
+        $this->searched('lamp', 'en_US', 1);
+        $this->endRequest();
+
+        $event = (new CartEvent($this->fixtures->cart()))
+            ->setProductSaleElementsId(\PHP_INT_MAX)
+            ->setQuantity(1)
+            ->setNewness(true)
+            ->setAppend(true);
+        $this->dispatcher()->dispatch($event, TheliaEvents::CART_ADDITEM);
+        $this->endRequest();
+
+        self::assertNull($event->getCartItem());
+        self::assertSame(0, SearchLogQuery::create()->findOneByTerm('lamp')?->getConverted());
+
+        $this->addToCart();
+        $this->endRequest();
+
+        self::assertSame(1, SearchLogQuery::create()->findOneByTerm('lamp')?->getConverted(), 'The search stays the last one of the visit.');
     }
 
     public function testACartAdditionWithoutASearchConvertsNothing(): void

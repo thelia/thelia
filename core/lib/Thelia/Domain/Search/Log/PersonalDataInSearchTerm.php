@@ -17,12 +17,14 @@ namespace Thelia\Domain\Search\Log;
 final readonly class PersonalDataInSearchTerm
 {
     private const string EMAIL = '/[^\s@]+@[^\s@]+\.[^\s@]+/u';
-    private const string SPACED_EMAIL = '/[^\s@]+\s?@\s?[^\s@]+\.\p{L}{2,}/u';
+    private const string SPACED_EMAIL = '/[^\s@]+\s?@\s?[^\s@.]+(?:\s?\.\s?[^\s@.]+)*\s?\.\s?\p{L}{2,}/u';
     private const string PLUS_PHONE = '/(?<![\d+])\+\s?\d(?:[\s.\-\/_()]*\d){7,14}(?!\d)/u';
     private const string DOUBLE_ZERO_PHONE = '/(?<![\d+])00\s?\d(?:[\s.\-\/_()]*\d){7,14}(?!\d)/u';
     private const string BARCODE = '/^(?:\d{8}|\d{12,14})$/';
     private const string FRENCH_PHONE = '/(?<![\d+])(?:0[1-9]|\(0[1-9]\))(?:[\s.\-\/_]?\d{2}){4}(?!\d)/u';
-    private const string CARD_NUMBER = '/(?<!\d)\d(?:[\s\-]?\d){12,18}(?!\d)/u';
+    private const string CARD_NUMBER = '/(?<!\d)\d(?:[\s\-]?\d){12,}(?!\d)/u';
+    private const int CARD_MINIMUM_LENGTH = 13;
+    private const int CARD_MAXIMUM_LENGTH = 19;
     private const string IBAN = '/(?<![a-z0-9])[a-z]{2}\d{2}(?:\s?[a-z0-9]){11,30}(?![a-z0-9])/iu';
     private const int IBAN_MINIMUM_LENGTH = 15;
     private const int IBAN_MAXIMUM_LENGTH = 34;
@@ -75,8 +77,42 @@ final readonly class PersonalDataInSearchTerm
         }
 
         foreach ($matches[0] as $number) {
-            if (1 !== preg_match(self::BARCODE, $number) && self::passesLuhn((string) preg_replace('/\D/', '', $number))) {
+            if (1 === preg_match(self::BARCODE, $number)) {
+                continue;
+            }
+
+            if (self::holdsACardNumber(preg_split('/[\s\-]+/u', $number, -1, \PREG_SPLIT_NO_EMPTY) ?: [])) {
                 return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * A card number typed among other digits (its security code, a quantity) is a run of whole
+     * groups: every run of groups of card length is checked, a lone barcode group excepted.
+     *
+     * @param list<string> $groups
+     */
+    private static function holdsACardNumber(array $groups): bool
+    {
+        foreach (array_keys($groups) as $first) {
+            $digits = '';
+
+            for ($last = $first; $last < \count($groups); ++$last) {
+                $digits .= $groups[$last];
+                $length = \strlen($digits);
+
+                if ($length > self::CARD_MAXIMUM_LENGTH) {
+                    break;
+                }
+
+                $loneBarcode = $first === $last && 1 === preg_match(self::BARCODE, $digits);
+
+                if ($length >= self::CARD_MINIMUM_LENGTH && !$loneBarcode && self::passesLuhn($digits)) {
+                    return true;
+                }
             }
         }
 
