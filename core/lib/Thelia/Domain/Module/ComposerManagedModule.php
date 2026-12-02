@@ -27,21 +27,27 @@ final readonly class ComposerManagedModule
     {
     }
 
+    /**
+     * A module directory that sits under the vendor directory. The directory itself
+     * is not resolved: a package Composer installed from a `path` repository is a
+     * link under vendor/ to a directory elsewhere, and it is still Composer's.
+     */
     public function isManaged(string $moduleDirectory): bool
     {
+        $location = $this->location($moduleDirectory);
         $vendor = realpath($this->vendorDirectory);
-        $module = realpath($moduleDirectory);
 
-        if (false === $vendor || false === $module) {
+        if (null === $location || false === $vendor) {
             return false;
         }
 
-        return str_starts_with($module.\DIRECTORY_SEPARATOR, rtrim($vendor, \DIRECTORY_SEPARATOR).\DIRECTORY_SEPARATOR);
+        return str_starts_with($location.\DIRECTORY_SEPARATOR, rtrim($vendor, \DIRECTORY_SEPARATOR).\DIRECTORY_SEPARATOR);
     }
 
     /**
-     * The name of the Composer package of the module, read from its composer.json,
-     * or null when the module is not managed by Composer or names no package.
+     * The name of the Composer package of the module: the one Composer recorded
+     * for that install path, else the one its composer.json declares. Null when
+     * the module is not managed by Composer or when neither names it.
      */
     public function packageName(string $moduleDirectory): ?string
     {
@@ -49,20 +55,74 @@ final readonly class ComposerManagedModule
             return null;
         }
 
-        $composerJson = rtrim($moduleDirectory, \DIRECTORY_SEPARATOR).\DIRECTORY_SEPARATOR.'composer.json';
+        return $this->installedPackageAt((string) $this->location($moduleDirectory))
+            ?? $this->declaredPackage($moduleDirectory);
+    }
 
-        if (!is_file($composerJson)) {
+    /**
+     * The path of the module directory with its parents resolved and the directory
+     * itself left as it is, or null when it does not exist.
+     */
+    private function location(string $moduleDirectory): ?string
+    {
+        $directory = rtrim($moduleDirectory, \DIRECTORY_SEPARATOR);
+
+        if (!file_exists($directory) && !is_link($directory)) {
+            return null;
+        }
+
+        $parent = realpath(\dirname($directory));
+
+        return false === $parent ? null : $parent.\DIRECTORY_SEPARATOR.basename($directory);
+    }
+
+    private function installedPackageAt(string $location): ?string
+    {
+        $vendor = rtrim($this->vendorDirectory, \DIRECTORY_SEPARATOR);
+        $installed = $this->readJson($vendor.\DIRECTORY_SEPARATOR.'composer'.\DIRECTORY_SEPARATOR.'installed.json');
+        $packages = $installed['packages'] ?? $installed;
+
+        if (!\is_array($packages)) {
+            return null;
+        }
+
+        foreach ($packages as $package) {
+            if (!\is_array($package) || !\is_string($package['name'] ?? null) || !\is_string($package['install-path'] ?? null)) {
+                continue;
+            }
+
+            $installPath = $this->location($vendor.\DIRECTORY_SEPARATOR.'composer'.\DIRECTORY_SEPARATOR.$package['install-path']);
+
+            if ($installPath === $location) {
+                return $package['name'];
+            }
+        }
+
+        return null;
+    }
+
+    private function declaredPackage(string $moduleDirectory): ?string
+    {
+        $name = $this->readJson(rtrim($moduleDirectory, \DIRECTORY_SEPARATOR).\DIRECTORY_SEPARATOR.'composer.json')['name'] ?? null;
+
+        return \is_string($name) && '' !== $name ? $name : null;
+    }
+
+    /**
+     * @return array<mixed>|null
+     */
+    private function readJson(string $file): ?array
+    {
+        if (!is_file($file)) {
             return null;
         }
 
         try {
-            $data = json_decode((string) file_get_contents($composerJson), true, 512, \JSON_THROW_ON_ERROR);
+            $data = json_decode((string) file_get_contents($file), true, 512, \JSON_THROW_ON_ERROR);
         } catch (\JsonException) {
             return null;
         }
 
-        $name = \is_array($data) ? ($data['name'] ?? null) : null;
-
-        return \is_string($name) && '' !== $name ? $name : null;
+        return \is_array($data) ? $data : null;
     }
 }
