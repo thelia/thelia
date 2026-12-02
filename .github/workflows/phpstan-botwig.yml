@@ -17,6 +17,15 @@ on:
     branches: [ main ]
   # Required by a merge queue: it runs the checks on the queued merge commit.
   merge_group:
+  # A run by hand on a branch, with the other packages of the change mounted from
+  # their branch: same input as test.yml (.github/scripts/companions.sh).
+  workflow_dispatch:
+    inputs:
+      companions:
+        description: 'JSON array of {package, repo, branch, alias?, sha?} to mount from their branch (empty: none)'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -57,6 +66,12 @@ jobs:
             "thelia/email-default-template:dev-main as 1.99.0" \
             "thelia/pdf-default-template:dev-main as 1.99.0"
 
+      - name: Mount the companion branches
+        if: github.event_name == 'workflow_dispatch' && inputs.companions != ''
+        env:
+          COMPANIONS: ${{ inputs.companions }}
+        run: .github/scripts/companions.sh mount
+
       - name: Install Composer dependencies
         run: composer update --no-progress --prefer-dist --optimize-autoloader
 
@@ -69,6 +84,12 @@ jobs:
           reference=$(php -r '$p = json_decode(stream_get_contents(STDIN), true); echo $p["source"]["reference"] ?? $p["dist"]["reference"] ?? "unknown";' <<< "$info")
           echo "thelia/backoffice-default-twig-template -> $version ($reference)"
           case "$version" in dev-*|*-dev) ;; *) echo "::error::the theme resolved to $version, expected a development version"; exit 1 ;; esac
+
+      - name: Check that the companions under test are their branch tips
+        if: github.event_name == 'workflow_dispatch' && inputs.companions != ''
+        env:
+          COMPANIONS: ${{ inputs.companions }}
+        run: .github/scripts/companions.sh check
 
       - name: Prepare test env (builds the Propel models via App\Kernel)
         run: |
