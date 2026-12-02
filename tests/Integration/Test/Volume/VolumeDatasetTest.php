@@ -122,6 +122,25 @@ final class VolumeDatasetTest extends IntegrationTestCase
         self::assertSame($first->digest, $second->digest);
     }
 
+    public function testWhatTheShopWritesBetweenTwoGenerationsLeavesTheFingerprintAsItWas(): void
+    {
+        $this->generate();
+        $first = VolumeDatasetFingerprint::of($this->getPropelConnection());
+        $this->purger()->purge();
+
+        // The shop lives between the two generations: a visitor opens a cart, a product is created.
+        // The next dataset is written after those rows, under other identifiers.
+        $factory = $this->createFixtureFactory();
+        $factory->cart();
+        $factory->product($factory->category(), $factory->taxRule(), $factory->currency());
+
+        $this->generate();
+        $second = VolumeDatasetFingerprint::of($this->getPropelConnection());
+
+        self::assertSame($first->tables, $second->tables);
+        self::assertSame($first->digest, $second->digest);
+    }
+
     public function testThePurgeLeavesTheShopAsItWasAndKeepsItsOwnRows(): void
     {
         $factory = $this->createFixtureFactory();
