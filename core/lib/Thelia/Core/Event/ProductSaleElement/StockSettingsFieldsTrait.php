@@ -15,7 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Core\Event\ProductSaleElement;
 
 /**
- * The stock settings of a sale element that an event can carry.
+ * The stock settings and the purchase price of a sale element that an event can carry.
  *
  * A field that was never set is left alone by the action, so a caller that does
  * not know these settings never wipes them. Setting a field to null clears it
@@ -27,6 +27,7 @@ trait StockSettingsFieldsTrait
     protected ?float $preorderLimit = null;
     protected ?\DateTimeInterface $restockDate = null;
     protected ?float $lowStockThreshold = null;
+    protected ?float $purchasePrice = null;
 
     /** @var array<string, true> */
     private array $stockSettingsProvided = [];
@@ -101,5 +102,23 @@ trait StockSettingsFieldsTrait
     public function hasLowStockThreshold(): bool
     {
         return isset($this->stockSettingsProvided['lowStockThreshold']);
+    }
+
+    public function getPurchasePrice(): ?float
+    {
+        return $this->purchasePrice;
+    }
+
+    public function setPurchasePrice(?float $purchasePrice): static
+    {
+        $this->purchasePrice = $purchasePrice;
+        $this->stockSettingsProvided['purchasePrice'] = true;
+
+        return $this;
+    }
+
+    public function hasPurchasePrice(): bool
+    {
+        return isset($this->stockSettingsProvided['purchasePrice']);
     }
 }
