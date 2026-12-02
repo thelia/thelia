@@ -89,11 +89,26 @@ class ComposerHelper
         return null;
     }
 
+    /**
+     * Declare in the composer.json of the project the PSR-4 namespaces of a theme bundle, so that
+     * they stay autoloadable whatever the Composer run that dumps the autoloader.
+     *
+     * The namespaces come from the "autoload" of the composer.json of the theme (Flexy declares
+     * "FlexyBundle\\" and "FlexyBundle\\Components\\"). Composer only reads that autoload through the
+     * Thelia installer plugin, which gives the package its install path (templates/frontOffice/<name>),
+     * and it disables plugins in a non-interactive session run as root without COMPOSER_ALLOW_SUPERUSER:
+     * the dump then drops every namespace the project does not declare itself. A theme without
+     * composer.json gets the "src/" namespace of its bundle.
+     *
+     * @param string|null $projectRoot the directory of the project composer.json, THELIA_ROOT by default
+     */
     public function addPsr4NamespaceToComposer(
         string $bundleNamespace,
         string $path,
+        ?string $projectRoot = null,
     ): void {
-        $composerJsonPath = THELIA_ROOT.'composer.json';
+        $projectRoot ??= THELIA_ROOT;
+        $composerJsonPath = $projectRoot.'composer.json';
 
         if (!file_exists($composerJsonPath)) {
             throw new \InvalidArgumentException(\sprintf("No composer.json found at '%s'", $composerJsonPath));
@@ -102,14 +117,23 @@ class ComposerHelper
         try {
             $composerData = json_decode(file_get_contents($composerJsonPath), true, 512, \JSON_THROW_ON_ERROR);
 
-            $namespaceParts = explode('\\', $bundleNamespace);
-            array_pop($namespaceParts);
-            $baseNamespace = implode('\\', $namespaceParts).'\\';
+            $relativePath = str_replace($projectRoot, '', $path);
+            $changed = false;
 
-            if (!isset($composerData['autoload']['psr-4'][$baseNamespace])) {
-                $path = str_replace(THELIA_ROOT, '', $path);
-                $composerData['autoload']['psr-4'][$baseNamespace] = $path.DS.'src'.DS;
+            foreach ($this->themePsr4Namespaces($bundleNamespace, $path) as $namespace => $directories) {
+                if (isset($composerData['autoload']['psr-4'][$namespace])) {
+                    continue;
+                }
 
+                $paths = array_map(
+                    static fn (string $directory): string => rtrim($relativePath, '/\\').DS.trim($directory, '/\\').DS,
+                    $directories,
+                );
+                $composerData['autoload']['psr-4'][$namespace] = 1 === \count($paths) ? $paths[0] : $paths;
+                $changed = true;
+            }
+
+            if ($changed) {
                 ksort($composerData['autoload']['psr-4']);
 
                 file_put_contents(
@@ -120,6 +144,38 @@ class ComposerHelper
         } catch (\JsonException $jsonException) {
             throw new \InvalidArgumentException('Invalid JSON in composer.json: '.$jsonException->getMessage(), $jsonException->getCode(), $jsonException);
         }
+    }
+
+    /**
+     * @return array<string, list<string>> the PSR-4 namespaces of the theme, with their directories relative to it
+     *
+     * @throws \JsonException
+     */
+    private function themePsr4Namespaces(string $bundleNamespace, string $path): array
+    {
+        $namespaces = [];
+
+        $themeComposerPath = rtrim($path, '/\\').DS.'composer.json';
+        if (is_file($themeComposerPath)) {
+            $themeData = json_decode((string) file_get_contents($themeComposerPath), true, 512, \JSON_THROW_ON_ERROR);
+            $declared = $themeData['autoload']['psr-4'] ?? null;
+
+            foreach (\is_array($declared) ? $declared : [] as $namespace => $directories) {
+                $directories = array_values(array_filter((array) $directories, static fn (mixed $directory): bool => \is_string($directory) && '' !== trim($directory, '/\\')));
+
+                if ('' !== $namespace && [] !== $directories) {
+                    $namespaces[$namespace] = $directories;
+                }
+            }
+        }
+
+        if ([] === $namespaces) {
+            $namespaceParts = explode('\\', $bundleNamespace);
+            array_pop($namespaceParts);
+            $namespaces[implode('\\', $namespaceParts).'\\'] = ['src'];
+        }
+
+        return $namespaces;
     }
 
     public function findInstalledPackagePathByTypeAndInstallerName(string $packageType, string $installerName): ?string
