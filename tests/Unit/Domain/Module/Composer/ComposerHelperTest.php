@@ -110,6 +110,35 @@ final class ComposerHelperTest extends TestCase
         ], $this->projectPsr4());
     }
 
+    public function testTheBundleNamespaceIsDeclaredEvenWhenTheThemeComposerJsonLeavesItOut(): void
+    {
+        $theme = $this->directory.'/templates/frontOffice/mytheme';
+        mkdir($theme, 0o777, true);
+        file_put_contents($theme.'/composer.json', json_encode(['autoload' => ['psr-4' => [
+            'MyThemeBundle\\Components\\' => 'components/',
+        ]]], \JSON_UNESCAPED_SLASHES));
+        file_put_contents($this->directory.'/composer.json', json_encode(['autoload' => ['psr-4' => []]]));
+
+        (new ComposerHelper())->addPsr4NamespaceToComposer('MyThemeBundle\\MyThemeBundle', $theme, $this->directory.'/');
+
+        self::assertSame([
+            'MyThemeBundle\\' => 'templates/frontOffice/mytheme/src/',
+            'MyThemeBundle\\Components\\' => 'templates/frontOffice/mytheme/components/',
+        ], $this->projectPsr4());
+    }
+
+    public function testAMalformedThemeComposerJsonFallsBackToTheSrcNamespace(): void
+    {
+        $theme = $this->directory.'/templates/frontOffice/broken';
+        mkdir($theme, 0o777, true);
+        file_put_contents($theme.'/composer.json', '{"autoload": {"psr-4": {"BrokenBundle\\\\": "src/",}}}');
+        file_put_contents($this->directory.'/composer.json', json_encode(['autoload' => ['psr-4' => []]]));
+
+        (new ComposerHelper())->addPsr4NamespaceToComposer('BrokenBundle\\BrokenBundle', $theme, $this->directory.'/');
+
+        self::assertSame(['BrokenBundle\\' => 'templates/frontOffice/broken/src/'], $this->projectPsr4());
+    }
+
     /**
      * @return array<string, string|list<string>>
      */
