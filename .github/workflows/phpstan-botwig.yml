@@ -97,4 +97,6 @@ jobs:
           php bin/test-prepare
 
       - name: PHPStan (level and paths come from phpstan-botwig.neon)
-        run: ./vendor/bin/phpstan analyse -c phpstan-botwig.neon --no-progress --error-format=github
+        # A run by hand prints the error table and its count, which a caller
+        # compares with a reference run; the other events keep the annotations.
+        run: ./vendor/bin/phpstan analyse -c phpstan-botwig.neon --no-progress --error-format=${{ github.event_name == 'workflow_dispatch' && 'table' || 'github' }}
