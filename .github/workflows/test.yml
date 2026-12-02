@@ -209,6 +209,17 @@ jobs:
           retention-days: 30
           if-no-files-found: warn
 
+      - name: Keep the test log
+        # The warnings and deprecations the suites wrote: a run on a copy of the same tree
+        # can compare its own log with this one instead of replaying the suites of main.
+        if: ${{ !cancelled() && matrix.group != 'static' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-log-php${{ matrix.php }}-${{ matrix.group }}
+          path: var/log/test.log
+          retention-days: 30
+          if-no-files-found: warn
+
   skipped-tests:
     # Signal only, never a gate: a test that skips itself keeps its suite green
     # while proving nothing. This compares the skipped tests of the pull request
