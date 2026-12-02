@@ -42,6 +42,7 @@ class ProductPricesExport extends JsonFileAbstractExport
         'product_sale_elements_mpn' => 'mpn',
         'product_price_price' => 'price',
         'product_price_promo_price' => 'promo_price',
+        'product_sale_elements_purchase_price' => 'purchase_price',
         'currency_code' => 'currency',
         'product_sale_elements_promo' => 'promo',
     ];
@@ -68,6 +69,7 @@ class ProductPricesExport extends JsonFileAbstractExport
                         product_sale_elements.mpn as "product_sale_elements_mpn",
                         ROUND(product_price.price, 2) as "product_price_price",
                         ROUND(product_price.promo_price, 2) as "product_price_promo_price",
+                        product_sale_elements.purchase_price as "product_sale_elements_purchase_price",
                         currency.code as "currency_code",
                         product_sale_elements.promo as "product_sale_elements_promo"
                     FROM product_sale_elements

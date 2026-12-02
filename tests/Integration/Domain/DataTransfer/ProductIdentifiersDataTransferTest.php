@@ -101,6 +101,20 @@ final class ProductIdentifiersDataTransferTest extends IntegrationTestCase
         }
     }
 
+    public function testBothPriceExportsCarryThePurchasePriceAndLeaveItEmptyWhenNotEntered(): void
+    {
+        $costed = $this->combination();
+        $costed->setPurchasePrice('7.5')->save($this->getPropelConnection());
+        $uncosted = $this->combination();
+
+        foreach ([new ProductPricesExport(), new ProductTaxedPricesExport()] as $export) {
+            $rows = $this->exportedRows($export);
+
+            self::assertEquals(7.5, $this->rowOfCombination($costed, $rows)['purchase_price'], $export::class);
+            self::assertNull($this->rowOfCombination($uncosted, $rows)['purchase_price'], $export::class);
+        }
+    }
+
     public function testTheStockImportRefusesARowWhoseCodeIsNotAGtinAndSaysWhy(): void
     {
         $combination = $this->combination(['eanCode' => '4006381333931']);
