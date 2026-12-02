@@ -29,6 +29,8 @@ final class ComposerManagedModuleTest extends TestCase
         mkdir($this->root.'/vendor/thelia/modules/Referral', 0o777, true);
         mkdir($this->root.'/local/modules/Custom', 0o777, true);
         mkdir($this->root.'/vendor-backup/Referral', 0o777, true);
+        mkdir($this->root.'/vendor/composer', 0o777, true);
+        mkdir($this->root.'/packages/Linked', 0o777, true);
     }
 
     protected function tearDown(): void
@@ -80,5 +82,28 @@ final class ComposerManagedModuleTest extends TestCase
         $modules = new ComposerManagedModule($this->root.'/vendor/');
 
         self::assertFalse($modules->isManaged($this->root.'/vendor/thelia/modules/Gone'));
+    }
+
+    #[Test]
+    public function aModuleComposerLinkedFromAPathRepositoryIsStillManaged(): void
+    {
+        symlink($this->root.'/packages/Linked', $this->root.'/vendor/thelia/modules/Linked');
+        file_put_contents($this->root.'/packages/Linked/composer.json', '{"name": "acme/linked-module"}');
+        $modules = new ComposerManagedModule($this->root.'/vendor/');
+
+        self::assertTrue($modules->isManaged($this->root.'/vendor/thelia/modules/Linked/'));
+        self::assertSame('acme/linked-module', $modules->packageName($this->root.'/vendor/thelia/modules/Linked/'));
+    }
+
+    #[Test]
+    public function thePackageNameComesFromWhatComposerRecordedForTheInstallPath(): void
+    {
+        file_put_contents($this->root.'/vendor/composer/installed.json', json_encode(['packages' => [
+            ['name' => 'thelia/other-module', 'install-path' => '../thelia/modules/Other'],
+            ['name' => 'thelia/referral-module', 'install-path' => '../thelia/modules/Referral'],
+        ]]));
+        $modules = new ComposerManagedModule($this->root.'/vendor/');
+
+        self::assertSame('thelia/referral-module', $modules->packageName($this->root.'/vendor/thelia/modules/Referral'));
     }
 }
