@@ -21,6 +21,10 @@ use Propel\Runtime\Connection\ConnectionInterface;
  * by its key. Two datasets with the same digest hold the same rows: it is how two generations with
  * the same options are shown to be identical, and how a report names the dataset it measured. The
  * digest of each table says which tables differ when two datasets do.
+ *
+ * A dataset is written after the rows the shop already holds, so its identifiers depend on them:
+ * a visitor who opened a cart since the last generation moves every cart of the next one. The digest
+ * reads an identifier of the dataset as its position in the range the dataset wrote, never as is.
  */
 final readonly class VolumeDatasetFingerprint
 {
@@ -29,6 +33,19 @@ final readonly class VolumeDatasetFingerprint
      * finds them, so two fresh installs give a module two identifiers: the digest reads its code.
      */
     private const MODULE_COLUMNS = ['order' => ['payment_module_id', 'delivery_module_id']];
+
+    /**
+     * Columns that point at another row without a foreign key in the schema, and the table of
+     * that row. The foreign keys of the schema are read from the database.
+     */
+    private const UNDECLARED_REFERENCES = [
+        'category' => ['parent' => 'category', 'default_template_id' => 'template'],
+        'order' => ['cart_id' => 'cart'],
+        'order_product' => ['parent' => 'order_product', 'product_sale_elements_id' => 'product_sale_elements'],
+    ];
+
+    /** The row a URL rewrites is named by its view and its view_id. */
+    private const VIEW_TABLES = ['product' => 'product', 'category' => 'category'];
 
     /**
      * @param array<string, int>    $rows   rows read, per table
@@ -47,15 +64,18 @@ final readonly class VolumeDatasetFingerprint
             ?? throw new \RuntimeException('No volume dataset in this database.');
 
         $moduleCodes = self::moduleCodes($connection);
+        $references = self::references($connection);
+        $ranges = $manifest->ranges();
         $context = hash_init('sha256');
         $rows = [];
         $tables = [];
-        foreach (VolumeDatasetTables::TABLES as $table => [, , $orderBy]) {
+        foreach (VolumeDatasetTables::TABLES as $table => [$keyColumn, $rangeTable, $orderBy]) {
             $condition = VolumeDatasetTables::condition($manifest, $table);
             if (null === $condition) {
                 continue;
             }
 
+            $columns = [$keyColumn => $rangeTable] + (self::UNDECLARED_REFERENCES[$table] ?? []) + ($references[$table] ?? []);
             $statement = $connection->prepare(\sprintf('SELECT * FROM `%s` WHERE %s ORDER BY %s', $table, $condition[0], $orderBy));
             $statement->execute($condition[1]);
             $count = 0;
@@ -67,6 +87,12 @@ final readonly class VolumeDatasetFingerprint
                         $row[$column] = $moduleCodes[(int) $row[$column]] ?? $row[$column];
                     }
                 }
+                foreach ($columns as $column => $target) {
+                    $row[$column] = self::position($row[$column], $ranges[$target] ?? null);
+                }
+                if (isset($row['view'], $row['view_id'], self::VIEW_TABLES[$row['view']])) {
+                    $row['view_id'] = self::position($row['view_id'], $ranges[self::VIEW_TABLES[$row['view']]] ?? null);
+                }
                 $line = json_encode(array_values($row), \JSON_THROW_ON_ERROR)."\n";
                 hash_update($context, $line);
                 hash_update($tableContext, $line);
@@ -77,6 +103,43 @@ final readonly class VolumeDatasetFingerprint
         }
 
         return new self(hash_final($context), $rows, $tables);
+    }
+
+    /**
+     * An identifier the dataset wrote, read as its position in the range of its table; any other
+     * value, a row of the shop or a missing one, as it is.
+     *
+     * @param array{0: int, 1: int}|null $range
+     */
+    private static function position(mixed $value, ?array $range): mixed
+    {
+        if (null === $range || null === $value || !is_numeric($value)) {
+            return $value;
+        }
+
+        $identifier = (int) $value;
+
+        return $identifier >= $range[0] && $identifier <= $range[1] ? '#'.($identifier - $range[0]) : $value;
+    }
+
+    /**
+     * The foreign keys of the schema: per table, each column and the table it points at.
+     *
+     * @return array<string, array<string, string>>
+     */
+    private static function references(ConnectionInterface $connection): array
+    {
+        $statement = $connection->prepare(
+            'SELECT TABLE_NAME, COLUMN_NAME, REFERENCED_TABLE_NAME FROM information_schema.KEY_COLUMN_USAGE'
+            .' WHERE TABLE_SCHEMA = DATABASE() AND REFERENCED_TABLE_NAME IS NOT NULL',
+        );
+        $statement->execute();
+        $references = [];
+        while (false !== $row = $statement->fetch(\PDO::FETCH_NUM)) {
+            $references[(string) $row[0]][(string) $row[1]] = (string) $row[2];
+        }
+
+        return $references;
     }
 
     /**

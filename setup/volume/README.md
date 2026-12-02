@@ -39,7 +39,9 @@ dates: every random choice comes from one generator seeded by `--seed`, every da
 from `--base-date`. The command prints a fingerprint of the rows it wrote, and the digest of each
 table; two generations with the same fingerprint hold the same data. The digest reads the payment
 and delivery modules of the orders by their code: two fresh installs can number their modules in
-another order, and give the same fingerprint.
+another order, and give the same fingerprint. It reads an identifier the dataset wrote by its
+position in the range the dataset wrote: the identifiers start after the rows the shop holds, so a
+cart a visitor opened between two generations moves them, not the fingerprint.
 
 - Products are spread over the leaves of the category tree unevenly, as in a real catalogue: a few
   categories hold many products. One product in five is also in a second category.
