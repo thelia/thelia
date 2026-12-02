@@ -269,12 +269,15 @@ final class PriceFilter implements TheliaFilterInterface, TheliaAggregatedFilter
      */
     private function computeDisplayedPrices(array $productIds, Currency $currency, Country $country): array
     {
-        $saleElements = ProductSaleElementsQuery::create()
+        // The tax rule of the product comes along with its default sale element, in one statement.
+        /** @var array<int, array{Id: int, ProductId: int, 'Product.TaxRuleId': int|null}> $rows */
+        $rows = ProductSaleElementsQuery::create()
             ->filterByIsDefault(true)
-            ->filterByProductId($productIds, Criteria::IN);
-
-        /** @var array<int, array{Id: int, ProductId: int}> $rows */
-        $rows = $saleElements->select(['Id', 'ProductId'])->find()->getData();
+            ->filterByProductId($productIds, Criteria::IN)
+            ->joinProduct()
+            ->select(['Id', 'ProductId', 'Product.TaxRuleId'])
+            ->find()
+            ->getData();
 
         if ($rows === []) {
             return [];
@@ -302,13 +305,12 @@ final class PriceFilter implements TheliaFilterInterface, TheliaAggregatedFilter
         /** @var array<int, int|null> $taxRuleIdByProduct */
         $taxRuleIdByProduct = [];
 
-        /** @var array{Id: int, TaxRuleId: int|null} $row */
-        foreach (ProductQuery::create()
-            ->filterById(array_keys($untaxedByProduct), Criteria::IN)
-            ->select(['Id', 'TaxRuleId'])
-            ->find() as $row
-        ) {
-            $taxRuleIdByProduct[(int) $row['Id']] = null === $row['TaxRuleId'] ? null : (int) $row['TaxRuleId'];
+        foreach ($rows as $row) {
+            $productId = (int) $row['ProductId'];
+
+            if (\array_key_exists($productId, $untaxedByProduct)) {
+                $taxRuleIdByProduct[$productId] = null === $row['Product.TaxRuleId'] ? null : (int) $row['Product.TaxRuleId'];
+            }
         }
 
         $taxRules = $displaysTaxedPrices ? $this->taxRulesOf($taxRuleIdByProduct) : [];
