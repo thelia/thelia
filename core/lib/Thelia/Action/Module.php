@@ -316,11 +316,12 @@ class Module extends BaseAction implements EventSubscriberInterface
                 $composerModules = new ComposerManagedModule(THELIA_VENDOR);
 
                 if ($composerModules->isManaged($path)) {
-                    $event->setComposerPackageKept($composerModules->packageName($path) ?? (string) $module->getCode());
+                    $package = $composerModules->packageName($path);
+                    $event->keepFilesForComposer($package);
                     Tlog::getInstance()->addNotice(\sprintf(
                         'Module "%s" deleted, its files kept: Composer installed it, run "composer remove %s" to remove its code.',
                         $module->getCode(),
-                        $event->getComposerPackageKept(),
+                        $package ?? '<the package of the module>',
                     ));
                 } else {
                     $fs = new Filesystem();
