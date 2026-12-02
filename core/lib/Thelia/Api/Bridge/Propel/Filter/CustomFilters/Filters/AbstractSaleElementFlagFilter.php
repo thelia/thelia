@@ -110,14 +110,14 @@ abstract readonly class AbstractSaleElementFlagFilter implements TheliaFilterInt
             return [];
         }
 
-        $flaggedProductIds = $this->flaggedSaleElements()
+        // Counted by the database: the facet needs the number of products, not their ids.
+        $flaggedProductCount = $this->flaggedSaleElements()
             ->filterByProductId($resourceIds, Criteria::IN)
             ->select(['ProductId'])
             ->distinct()
-            ->find()
-            ->getData();
+            ->count();
 
-        if ($flaggedProductIds === []) {
+        if ($flaggedProductCount === 0) {
             return [];
         }
 
@@ -125,7 +125,7 @@ abstract readonly class AbstractSaleElementFlagFilter implements TheliaFilterInt
             (new FilterValue())
                 ->setId(self::CHECKED_VALUE)
                 ->setTitle($this->valueTitle($locale))
-                ->setCount(\count($flaggedProductIds)),
+                ->setCount($flaggedProductCount),
         ];
     }
 
