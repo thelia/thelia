@@ -147,9 +147,10 @@ class ComposerHelper
     }
 
     /**
-     * @return array<string, list<string>> the PSR-4 namespaces of the theme, with their directories relative to it
+     * The bundle namespace always gets its "src/" directory when the theme does not map it itself,
+     * and a composer.json of the theme that cannot be read only leaves that namespace.
      *
-     * @throws \JsonException
+     * @return array<string, list<string>> the PSR-4 namespaces of the theme, with their directories relative to it
      */
     private function themePsr4Namespaces(string $bundleNamespace, string $path): array
     {
@@ -157,8 +158,13 @@ class ComposerHelper
 
         $themeComposerPath = rtrim($path, '/\\').DS.'composer.json';
         if (is_file($themeComposerPath)) {
-            $themeData = json_decode((string) file_get_contents($themeComposerPath), true, 512, \JSON_THROW_ON_ERROR);
-            $declared = $themeData['autoload']['psr-4'] ?? null;
+            try {
+                $themeData = json_decode((string) file_get_contents($themeComposerPath), true, 512, \JSON_THROW_ON_ERROR);
+            } catch (\JsonException) {
+                $themeData = null;
+            }
+
+            $declared = \is_array($themeData) ? ($themeData['autoload']['psr-4'] ?? null) : null;
 
             foreach (\is_array($declared) ? $declared : [] as $namespace => $directories) {
                 $directories = array_values(array_filter((array) $directories, static fn (mixed $directory): bool => \is_string($directory) && '' !== trim($directory, '/\\')));
@@ -169,11 +175,9 @@ class ComposerHelper
             }
         }
 
-        if ([] === $namespaces) {
-            $namespaceParts = explode('\\', $bundleNamespace);
-            array_pop($namespaceParts);
-            $namespaces[implode('\\', $namespaceParts).'\\'] = ['src'];
-        }
+        $namespaceParts = explode('\\', $bundleNamespace);
+        array_pop($namespaceParts);
+        $namespaces[implode('\\', $namespaceParts).'\\'] ??= ['src'];
 
         return $namespaces;
     }
