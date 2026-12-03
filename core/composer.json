@@ -131,6 +131,7 @@
         "symfony/security-core": "<7.4.24",
         "symfony/security-http": "<7.4.24",
         "symfony/serializer": "<7.4.24",
+        "symfony/validator": "<7.4.23",
         "thelia/backoffice-default-twig-template": "<1.2",
         "thelia/flexy": "<1.2",
         "twig/html-extra": "<3.31.1",
