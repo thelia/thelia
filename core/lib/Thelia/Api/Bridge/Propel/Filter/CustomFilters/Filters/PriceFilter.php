@@ -23,6 +23,7 @@ use Thelia\Api\Bridge\Propel\Filter\CustomFilters\Filters\Interface\TheliaFilter
 use Thelia\Api\EventListener\ProductPriceCurrencyListener;
 use Thelia\Api\Resource\FilterValue;
 use Thelia\Domain\Catalog\Product\VisitorPriceReader;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Pricing\PriceVisibility\PriceVisibilityResolver;
 use Thelia\Domain\Taxation\TaxEngine\Calculator;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorResolverTrait;
@@ -321,7 +322,7 @@ final class PriceFilter implements TheliaFilterInterface, TheliaAggregatedFilter
             // No tax rule means no tax, as on the product card; a group shown untaxed
             // prices is drawn its slider on them.
             if (!$taxRule instanceof TaxRule) {
-                $displayed[$productId] = round($untaxed, 2);
+                $displayed[$productId] = MoneyRounding::toTheCent($untaxed);
 
                 continue;
             }
@@ -342,7 +343,7 @@ final class PriceFilter implements TheliaFilterInterface, TheliaAggregatedFilter
             $calculator = $calculatorByTaxRule[$taxRuleId];
 
             foreach ($calculator->getTaxedPrices($untaxedOfRule) as $productId => $taxed) {
-                $displayed[$productId] = round((float) $taxed, 2);
+                $displayed[$productId] = MoneyRounding::toTheCent((float) $taxed);
             }
         }
 
@@ -353,7 +354,7 @@ final class PriceFilter implements TheliaFilterInterface, TheliaAggregatedFilter
                 ->filterById($pricedOneByOne, Criteria::IN)
                 ->find() as $product
             ) {
-                $displayed[(int) $product->getId()] = round((float) $product->getTaxedPrice($country, $untaxedByProduct[(int) $product->getId()]), 2);
+                $displayed[(int) $product->getId()] = MoneyRounding::toTheCent((float) $product->getTaxedPrice($country, $untaxedByProduct[(int) $product->getId()]));
             }
         }
 

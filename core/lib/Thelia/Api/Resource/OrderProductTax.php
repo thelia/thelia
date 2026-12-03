@@ -27,6 +27,7 @@ use Symfony\Component\Serializer\Annotation\Groups;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Thelia\Api\Bridge\Propel\Attribute\Relation;
 use Thelia\Api\Bridge\Propel\Filter\SearchFilter;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Map\OrderProductTaxTableMap;
 use Thelia\Model\OrderProductTax as OrderProductTaxModel;
@@ -217,7 +218,7 @@ class OrderProductTax implements PropelResourceInterface
             return $amount;
         }
 
-        return round($amount, 2);
+        return MoneyRounding::toTheCent($amount);
     }
 
     public function setPromoAmount(?float $promoAmount): self
