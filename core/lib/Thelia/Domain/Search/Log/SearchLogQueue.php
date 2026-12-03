@@ -29,7 +29,7 @@ final class SearchLogQueue implements ResetInterface
     private const int IPV6_NETWORK_BYTES = 8;
     private const string IPV4_MAPPED_PREFIX = "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff";
 
-    /** @var list<array{RecordSearch, ?string}> */
+    /** @var list<RecordSearch> */
     private array $searches = [];
 
     /** @var list<MarkSearchConverted> */
@@ -71,9 +71,15 @@ final class SearchLogQueue implements ResetInterface
         return bin2hex(substr($address, 0, self::IPV6_NETWORK_BYTES)).'::/64';
     }
 
-    public function record(RecordSearch $search, ?string $clientIp): void
+    public function record(RecordSearch $search, ?string $clientIp): bool
     {
-        $this->searches[] = [$search, $clientIp];
+        if (!$this->accepted($clientIp)) {
+            return false;
+        }
+
+        $this->searches[] = $search;
+
+        return true;
     }
 
     public function convert(MarkSearchConverted $conversion): void
@@ -87,10 +93,8 @@ final class SearchLogQueue implements ResetInterface
         $conversions = $this->conversions;
         $this->reset();
 
-        foreach ($searches as [$search, $clientIp]) {
-            if ($this->accepted($clientIp)) {
-                $this->dispatch($search);
-            }
+        foreach ($searches as $search) {
+            $this->dispatch($search);
         }
 
         foreach ($conversions as $conversion) {
