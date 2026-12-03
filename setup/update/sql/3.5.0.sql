@@ -2348,4 +2348,31 @@ UNION ALL
 SELECT `config`.`id`, 'fr_FR', 'Comment un palier de quantité d''une liste de prix se combine avec la promotion et les remises : lowest (le prix le plus bas gagne), tier (le palier prime) ou compose (le palier s''y ajoute)', NULL, NULL, NULL
 FROM `config` WHERE `config`.`name` = 'price_list_tier_policy';
 
+-- ---------------------------------------------------------------------
+-- Session tokens stored as their fingerprint
+--
+-- The remember-me tokens of customers and administrators and the password
+-- renewal token of administrators were stored as sent to the browser or by
+-- e-mail, so a read of the database was enough to open a session. 3.5.0 keeps
+-- their SHA-256 fingerprint instead (`TokenFingerprint`), and so does this
+-- update for the tokens already issued: the cookies and links already sent keep
+-- working, and none can be rebuilt from the database. The history of the
+-- customer accounts (`customer_version`) holds copies of the token, rewritten
+-- the same way. A value that already is a fingerprint (64 hexadecimal
+-- characters, which no token of the previous versions was) is left alone, so
+-- the script can be replayed.
+-- ---------------------------------------------------------------------
+
+UPDATE `customer` SET `remember_me_token` = SHA2(`remember_me_token`, 256)
+WHERE `remember_me_token` IS NOT NULL AND `remember_me_token` <> '' AND `remember_me_token` NOT REGEXP '^[0-9a-f]{64}$';
+
+UPDATE `customer_version` SET `remember_me_token` = SHA2(`remember_me_token`, 256)
+WHERE `remember_me_token` IS NOT NULL AND `remember_me_token` <> '' AND `remember_me_token` NOT REGEXP '^[0-9a-f]{64}$';
+
+UPDATE `admin` SET `remember_me_token` = SHA2(`remember_me_token`, 256)
+WHERE `remember_me_token` IS NOT NULL AND `remember_me_token` <> '' AND `remember_me_token` NOT REGEXP '^[0-9a-f]{64}$';
+
+UPDATE `admin` SET `password_renew_token` = SHA2(`password_renew_token`, 256)
+WHERE `password_renew_token` IS NOT NULL AND `password_renew_token` <> '' AND `password_renew_token` NOT REGEXP '^[0-9a-f]{64}$';
+
 SET FOREIGN_KEY_CHECKS = 1;
