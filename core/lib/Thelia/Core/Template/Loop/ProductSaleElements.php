@@ -27,6 +27,7 @@ use Thelia\Domain\Catalog\Bundle\BundleDisplayedStock;
 use Thelia\Domain\Catalog\Product\VisitorPriceReader;
 use Thelia\Domain\Pricing\CurrencyConverter;
 use Thelia\Domain\Pricing\CustomerPrice\ResolvedPrice;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Pricing\PriceVisibility\PriceVisibilityResolver;
 use Thelia\Domain\Sale\ReservedSaleVisibility;
 use Thelia\Domain\SaleUnit\Stock\SaleUnitAvailableStock;
@@ -310,10 +311,10 @@ class ProductSaleElements extends BaseLoop implements PropelSearchLoopInterface,
             $price = $PSEValue->getPrice('price_PRICE');
 
             try {
-                $taxedPrice = $PSEValue->getTaxedPrice(
+                $taxedPrice = MoneyRounding::toTheCent($PSEValue->getTaxedPrice(
                     $taxCountry,
                     'price_PRICE',
-                );
+                ));
             } catch (TaxEngineException) {
                 $taxedPrice = null;
             }
@@ -321,10 +322,10 @@ class ProductSaleElements extends BaseLoop implements PropelSearchLoopInterface,
             $promoPrice = $PSEValue->getPromoPrice('price_PROMO_PRICE');
 
             try {
-                $taxedPromoPrice = $PSEValue->getTaxedPromoPrice(
+                $taxedPromoPrice = MoneyRounding::toTheCent($PSEValue->getTaxedPromoPrice(
                     $taxCountry,
                     'price_PROMO_PRICE',
-                );
+                ));
             } catch (TaxEngineException) {
                 $taxedPromoPrice = null;
             }
