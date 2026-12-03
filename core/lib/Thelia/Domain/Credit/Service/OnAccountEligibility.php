@@ -18,7 +18,6 @@ use Propel\Runtime\Exception\PropelException;
 use Thelia\Domain\Checkout\Service\ExpressCheckoutTotal;
 use Thelia\Domain\Credit\DTO\OnAccountDecision;
 use Thelia\Domain\Credit\DTO\OnAccountStatus;
-use Thelia\Domain\TradeTerms\PaymentDelayStart;
 use Thelia\Domain\TradeTerms\TradeTermsResolver;
 use Thelia\Model\Cart;
 use Thelia\Model\Customer;
@@ -57,7 +56,7 @@ final readonly class OnAccountEligibility
         }
 
         $delayDays = (int) $applicable->terms->getPaymentDelayDays();
-        $delayStart = PaymentDelayStart::from((string) $applicable->terms->getPaymentDelayStart());
+        $delayStart = $applicable->terms->paymentDelayStart();
         $position = $this->creditAccount->positionOf($customer, $now);
 
         if ($position->blocked) {

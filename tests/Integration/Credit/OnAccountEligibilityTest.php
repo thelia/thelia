@@ -127,6 +127,16 @@ final class OnAccountEligibilityTest extends OnAccountCheckoutTestCase
         self::assertSame(['status', 'paymentDelayDays', 'paymentDelayStart'], array_keys(get_object_vars($this->eligibility()->decide($customer, '1'))));
     }
 
+    public function testADelayStartTheColumnShouldNotHoldCountsFromTheInvoiceDate(): void
+    {
+        $customer = $this->creditCustomer('1000', ['PaymentDelayStart' => 'end of month']);
+
+        $decision = $this->eligibility()->decide($customer, '10');
+
+        self::assertSame(OnAccountStatus::Available, $decision->status);
+        self::assertSame(PaymentDelayStart::InvoiceDate, $decision->paymentDelayStart);
+    }
+
     private function eligibility(): OnAccountEligibility
     {
         return $this->getService(OnAccountEligibility::class);
