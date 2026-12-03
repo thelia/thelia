@@ -29,6 +29,7 @@ use Thelia\Domain\Catalog\Stock\SellableStock;
 use Thelia\Domain\Localization\Service\LangService;
 use Thelia\Domain\Pricing\CustomerPrice\CustomerPriceContextInterface;
 use Thelia\Domain\Pricing\CustomerPrice\ResolvedPrice;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Pricing\PriceVisibility\PriceVisibilityResolver;
 use Thelia\Domain\QuickOrder\DTO\Candidate;
 use Thelia\Domain\QuickOrder\DTO\QuickOrderLine;
@@ -216,9 +217,9 @@ final readonly class ReferenceResolver
             }
         }
 
-        $taxedUnitPrice = (float) $this->taxCalculatorFactory->createTaxCalculator()
+        $taxedUnitPrice = MoneyRounding::toTheCent((float) $this->taxCalculatorFactory->createTaxCalculator()
             ->load($chosen->getProduct(), $deliveryCountry ?? $this->taxEngine->getDeliveryCountry())
-            ->getTaxedPrice($price['untaxed']);
+            ->getTaxedPrice($price['untaxed']));
 
         return new QuickOrderLine(
             $line->reference,

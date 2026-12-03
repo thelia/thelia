@@ -28,6 +28,7 @@ use Symfony\Component\Serializer\Mapping\Factory\ClassMetadataFactoryInterface;
 use Symfony\Component\Serializer\NameConverter\NameConverterInterface;
 use Thelia\Api\Resource\CartItem;
 use Thelia\Core\HttpFoundation\Session\Session;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Taxation\TaxEngine\TaxEngine;
 use Thelia\Model\CartItem as PropelCartItem;
 use Thelia\Model\Country;
@@ -74,7 +75,7 @@ class CartItemNormalizer extends AbstractItemNormalizer
             ->setCalculatedTotalTaxedPrice($propelCartItem->getTotalTaxedPrice($country))
             ->setCalculatedTotalPromoTaxedPrice($propelCartItem->getTotalTaxedPromoPrice($country))
             ->setCalculatedRealPrice($propelCartItem->getRealPrice())
-            ->setCalculatedRealTaxedPrice($propelCartItem->getRealTaxedPrice($country))
+            ->setCalculatedRealTaxedPrice(MoneyRounding::toTheCent($propelCartItem->getRealTaxedPrice($country)))
             ->setCalculatedRealTotalPrice($propelCartItem->getTotalRealPrice())
             ->setCalculatedRealTotalTaxedPrice($propelCartItem->getTotalTaxedPrice($country))
             ->setIsPromo((bool) $propelCartItem->getPromo());
