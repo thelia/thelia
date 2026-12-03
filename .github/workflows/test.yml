@@ -58,9 +58,10 @@ jobs:
           - { group: api, suites: api }
           - { group: http, suites: unit http-flexy http-backoffice }
     # A leaked DB transaction once kept a DDL test waiting on a metadata lock
-    # until the 6-hour runner limit. The longest group takes ~6 minutes;
-    # anything beyond this is a hang, fail fast.
-    timeout-minutes: 20
+    # until the 6-hour runner limit. The integration group (7,000 tests) now
+    # takes 10 to 20 minutes on a hosted runner; 35 leaves room for a slow
+    # runner and still stops a hang long before that limit.
+    timeout-minutes: 35
     env:
       PHP_CS_FIXER_IGNORE_ENV: 1
       # Without a token, Flex silently skips the thelia/thelia-recipes endpoint
