@@ -52,4 +52,18 @@ final class MoneyGetterRoundingTest extends TestCase
     {
         self::assertSame(0.53, (new Order())->setPostageTax(0.75 * 0.7)->getPostageTax());
     }
+
+    public function testAnAmountWithSevenDecimalsJustBelowHalfACentIsRoundedUp(): void
+    {
+        // 0.333333 x 0.015 is 0.004999995, 0.0000005 below half a cent: stored at six decimals it is 0.005, the cent is 0.01.
+        $amount = 0.333333 * 0.015;
+        $cart = new Cart();
+        $cart->taxes = $amount;
+
+        self::assertSame(0.01, (new Cart())->setPostage($amount)->getPostage());
+        self::assertSame(0.01, (new Cart())->setPostageTax($amount)->getPostageTax());
+        self::assertSame(0.01, $cart->getTaxes());
+        self::assertSame(0.01, (new Order())->setPostage($amount)->getPostage());
+        self::assertSame(0.01, (new Order())->setPostageTax($amount)->getPostageTax());
+    }
 }

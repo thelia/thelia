@@ -76,6 +76,20 @@ final class OrderProductUnitAmountRoundingTest extends IntegrationTestCase
     }
 
     /**
+     * 0.333333 of tax at 1.5 % is 0.004999995, 0.0000005 below half a cent: the order charges
+     * the cent, 0.01, on every PHP version.
+     */
+    public function testTheDefaultModeRoundsAUnitTaxOfSevenDecimalsJustBelowHalfACentUp(): void
+    {
+        $resource = $this->orderProductTaxResource();
+        $resource->setAmount(0.333333 * 0.015);
+        $resource->setPromoAmount(0.333333 * 0.015);
+
+        self::assertSame(0.01, $resource->getAmount());
+        self::assertSame(0.01, $resource->getPromoAmount());
+    }
+
+    /**
      * order_product.quantity and cart_item.quantity are both DOUBLE columns: a
      * line of goods sold by weight carries grams, not units. Typed as an int the
      * resource billed 300.5 g as 300 g, whatever the rounding mode.

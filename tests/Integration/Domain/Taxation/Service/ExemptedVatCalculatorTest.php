@@ -78,6 +78,15 @@ final class ExemptedVatCalculatorTest extends IntegrationTestCase
         self::assertSame(1.5, $this->forCart($cart, 1.5));
     }
 
+    public function testAPostageVatWithSevenDecimalsJustBelowHalfACentIsRoundedUp(): void
+    {
+        $cart = $this->createFixtureFactory()->cart();
+        $this->addItem($cart, '20', ['price' => '0.000000', 'promoPrice' => '0.000000']);
+
+        // 0.333333 of postage at 1.5 % is 0.004999995, 0.0000005 below half a cent: stored at six decimals it is 0.005, the cent is 0.01.
+        self::assertSame(0.01, $this->forCart($cart, 0.333333 * 0.015));
+    }
+
     public function testTheGiftWrappingVatIsTheGapBetweenItsTaxedAndItsUntaxedPrice(): void
     {
         $cart = $this->createFixtureFactory()->cart();
