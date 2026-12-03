@@ -30,6 +30,7 @@ use Thelia\Core\Security\SecurityContext;
 use Thelia\Domain\Catalog\Bundle\BundleCatalogState;
 use Thelia\Domain\Catalog\Bundle\BundleLineContents;
 use Thelia\Domain\Order\Service\BundleOrderPlanner;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Promotion\Coupon\Service\CouponManager;
 use Thelia\Domain\Promotion\Coupon\Service\DiscountProration;
 use Thelia\Domain\Promotion\Coupon\Service\OfferedCartLineService;
@@ -407,7 +408,7 @@ class AttributeAccessService
      */
     private function cartDiscounts(Cart $cart, Country $taxCountry, ?State $taxState): array
     {
-        $storedTaxedDiscount = round($cart->getCalculatedDiscount(true, $taxCountry, $taxState), 2);
+        $storedTaxedDiscount = MoneyRounding::toTheCent($cart->getCalculatedDiscount(true, $taxCountry, $taxState));
 
         if ($storedTaxedDiscount <= 0.0) {
             return [];
@@ -426,7 +427,7 @@ class AttributeAccessService
 
         /** @var CouponInterface $coupon */
         foreach ($couponsKept as $coupon) {
-            $rawAmount = round($coupon->exec(), 2);
+            $rawAmount = MoneyRounding::toTheCent($coupon->exec());
 
             if ($rawAmount <= 0.0) {
                 continue;
@@ -445,7 +446,7 @@ class AttributeAccessService
         // The pair the cart exposes gives the factor to untax a share of the
         // discount; the last line takes the untaxed rounding remainder too, and
         // as with the taxed shares no line takes more than what is left.
-        $untaxedDiscount = round($cart->getCalculatedDiscount(false, $taxCountry, $taxState), 2);
+        $untaxedDiscount = MoneyRounding::toTheCent($cart->getCalculatedDiscount(false, $taxCountry, $taxState));
         $untaxFactor = $untaxedDiscount / $storedTaxedDiscount;
 
         $discounts = [];
@@ -454,10 +455,10 @@ class AttributeAccessService
 
         foreach ($taxedAmounts as $index => $taxedAmount) {
             $amount = $index === $lastIndex
-                ? round($untaxedDiscount - $allocatedUntaxed, 2)
-                : min(round($taxedAmount * $untaxFactor, 2), round($untaxedDiscount - $allocatedUntaxed, 2));
+                ? MoneyRounding::toTheCent($untaxedDiscount - $allocatedUntaxed)
+                : min(MoneyRounding::toTheCent($taxedAmount * $untaxFactor), MoneyRounding::toTheCent($untaxedDiscount - $allocatedUntaxed));
 
-            $allocatedUntaxed = round($allocatedUntaxed + $amount, 2);
+            $allocatedUntaxed = MoneyRounding::toTheCent($allocatedUntaxed + $amount);
 
             $discounts[] = [
                 'label' => $labels[$index],
@@ -532,8 +533,8 @@ class AttributeAccessService
             $offeredTaxedDiscount = $offeredDiscounts[(int) $cartItem->getId()]['taxed'] ?? 0.0;
             $offeredUntaxedDiscount = $offeredDiscounts[(int) $cartItem->getId()]['untaxed'] ?? 0.0;
 
-            $lineTotalTaxed = round($cartItem->getTotalRealTaxedPrice($taxCountry, $taxState, $cartTaxCalculator), 2);
-            $lineTotalUntaxed = round($cartItem->getTotalRealPrice(), 2);
+            $lineTotalTaxed = MoneyRounding::toTheCent($cartItem->getTotalRealTaxedPrice($taxCountry, $taxState, $cartTaxCalculator));
+            $lineTotalUntaxed = MoneyRounding::toTheCent($cartItem->getTotalRealPrice());
 
             // A discount worth more than the line is a discount worth the line.
             $effectiveTaxedDiscount = min(max($offeredTaxedDiscount, 0.0), $lineTotalTaxed);
@@ -549,8 +550,8 @@ class AttributeAccessService
                 'offered_effective_untaxed' => $effectiveUntaxedDiscount,
                 'line_total_taxed' => $lineTotalTaxed,
                 'line_total_untaxed' => $lineTotalUntaxed,
-                'line_total_after_discount_taxed' => round($lineTotalTaxed - $effectiveTaxedDiscount, 2),
-                'line_total_after_discount_untaxed' => round($lineTotalUntaxed - $effectiveUntaxedDiscount, 2),
+                'line_total_after_discount_taxed' => MoneyRounding::toTheCent($lineTotalTaxed - $effectiveTaxedDiscount),
+                'line_total_after_discount_untaxed' => MoneyRounding::toTheCent($lineTotalUntaxed - $effectiveUntaxedDiscount),
             ];
 
             $refusal = $bundleRefusals[(int) $cartItem->getId()] ?? null;
@@ -732,7 +733,7 @@ class AttributeAccessService
      */
     private function offeredDiscounts(Cart $cart, Country $taxCountry, ?State $taxState): array
     {
-        $storedTaxedDiscount = round($cart->getCalculatedDiscount(true, $taxCountry, $taxState), 2);
+        $storedTaxedDiscount = MoneyRounding::toTheCent($cart->getCalculatedDiscount(true, $taxCountry, $taxState));
 
         if ($storedTaxedDiscount <= 0.0) {
             return [];
@@ -748,7 +749,7 @@ class AttributeAccessService
 
         /** @var CouponInterface $coupon */
         foreach ($couponsKept as $coupon) {
-            $rawAmounts[] = round($coupon->exec(), 2);
+            $rawAmounts[] = MoneyRounding::toTheCent($coupon->exec());
         }
 
         $factor = DiscountProration::factor($rawAmounts, $storedTaxedDiscount);
@@ -776,8 +777,8 @@ class AttributeAccessService
 
             if ($rawTaxedDiscount > 0.0) {
                 $map[(int) $cartItem->getId()] = [
-                    'taxed' => round($rawTaxedDiscount * $factor, 2),
-                    'untaxed' => round($rawUntaxedDiscount * $factor, 2),
+                    'taxed' => MoneyRounding::toTheCent($rawTaxedDiscount * $factor),
+                    'untaxed' => MoneyRounding::toTheCent($rawUntaxedDiscount * $factor),
                 ];
             }
         }
