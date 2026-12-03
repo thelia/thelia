@@ -188,6 +188,18 @@ final class ProductShippingRulesPostageTest extends ActionIntegrationTestCase
         self::assertSame(10.53, $postage->getUntaxedAmount());
     }
 
+    public function testAConvertedSurchargeOfSevenDecimalsJustBelowHalfACentIsRoundedUp(): void
+    {
+        $fixtures = $this->cart([['price' => '30.00', 'surcharge' => '0.333333', 'mode' => ShippingSurchargeMode::PerLine]]);
+        $secondaryCurrency = $this->factory->currency(['code' => 'XTS', 'rate' => 0.015 * (float) Currency::getDefaultCurrency()->getRate()]);
+        $fixtures['cart']->setCurrencyId($secondaryCurrency->getId())->save($this->getPropelConnection());
+
+        $postage = $this->quote($fixtures);
+
+        // 0.333333 at 0.015 is 0.004999995, 0.0000005 below half a cent: a surcharge of 0.01 on the 10.00 quoted.
+        self::assertSame(10.01, $postage->getUntaxedAmount());
+    }
+
     public function testTheOptionsListedToTheBuyerCarryTheSurcharge(): void
     {
         $fixtures = $this->cart([['price' => '30.00', 'quantity' => 3, 'surcharge' => '5', 'mode' => ShippingSurchargeMode::PerUnit]]);

@@ -123,4 +123,12 @@ final class DiscountProrationTest extends TestCase
         // The first line is 0.75 x 0.7 = 0.52499999… of the 0.7 stored: 0.53, and 0.17 is left for the last.
         self::assertSame([0.53, 0.17], DiscountProration::prorate([0.75, 0.25], 0.7));
     }
+
+    public function testAmountsWithSevenDecimalsJustBelowHalfACentAreRoundedUp(): void
+    {
+        // 0.333333 x 0.015 is 0.004999995, 0.0000005 below half a cent: stored at six decimals it is 0.005, the cent is 0.01.
+        self::assertSame([0.01], DiscountProration::prorate([1.0], 0.333333 * 0.015));
+        // The first line is 0.333333 x (0.03 / 2) of the 0.03 stored: 0.01, and 0.02 is left for the last.
+        self::assertSame([0.01, 0.02], DiscountProration::prorate([0.333333, 1.666667], 0.03));
+    }
 }
