@@ -19,6 +19,7 @@ use ApiPlatform\State\ProcessorInterface;
 use Propel\Runtime\Propel;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Thelia\Api\Bridge\Propel\Service\ApiResourcePropelTransformerService;
@@ -29,6 +30,7 @@ use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Order\Exception\OrderStatusChangeConflictException;
 use Thelia\Domain\Order\Exception\OrderStatusTransitionRefusedException;
+use Thelia\Domain\Order\Exception\StockShortageException;
 use Thelia\Domain\Payment\Exception\CancellationNeedsCaptureRightException;
 use Thelia\Domain\Payment\Exception\CancellationWaitsForCaptureException;
 use Thelia\Domain\Shared\Database\LockConflictDetector;
@@ -99,6 +101,10 @@ final readonly class OrderProcessor implements ProcessorInterface
             throw new AccessDeniedHttpException($exception->getMessage(), $exception);
         } catch (CancellationWaitsForCaptureException $exception) {
             throw new UnprocessableEntityHttpException($exception->getMessage(), $exception);
+        } catch (StockShortageException $exception) {
+            // The stock cannot cover the change: a conflict with the state of the stock, refused
+            // as the checkout refuses it, with the sale element named. Nothing was written.
+            throw new ConflictHttpException($exception->getMessage(), $exception);
         } catch (\InvalidArgumentException $exception) {
             // The core refuses to move an order whose row is gone under the lock.
             if (!OrderQuery::create()->filterById((int) $uriVariables['id'])->exists()) {

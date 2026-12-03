@@ -22,6 +22,7 @@ use Thelia\Core\Event\ProductSaleElement\StockLevelChange;
 use Thelia\Domain\Catalog\Stock\StockLevelAnnouncer;
 use Thelia\Domain\Catalog\Stock\StockReservationService;
 use Thelia\Domain\Order\Exception\InvalidOrderStatusActionPayloadException;
+use Thelia\Domain\Order\Exception\StockShortageException;
 use Thelia\Domain\Order\Exception\StockTakeRefusedException;
 use Thelia\Domain\Order\Service\PackPreorder;
 use Thelia\Domain\Order\Service\PaymentStockLock;
@@ -31,7 +32,6 @@ use Thelia\Domain\Order\Service\StockTake;
 use Thelia\Domain\Order\StatusAction\OrderStatusActionContext;
 use Thelia\Domain\Order\StatusAction\OrderStatusActionInterface;
 use Thelia\Domain\Order\StatusAction\OrderStatusActionPayloadField;
-use Thelia\Exception\TheliaProcessException;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
 use Thelia\Model\ModuleQuery;
@@ -250,7 +250,9 @@ final readonly class AdjustStockAction implements OrderStatusActionInterface
         try {
             $movementOfLine = $this->stockDecrementer->decrementAll($takes, !$checkAvailableStock, $connection, $saleUnitId);
         } catch (StockTakeRefusedException $shortage) {
-            throw new TheliaProcessException($lines[$shortage->takeKey]->getProductSaleElementsRef().' : Not enough stock', previous: $shortage);
+            $reference = $lines[$shortage->takeKey]->getProductSaleElementsRef();
+
+            throw new StockShortageException($reference, $shortage, $reference.' : Not enough stock');
         }
 
         /** @var list<StockMovement|null> $movements */
