@@ -32,6 +32,7 @@ use Thelia\Api\Bridge\Propel\Attribute\Column;
 use Thelia\Api\Bridge\Propel\Attribute\CompositeIdentifiers;
 use Thelia\Api\Bridge\Propel\Attribute\Relation;
 use Thelia\Api\Bridge\Propel\Event\ModelToResourceEvent;
+use Thelia\Api\Resource\HidesSecretTranslations;
 use Thelia\Api\Resource\PropelResourceInterface;
 use Thelia\Api\Resource\ResourceAddonInterface;
 use Thelia\Api\Resource\TranslatableResourceInterface;
@@ -883,6 +884,10 @@ readonly class ApiResourcePropelTransformerService
                 $i18nFieldName = $i18nField->getName();
 
                 if (!$this->checkGroupsSerialization(property: $i18nField, context: $context)) {
+                    continue;
+                }
+
+                if (is_a($resourceClass, HidesSecretTranslations::class, true) && $resourceClass::hidesTranslatedField($propelModel, $i18nFieldName)) {
                     continue;
                 }
 

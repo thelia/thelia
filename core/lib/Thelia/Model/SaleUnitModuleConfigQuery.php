@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Model;
 
+use Thelia\Core\Security\Encryption\StoredSecret;
 use Thelia\Model\Base\SaleUnitModuleConfigQuery as BaseSaleUnitModuleConfigQuery;
 
 class SaleUnitModuleConfigQuery extends BaseSaleUnitModuleConfigQuery
@@ -28,7 +29,7 @@ class SaleUnitModuleConfigQuery extends BaseSaleUnitModuleConfigQuery
         $values = [];
 
         foreach (self::create()->filterBySaleUnitId($saleUnitId)->filterByModuleId($moduleId)->find() as $config) {
-            $values[$config->getName()] = $config->getValue();
+            $values[$config->getName()] = StoredSecret::open($config->getValue());
         }
 
         return $values;
