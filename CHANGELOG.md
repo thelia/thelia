@@ -65,6 +65,12 @@ Not released yet.
 
 - The `order_payment_part` loop lists the payment parts of an order (argument `order`, required), in settlement order: `PAYMENT_MODULE_ID`, `PAYMENT_MODULE_CODE`, `PAYMENT_MODULE_DELETED_TITLE` (the title written on the part when its module was deleted), `AMOUNT`, `STATE`, `IS_PRIMARY` and `POSITION`. It returns the `pending` and `settled` parts by default; `state` takes a list. An order paid with one payment module has no part, so the loop returns nothing. The invoice of the PDF theme uses it to print every instant means that paid part of an order, and the balance left to the provider.
 
+## Shop translations
+
+- The framework translator reads the shop's own translations last, after the themes, the bundles and the email and PDF template packages: one YAML file per domain and locale in `local/I18n/symfony/` (`<domain>.<locale>.yaml`, not versioned). A key defined there replaces the wording of every catalogue, so the shop changes a label without touching a theme that Composer installs and overwrites.
+- `Thelia\Core\Translation\Overlay\TranslationOverlayWriter::write()` changes the messages it is given and keeps the others of the file; a null message removes the override, and the file goes away with its last entry. It then drops the compiled catalogues of the translator, so the next request reads the new wording without a cache clear, debug or not. On several web servers that do not share their cache directory, the others keep the old wording until their cache is cleared.
+- The overlay is registered for every locale the translator has a catalogue for, the enabled locales and the locales the directory already holds. A file for another locale is read once the container is rebuilt.
+
 ## Behaviour changes
 
 - The account API answers 404, no longer 403, for an order or an address of another customer (`/api/front/account/orders/{id}`, `/api/front/account/addresses/{id}`): what the caller cannot reach reads as missing. These two resources are scoped by `Thelia\Api\Bridge\Propel\Extension\CompanyAccountOwnershipExtension` instead of the generic customer filter, also for the reads a theme makes in-process.
