@@ -14,8 +14,10 @@ declare(strict_types=1);
 
 namespace Thelia\Model;
 
+use Thelia\Core\Security\Encryption\StoredSecret;
 use Thelia\Domain\SaleUnit\Config\SaleUnitConfigScope;
 use Thelia\Model\Base\ModuleConfigQuery as BaseModuleConfigQuery;
+use Thelia\Module\ModuleSecretSettings;
 
 /**
  * Skeleton subclass for performing query and update operations on the 'module_config' table.
@@ -100,6 +102,7 @@ class ModuleConfigQuery extends BaseModuleConfigQuery
         self::$configsByModuleId = [];
         self::$values = [];
         self::$saleUnitValues = [];
+        ModuleSecretSettings::reset();
     }
 
     private static function readConfigValue(int $moduleId, string $variableName, ?string $valueLocale): ?string
@@ -116,7 +119,8 @@ class ModuleConfigQuery extends BaseModuleConfigQuery
         // one.
         $configValue->setLocale($valueLocale ?? self::rowDefaultLocale());
 
-        return $configValue->getValue();
+        // A secret is stored encrypted, a value written before it was declared one in clear.
+        return StoredSecret::open($configValue->getValue());
     }
 
     /**

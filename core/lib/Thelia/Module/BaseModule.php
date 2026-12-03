@@ -259,6 +259,20 @@ class BaseModule implements BaseModuleInterface
         }
     }
 
+    /**
+     * The names of the settings of this module that hold a secret: an API key, a password,
+     * a signing key. Their value is encrypted in the database with THELIA_ENCRYPTION_KEY
+     * and the admin API never reads it back; getConfigValue() and setConfigValue() still
+     * read and write the value in clear. A module that declares nothing keeps every
+     * setting in clear, as before.
+     *
+     * @return list<string>
+     */
+    public static function getSecretConfigNames(): array
+    {
+        return [];
+    }
+
     public static function getConfigValue($variableName, $defaultValue = null, $valueLocale = null): ?string
     {
         return ModuleConfigQuery::create()
