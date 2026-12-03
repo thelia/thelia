@@ -15,7 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Core\Template\Loop;
 
 use Propel\Runtime\Exception\PropelException;
-use Symfony\Component\EventDispatcher\EventDispatcher;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Template\Element\ArraySearchLoopInterface;
 use Thelia\Core\Template\Element\BaseLoop;
 use Thelia\Core\Template\Element\LoopResult;
@@ -162,9 +162,10 @@ class Cart extends BaseLoop implements ArraySearchLoopInterface
     }
 
     /**
-     * Return the event dispatcher,.
+     * The dispatcher the loop was given: a traced one in debug mode, never necessarily the
+     * concrete class.
      */
-    public function getDispatcher(): EventDispatcher
+    public function getDispatcher(): EventDispatcherInterface
     {
         return $this->dispatcher;
     }
