@@ -431,11 +431,13 @@ final class SearchLogTest extends IntegrationTestCase
         self::assertSame(1, SearchLogQuery::create()->count());
     }
 
-    #[DataProvider('requestsThatKeepNoSession')]
-    public function testASearchOfARequestThatKeepsNoSessionStillUsesTheSessionTheClientHolds(string $attribute, mixed $value): void
+    public function testAnApiSearchUsesTheSessionTheClientHoldsWithoutStartingIt(): void
     {
-        $session = $this->visit();
-        $this->requestStack()->getMainRequest()?->attributes->set($attribute, $value);
+        $session = $this->visit(started: false);
+        $request = $this->requestStack()->getMainRequest();
+        self::assertNotNull($request);
+        $request->attributes->set('_api_resource_class', 'Thelia\\Api\\Resource\\Product');
+        $request->cookies->set($session->getName(), 'held-session');
 
         $this->searched('lamp', 'en_US', 1);
         $this->endRequest();
@@ -443,6 +445,37 @@ final class SearchLogTest extends IntegrationTestCase
         $this->endRequest();
 
         self::assertSame(1, SearchLogQuery::create()->findOneByTerm('lamp')?->getConverted());
+    }
+
+    public function testASearchOfAStatelessRouteLeavesTheSessionUntouched(): void
+    {
+        $session = $this->visit();
+        $session->set(SearchLogListener::LAST_SEARCH_SESSION_KEY, 'earlier');
+        $usage = $session->getUsageIndex();
+        $this->requestStack()->getMainRequest()?->attributes->set('_stateless', true);
+
+        $this->searched('lamp', 'en_US', 1);
+        $this->endRequest();
+
+        self::assertSame($usage, $session->getUsageIndex());
+        self::assertSame(1, SearchLogQuery::create()->count());
+    }
+
+    public function testASearchMadeWhileTheLogIsOffStillEndsTheLastSearch(): void
+    {
+        $session = $this->visit();
+        $this->searched('lamp', 'en_US', 1);
+        $this->endRequest();
+        $this->setting(SearchLogSettings::ENABLED, '0');
+        $this->searched('chair', 'en_US', 1);
+        $this->endRequest();
+        $this->setting(SearchLogSettings::ENABLED, '1');
+
+        $this->addToCart();
+        $this->endRequest();
+
+        self::assertFalse($session->has(SearchLogListener::LAST_SEARCH_SESSION_KEY));
+        self::assertSame(0, SearchLogQuery::create()->findOneByTerm('lamp')?->getConverted());
     }
 
     public function testASearchLeftOutOfTheLogStartsNoSession(): void

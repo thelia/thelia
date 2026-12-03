@@ -58,12 +58,11 @@ final readonly class SearchLogListener implements EventSubscriberInterface
     public function onProductSearched(ProductSearchedEvent $event): void
     {
         try {
+            $this->startedSession()?->remove(self::LAST_SEARCH_SESSION_KEY);
+
             if (!$this->settings->enabled()) {
                 return;
             }
-
-            $session = $this->startedSession();
-            $session?->remove(self::LAST_SEARCH_SESSION_KEY);
 
             if (
                 !mb_check_encoding($event->getTerm(), 'UTF-8')
@@ -126,11 +125,11 @@ final readonly class SearchLogListener implements EventSubscriberInterface
     {
         $request = $this->requestStack->getMainRequest();
 
-        if (null === $request || !$request->hasSession()) {
+        if (null === $request || !$request->hasSession() || true === $request->attributes->get('_stateless')) {
             return null;
         }
 
-        if (true === $request->attributes->get('_stateless') || $request->attributes->has('_api_resource_class')) {
+        if ($request->attributes->has('_api_resource_class')) {
             return $this->startedSession();
         }
 
@@ -141,7 +140,7 @@ final readonly class SearchLogListener implements EventSubscriberInterface
     {
         $request = $this->requestStack->getMainRequest();
 
-        if (null === $request || !$request->hasSession()) {
+        if (null === $request || !$request->hasSession() || true === $request->attributes->get('_stateless')) {
             return null;
         }
 
