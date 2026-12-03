@@ -14,7 +14,9 @@ declare(strict_types=1);
 
 namespace Thelia\Model;
 
+use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Map\TableMap;
+use Thelia\Core\Security\Encryption\StoredSecret;
 use Thelia\Model\Base\CustomerPaymentMethod as BaseCustomerPaymentMethod;
 use Thelia\Model\Map\CustomerPaymentMethodTableMap;
 
@@ -24,11 +26,39 @@ use Thelia\Model\Map\CustomerPaymentMethodTableMap;
  *
  * The token reaches the provider and nothing else: the array, export, string and debug
  * forms of the row leave it out, so a log line, an export or a dump that picks the
- * object up does not carry it, and neither does its serialized form. getToken() is the
+ * object up does not carry it, and neither does its serialized form. The column holds it
+ * encrypted with THELIA_ENCRYPTION_KEY; getToken() is the
  * one way to read it.
  */
 class CustomerPaymentMethod extends BaseCustomerPaymentMethod
 {
+    /**
+     * The reference in clear, as the provider handed it back.
+     *
+     * @throws \Thelia\Core\Security\Encryption\SecretDecryptionException
+     */
+    public function getToken(): ?string
+    {
+        return StoredSecret::open(parent::getToken());
+    }
+
+    /**
+     * The reference as stored, encrypted or in clear when written by a previous version.
+     */
+    public function getStoredToken(): ?string
+    {
+        return parent::getToken();
+    }
+
+    public function preSave(?ConnectionInterface $con = null): bool
+    {
+        if ($this->isColumnModified(CustomerPaymentMethodTableMap::COL_TOKEN)) {
+            $this->token = StoredSecret::seal($this->token);
+        }
+
+        return parent::preSave($con);
+    }
+
     /**
      * The expiry is the last day the provider accepts the method: on that very day the
      * method still pays.

@@ -3914,7 +3914,7 @@
        paid without typing it again. The provider keeps the card or the mandate; the
        shop keeps only the opaque reference the provider handed back, and a label the
        payment module wrote for the customer to recognize it by ("Visa ending 4242").
-       The token is stored in clear until it is encrypted at rest, and is never
+       The token is stored encrypted with THELIA_ENCRYPTION_KEY, and is never
        logged nor serialized. A module cannot be removed while a row names it: the
        deletion asks the module to forget its methods, then drops them. -->
   <table name="customer_payment_method" namespace="Thelia\Model">
