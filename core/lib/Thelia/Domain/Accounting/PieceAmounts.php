@@ -14,6 +14,8 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Accounting;
 
+use Thelia\Domain\Pricing\MoneyRounding;
+
 /**
  * The arithmetic the pieces of the journal share: whole cents, split in proportion, sorted
  * by rate, converted to the shop currency.
@@ -155,6 +157,6 @@ final class PieceAmounts
 
     public static function cents(float $amount): int
     {
-        return (int) round($amount * 100);
+        return (int) round(MoneyRounding::toTheCent($amount) * 100);
     }
 }

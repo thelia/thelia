@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Domain\Accounting;
 
 use Thelia\Core\Translation\Translator;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Model\ConfigQuery;
 
 /**
@@ -213,7 +214,7 @@ final readonly class AccountingChart
 
         foreach (array_keys($this->rates) as $chartRate) {
             $chartRate = (string) $chartRate;
-            $taxGap = abs($tax - round($amount * (float) $chartRate / 100, 2));
+            $taxGap = abs($tax - MoneyRounding::toTheCent($amount * (float) $chartRate / 100));
             $rateGap = abs((float) $chartRate - $computed);
 
             if ($taxGap > 0.0101 && $rateGap > self::RATE_TOLERANCE + 0.0001) {
