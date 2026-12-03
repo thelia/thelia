@@ -18,6 +18,7 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\Order\OrderNothingToPayEvent;
 use Thelia\Core\Event\Order\OrderPayTotalEvent;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Model\Order;
 
 /**
@@ -50,7 +51,7 @@ final readonly class OrderWithNothingToPay
 
         $this->dispatcher->dispatch($totalEvent, TheliaEvents::ORDER_PAY_GET_TOTAL);
 
-        if (round((float) $totalEvent->getTotal(), 2) > 0.0) {
+        if (MoneyRounding::toTheCent((float) $totalEvent->getTotal()) > 0.0) {
             return false;
         }
 
