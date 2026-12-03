@@ -14,7 +14,9 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Domain\Taxation\Service;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Thelia\Domain\Checkout\Service\GiftWrappingProvider;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Taxation\Service\ExemptedVatCalculator;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorFactory;
 use Thelia\Model\Cart;
@@ -107,6 +109,51 @@ final class ExemptedVatCalculatorTest extends IntegrationTestCase
 
         // 3 x 1.0761 is 3.2283, rounded to 3.23, less 3.06, on each of the three lines.
         self::assertSame(0.51, $this->forCart($cart));
+    }
+
+    public function testTheUnitIsRoundedHalfUpToTheCentWhateverThePhpVersionByDefault(): void
+    {
+        $cart = $this->createFixtureFactory()->cart();
+        $this->addItem($cart, '10', ['price' => '0.150000', 'promoPrice' => '0.150000', 'quantity' => 3.0]);
+
+        // 0.15 taxed at 10 % is 0.16499999999999998, a unit of 0.17: 3 x 0.17 - 3 x 0.15.
+        self::assertSame(0.06, $this->forCart($cart));
+    }
+
+    public function testALineOfAMeasureIsRoundedHalfUpWhenTheShopRoundsItsSums(): void
+    {
+        ConfigQuery::write('order_rounding_mode', (string) ConfigQuery::ROUNDING_MODE_ROUNDING_OF_SUMS);
+        $cart = $this->createFixtureFactory()->cart();
+        $this->addItem($cart, '20', ['price' => '0.750000', 'promoPrice' => '0.750000', 'quantity' => 0.7]);
+
+        // 0.7 at 0.75 is 0.52499999999999991, a line of 0.53; taxed at 20 %, 0.63: 0.63 - 0.53.
+        self::assertSame(0.10, $this->forCart($cart));
+    }
+
+    /**
+     * @return iterable<string, array{string, string, float, bool}>
+     */
+    public static function cartsAndTheirLines(): iterable
+    {
+        yield 'a measure at a price rounded by the line' => ['20', '0.750000', 0.7, true];
+        yield 'a unit rounded before the quantity' => ['10', '0.150000', 3.0, false];
+    }
+
+    #[DataProvider('cartsAndTheirLines')]
+    public function testTheCartAndItsVatAreTheTotalOfTheCartWithoutTheExemption(string $percent, string $price, float $quantity, bool $roundingOfSums): void
+    {
+        if ($roundingOfSums) {
+            ConfigQuery::write('order_rounding_mode', (string) ConfigQuery::ROUNDING_MODE_ROUNDING_OF_SUMS);
+        }
+
+        $cart = $this->createFixtureFactory()->cart();
+        $this->addItem($cart, $percent, ['price' => $price, 'promoPrice' => $price, 'quantity' => $quantity]);
+
+        $untaxedTotal = $cart->getTotalAmount();
+        $taxedTotal = $cart->getTaxedAmount($this->country);
+        $exemptedVat = $this->forCart($cart);
+
+        self::assertSame($taxedTotal, MoneyRounding::toTheCent($untaxedTotal + $exemptedVat));
     }
 
     private function forCart(Cart $cart, float $postageVat = 0.0): float

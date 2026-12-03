@@ -16,6 +16,7 @@ namespace Thelia\Domain\Checkout\Service;
 
 use Propel\Runtime\Exception\PropelException;
 use Thelia\Domain\Addressing\Service\AddressAccess;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Model\Address;
 use Thelia\Model\Cart;
 use Thelia\Model\CartAddress;
@@ -49,7 +50,7 @@ final readonly class ExpressCheckoutTotal
             return null;
         }
 
-        return round($cart->getTaxedAmount($country, true, $taxedFor->getState(), true, true), 2);
+        return MoneyRounding::toTheCent($cart->getTaxedAmount($country, true, $taxedFor->getState(), true, true));
     }
 
     /**
