@@ -38,6 +38,7 @@ use Thelia\Core\DependencyInjection\Compiler\RegisterHookListenersPass;
 use Thelia\Core\DependencyInjection\Compiler\RegisterRouterPass;
 use Thelia\Core\DependencyInjection\Compiler\RegisterSerializerPass;
 use Thelia\Core\DependencyInjection\Compiler\RegisterTemplateTranslationsPass;
+use Thelia\Core\DependencyInjection\Compiler\RegisterTranslationOverlayPass;
 use Thelia\Core\DependencyInjection\Compiler\TestOfflineCurrencyProviderPass;
 use Thelia\Core\DependencyInjection\Compiler\TestPublicServicesPass;
 use Thelia\Core\DependencyInjection\Compiler\TranslatorPass;
@@ -91,7 +92,9 @@ class TheliaBundle extends Bundle
             ->addCompilerPass(new McpServerPass())
             ->addCompilerPass(new RegisterAiToolPass())
             // After MessengerPass, which registers the handlers it reads.
-            ->addCompilerPass(new HandledMessageClassesPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, -100);
+            ->addCompilerPass(new HandledMessageClassesPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, -100)
+            // Last of its type: the shop's own translations come after every catalogue the other passes add.
+            ->addCompilerPass(new RegisterTranslationOverlayPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, -1000);
 
         if ('test' === $container->getParameter('kernel.environment')) {
             $container->addCompilerPass(new TestPublicServicesPass(), PassConfig::TYPE_BEFORE_REMOVING);

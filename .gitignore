@@ -45,6 +45,7 @@ phpmyadmin
 composer.phar
 
 local/I18n/*.php
+local/I18n/symfony/
 .docker/mysql-data/*
 !.docker/mysql-data/.gitkeep
 local/session/
