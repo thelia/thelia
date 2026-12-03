@@ -38,8 +38,11 @@ use Thelia\Model\ConfigQuery;
 use Thelia\Model\Customer;
 use Thelia\Model\CustomerGroup;
 use Thelia\Model\Map\CartItemTableMap;
+use Thelia\Model\Map\ProductSaleElementsTableMap;
+use Thelia\Model\Map\ProductTableMap;
 use Thelia\Model\Product;
 use Thelia\Model\ProductSaleElements;
+use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Model\QuantityRule as QuantityRuleModel;
 use Thelia\Model\QuantityRuleAssignment;
 use Thelia\Model\QuantityRuleItem;
@@ -197,14 +200,40 @@ final class QuantityRulesPerCustomerTest extends ActionIntegrationTestCase
         self::assertSame(1.0, $this->resolver()->ruleFor($this->saleElements, $this->customer)->minQuantity, 'Half a piece cannot be sold: the catalog rule applies.');
     }
 
-    public function testADefaultOfTheProductThatDoesNotFitTheCombinationLeavesTheCombinationOnItsOwnValues(): void
+    public function testTheValueInheritedFromTheProductIsKeptEmptyAndAnyOtherOneIsWrittenOneIncluded(): void
+    {
+        $this->productConstraints(new QuantityConstraints(minQuantity: 12.0, step: 6.0));
+
+        (new QuantityRule(minQuantity: 12, step: 6))->applyTo($this->saleElements);
+
+        self::assertNull($this->saleElements->getMinQuantity(), 'The minimum of the product, sent back as read, keeps following the product.');
+        self::assertNull($this->saleElements->getQuantityStep());
+
+        (new QuantityRule(minQuantity: 1, step: 6))->applyTo($this->saleElements);
+
+        self::assertSame('1.000000', $this->saleElements->getMinQuantity(), 'A minimum of 1 on a product sold from 12 is the choice of the combination.');
+        self::assertNull($this->saleElements->getQuantityStep());
+    }
+
+    public function testADefaultOfTheProductThatDoesNotFitTheCombinationIsSetAsideAloneAndTheOthersStillApply(): void
     {
         $this->productConstraints(new QuantityConstraints(minQuantity: 0.5, maxQuantity: 40.0));
 
         $rule = QuantityRule::ofCatalog($this->saleElements);
         self::assertSame(1.0, $rule->minQuantity, 'Half a piece cannot be sold: the product default is set aside, not the sale.');
+        self::assertSame(40.0, $rule->maxQuantity, 'The maximum of the product fits the combination and still applies.');
+        self::assertSame(40.0, $this->resolver()->ruleFor($this->saleElements, $this->customer)->maxQuantity);
+    }
+
+    public function testAMaximumOfTheProductBelowTheMinimumOfTheCombinationIsSetAside(): void
+    {
+        $this->saleElements->setMinQuantity('50.000000')->save($this->getPropelConnection());
+        $this->productConstraints(new QuantityConstraints(step: 5.0, maxQuantity: 40.0));
+
+        $rule = QuantityRule::ofCatalog($this->saleElements);
+        self::assertSame(50.0, $rule->minQuantity);
+        self::assertSame(5.0, $rule->step, 'The step of the product fits and still applies.');
         self::assertNull($rule->maxQuantity);
-        self::assertSame(1.0, $this->resolver()->ruleFor($this->saleElements, $this->customer)->minQuantity);
     }
 
     public function testTheCartRefusesBelowTheMinimumOfTheCustomerRule(): void
@@ -288,20 +317,20 @@ final class QuantityRulesPerCustomerTest extends ActionIntegrationTestCase
     {
         $resolver = $this->resolver();
         $this->getService(CatalogActivityProbe::class)->read();
-        $this->saleElements->getProduct();
+        $saleElements = $this->unloadedSaleElements();
         $connection = Propel::getConnection('TheliaMain');
         $connection->useDebug(true);
 
         try {
             $before = $connection->getQueryCount();
-            $resolver->ruleFor($this->saleElements, $this->customer);
-            $resolver->ruleFor($this->saleElements, null);
+            $resolver->ruleFor($saleElements, $this->customer);
+            $resolver->ruleFor($saleElements, null);
             $queries = $connection->getQueryCount() - $before;
         } finally {
             $connection->useDebug(false);
         }
 
-        self::assertSame(0, $queries);
+        self::assertSame(1, $queries, 'The product, for the defaults the combination inherits, and nothing of the rule tables.');
     }
 
     public function testWithRulesTheResolverReadsOncePerCustomerAndCombination(): void
@@ -310,22 +339,22 @@ final class QuantityRulesPerCustomerTest extends ActionIntegrationTestCase
         $resolver = $this->resolver();
         $this->getService(CatalogActivityProbe::class)->read();
         $this->getService(CustomerGroupResolver::class)->groupIdOf($this->customer);
-        $this->saleElements->getProduct();
+        $saleElements = $this->unloadedSaleElements();
         $connection = Propel::getConnection('TheliaMain');
         $connection->useDebug(true);
 
         try {
             $before = $connection->getQueryCount();
-            $resolver->ruleFor($this->saleElements, $this->customer);
+            $resolver->ruleFor($saleElements, $this->customer);
             $first = $connection->getQueryCount() - $before;
             $before = $connection->getQueryCount();
-            $resolver->ruleFor($this->saleElements, $this->customer);
+            $resolver->ruleFor($saleElements, $this->customer);
             $again = $connection->getQueryCount() - $before;
         } finally {
             $connection->useDebug(false);
         }
 
-        self::assertSame(2, $first, 'The rules of the customer, then the lines of the combination.');
+        self::assertSame(3, $first, 'The rules of the customer, the lines of the combination, then its product for the defaults it inherits.');
         self::assertSame(0, $again);
     }
 
@@ -337,6 +366,18 @@ final class QuantityRulesPerCustomerTest extends ActionIntegrationTestCase
         } catch (CartQuantityRefusedException $refusal) {
             self::assertSame($message, $refusal->getMessage());
         }
+    }
+
+    /**
+     * The combination as a request reads it: without its product in memory, so that the
+     * read of the product the inheritance costs is counted.
+     */
+    private function unloadedSaleElements(): ProductSaleElements
+    {
+        ProductTableMap::clearInstancePool();
+        ProductSaleElementsTableMap::clearInstancePool();
+
+        return ProductSaleElementsQuery::create()->findPk($this->saleElements->getId(), $this->getPropelConnection());
     }
 
     private function resolver(): QuantityRuleResolver

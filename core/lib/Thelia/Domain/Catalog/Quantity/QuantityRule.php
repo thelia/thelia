@@ -111,6 +111,11 @@ final readonly class QuantityRule
     }
 
     /**
+     * A default of the product that does not fit the combination is set aside on its own:
+     * the other defaults, a maximum among them, still apply. They are taken in the order
+     * of {@see QuantityConstraints::oneByOne()}, what can be bought before what limits it:
+     * a maximum that no longer fits the minimum and the step kept is the one set aside.
+     *
      * @throws InvalidQuantityRuleException when the combination's own values make no rule
      */
     public static function ofCatalog(ProductSaleElements $productSaleElements): self
@@ -120,8 +125,22 @@ final readonly class QuantityRule
         try {
             return $measure->withConstraints(self::catalogConstraintsOf($productSaleElements));
         } catch (InvalidQuantityRuleException) {
-            return $measure->withConstraints(QuantityConstraints::fromProductSaleElements($productSaleElements));
         }
+
+        $product = $productSaleElements->getProduct();
+        $kept = QuantityConstraints::fromProductSaleElements($productSaleElements);
+
+        foreach (null === $product ? [] : QuantityConstraints::fromProduct($product)->oneByOne() as $default) {
+            $candidate = $kept->over($default);
+
+            try {
+                $measure->withConstraints($candidate);
+                $kept = $candidate;
+            } catch (InvalidQuantityRuleException) {
+            }
+        }
+
+        return $measure->withConstraints($kept);
     }
 
     public static function catalogConstraintsOf(ProductSaleElements $productSaleElements): QuantityConstraints
@@ -162,13 +181,18 @@ final readonly class QuantityRule
     }
 
     /**
-     * Writes the rule on the combination, without saving it.
+     * Writes the rule on the combination, without saving it. A minimum or a step equal to
+     * what the combination reads today, its own value or the one of its product, is left
+     * as stored: an empty column keeps following the product. Any other value is written
+     * on the combination, 1 included.
      */
     public function applyTo(ProductSaleElements $productSaleElements): void
     {
+        $read = self::catalogConstraintsOf($productSaleElements);
+
         $productSaleElements
-            ->setMinQuantity(self::decimalColumn($this->minQuantity))
-            ->setQuantityStep(self::decimalColumn($this->step))
+            ->setMinQuantity(self::changedColumn($productSaleElements->getMinQuantity(), $read->minQuantity ?? 1.0, $this->minQuantity))
+            ->setQuantityStep(self::changedColumn($productSaleElements->getQuantityStep(), $read->step ?? 1.0, $this->step))
             ->setQuantityDecimals($this->decimals)
             ->setUnitQuantity(null === $this->unitQuantity ? null : self::decimalColumn($this->unitQuantity))
             ->setReferenceUnitQuantity(null === $this->referenceUnitQuantity ? null : self::decimalColumn($this->referenceUnitQuantity))
@@ -237,6 +261,15 @@ final readonly class QuantityRule
         $largest = intdiv(QuantityScale::scaledDown($this->maxQuantity, $this->decimals), $step) * $step;
 
         return $largest < $this->smallestScaledQuantity() ? null : $largest;
+    }
+
+    private static function changedColumn(?string $stored, float $read, float $value): ?string
+    {
+        if (QuantityScale::micro($read) === QuantityScale::micro($value)) {
+            return $stored;
+        }
+
+        return self::decimalColumn($value);
     }
 
     private static function decimalColumn(float $value): string

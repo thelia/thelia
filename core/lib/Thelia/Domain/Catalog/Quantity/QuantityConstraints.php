@@ -89,6 +89,21 @@ final readonly class QuantityConstraints
         );
     }
 
+    /**
+     * Each constraint on its own, the minimum and the step first, the packaging with its code.
+     *
+     * @return list<self>
+     */
+    public function oneByOne(): array
+    {
+        return [
+            new self(minQuantity: $this->minQuantity),
+            new self(step: $this->step),
+            new self(maxQuantity: $this->maxQuantity),
+            new self(packagingQuantity: $this->packagingQuantity, packagingCode: $this->packagingCode),
+        ];
+    }
+
     public function isEmpty(): bool
     {
         return null === $this->minQuantity
