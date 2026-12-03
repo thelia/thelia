@@ -19,6 +19,8 @@ use Psr\Log\AbstractLogger;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\Customer\CustomerPaymentMethodEvent;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Core\Security\Encryption\SecretCipher;
+use Thelia\Core\Security\Encryption\StoredSecret;
 use Thelia\Domain\Payment\CustomerPaymentMethodService;
 use Thelia\Domain\Payment\Exception\GuestCannotStorePaymentMethodException;
 use Thelia\Domain\Payment\Exception\PaymentMethodNotOwnedException;
@@ -65,6 +67,7 @@ final class CustomerPaymentMethodServiceTest extends IntegrationTestCase
         }
         $this->registeredListeners = [];
         StoredMethodsPaymentModule::reset();
+        StoredSecret::useCipher(static fn (): SecretCipher => static::getContainer()->get(SecretCipher::class));
 
         parent::tearDown();
     }
@@ -520,6 +523,49 @@ final class CustomerPaymentMethodServiceTest extends IntegrationTestCase
                 $this->messages[] = (string) $message;
             }
         };
+    }
+
+    /**
+     * A read of the database gives no reference a provider would accept: it is stored
+     * encrypted, and handed to the payment module in clear.
+     */
+    public function testTheReferenceIsStoredEncryptedAndReadInClear(): void
+    {
+        $method = $this->service->register($this->customer(), $this->module, 'pm_secret_reference', 'Visa ending 4242', null);
+
+        $stored = $this->getPropelConnection()
+            ->query(\sprintf('SELECT `token` FROM `customer_payment_method` WHERE `id` = %d', $method->getId()))
+            ->fetchColumn();
+        self::assertTrue(SecretCipher::isEncrypted($stored));
+        self::assertStringNotContainsString('pm_secret_reference', (string) $stored);
+        self::assertSame('pm_secret_reference', CustomerPaymentMethodQuery::create()->findPk($method->getId())?->getToken());
+    }
+
+    public function testWithoutAnEncryptionKeyNoMethodIsOfferedNorKept(): void
+    {
+        $customer = $this->customer();
+        StoredSecret::useCipher(static fn (): SecretCipher => new SecretCipher(null));
+
+        self::assertFalse($this->service->offersStoredMethods($this->module));
+
+        $this->expectException(StoredMethodsNotSupportedException::class);
+        $this->service->register($customer, $this->module, 'pm_without_key', 'Visa ending 4242', null);
+    }
+
+    /**
+     * After a lost key, the methods stored before cannot be read: a method registered
+     * again is kept as a new one, never refused because of them.
+     */
+    public function testAMethodStoredUnderALostKeyDoesNotStopANewOne(): void
+    {
+        $customer = $this->customer();
+        $this->service->register($customer, $this->module, 'pm_before', 'Visa ending 4242', null);
+        StoredSecret::useCipher(static fn (): SecretCipher => new SecretCipher(SecretCipher::generateKey()));
+
+        $method = $this->service->register($customer, $this->module, 'pm_before', 'Visa ending 4242', null);
+
+        self::assertSame('pm_before', CustomerPaymentMethodQuery::create()->findPk($method->getId())?->getToken());
+        self::assertSame(2, CustomerPaymentMethodQuery::create()->filterByCustomerId($customer->getId())->count());
     }
 
     private function customer(): Customer
