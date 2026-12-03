@@ -16,6 +16,7 @@ namespace Thelia\Tests\Integration\Domain\Customer;
 
 use Symfony\Component\Security\Core\Exception\CustomUserMessageAccountStatusException;
 use Symfony\Component\Security\Core\Exception\UserNotFoundException;
+use Thelia\Core\Security\Token\TokenFingerprint;
 use Thelia\Core\Security\UserChecker\CustomerUserChecker;
 use Thelia\Core\Security\UserProvider\CustomerTokenUserProvider;
 use Thelia\Core\Security\UserProvider\CustomerUserProvider;
@@ -97,7 +98,8 @@ final class GuestRowIsNotAnAccountTest extends IntegrationTestCase
     {
         $guest = $this->guest();
         $guest->setRememberMeSerial('serial-'.bin2hex(random_bytes(4)));
-        $guest->setRememberMeToken('token-'.bin2hex(random_bytes(4)));
+        $token = 'token-'.bin2hex(random_bytes(4));
+        $guest->setRememberMeToken(TokenFingerprint::of($token));
         $guest->save();
 
         $this->expectException(\InvalidArgumentException::class);
@@ -105,7 +107,7 @@ final class GuestRowIsNotAnAccountTest extends IntegrationTestCase
         (new CustomerTokenUserProvider())->getUser([
             'username' => (string) $guest->getEmail(),
             'serial' => (string) $guest->getRememberMeSerial(),
-            'token' => (string) $guest->getRememberMeToken(),
+            'token' => $token,
         ]);
     }
 

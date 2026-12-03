@@ -22,6 +22,7 @@ use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\HttpFoundation\Session\Session;
+use Thelia\Core\Security\Token\TokenFingerprint;
 use Thelia\Core\Template\TemplateHelperInterface;
 use Thelia\Domain\Admin\TwoFactor\AdminTwoFactorManager;
 use Thelia\Domain\Admin\TwoFactor\Totp;
@@ -189,7 +190,7 @@ final class AdminTwoFactorLoginTest extends WebIntegrationTestCase
     {
         $admin = $this->admin();
         $secret = $this->enableSecondFactor($admin);
-        $admin->setRememberMeToken('remember-token')->setRememberMeSerial('remember-serial')->save($this->getPropelConnection());
+        $admin->setRememberMeToken(TokenFingerprint::of('remember-token'))->setRememberMeSerial('remember-serial')->save($this->getPropelConnection());
         $this->client->getCookieJar()->set(new Cookie('armcn', base64_encode($admin->getLogin()."\0remember-token\0remember-serial")));
 
         $this->request('GET', '/admin/configuration');
@@ -209,7 +210,7 @@ final class AdminTwoFactorLoginTest extends WebIntegrationTestCase
     {
         $admin = $this->admin();
         $this->enableSecondFactor($admin);
-        $admin->setRememberMeToken('remember-token')->setRememberMeSerial('remember-serial')->save($this->getPropelConnection());
+        $admin->setRememberMeToken(TokenFingerprint::of('remember-token'))->setRememberMeSerial('remember-serial')->save($this->getPropelConnection());
         $this->client->getCookieJar()->set(new Cookie('armcn', base64_encode($admin->getLogin()."\0remember-token\0remember-serial")));
 
         $this->request('GET', '/');
@@ -221,7 +222,7 @@ final class AdminTwoFactorLoginTest extends WebIntegrationTestCase
     public function testTheRememberMeCookieOfAnUnprotectedAccountStillSignsIn(): void
     {
         $admin = $this->admin();
-        $admin->setRememberMeToken('remember-token')->setRememberMeSerial('remember-serial')->save($this->getPropelConnection());
+        $admin->setRememberMeToken(TokenFingerprint::of('remember-token'))->setRememberMeSerial('remember-serial')->save($this->getPropelConnection());
         $this->client->getCookieJar()->set(new Cookie('armcn', base64_encode($admin->getLogin()."\0remember-token\0remember-serial")));
 
         $this->request('GET', '/admin/configuration');
@@ -297,7 +298,7 @@ final class AdminTwoFactorLoginTest extends WebIntegrationTestCase
     {
         $admin = $this->admin();
         $secret = $this->enableSecondFactor($admin);
-        $admin->setRememberMeToken('remember-token')->setRememberMeSerial('remember-serial')->save($this->getPropelConnection());
+        $admin->setRememberMeToken(TokenFingerprint::of('remember-token'))->setRememberMeSerial('remember-serial')->save($this->getPropelConnection());
         $this->client->getCookieJar()->set(new Cookie('armcn', base64_encode($admin->getLogin()."\0remember-token\0remember-serial")));
 
         $this->request('GET', '/admin/configuration');

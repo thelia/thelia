@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Core\Security\UserProvider;
 
 use Propel\Runtime\ActiveQuery\Criteria;
+use Thelia\Core\Security\Token\TokenFingerprint;
 use Thelia\Core\Security\User\UserInterface;
 use Thelia\Model\AdminQuery;
 
@@ -22,11 +23,12 @@ class AdminTokenUserProvider extends TokenUserProvider
 {
     public function getUser(array $key): UserInterface
     {
-        if (null === $admin = AdminQuery::create()
+        $admin = AdminQuery::create()
             ->filterByLogin($key['username'], Criteria::EQUAL)
             ->filterByRememberMeSerial($key['serial'], Criteria::EQUAL)
-            ->filterByRememberMeToken($key['token'], Criteria::EQUAL)
-            ->findOne()) {
+            ->findOne();
+
+        if (null === $admin || !TokenFingerprint::matches($admin->getRememberMeToken(), $key['token'])) {
             throw new \InvalidArgumentException('No admin found with this token (maybe try to delete your cookies)');
         }
 

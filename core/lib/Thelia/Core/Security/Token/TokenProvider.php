@@ -18,12 +18,15 @@ use Thelia\Core\Security\User\UserInterface;
 
 class TokenProvider
 {
+    /**
+     * A new token for every key: the account keeps its fingerprint, the key the token itself.
+     */
     public function encodeKey(UserInterface $user): string
     {
-        // Always set a new token in the user environment
-        $user->setToken(uniqid('', true));
+        $token = bin2hex(random_bytes(32));
+        $user->setToken(TokenFingerprint::of($token));
 
-        return base64_encode(\sprintf("%s\0%s\0%s", $user->getUsername(), $user->getToken(), $user->getSerial()));
+        return base64_encode(\sprintf("%s\0%s\0%s", $user->getUsername(), $token, $user->getSerial()));
     }
 
     public function decodeKey($key): array
