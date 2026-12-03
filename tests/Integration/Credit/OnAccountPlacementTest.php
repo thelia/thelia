@@ -29,6 +29,8 @@ use Thelia\Model\Customer;
 use Thelia\Model\CustomerQuery;
 use Thelia\Model\Order;
 use Thelia\Model\OrderQuery;
+use Thelia\Tests\Support\Payment\InstantTestPaymentModule;
+use Thelia\Tests\Support\Payment\UsesInstantPaymentModules;
 
 /**
  * An order paid on account placed the way the checkout places it: judged against the credit of
@@ -36,6 +38,8 @@ use Thelia\Model\OrderQuery;
  */
 final class OnAccountPlacementTest extends OnAccountCheckoutTestCase
 {
+    use UsesInstantPaymentModules;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -50,6 +54,7 @@ final class OnAccountPlacementTest extends OnAccountCheckoutTestCase
     protected function tearDown(): void
     {
         $this->getService(ConsentProvider::class)->forgetCache();
+        $this->uninstallThePaymentModules(static::getContainer());
 
         parent::tearDown();
     }
@@ -202,6 +207,18 @@ final class OnAccountPlacementTest extends OnAccountCheckoutTestCase
         CustomerQuery::create()->findPk($buyer->getId())->setCreditBlocked(1)->save($this->getPropelConnection());
         $this->getService(\Thelia\Domain\Credit\Service\OutstandingCalculator::class)->reset();
         self::assertSame(['credit-account-blocked'], array_map(static fn ($refusal): string => $refusal->violationCode(), $step->collectRefusals($this->readyCart($buyer, '10'))));
+    }
+
+    public function testAnOrderAGiftCardPaysInFullIsNeitherJudgedNorCounted(): void
+    {
+        $buyer = $this->creditCustomer('50');
+        $giftCard = $this->installPaymentModule(InstantTestPaymentModule::class, static::getContainer(), $this->getPropelConnection());
+        InstantTestPaymentModule::$appliedAmount = '500';
+
+        $order = $this->stored($this->placeOnAccount($this->readyCart($buyer, '100'), $buyer));
+
+        self::assertSame($giftCard->getId(), $order->getPaymentModuleId());
+        self::assertSame(0, $order->getOutstanding());
     }
 
     private function placeOnAccount(Cart $cart, Customer $buyer, bool $atTheKeyboard = true): Order
