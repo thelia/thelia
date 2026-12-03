@@ -18,6 +18,7 @@ use Propel\Runtime\ActiveQuery\Criteria;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Contracts\Service\ResetInterface;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Taxation\TaxEngine\Exception\TaxEngineException;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorFactoryInterface;
 use Thelia\Domain\Taxation\TaxEngine\TaxEngine;
@@ -103,9 +104,11 @@ final class ProductTaxedPriceResolver implements ResetInterface, EventSubscriber
     }
 
     /**
-     * The price with its taxes, as the product loop's TAXED_PRICE reads it. A product with no
-     * tax rule is not taxed, and its taxed price is the price itself. Null when there is no
-     * price to tax, no product, or the tax engine cannot price it.
+     * The price with its taxes, as the product loop's TAXED_PRICE reads it, rounded to the cent
+     * the way the cart charges it: 0.6375 taxed at 20% is published 0.77, not 0.7649999… that a
+     * theme would print 0.76. A product with no tax rule is not taxed, and its taxed price is the
+     * price itself. Null when there is no price to tax, no product, or the tax engine cannot
+     * price it.
      */
     public function taxedPrice(int $productId, ?float $untaxedPrice): ?float
     {
@@ -126,10 +129,10 @@ final class ProductTaxedPriceResolver implements ResetInterface, EventSubscriber
         $this->readDestination();
 
         try {
-            return (float) $this->taxCalculatorFactory
+            return MoneyRounding::toTheCent((float) $this->taxCalculatorFactory
                 ->createTaxCalculator()
                 ->load($product, $this->country, $this->state)
-                ->getTaxedPrice($untaxedPrice);
+                ->getTaxedPrice($untaxedPrice));
         } catch (TaxEngineException) {
             return null;
         }
