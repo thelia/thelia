@@ -104,6 +104,23 @@ final class CartOrderPostageSemanticsTest extends ActionIntegrationTestCase
     }
 
     /**
+     * A coupon that offers the delivery leaves the cart with no postage at all (null, not 0):
+     * the order it places owes no postage, where its insert used to fail on an empty amount.
+     */
+    public function testACartWhosePostageACouponOfferedPlacesAnOrderOwingNoPostage(): void
+    {
+        $fixtures = $this->createCheckoutReadyCart();
+        $cart = $fixtures['cart'];
+        $cart->setPostage(null)->setPostageTax(null)->setPostageTaxRuleTitle(null)->save();
+
+        $order = $this->checkout($fixtures);
+
+        self::assertSame(0.0, (float) $order->getPostage());
+        self::assertSame(0.0, (float) $order->getPostageTax());
+        self::assertFalse($order->isNew(), 'The order is written.');
+    }
+
+    /**
      * Runs the real CART_SET_POSTAGE listener on a fixed quote.
      *
      * Only the delivery module lookup is replaced: it would need an installed
