@@ -14,7 +14,10 @@ declare(strict_types=1);
 
 namespace Thelia\Model;
 
+use Propel\Runtime\Connection\ConnectionInterface;
+use Thelia\Core\Security\Encryption\StoredSecret;
 use Thelia\Model\Base\WebhookSubscription as BaseWebhookSubscription;
+use Thelia\Model\Map\WebhookSubscriptionTableMap;
 
 /**
  * Skeleton subclass for representing a row from the 'webhook_subscription' table.
@@ -37,5 +40,32 @@ class WebhookSubscription extends BaseWebhookSubscription
         }
 
         return \is_array($names) ? array_values(array_filter($names, \is_string(...))) : [];
+    }
+
+    /**
+     * The secret in clear: the column holds it encrypted with THELIA_ENCRYPTION_KEY.
+     *
+     * @throws \Thelia\Core\Security\Encryption\SecretDecryptionException
+     */
+    public function getSecret(): ?string
+    {
+        return StoredSecret::open(parent::getSecret());
+    }
+
+    /**
+     * The secret as stored, encrypted or in clear when written by a previous version.
+     */
+    public function getStoredSecret(): ?string
+    {
+        return parent::getSecret();
+    }
+
+    public function preSave(?ConnectionInterface $con = null): bool
+    {
+        if ($this->isColumnModified(WebhookSubscriptionTableMap::COL_SECRET)) {
+            $this->secret = StoredSecret::seal($this->secret);
+        }
+
+        return parent::preSave($con);
     }
 }
