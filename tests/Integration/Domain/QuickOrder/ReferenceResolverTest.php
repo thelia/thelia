@@ -22,10 +22,12 @@ use Thelia\Domain\QuickOrder\DTO\Candidate;
 use Thelia\Domain\QuickOrder\DTO\QuickOrderLine;
 use Thelia\Domain\QuickOrder\Enum\LineStatus;
 use Thelia\Domain\QuickOrder\Service\ReferenceResolver;
+use Thelia\Model\Country;
 use Thelia\Model\Currency;
 use Thelia\Model\Customer;
 use Thelia\Model\Product;
 use Thelia\Model\ProductSaleElements;
+use Thelia\Model\TaxRuleCountry;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\IntegrationTestCase;
 use Thelia\Test\Trait\ForgetsPooledModels;
@@ -66,6 +68,28 @@ final class ReferenceResolverTest extends IntegrationTestCase
         self::assertSame('Nitrile gloves', $line->title);
         self::assertEqualsWithDelta(12.5, $line->untaxedUnitPrice, 0.0001);
         self::assertSame(3.0, $line->quantity);
+    }
+
+    /**
+     * 0.6375 taxed at 20% is 0.7649999… as a float: the taxed unit price of a line is published to
+     * the cent the cart charges, not printed 0.76 by a theme.
+     */
+    public function testTheTaxedUnitPriceOfALineIsPublishedToTheCent(): void
+    {
+        $taxRule = $this->factory->taxRule(['isDefault' => false]);
+        $tax = $this->factory->tax(['requirements' => ['percent' => '20.000000'], 'title' => 'VAT 20']);
+        (new TaxRuleCountry())
+            ->setTaxRuleId($taxRule->getId())
+            ->setCountryId(Country::getDefaultCountry()->getId())
+            ->setTaxId($tax->getId())
+            ->setPosition(1)
+            ->save($this->getPropelConnection());
+        $product = $this->factory->product($this->factory->category(), $taxRule, $this->currency, ['basePrice' => 0.6375, 'baseQuantity' => 50]);
+
+        $line = $this->resolveOne((string) $this->defaultSaleElementsOf($product)->getRef());
+
+        self::assertSame(LineStatus::Resolved, $line->status);
+        self::assertSame(0.77, $line->taxedUnitPrice);
     }
 
     public function testAQuantityTheRulesOfTheCombinationRefuseIsToldWithTheValidOnes(): void
