@@ -80,7 +80,7 @@ final readonly class SearchLogListener implements EventSubscriberInterface
             }
 
             $searchKey = bin2hex(random_bytes(16));
-            $session?->set(self::LAST_SEARCH_SESSION_KEY, $searchKey);
+            $this->sessionToRemember()?->set(self::LAST_SEARCH_SESSION_KEY, $searchKey);
 
             $this->queue->record(
                 new RecordSearch($term, $event->getLocale(), max(0, $event->getHits()), $searchKey, time()),
@@ -118,6 +118,22 @@ final readonly class SearchLogListener implements EventSubscriberInterface
         $rate = $this->settings->sampleRate();
 
         return $rate >= 100 || ($rate > 0 && random_int(1, 100) <= $rate);
+    }
+
+    private function sessionToRemember(): ?SessionInterface
+    {
+        $request = $this->requestStack->getMainRequest();
+
+        if (
+            null === $request
+            || !$request->hasSession()
+            || true === $request->attributes->get('_stateless')
+            || $request->attributes->has('_api_resource_class')
+        ) {
+            return null;
+        }
+
+        return $request->getSession();
     }
 
     private function startedSession(): ?SessionInterface

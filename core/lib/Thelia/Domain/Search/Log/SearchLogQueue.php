@@ -20,7 +20,9 @@ use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Contracts\Service\ResetInterface;
 use Thelia\Domain\Search\Log\Message\MarkSearchConverted;
+use Thelia\Domain\Search\Log\Message\MarkSearchConvertedHandler;
 use Thelia\Domain\Search\Log\Message\RecordSearch;
+use Thelia\Domain\Search\Log\Message\RecordSearchHandler;
 
 final class SearchLogQueue implements ResetInterface
 {
@@ -40,6 +42,8 @@ final class SearchLogQueue implements ResetInterface
         private readonly LoggerInterface $logger,
         #[Autowire('%kernel.secret%')]
         private readonly string $secret,
+        private readonly RecordSearchHandler $recordSearchHandler = new RecordSearchHandler(),
+        private readonly MarkSearchConvertedHandler $markSearchConvertedHandler = new MarkSearchConvertedHandler(),
     ) {
     }
 
@@ -119,8 +123,21 @@ final class SearchLogQueue implements ResetInterface
     {
         try {
             $this->bus->dispatch($message);
+
+            return;
         } catch (\Throwable $exception) {
-            $this->logger->error('{message} could not be queued: {exception}.', [
+            $this->logger->warning('{message} could not be queued ({exception}), it is written now.', [
+                'message' => $message->describe(),
+                'exception' => $exception::class,
+            ]);
+        }
+
+        try {
+            $message instanceof RecordSearch
+                ? ($this->recordSearchHandler)($message)
+                : ($this->markSearchConvertedHandler)($message);
+        } catch (\Throwable $exception) {
+            $this->logger->error('{message} could not be written: {exception}.', [
                 'message' => $message->describe(),
                 'exception' => $exception::class,
             ]);
