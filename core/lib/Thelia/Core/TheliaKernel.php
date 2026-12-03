@@ -1202,6 +1202,12 @@ class TheliaKernel extends Kernel
                     $module->{$moduleMethod}($templateName);
             }
         }
+
+        // Back-office templates translate in `<module>.bo.default` whatever theme folder ships them
+        // (default-twig included): register that catalogue even when the module has no `default` folder.
+        if (is_dir($dir = $module->getAbsoluteBackOfficeI18nTemplatePath('default'))) {
+            $translationDirs[$module->getBackOfficeTemplateTranslationDomain('default')] = $dir;
+        }
     }
 
     private function addModuleTemplateToParsers(): void
