@@ -16,9 +16,11 @@ namespace Thelia\Tests\Integration\Api;
 
 use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Util\PropelModelPager;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Thelia\Api\Bridge\Propel\Extension\ProductPriceSortExtension;
 use Thelia\Api\Bridge\Propel\Filter\CustomFilters\ProductFilter\ProductPriceSortRequests;
 use Thelia\Api\Resource\Product;
+use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Model\Currency;
 use Thelia\Model\ProductQuery;
 use Thelia\Test\ActionIntegrationTestCase;
@@ -60,6 +62,21 @@ final class ProductPriceSortExtensionTest extends ActionIntegrationTestCase
 
         // The three of them cost the same: the order of the query settles them.
         self::assertSame(['Z3C', 'Z3B', 'Z3A'], $this->refsOf($extension->getResult($query, Product::class)));
+    }
+
+    public function testTwoPricesThatRoundToTheSameCentAreOrderedByTheQuery(): void
+    {
+        // 0.75 at the rate of 0.7 is 0.52499999999999991, the 0.53 the cart charges: the same cent as 0.76 at that
+        // rate (0.532), so the query settles them, not the digits behind the cent.
+        $this->products(['Z3A' => 0.75, 'Z3B' => 0.76]);
+        $session = $this->getService(RequestStack::class)->getMainRequest()?->getSession();
+        self::assertInstanceOf(Session::class, $session);
+        $session->setCurrency($this->factory->currency(['code' => 'USD', 'symbol' => '$', 'rate' => 0.7]));
+        $extension = $this->getService(ProductPriceSortExtension::class);
+        $query = $this->query()->orderByRef(Criteria::DESC);
+        $this->getService(ProductPriceSortRequests::class)->request($query, 'ASC');
+
+        self::assertSame(['Z3B', 'Z3A'], $this->refsOf($extension->getResult($query, Product::class)));
     }
 
     private function query(): ProductQuery

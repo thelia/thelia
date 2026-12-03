@@ -40,6 +40,7 @@ use Thelia\Api\Security\CompanyVoter;
 use Thelia\Api\Security\SaleUnitScopeVoter;
 use Thelia\Api\State\Processor\OrderProcessor;
 use Thelia\Api\State\Provider\GuestOrderProvider;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\Order as OrderModel;
 use Thelia\Model\OrderQuery;
@@ -445,7 +446,7 @@ class Order implements PropelResourceInterface
         $postage = $this->getPostage();
         $discount = $this->getDiscount();
 
-        return round($totalTaxedAmount - $postage + $discount, 2);
+        return MoneyRounding::toTheCent($totalTaxedAmount - $postage + $discount);
     }
 
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_FRONT_READ])]
@@ -691,7 +692,7 @@ class Order implements PropelResourceInterface
 
     public function getPostage(): float
     {
-        return round($this->postage, 2);
+        return MoneyRounding::toTheCent($this->postage);
     }
 
     public function setPostage(float $postage): self
@@ -705,7 +706,7 @@ class Order implements PropelResourceInterface
     {
         $model = $this->getPropelModel();
 
-        return $model instanceof OrderModel ? $model->getTotalShippingTaxAmount() : round($this->postageTax, 2);
+        return $model instanceof OrderModel ? $model->getTotalShippingTaxAmount() : MoneyRounding::toTheCent($this->postageTax);
     }
 
     public function setPostageTax(float $postageTax): self

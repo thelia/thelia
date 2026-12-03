@@ -25,6 +25,7 @@ use Thelia\Domain\Pricing\Rule\RuleRepricer;
 use Thelia\Model\CatalogPriceRule;
 use Thelia\Model\Category;
 use Thelia\Model\Country;
+use Thelia\Model\Currency;
 use Thelia\Model\Product;
 use Thelia\Model\ProductPriceQuery;
 use Thelia\Model\ProductQuery;
@@ -83,6 +84,19 @@ final class PriceFacetTest extends IntegrationTestCase
         self::assertSame(['ON-SALE', 'UNTAXED'], $this->matching(['price' => ['price' => ['min' => '20', 'max' => '50']]]));
         self::assertSame(['CHEAP', 'ON-SALE', 'DEAR', 'UNTAXED'], $this->matching(['price' => ['price' => ['min' => '12', 'max' => '120']]]));
         self::assertSame(['DEAR'], $this->matching(['price' => ['price' => ['min' => '100']]]));
+    }
+
+    /**
+     * 0.6375 with 20 % VAT is 0.765 once the tax is computed, 0.7649999999999999 as a float: the price
+     * shown is the cent the cart charges, 0.77, so an interval whose bounds are that price keeps the product.
+     */
+    public function testATaxedPriceComputedFromAHalfCentIsJudgedRoundedUpToTheCent(): void
+    {
+        $taxRule = ProductQuery::create()->findPk($this->productIds['CHEAP'])->getTaxRule();
+        $product = $this->createFixtureFactory()->product($this->category, $taxRule, Currency::getDefaultCurrency(), ['ref' => 'HALF-CENT', 'basePrice' => 0.6375]);
+        $this->productIds['HALF-CENT'] = (int) $product->getId();
+
+        self::assertSame(['HALF-CENT'], $this->matching(['price' => ['price' => ['min' => '0.77', 'max' => '0.77']]]));
     }
 
     public function testASingleHandleSliderReadsAsAMaximum(): void
