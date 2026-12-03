@@ -23,6 +23,8 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\Customer\CustomerPaymentMethodEvent;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Core\Security\Encryption\SecretDecryptionException;
+use Thelia\Core\Security\Encryption\StoredSecret;
 use Thelia\Domain\Payment\Exception\GuestCannotStorePaymentMethodException;
 use Thelia\Domain\Payment\Exception\PaymentMethodNotOwnedException;
 use Thelia\Domain\Payment\Exception\StoredMethodRefusedException;
@@ -290,10 +292,16 @@ final readonly class CustomerPaymentMethodService
 
     /**
      * Whether the module may keep a new stored method right now: the one rule the
-     * registration and the checkout listing both apply.
+     * registration and the checkout listing both apply. Without THELIA_ENCRYPTION_KEY the
+     * reference could not be encrypted: no method is offered rather than one refused at
+     * the end of a payment.
      */
     public function offersStoredMethods(Module $module): bool
     {
+        if (!StoredSecret::cipher()->hasKey()) {
+            return false;
+        }
+
         return $this->storedMethodsModule($module)?->supportsStoredMethods() ?? false;
     }
 
@@ -748,8 +756,19 @@ final readonly class CustomerPaymentMethodService
         )->find($connection);
 
         foreach ($candidates as $candidate) {
-            if ((int) $candidate->getPaymentModuleId() === (int) $module->getId()
-                && hash_equals((string) $candidate->getToken(), $token)) {
+            if ((int) $candidate->getPaymentModuleId() !== (int) $module->getId()) {
+                continue;
+            }
+
+            // A reference encrypted with a lost key cannot be compared: the one handed
+            // back now is stored as a new method rather than refused.
+            try {
+                $storedToken = (string) $candidate->getToken();
+            } catch (SecretDecryptionException) {
+                continue;
+            }
+
+            if (hash_equals($storedToken, $token)) {
                 return $candidate;
             }
         }

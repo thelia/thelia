@@ -28,6 +28,7 @@ use Thelia\Core\Security\Encryption\EncryptionKeyException;
 use Thelia\Core\Security\Encryption\SecretCipher;
 use Thelia\Model\AdminTwoFactorQuery;
 use Thelia\Model\ConfigQuery;
+use Thelia\Model\CustomerPaymentMethodQuery;
 use Thelia\Model\Map\ConfigTableMap;
 use Thelia\Model\ModuleConfigI18nQuery;
 use Thelia\Model\ModuleConfigQuery;
@@ -218,6 +219,8 @@ final class SecretsEncryptCommand extends Command
         yield ['admin_two_factor', AdminTwoFactorQuery::create()->find()->getData(), static fn ($row): ?string => $row->getStoredSecret(), static fn ($row, string $value) => $row->setSecret($value)];
 
         yield ['webhook_subscription', WebhookSubscriptionQuery::create()->find()->getData(), static fn ($row): ?string => $row->getStoredSecret(), static fn ($row, string $value) => $row->setSecret($value)];
+
+        yield ['customer_payment_method', CustomerPaymentMethodQuery::create()->find()->getData(), static fn ($row): ?string => $row->getStoredToken(), static fn ($row, string $value) => $row->setToken($value)];
     }
 
     private function rowName(ActiveRecordInterface $row): string
