@@ -88,11 +88,19 @@ final readonly class CreditPlacementGuard
     /**
      * Judges the order that was just written, lines included, then counts it in the outstanding.
      *
+     * Read once its payment parts are written: when instant means (a gift card) pay the whole
+     * order, one of them is its payment module and nothing is left to pay on account, so the
+     * order is neither judged against the limit nor counted.
+     *
      * @throws CreditOrderRefusedException
      * @throws PropelException
      */
     public function verify(CreditPlacementHold $hold, Order $order, ConnectionInterface $connection, ?\DateTimeImmutable $now = null): void
     {
+        if (!$this->onAccountModules->isOnAccount($order->getPaymentModuleId())) {
+            return;
+        }
+
         if ($hold->judged) {
             $this->judge($hold, $order, $connection, $now);
         }
