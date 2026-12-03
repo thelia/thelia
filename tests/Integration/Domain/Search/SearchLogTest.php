@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Domain\Search;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -28,7 +29,10 @@ use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Thelia\Core\Event\Cart\CartEvent;
 use Thelia\Core\Event\Product\ProductSearchedEvent;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Domain\Search\Log\Message\MarkSearchConverted;
+use Thelia\Domain\Search\Log\Message\MarkSearchConvertedHandler;
 use Thelia\Domain\Search\Log\Message\RecordSearch;
+use Thelia\Domain\Search\Log\Message\RecordSearchHandler;
 use Thelia\Domain\Search\Log\SearchLogListener;
 use Thelia\Domain\Search\Log\SearchLogPurger;
 use Thelia\Domain\Search\Log\SearchLogQueue;
@@ -214,7 +218,7 @@ final class SearchLogTest extends IntegrationTestCase
         self::assertSame(30, SearchLogQuery::create()->count());
     }
 
-    public function testAQueueThatCannotBeReachedNeverBreaksTheSearch(): void
+    public function testAQueueThatCannotBeReachedStillWritesTheSearchAndItsConversion(): void
     {
         $failingBus = new class implements MessageBusInterface {
             public function dispatch(object $message, array $stamps = []): Envelope
@@ -223,11 +227,49 @@ final class SearchLogTest extends IntegrationTestCase
             }
         };
         $queue = new SearchLogQueue($failingBus, $this->limiter(), new NullLogger(), 'secret');
+        $searchKey = str_repeat('a', 32);
 
-        $queue->record(new RecordSearch('lamp', 'en_US', 1, str_repeat('a', 32), time()), null);
+        $queue->record(new RecordSearch('lamp', 'en_US', 1, $searchKey, time()), null);
+        $queue->flush();
+        $queue->convert(new MarkSearchConverted($searchKey));
         $queue->flush();
 
-        self::assertSame(0, SearchLogQuery::create()->count());
+        self::assertSame(1, SearchLogQuery::create()->count());
+        self::assertSame(1, SearchLogQuery::create()->findOneByTerm('lamp')?->getConverted());
+    }
+
+    public function testAConversionHandledBeforeItsSearchIsKept(): void
+    {
+        $searchKey = bin2hex(random_bytes(16));
+
+        (new MarkSearchConvertedHandler())(new MarkSearchConverted($searchKey));
+
+        self::assertSame(0, $this->statistics()->terms($this->lastDay())->total, 'A conversion waiting for its search is not a term.');
+        self::assertSame(0, $this->statistics()->termsWithoutResults($this->lastDay())->total);
+
+        (new RecordSearchHandler())(new RecordSearch('lamp', 'fr_FR', 0, $searchKey, time()));
+
+        $entry = SearchLogQuery::create()->findOneBySearchKey($searchKey);
+        self::assertInstanceOf(SearchLog::class, $entry);
+        self::assertSame('lamp', $entry->getTerm());
+        self::assertSame($this->french->getId(), $entry->getLangId());
+        self::assertSame(0, $entry->getResultCount());
+        self::assertSame(1, $entry->getConverted());
+        self::assertSame(1, SearchLogQuery::create()->count());
+        self::assertSame(1, $this->statistics()->terms($this->lastDay())->items[0]->conversions);
+    }
+
+    public function testASearchWrittenAgainAfterItsConversionKeepsTheConversion(): void
+    {
+        $searchKey = bin2hex(random_bytes(16));
+        $search = new RecordSearch('lamp', 'en_US', 2, $searchKey, time());
+
+        (new RecordSearchHandler())($search);
+        (new MarkSearchConvertedHandler())(new MarkSearchConverted($searchKey));
+        (new RecordSearchHandler())($search);
+
+        self::assertSame(1, SearchLogQuery::create()->count());
+        self::assertSame(1, SearchLogQuery::create()->findOneBySearchKey($searchKey)?->getConverted());
     }
 
     public function testACartAdditionConvertsTheLastSearchOfTheVisit(): void
@@ -331,15 +373,53 @@ final class SearchLogTest extends IntegrationTestCase
         self::assertSame(0, SearchLogQuery::create()->findOneByTerm('lamp')?->getConverted());
     }
 
-    public function testASearchStartsNoSession(): void
+    public function testTheFirstSearchOfAVisitStartsTheSessionThatTiesItToTheCart(): void
     {
         $session = $this->visit(started: false);
 
         $this->searched('lamp', 'en_US', 1);
         $this->endRequest();
 
+        self::assertTrue($session->isStarted());
+        self::assertSame(1, SearchLogQuery::create()->count());
+
+        $this->addToCart();
+        $this->endRequest();
+
+        self::assertSame(1, SearchLogQuery::create()->findOneByTerm('lamp')?->getConverted());
+    }
+
+    /**
+     * @return iterable<string, array{string, mixed}>
+     */
+    public static function requestsThatKeepNoSession(): iterable
+    {
+        yield 'a stateless route' => ['_stateless', true];
+        yield 'an API operation' => ['_api_resource_class', 'Thelia\\Api\\Resource\\Product'];
+    }
+
+    #[DataProvider('requestsThatKeepNoSession')]
+    public function testASearchOfARequestThatKeepsNoSessionStartsNone(string $attribute, mixed $value): void
+    {
+        $session = $this->visit(started: false);
+        $this->requestStack()->getMainRequest()?->attributes->set($attribute, $value);
+
+        $this->searched('lamp', 'en_US', 1);
+        $this->endRequest();
+
         self::assertFalse($session->isStarted());
         self::assertSame(1, SearchLogQuery::create()->count());
+    }
+
+    public function testASearchLeftOutOfTheLogStartsNoSession(): void
+    {
+        $session = $this->visit(started: false);
+        $this->setting(SearchLogSettings::SAMPLE_RATE, '0');
+
+        $this->searched('lamp', 'en_US', 1);
+        $this->endRequest();
+
+        self::assertFalse($session->isStarted());
     }
 
     public function testTheTermsAreCountedAveragedAndConvertedOverThePeriod(): void
@@ -447,6 +527,7 @@ final class SearchLogTest extends IntegrationTestCase
         self::assertSame([2, 2, 1], array_map(static fn ($row): int => $row->searches, $terms->items));
         self::assertSame('2026-11-19 11:00:00', $terms->items[0]->lastSearchedAt->format('Y-m-d H:i:s'));
         self::assertSame('2026-11-19 10:30:00', $terms->items[1]->lastSearchedAt->format('Y-m-d H:i:s'));
+        self::assertSame(5, $this->statistics()->searchesWithoutResults(new SearchLogFilter($now->modify('-7 days'), $now)));
     }
 
     public function testATermWhoseLastSearchFoundResultsLeavesTheSearchesWithoutResults(): void

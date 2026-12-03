@@ -96,6 +96,19 @@ final readonly class SearchLogStatistics
         );
     }
 
+    public function searchesWithoutResults(SearchLogFilter $filter): int
+    {
+        [$conditions, $parameters] = $this->conditions($filter);
+        $parameters['from'] = $filter->from->format(self::DATE_FORMAT);
+
+        return $this->count(
+            'SELECT COALESCE(SUM(`searches`), 0) FROM (SELECT SUM(`result_count` = 0) AS `searches` FROM `search_log`'
+            .' WHERE `created_at` >= :from AND '.$conditions
+            .' GROUP BY `lang_id`, `term` HAVING '.self::STILL_WITHOUT_RESULTS.') AS `terms_without_results`',
+            $parameters,
+        );
+    }
+
     /**
      * @return list<array<string, mixed>>
      */
@@ -135,7 +148,7 @@ final readonly class SearchLogStatistics
      */
     private function conditions(SearchLogFilter $filter): array
     {
-        $conditions = ['`created_at` < :to'];
+        $conditions = ['`created_at` < :to', "`term` <> ''"];
         $parameters = ['to' => $filter->to->format(self::DATE_FORMAT)];
 
         if (null !== $filter->langId) {

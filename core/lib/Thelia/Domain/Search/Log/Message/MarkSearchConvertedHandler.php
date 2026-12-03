@@ -14,17 +14,24 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Search\Log\Message;
 
+use Propel\Runtime\Propel;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
-use Thelia\Model\SearchLogQuery;
+use Thelia\Model\Lang;
+use Thelia\Model\Map\SearchLogTableMap;
 
 #[AsMessageHandler]
 final readonly class MarkSearchConvertedHandler
 {
     public function __invoke(MarkSearchConverted $message): void
     {
-        SearchLogQuery::create()
-            ->filterBySearchKey($message->searchKey)
-            ->filterByConverted(0)
-            ->update(['Converted' => 1]);
+        $statement = Propel::getWriteConnection(SearchLogTableMap::DATABASE_NAME)->prepare(
+            'INSERT INTO `search_log` (`term`, `lang_id`, `result_count`, `search_key`, `converted`, `created_at`)'
+            .' VALUES (\'\', :lang_id, 0, :search_key, 1, :created_at)'
+            .' ON DUPLICATE KEY UPDATE `converted` = 1',
+        );
+        $statement->bindValue(':lang_id', Lang::getDefaultLanguage()->getId(), \PDO::PARAM_INT);
+        $statement->bindValue(':search_key', $message->searchKey);
+        $statement->bindValue(':created_at', (new \DateTimeImmutable())->format('Y-m-d H:i:s'));
+        $statement->execute();
     }
 }

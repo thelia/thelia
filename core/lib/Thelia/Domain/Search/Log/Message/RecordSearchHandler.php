@@ -14,10 +14,10 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Search\Log\Message;
 
+use Propel\Runtime\Propel;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Thelia\Model\LangQuery;
-use Thelia\Model\SearchLog;
-use Thelia\Model\SearchLogQuery;
+use Thelia\Model\Map\SearchLogTableMap;
 
 #[AsMessageHandler]
 final readonly class RecordSearchHandler
@@ -26,17 +26,24 @@ final readonly class RecordSearchHandler
     {
         $lang = LangQuery::create()->findOneByLocale($message->locale);
 
-        if (null === $lang || SearchLogQuery::create()->filterBySearchKey($message->searchKey)->exists()) {
+        if (null === $lang || '' === $message->term) {
             return;
         }
 
-        (new SearchLog())
-            ->setTerm($message->term)
-            ->setLangId($lang->getId())
-            ->setResultCount($message->resultCount)
-            ->setSearchKey($message->searchKey)
-            ->setConverted(0)
-            ->setCreatedAt((new \DateTimeImmutable())->setTimestamp($message->searchedAt))
-            ->save();
+        $statement = Propel::getWriteConnection(SearchLogTableMap::DATABASE_NAME)->prepare(
+            'INSERT INTO `search_log` (`term`, `lang_id`, `result_count`, `search_key`, `converted`, `created_at`)'
+            .' VALUES (:term, :lang_id, :result_count, :search_key, 0, :created_at)'
+            .' ON DUPLICATE KEY UPDATE'
+            .' `lang_id` = IF(`term` = \'\', VALUES(`lang_id`), `lang_id`),'
+            .' `result_count` = IF(`term` = \'\', VALUES(`result_count`), `result_count`),'
+            .' `created_at` = IF(`term` = \'\', VALUES(`created_at`), `created_at`),'
+            .' `term` = IF(`term` = \'\', VALUES(`term`), `term`)',
+        );
+        $statement->bindValue(':term', $message->term);
+        $statement->bindValue(':lang_id', $lang->getId(), \PDO::PARAM_INT);
+        $statement->bindValue(':result_count', $message->resultCount, \PDO::PARAM_INT);
+        $statement->bindValue(':search_key', $message->searchKey);
+        $statement->bindValue(':created_at', (new \DateTimeImmutable())->setTimestamp($message->searchedAt)->format('Y-m-d H:i:s'));
+        $statement->execute();
     }
 }
