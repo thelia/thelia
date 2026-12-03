@@ -25,9 +25,11 @@ use Thelia\Test\IntegrationTestCase;
 
 /**
  * Before 3.5.0 the remember-me tokens and the password renewal token of an administrator
- * were stored as sent. 3.5.0.sql replaces each of them by its fingerprint: the cookies and
- * the renewal links already sent keep working, and nothing in the database opens a session
- * any more. The script can be replayed without hashing a fingerprint a second time.
+ * were stored as sent. 3.5.0.sql replaces them by their fingerprint: the cookies of the
+ * customers and the renewal links already sent keep working, and nothing in the database
+ * opens a session any more. The remember-me tokens of the administrators, a uniqid() short
+ * enough to be found again from a fingerprint, are dropped: they sign in once more. The
+ * script can be replayed without hashing a fingerprint a second time.
  */
 final class SessionTokenFingerprintMigrationTest extends IntegrationTestCase
 {
@@ -35,7 +37,7 @@ final class SessionTokenFingerprintMigrationTest extends IntegrationTestCase
 
     private const LEGACY_RENEW_TOKEN = '0f1e2d3c4b5a69788796a5b4c3d2e1f0';
 
-    public function testACookieSentBeforeTheUpdateStillOpensTheAccountAndTheDatabaseNoLongerHoldsIt(): void
+    public function testACustomerCookieSentBeforeTheUpdateStillOpensTheAccountAnAdministratorOneNoLonger(): void
     {
         $factory = $this->createFixtureFactory();
         $customer = $factory->customer($factory->customerTitle());
@@ -51,15 +53,17 @@ final class SessionTokenFingerprintMigrationTest extends IntegrationTestCase
         $fingerprint = hash('sha256', self::LEGACY_REMEMBER_ME_TOKEN);
 
         self::assertSame($fingerprint, CustomerQuery::create()->findPk($customer->getId())?->getRememberMeToken());
-        self::assertSame($fingerprint, AdminQuery::create()->findPk($admin->getId())?->getRememberMeToken());
+        self::assertNull(AdminQuery::create()->findPk($admin->getId())?->getRememberMeToken());
         self::assertSame(hash('sha256', self::LEGACY_RENEW_TOKEN), AdminQuery::create()->findPk($admin->getId())?->getPasswordRenewToken());
 
         $customerCookie = base64_encode(\sprintf("%s\0%s\0%s", $customer->getEmail(), self::LEGACY_REMEMBER_ME_TOKEN, $customer->getSerial()));
         $adminCookie = base64_encode(\sprintf("%s\0%s\0%s", $admin->getLogin(), self::LEGACY_REMEMBER_ME_TOKEN, $admin->getSerial()));
 
         self::assertSame($customer->getId(), (new CustomerTokenAuthenticator($customerCookie))->getAuthentifiedUser()?->getId());
-        self::assertSame($admin->getId(), (new AdminTokenAuthenticator($adminCookie))->getAuthentifiedUser()?->getId());
         self::assertSame($admin->getId(), AdminQuery::create()->findOneByPasswordRenewToken(self::LEGACY_RENEW_TOKEN)?->getId());
+
+        $this->expectException(\InvalidArgumentException::class);
+        (new AdminTokenAuthenticator($adminCookie))->getAuthentifiedUser();
     }
 
     public function testTheHistoryOfTheCustomerAccountsNoLongerHoldsATokenInClear(): void
