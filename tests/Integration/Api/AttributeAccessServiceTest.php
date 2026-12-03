@@ -200,6 +200,22 @@ final class AttributeAccessServiceTest extends IntegrationTestCase
         self::assertSame(0.53, $items[0]['offered_discount']);
     }
 
+    /**
+     * A promotion pricing 0.004999995 (0.333333 at 1.5 %, 0.0000005 below half a cent) on a stored discount
+     * of 0.01: stored at six decimals it is 0.005, the cent is 0.01, and the offered line carries it. Covers
+     * offeredDiscounts() (raw amounts, shares).
+     */
+    public function testAnOfferedLineCarriesAPromotionOfSevenDecimalsJustBelowHalfACentRoundedUp(): void
+    {
+        $this->cartWithALine(1.0, '0.01', discount: '0.01', offered: true);
+        $service = $this->attributeAccessWithCoupons([$this->couponPricing(0.333333 * 0.015)]);
+
+        $items = $service->attributeCart('cart_items');
+
+        self::assertSame(0.01, $items[0]['offered_taxed_discount']);
+        self::assertSame(0.01, $items[0]['offered_discount']);
+    }
+
     private function cartWithALine(float $quantity, string $price, ?string $discount = null, bool $offered = false): void
     {
         $factory = $this->createFixtureFactory();

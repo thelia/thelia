@@ -348,6 +348,27 @@ final class CheckoutGiftWrappingTest extends IntegrationTestCase
         self::assertSame(0.17, $this->getService(GiftWrappingProvider::class)->taxedPrice($wrapping, $country));
     }
 
+    /**
+     * 4.020833 taxed at 20 % is 4.8249996, 0.0000004 below half a cent: stored at six decimals it
+     * is 4.825, and the service is charged 4.83 on every PHP version.
+     */
+    public function testATaxedPriceOfSevenDecimalsJustBelowHalfACentIsRoundedUp(): void
+    {
+        $country = $this->factory->country(['isocode' => '996', 'isoalpha2' => 'XV', 'isoalpha3' => 'XVX']);
+        $taxRule = $this->factory->taxRule(['isDefault' => false]);
+        $tax = $this->factory->tax(['requirements' => ['percent' => '20'], 'title' => 'VAT 20']);
+        (new TaxRuleCountry())
+            ->setTaxRuleId($taxRule->getId())
+            ->setCountryId($country->getId())
+            ->setTaxId($tax->getId())
+            ->setPosition(1)
+            ->save($this->getPropelConnection());
+        $wrapping = $this->createGiftWrapping('gift-box-below-half-cent', '4.020833', ['en_US' => 'Gift box']);
+        $wrapping->setTaxRuleId($taxRule->getId())->save($this->getPropelConnection());
+
+        self::assertSame(4.83, $this->getService(GiftWrappingProvider::class)->taxedPrice($wrapping, $country));
+    }
+
     // ------------------------------------------------------------------
     // Harness
     // ------------------------------------------------------------------

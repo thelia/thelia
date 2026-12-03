@@ -99,6 +99,19 @@ final class PriceFacetTest extends IntegrationTestCase
         self::assertSame(['HALF-CENT'], $this->matching(['price' => ['price' => ['min' => '0.77', 'max' => '0.77']]]));
     }
 
+    /**
+     * 4.020833 with 20 % VAT is 4.8249996, 0.0000004 below half a cent: the price shown is the cent the
+     * cart charges, 4.83, so an interval whose bounds are that price keeps the product.
+     */
+    public function testATaxedPriceOfSevenDecimalsJustBelowHalfACentIsJudgedRoundedUpToTheCent(): void
+    {
+        $taxRule = ProductQuery::create()->findPk($this->productIds['CHEAP'])->getTaxRule();
+        $product = $this->createFixtureFactory()->product($this->category, $taxRule, Currency::getDefaultCurrency(), ['ref' => 'BELOW-HALF-CENT', 'basePrice' => 4.020833]);
+        $this->productIds['BELOW-HALF-CENT'] = (int) $product->getId();
+
+        self::assertSame(['BELOW-HALF-CENT'], $this->matching(['price' => ['price' => ['min' => '4.83', 'max' => '4.83']]]));
+    }
+
     public function testASingleHandleSliderReadsAsAMaximum(): void
     {
         self::assertSame(['CHEAP', 'UNTAXED'], $this->matching(['price' => ['price' => '30']]));

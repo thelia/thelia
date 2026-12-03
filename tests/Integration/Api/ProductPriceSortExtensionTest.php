@@ -79,6 +79,21 @@ final class ProductPriceSortExtensionTest extends ActionIntegrationTestCase
         self::assertSame(['Z3B', 'Z3A'], $this->refsOf($extension->getResult($query, Product::class)));
     }
 
+    public function testAPriceOfSevenDecimalsJustBelowHalfACentRanksWithThePriceOfTheCentAbove(): void
+    {
+        // 0.333333 at the rate of 0.015 is 0.004999995, 0.0000005 below half a cent: the 0.01 the cart charges, the same
+        // cent as 0.34 at that rate (0.0051), so the query settles them.
+        $this->products(['Z3A' => 0.333333, 'Z3B' => 0.34]);
+        $session = $this->getService(RequestStack::class)->getMainRequest()?->getSession();
+        self::assertInstanceOf(Session::class, $session);
+        $session->setCurrency($this->factory->currency(['code' => 'USD', 'symbol' => '$', 'rate' => 0.015]));
+        $extension = $this->getService(ProductPriceSortExtension::class);
+        $query = $this->query()->orderByRef(Criteria::DESC);
+        $this->getService(ProductPriceSortRequests::class)->request($query, 'ASC');
+
+        self::assertSame(['Z3B', 'Z3A'], $this->refsOf($extension->getResult($query, Product::class)));
+    }
+
     private function query(): ProductQuery
     {
         return ProductQuery::create()->filterByRef(['Z3A', 'Z3B', 'Z3C'], Criteria::IN);

@@ -54,6 +54,20 @@ final class OrderResourceTotalRoundingTest extends IntegrationTestCase
         self::assertSame(0.53, $resource->getTotalAmountWithTaxBeforeDiscount());
     }
 
+    /**
+     * A discount of 1.5 % of 0.333333 is 0.004999995, 0.0000005 below half a cent: stored at six
+     * decimals it is 0.005, and the goods before the discount are that discount, 0.01.
+     */
+    public function testADiscountOfSevenDecimalsJustBelowHalfACentIsTakenUpToTheCent(): void
+    {
+        $resource = new Order();
+        $resource->setId(2147483000);
+        $resource->setPostage(0.0);
+        $resource->setDiscount(0.333333 * 0.015);
+
+        self::assertSame(0.01, $resource->getTotalAmountWithTaxBeforeDiscount());
+    }
+
     private function orderOfAMeasuredLine(string $postage): OrderModel
     {
         $factory = $this->createFixtureFactory();

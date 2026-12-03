@@ -29,6 +29,8 @@ final class PieceAmountsTest extends TestCase
         yield 'a half cent written as such' => [1.255, 126];
         yield 'a half cent computed' => [1.255 * 1.0, 126];
         yield '0.7 kg at 0.75' => [0.75 * 0.7, 53];
+        // 0.333333 x 0.015 is 0.004999995, 0.0000005 below half a cent: stored at six decimals it is 0.005, the cent is 0.01.
+        yield 'seven decimals just below half a cent' => [0.333333 * 0.015, 1];
         yield 'a refund' => [-1.255, -126];
         yield 'already a cent' => [12.3, 1230];
     }

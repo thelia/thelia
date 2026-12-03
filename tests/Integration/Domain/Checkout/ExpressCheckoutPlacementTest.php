@@ -186,6 +186,27 @@ final class ExpressCheckoutPlacementTest extends IntegrationTestCase
     }
 
     /**
+     * A sheet that scales the line, 2.005, by 0.9999998 shows 9.5049995990…, 0.0000004 below half a
+     * cent: stored at six decimals it is 9.505, the shop charges 9.51 and the wallet must not be
+     * refused for it.
+     */
+    public function testATotalShownWithSevenDecimalsJustBelowHalfACentIsTheTotalOfTheCartRoundedUp(): void
+    {
+        [$cart, $country] = $this->aCartReadyForAWallet();
+        $cartItem = CartItemQuery::create()->filterByCartId($cart->getId())->findOne($this->getPropelConnection());
+        self::assertNotNull($cartItem);
+        $cartItem->setPrice('2.005000')->setPromoPrice('2.005000')->save($this->getPropelConnection());
+        $this->chooseTheDeliveryInTheCheckout($cart, $country, 'Lyon');
+        $cart->reload(true, $this->getPropelConnection());
+        $shown = 2.005 * 0.9999998 + FixedPostageDeliveryModule::AMOUNT;
+
+        $order = OrderQuery::create()->findPk($this->service()->place($this->requestFor($cart, $country, totalShown: $shown))->orderId);
+
+        self::assertNotNull($order);
+        self::assertSame(9.51, $order->getTotalAmount());
+    }
+
+    /**
      * @return iterable<string, array{int, int}>
      */
     public static function oneCentOffTotals(): iterable
