@@ -71,7 +71,7 @@ class QuantityRuleResolver implements ResetInterface
         }
 
         $this->warmProducts($byId);
-        $overrides = $this->overridesFor($byId, $customer);
+        $overrides = $this->overridesFor(array_map(static fn (ProductSaleElements $saleElements): int => (int) $saleElements->getProductId(), $byId), $customer);
         $rules = [];
 
         foreach ($byId as $id => $saleElements) {
@@ -79,6 +79,24 @@ class QuantityRuleResolver implements ResetInterface
         }
 
         return $rules;
+    }
+
+    /**
+     * Reads, for a whole page, the lines of the rules of the customer that target its
+     * combinations, so that resolving each of them afterwards costs no query.
+     *
+     * @param array<int, int> $productIdBySaleElementsId
+     */
+    public function preload(array $productIdBySaleElementsId, ?Customer $customer): void
+    {
+        if ([] !== $productIdBySaleElementsId) {
+            $this->overridesFor($productIdBySaleElementsId, $customer);
+        }
+    }
+
+    public function hasRulesFor(?Customer $customer): bool
+    {
+        return $this->catalogActivityProbe->read()->hasQuantityRules && [] !== $this->applicableRuleIdsFor($customer);
     }
 
     public function customerIsRuledAlone(?Customer $customer): bool
@@ -140,7 +158,7 @@ class QuantityRuleResolver implements ResetInterface
     }
 
     /**
-     * @param array<int, ProductSaleElements> $byId
+     * @param array<int, int> $byId the product of each combination, by combination
      *
      * @return array<int, ?QuantityConstraints>
      */
@@ -169,18 +187,14 @@ class QuantityRuleResolver implements ResetInterface
     }
 
     /**
-     * @param list<int>                       $ruleIds
-     * @param array<int, ProductSaleElements> $byId
+     * @param list<int>       $ruleIds
+     * @param array<int, int> $byId    the product of each combination, by combination
      *
      * @return array<int, ?QuantityConstraints>
      */
     private function readOverrides(array $ruleIds, array $byId): array
     {
-        $productIds = [];
-
-        foreach ($byId as $saleElements) {
-            $productIds[(int) $saleElements->getProductId()] = (int) $saleElements->getProductId();
-        }
+        $productIds = array_unique(array_values($byId));
 
         $statement = Propel::getConnection(QuantityRuleTableMap::DATABASE_NAME)->prepare(\sprintf(
             'SELECT quantity_rule_id, product_id, product_sale_elements_id, min_quantity, quantity_step, max_quantity, packaging_quantity, packaging_code
@@ -207,11 +221,11 @@ class QuantityRuleResolver implements ResetInterface
 
         $overrides = [];
 
-        foreach ($byId as $id => $saleElements) {
+        foreach ($byId as $id => $productId) {
             $overrides[$id] = null;
 
             foreach ($ruleIds as $ruleId) {
-                $found = $bySaleElements[$ruleId][$id] ?? $byProduct[$ruleId][(int) $saleElements->getProductId()] ?? null;
+                $found = $bySaleElements[$ruleId][$id] ?? $byProduct[$ruleId][$productId] ?? null;
 
                 if (null !== $found) {
                     $overrides[$id] = $found;

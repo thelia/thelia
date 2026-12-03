@@ -14,9 +14,11 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Catalog\Stock;
 
+use Propel\Runtime\ActiveQuery\Criteria;
 use Thelia\Domain\SaleUnit\SaleUnitContext;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Product;
+use Thelia\Model\ProductQuery;
 use Thelia\Model\ProductSaleElements;
 
 /**
@@ -92,6 +94,7 @@ final readonly class VisitorSellableStock
             return array_map(static fn (): array => $unlimited, $byId);
         }
 
+        $products += $this->productsOf($byId, $products);
         $kinds = [];
         $result = [];
         $counted = [];
@@ -129,5 +132,38 @@ final readonly class VisitorSellableStock
         }
 
         return $result;
+    }
+
+    /**
+     * The products the caller did not give, read in one statement rather than one per product.
+     *
+     * @param array<int, ProductSaleElements> $byId
+     * @param array<int, Product>             $known
+     *
+     * @return array<int, Product>
+     */
+    private function productsOf(array $byId, array $known): array
+    {
+        $missing = [];
+
+        foreach ($byId as $one) {
+            $productId = (int) $one->getProductId();
+
+            if (!isset($known[$productId])) {
+                $missing[$productId] = $productId;
+            }
+        }
+
+        if (\count($missing) < 2) {
+            return [];
+        }
+
+        $products = [];
+
+        foreach (ProductQuery::create()->filterById(array_values($missing), Criteria::IN)->find() as $product) {
+            $products[(int) $product->getId()] = $product;
+        }
+
+        return $products;
     }
 }

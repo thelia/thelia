@@ -14,9 +14,15 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Api\Front;
 
+use Propel\Runtime\Propel;
 use Thelia\Domain\Catalog\Quantity\QuantityConstraints;
 use Thelia\Domain\Catalog\Quantity\QuantityRuleResolver;
 use Thelia\Domain\Pricing\CatalogActivityProbe;
+use Thelia\Model\Customer;
+use Thelia\Model\Map\ProductI18nTableMap;
+use Thelia\Model\Map\ProductPriceTableMap;
+use Thelia\Model\Map\ProductSaleElementsTableMap;
+use Thelia\Model\Map\ProductTableMap;
 use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Model\QuantityRule;
 use Thelia\Model\QuantityRuleAssignment;
@@ -60,6 +66,32 @@ final class ProductSaleElementsCustomerQuantityRulesApiTest extends ApiTestCase
         $visitor = $this->read((int) $pse->getId(), null);
         self::assertEquals(12, $visitor['minQuantity']);
         self::assertNull($visitor['maxQuantity'] ?? null);
+    }
+
+    public function testAPageOfCombinationsCostsTheSameQueriesWhateverItsLengthForACustomerWithRules(): void
+    {
+        $factory = $this->createFixtureFactory();
+        $customer = $factory->customer($factory->customerTitle());
+        $token = $this->authenticateAsCustomer($customer);
+
+        $this->queriesSpentReadingAPageOf(1, $customer, $token);
+        $short = $this->queriesSpentReadingAPageOf(2, $customer, $token);
+        $long = $this->queriesSpentReadingAPageOf(6, $customer, $token);
+
+        self::assertSame($short, $long, \sprintf('%d queries for 2 products, %d for 6.', $short, $long));
+    }
+
+    public function testAPageOfProductsCostsTheSameQueriesWhateverItsLengthForACustomerWithRules(): void
+    {
+        $factory = $this->createFixtureFactory();
+        $customer = $factory->customer($factory->customerTitle());
+        $token = $this->authenticateAsCustomer($customer);
+
+        $this->queriesSpentReadingAPageOf(1, $customer, $token, products: true);
+        $short = $this->queriesSpentReadingAPageOf(2, $customer, $token, products: true);
+        $long = $this->queriesSpentReadingAPageOf(6, $customer, $token, products: true);
+
+        self::assertSame($short, $long, \sprintf('%d queries for 2 products, %d for 6.', $short, $long));
     }
 
     public function testTheAdministrationWritesAndReadsWhatTheCombinationStoresNotWhatItInherits(): void
@@ -132,6 +164,68 @@ final class ProductSaleElementsCustomerQuantityRulesApiTest extends ApiTestCase
         self::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
 
         return json_decode((string) $response->getContent(), true);
+    }
+
+    /**
+     * A page of as many products, or of their combinations: each product has its default
+     * combination and one more that a line of the rule of the customer targets.
+     */
+    private function queriesSpentReadingAPageOf(int $length, Customer $customer, string $token, bool $products = false): int
+    {
+        $factory = $this->createFixtureFactory();
+        $rule = (new QuantityRule())->setCode('page-'.uniqid())->setPriority(10)->setActive(1);
+        $rule->save();
+        (new QuantityRuleAssignment())->setQuantityRuleId($rule->getId())->setCustomerId($customer->getId())->save();
+        $category = $factory->category();
+        $taxRule = $factory->taxRule();
+        $currency = $factory->currency();
+        $references = [];
+        $productReferences = [];
+        $expected = [];
+
+        for ($written = 0; $written < $length; ++$written) {
+            $product = $factory->product($category, $taxRule, $currency);
+            $product->setMinQuantity('12.000000')->save();
+            $pse = $factory->productSaleElement($product);
+            $item = (new QuantityRuleItem())->setQuantityRuleId($rule->getId())->setProductSaleElementsId($pse->getId());
+            (new QuantityConstraints(minQuantity: 24.0 + $written))->applyToQuantityRuleItem($item);
+            $item->save();
+            $productReferences[] = (string) $product->getRef();
+            $references[] = (string) $product->getDefaultSaleElements()->getRef();
+            $references[] = (string) $pse->getRef();
+            $expected[] = 12.0;
+            $expected[] = 24.0 + $written;
+        }
+
+        $this->forget();
+        ProductTableMap::clearInstancePool();
+        ProductI18nTableMap::clearInstancePool();
+        ProductSaleElementsTableMap::clearInstancePool();
+        ProductPriceTableMap::clearInstancePool();
+
+        $connection = Propel::getServiceContainer()->getConnection();
+        $connection->useDebug(true);
+        $before = $connection->getQueryCount();
+
+        $response = $this->jsonRequest('GET', $products ? '/api/front/products?'.http_build_query(['ref' => $productReferences]) : '/api/front/product_sale_elements?'.http_build_query(['ref' => $references]), token: $token);
+
+        $queries = $connection->getQueryCount() - $before;
+        $connection->useDebug(false);
+        self::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
+        $read = json_decode((string) $response->getContent(), true);
+        $members = $read['hydra:member'] ?? $read['member'] ?? $read;
+
+        if ($products) {
+            $members = array_merge(...array_map(static fn (array $product): array => $product['productSaleElements'], $members));
+        }
+
+        self::assertEqualsCanonicalizing(
+            $expected,
+            array_map(static fn (array $member): float => (float) $member['minQuantity'], $members),
+            'Each combination reads the line of the customer, a default one without a line the minimum of its product.',
+        );
+
+        return $queries;
     }
 
     private function forget(): void
