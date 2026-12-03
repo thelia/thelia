@@ -196,8 +196,9 @@ readonly class CheckoutPaymentService
             ->setInvoiceOrderAddressId($request->invoiceAddressId)
             ->setPaymentModuleId($request->paymentModuleId)
             ->setDeliveryModuleId($request->deliveryModuleId)
-            ->setPostage((string) $cart->getPostage())
-            ->setPostageTax($cart->getPostageTax())
+            // A coupon that offers the delivery leaves the cart with no postage (null): the order owes none.
+            ->setPostage((string) ($cart->getPostage() ?? 0))
+            ->setPostageTax((string) ($cart->getPostageTax() ?? 0))
             ->setPostageTaxRuleTitle($cart->getPostageTaxRuleTitle())
             ->setCustomerId($cart->getCustomerId())
             ->setCartId($cart->getId())
