@@ -840,4 +840,31 @@ FROM `profile_resource`
 INNER JOIN `resource` ON `resource`.`id` = `profile_resource`.`resource_id`
 WHERE `resource`.`code` = 'admin.product' AND (`profile_resource`.`access` & 8) = 8;
 
+-- ---------------------------------------------------------------------
+-- Session tokens stored as their fingerprint
+--
+-- The remember-me tokens of customers and administrators and the password
+-- renewal token of administrators were stored as sent to the browser or by
+-- e-mail, so a read of the database was enough to open a session. 3.5.0 keeps
+-- their SHA-256 fingerprint instead (`TokenFingerprint`), and so does this
+-- update for the tokens already issued: the cookies and links already sent keep
+-- working, and none can be rebuilt from the database. The history of the
+-- customer accounts (`customer_version`) holds copies of the token, rewritten
+-- the same way. A value that already is a fingerprint (64 hexadecimal
+-- characters, which no token of the previous versions was) is left alone, so
+-- the script can be replayed.
+-- ---------------------------------------------------------------------
+
+UPDATE `customer` SET `remember_me_token` = SHA2(`remember_me_token`, 256)
+WHERE `remember_me_token` IS NOT NULL AND `remember_me_token` <> '' AND `remember_me_token` NOT REGEXP '^[0-9a-f]{64}$';
+
+UPDATE `customer_version` SET `remember_me_token` = SHA2(`remember_me_token`, 256)
+WHERE `remember_me_token` IS NOT NULL AND `remember_me_token` <> '' AND `remember_me_token` NOT REGEXP '^[0-9a-f]{64}$';
+
+UPDATE `admin` SET `remember_me_token` = SHA2(`remember_me_token`, 256)
+WHERE `remember_me_token` IS NOT NULL AND `remember_me_token` <> '' AND `remember_me_token` NOT REGEXP '^[0-9a-f]{64}$';
+
+UPDATE `admin` SET `password_renew_token` = SHA2(`password_renew_token`, 256)
+WHERE `password_renew_token` IS NOT NULL AND `password_renew_token` <> '' AND `password_renew_token` NOT REGEXP '^[0-9a-f]{64}$';
+
 SET FOREIGN_KEY_CHECKS = 1;
