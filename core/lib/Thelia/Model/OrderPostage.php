@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Model;
 
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Shipping\DTO\PostageTaxLine;
 
 /**
@@ -40,7 +41,7 @@ class OrderPostage
     public function __construct(?float $amount = null, ?float $amountTax = null, ?string $taxRuleTitle = null)
     {
         $this->amount = $amount;
-        $this->amountTax = $amountTax !== null ? round($amountTax, 2) : null;
+        $this->amountTax = $amountTax !== null ? MoneyRounding::toTheCent($amountTax) : null;
         $this->taxRuleTitle = $taxRuleTitle;
     }
 
@@ -70,7 +71,7 @@ class OrderPostage
     public function setAmountTax(?float $amountTax = null): void
     {
         // We have to round the postage tax to prevent small delta amounts in tax calculations.
-        $this->amountTax = $amountTax !== null ? round($amountTax, 2) : null;
+        $this->amountTax = $amountTax !== null ? MoneyRounding::toTheCent($amountTax) : null;
     }
 
     public function getTaxRuleTitle(): ?string
