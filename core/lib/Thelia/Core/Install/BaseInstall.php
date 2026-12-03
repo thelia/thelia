@@ -24,7 +24,7 @@ use Thelia\Core\TheliaKernel;
  */
 abstract class BaseInstall
 {
-    /** @var bool If Installation wizard is launched by CLI */
+    /** @var bool If the installation is launched by CLI */
     protected bool $isConsoleMode;
 
     /**
@@ -36,7 +36,7 @@ abstract class BaseInstall
      */
     public function __construct(bool $verifyInstall = true)
     {
-        // Check if install wizard is launched via CLI
+        // Check if the installation is launched via CLI
         $this->isConsoleMode = \PHP_SAPI === 'cli';
 
         if (TheliaKernel::isInstalled() && $verifyInstall) {

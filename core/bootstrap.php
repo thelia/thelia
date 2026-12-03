@@ -95,7 +95,3 @@ if (!defined('THELIA_SETUP_DIRECTORY')) {
         define('THELIA_SETUP_DIRECTORY', THELIA_LOCAL_DIR.'setup'.DS);
     }
 }
-
-if (!defined('THELIA_SETUP_WIZARD_DIRECTORY')) {
-    define('THELIA_SETUP_WIZARD_DIRECTORY', THELIA_ROOT.'public'.DS.'install'.DS);
-}

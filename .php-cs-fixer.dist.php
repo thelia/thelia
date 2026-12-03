@@ -17,7 +17,6 @@ $finder = PhpCsFixer\Finder::create()
         __DIR__ . '/core',
         __DIR__ . '/src',
         __DIR__ . '/setup',
-        __DIR__ . '/public/install',
         __DIR__ . '/tests',
     ])
     ->exclude([
