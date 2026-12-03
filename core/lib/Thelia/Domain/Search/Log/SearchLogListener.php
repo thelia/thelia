@@ -80,12 +80,14 @@ final readonly class SearchLogListener implements EventSubscriberInterface
             }
 
             $searchKey = bin2hex(random_bytes(16));
-            $this->sessionToRemember()?->set(self::LAST_SEARCH_SESSION_KEY, $searchKey);
-
-            $this->queue->record(
+            $recorded = $this->queue->record(
                 new RecordSearch($term, $event->getLocale(), max(0, $event->getHits()), $searchKey, time()),
                 $this->requestStack->getMainRequest()?->getClientIp(),
             );
+
+            if ($recorded) {
+                $this->sessionToRemember()?->set(self::LAST_SEARCH_SESSION_KEY, $searchKey);
+            }
         } catch (\Throwable $exception) {
             $this->logger->error('A search could not be logged: {exception}.', ['exception' => $exception::class]);
         }
@@ -124,13 +126,12 @@ final readonly class SearchLogListener implements EventSubscriberInterface
     {
         $request = $this->requestStack->getMainRequest();
 
-        if (
-            null === $request
-            || !$request->hasSession()
-            || true === $request->attributes->get('_stateless')
-            || $request->attributes->has('_api_resource_class')
-        ) {
+        if (null === $request || !$request->hasSession()) {
             return null;
+        }
+
+        if (true === $request->attributes->get('_stateless') || $request->attributes->has('_api_resource_class')) {
+            return $this->startedSession();
         }
 
         return $request->getSession();

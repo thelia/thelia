@@ -218,6 +218,26 @@ final class SearchLogTest extends IntegrationTestCase
         self::assertSame(30, SearchLogQuery::create()->count());
     }
 
+    public function testASearchTurnedAwayByTheLimitIsNotTheLastSearchOfTheVisit(): void
+    {
+        $session = $this->visit();
+
+        for ($search = 0; $search < 30; ++$search) {
+            $this->searched('lamp '.$search, 'en_US', 1);
+        }
+
+        $this->searched('turned away', 'en_US', 1);
+        $this->endRequest();
+
+        self::assertFalse($session->has(SearchLogListener::LAST_SEARCH_SESSION_KEY));
+
+        $this->addToCart();
+        $this->endRequest();
+
+        self::assertSame(30, SearchLogQuery::create()->count());
+        self::assertSame(0, SearchLogQuery::create()->filterByConverted(1)->count());
+    }
+
     public function testAQueueThatCannotBeReachedStillWritesTheSearchAndItsConversion(): void
     {
         $failingBus = new class implements MessageBusInterface {
@@ -409,6 +429,20 @@ final class SearchLogTest extends IntegrationTestCase
 
         self::assertFalse($session->isStarted());
         self::assertSame(1, SearchLogQuery::create()->count());
+    }
+
+    #[DataProvider('requestsThatKeepNoSession')]
+    public function testASearchOfARequestThatKeepsNoSessionStillUsesTheSessionTheClientHolds(string $attribute, mixed $value): void
+    {
+        $session = $this->visit();
+        $this->requestStack()->getMainRequest()?->attributes->set($attribute, $value);
+
+        $this->searched('lamp', 'en_US', 1);
+        $this->endRequest();
+        $this->addToCart();
+        $this->endRequest();
+
+        self::assertSame(1, SearchLogQuery::create()->findOneByTerm('lamp')?->getConverted());
     }
 
     public function testASearchLeftOutOfTheLogStartsNoSession(): void

@@ -30,20 +30,25 @@ final readonly class RecordSearchHandler
             return;
         }
 
+        $createdAt = (new \DateTimeImmutable())->setTimestamp($message->searchedAt)->format('Y-m-d H:i:s');
         $statement = Propel::getWriteConnection(SearchLogTableMap::DATABASE_NAME)->prepare(
             'INSERT INTO `search_log` (`term`, `lang_id`, `result_count`, `search_key`, `converted`, `created_at`)'
             .' VALUES (:term, :lang_id, :result_count, :search_key, 0, :created_at)'
             .' ON DUPLICATE KEY UPDATE'
-            .' `lang_id` = IF(`term` = \'\', VALUES(`lang_id`), `lang_id`),'
-            .' `result_count` = IF(`term` = \'\', VALUES(`result_count`), `result_count`),'
-            .' `created_at` = IF(`term` = \'\', VALUES(`created_at`), `created_at`),'
-            .' `term` = IF(`term` = \'\', VALUES(`term`), `term`)',
+            .' `lang_id` = IF(`term` = \'\', :updated_lang_id, `lang_id`),'
+            .' `result_count` = IF(`term` = \'\', :updated_result_count, `result_count`),'
+            .' `created_at` = IF(`term` = \'\', :updated_created_at, `created_at`),'
+            .' `term` = IF(`term` = \'\', :updated_term, `term`)',
         );
         $statement->bindValue(':term', $message->term);
         $statement->bindValue(':lang_id', $lang->getId(), \PDO::PARAM_INT);
         $statement->bindValue(':result_count', $message->resultCount, \PDO::PARAM_INT);
         $statement->bindValue(':search_key', $message->searchKey);
-        $statement->bindValue(':created_at', (new \DateTimeImmutable())->setTimestamp($message->searchedAt)->format('Y-m-d H:i:s'));
+        $statement->bindValue(':created_at', $createdAt);
+        $statement->bindValue(':updated_term', $message->term);
+        $statement->bindValue(':updated_lang_id', $lang->getId(), \PDO::PARAM_INT);
+        $statement->bindValue(':updated_result_count', $message->resultCount, \PDO::PARAM_INT);
+        $statement->bindValue(':updated_created_at', $createdAt);
         $statement->execute();
     }
 }

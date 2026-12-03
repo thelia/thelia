@@ -30,7 +30,7 @@
     "require": {
         "php": ">=8.3 <9.0",
         "thelia/core": "^3.4",
-        "thelia/backoffice-default-twig-template": "^1.4",
+        "thelia/backoffice-default-twig-template": "^1.4 || ^2.0",
         "thelia/hook-admin-home-module": "^3.0",
         "thelia/email-default-template": "^1.4",
         "thelia/pdf-default-template": "^1.5",
