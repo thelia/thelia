@@ -56,6 +56,6 @@ final readonly class SettledPrice
     {
         return null === $this->untaxedSaving()
             ? null
-            : round(max(0.0, $taxed($this->untaxedPrice) - $taxed($this->untaxedPromoPrice)), 2);
+            : MoneyRounding::toTheCent(max(0.0, $taxed($this->untaxedPrice) - $taxed($this->untaxedPromoPrice)));
     }
 }

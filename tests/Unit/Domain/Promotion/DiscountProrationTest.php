@@ -110,4 +110,17 @@ final class DiscountProrationTest extends TestCase
         self::assertSame(0.0, DiscountProration::factor([], 4.0));
         self::assertSame(0.0, DiscountProration::factor([5.0], 0.0));
     }
+
+    public function testATargetComputedAtHalfACentIsRoundedUp(): void
+    {
+        // 0.75 x 0.7 is 0.52499999… as a float: PHP 8.4 rounds it to 0.52, the cent is 0.53.
+        self::assertSame([0.53], DiscountProration::prorate([1.0], 0.75 * 0.7));
+        self::assertSame(0.265, DiscountProration::factor([1.0, 1.0], 0.75 * 0.7));
+    }
+
+    public function testAShareComputedAtHalfACentIsRoundedUp(): void
+    {
+        // The first line is 0.75 x 0.7 = 0.52499999… of the 0.7 stored: 0.53, and 0.17 is left for the last.
+        self::assertSame([0.53, 0.17], DiscountProration::prorate([0.75, 0.25], 0.7));
+    }
 }

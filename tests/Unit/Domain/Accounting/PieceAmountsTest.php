@@ -1,0 +1,41 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * This file is part of the Thelia package.
+ * http://www.thelia.net
+ *
+ * (c) OpenStudio <info@thelia.net>
+ *
+ * For the full copyright and license information, please view the LICENSE
+ * file that was distributed with this source code.
+ */
+
+namespace Thelia\Tests\Unit\Domain\Accounting;
+
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use Thelia\Domain\Accounting\PieceAmounts;
+
+final class PieceAmountsTest extends TestCase
+{
+    /**
+     * @return iterable<string, array{float, int}>
+     */
+    public static function amounts(): iterable
+    {
+        // 1.255 x 100 is 125.49999… as a float: PHP 8.4 dropped the pre-rounding of round() and gives 125.
+        yield 'a half cent written as such' => [1.255, 126];
+        yield 'a half cent computed' => [1.255 * 1.0, 126];
+        yield '0.7 kg at 0.75' => [0.75 * 0.7, 53];
+        yield 'a refund' => [-1.255, -126];
+        yield 'already a cent' => [12.3, 1230];
+    }
+
+    #[DataProvider('amounts')]
+    public function testAnAmountIsCountedInCentsRoundedHalfUp(float $amount, int $expected): void
+    {
+        self::assertSame($expected, PieceAmounts::cents($amount));
+    }
+}
