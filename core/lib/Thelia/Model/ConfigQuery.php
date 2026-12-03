@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Model;
 
+use Thelia\Core\Security\Encryption\StoredSecret;
 use Thelia\Domain\Media\Service\ImageFormatPolicy;
 use Thelia\Domain\SaleUnit\Config\SaleUnitConfigScope;
 use Thelia\Model\Base\ConfigQuery as BaseConfigQuery;
@@ -42,6 +43,16 @@ class ConfigQuery extends BaseConfigQuery
      * meaningless once rounded to the cent.
      */
     public const ROUNDING_MODE_ROUNDING_OF_SUMS = 2;
+
+    /**
+     * The settings that hold a secret: encrypted in the database with
+     * THELIA_ENCRYPTION_KEY, read in clear by read(), never read back by the admin API.
+     *
+     * @var list<string>
+     */
+    public const SECRET_NAMES = [
+        'smtp.password',
+    ];
 
     /**
      * The store settings a sale unit may set for itself, read for the sale unit whose
@@ -198,8 +209,18 @@ class ConfigQuery extends BaseConfigQuery
         }
 
         // The default only applies to a variable that does not exist yet: a stored
-        // '0' or '' is a value, and it is returned as such.
-        return self::$cache[$search] ?? $default;
+        // '0' or '' is a value, and it is returned as such. The cache holds a secret
+        // encrypted, as stored: it is decrypted for this read only.
+        if (null === self::$cache[$search]) {
+            return $default;
+        }
+
+        return \in_array($search, self::SECRET_NAMES, true) ? StoredSecret::open(self::$cache[$search]) : self::$cache[$search];
+    }
+
+    public static function isSecretName(string $name): bool
+    {
+        return \in_array($name, self::SECRET_NAMES, true);
     }
 
     public static function write($configName, $value, $secured = null, $hidden = null): void
