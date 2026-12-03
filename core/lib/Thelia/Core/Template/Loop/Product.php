@@ -30,6 +30,7 @@ use Thelia\Domain\Catalog\Bundle\BundleDisplayedStock;
 use Thelia\Domain\Catalog\Product\VisitorPriceReader;
 use Thelia\Domain\Pricing\CurrencyConverter;
 use Thelia\Domain\Pricing\CustomerPrice\ResolvedPrice;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Pricing\PriceVisibility\PriceVisibilityResolver;
 use Thelia\Domain\Pricing\PricingActivityChecker;
 use Thelia\Domain\Sale\ReservedSaleVisibility;
@@ -311,11 +312,11 @@ class Product extends BaseI18nLoop implements PropelSearchLoopInterface, SearchL
             $price = $product->getVirtualColumn('price');
 
             try {
-                $taxedPrice = $product->getTaxedPrice(
+                $taxedPrice = MoneyRounding::toTheCent((float) $product->getTaxedPrice(
                     $taxCountry,
                     $price,
                     $taxState,
-                );
+                ));
             } catch (TaxEngineException) {
                 $taxedPrice = null;
             }
@@ -323,11 +324,11 @@ class Product extends BaseI18nLoop implements PropelSearchLoopInterface, SearchL
             $promoPrice = $product->getVirtualColumn('promo_price');
 
             try {
-                $taxedPromoPrice = $product->getTaxedPromoPrice(
+                $taxedPromoPrice = MoneyRounding::toTheCent((float) $product->getTaxedPromoPrice(
                     $taxCountry,
                     $promoPrice,
                     $taxState,
-                );
+                ));
             } catch (TaxEngineException) {
                 $taxedPromoPrice = null;
             }
@@ -396,11 +397,11 @@ class Product extends BaseI18nLoop implements PropelSearchLoopInterface, SearchL
             }
 
             try {
-                $taxedPrice = $product->getTaxedPrice(
+                $taxedPrice = MoneyRounding::toTheCent((float) $product->getTaxedPrice(
                     $taxCountry,
                     $price,
                     $taxState,
-                );
+                ));
             } catch (TaxEngineException) {
                 $taxedPrice = null;
             }

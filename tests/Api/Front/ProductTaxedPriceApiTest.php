@@ -15,7 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Tests\Api\Front;
 
 use Thelia\Api\Service\DataAccess\ProductSaleElementsAccessService;
-use Thelia\Domain\Pricing\MoneyRounding;
+use Thelia\Core\Template\Loop\LoopExecutor;
 use Thelia\Model\Category;
 use Thelia\Model\Country;
 use Thelia\Model\Currency;
@@ -62,14 +62,12 @@ final class ProductTaxedPriceApiTest extends ApiTestCase
         $standard = $this->product($this->standardRule, 100.0);
         $reduced = $this->product($this->reducedRule, 49.99, 39.99);
 
-        $country = Country::getDefaultCountry();
-
         foreach ([$standard, $reduced] as $product) {
             $price = $this->listed($product)['productSaleElements'][0]['productPrices'][0];
 
-            // What the product loop reads for TAXED_PRICE and TAXED_PROMO_PRICE, to the cent the cart charges.
-            self::assertEqualsWithDelta(MoneyRounding::toTheCent($product->getTaxedPrice($country, $price['price'])), $price['taxedPrice'], 1e-9, $product->getRef());
-            self::assertEqualsWithDelta(MoneyRounding::toTheCent($product->getTaxedPromoPrice($country, $price['promoPrice'])), $price['taxedPromoPrice'], 1e-9, $product->getRef());
+            $loop = $this->productLoopRow($product);
+            self::assertEqualsWithDelta($loop['TAXED_PRICE'], $price['taxedPrice'], 1e-9, $product->getRef());
+            self::assertEqualsWithDelta($loop['TAXED_PROMO_PRICE'], $price['taxedPromoPrice'], 1e-9, $product->getRef());
         }
 
         $price = $this->listed($standard)['productSaleElements'][0]['productPrices'][0];
@@ -224,6 +222,24 @@ final class ProductTaxedPriceApiTest extends ApiTestCase
         $member->setDiscount((string) $customerDiscount)->save($this->getPropelConnection());
 
         return $member;
+    }
+
+    /**
+     * The product as the product loop gives it.
+     *
+     * @return array<string, mixed>
+     */
+    private function productLoopRow(Product $product): array
+    {
+        $rows = [];
+
+        foreach ($this->getService(LoopExecutor::class)->execute('product', ['id' => $product->getId()]) as $row) {
+            $rows[] = $row->getVarVal();
+        }
+
+        self::assertCount(1, $rows);
+
+        return $rows[0];
     }
 
     /**
