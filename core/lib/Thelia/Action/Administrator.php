@@ -21,6 +21,7 @@ use Thelia\Core\Event\Administrator\AdministratorEvent;
 use Thelia\Core\Event\Administrator\AdministratorSaleUnitsEvent;
 use Thelia\Core\Event\Administrator\AdministratorUpdatePasswordEvent;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Core\Security\Token\TokenFingerprint;
 use Thelia\Domain\SaleUnit\Access\AdminSaleUnitScope;
 use Thelia\Mailer\MailerFactory;
 use Thelia\Model\Admin as AdminModel;
@@ -166,9 +167,10 @@ class Administrator extends BaseAction implements EventSubscriberInterface
             return;
         }
 
+        // The e-mail carries the token, the account its fingerprint: see AdminQuery::findOneByPasswordRenewToken().
         $renewToken = $this->tokenProvider->getToken();
         $admin
-            ->setPasswordRenewToken($renewToken)
+            ->setPasswordRenewToken(TokenFingerprint::of($renewToken))
             ->save();
 
         $this->mailer->sendEmailMessage(
