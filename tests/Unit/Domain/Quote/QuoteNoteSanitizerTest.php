@@ -68,8 +68,19 @@ final class QuoteNoteSanitizerTest extends TestCase
     {
         $sanitizer = new QuoteNoteSanitizer();
 
-        self::assertSame('Need it by Friday alert(1)', $sanitizer->buyerComment(' Need it <b>by</b> Friday <script>alert(1)</script> '));
+        self::assertSame('Need it by Friday', $sanitizer->buyerComment(' Need it <b>by</b> Friday <script>alert(1)</script> '));
+        self::assertSame('Urgent please', $sanitizer->buyerComment('<b>Urgent</b> please'));
+        self::assertSame('a b', $sanitizer->buyerComment('a <script>x</script>b'));
         self::assertNull($sanitizer->buyerComment('<br>'));
         self::assertSame(5000, mb_strlen((string) $sanitizer->buyerComment(str_repeat('a', 6000))));
+    }
+
+    public function testALessThanSignOfTheBuyerIsKeptAsText(): void
+    {
+        $sanitizer = new QuoteNoteSanitizer();
+
+        self::assertSame('Budget <1000 EUR', $sanitizer->buyerComment('Budget <1000 EUR'));
+        self::assertSame('We need it in 3<5 days', $sanitizer->buyerComment('We need it in 3<5 days'));
+        self::assertSame('Fish & chips', $sanitizer->buyerComment('Fish &amp; chips'));
     }
 }

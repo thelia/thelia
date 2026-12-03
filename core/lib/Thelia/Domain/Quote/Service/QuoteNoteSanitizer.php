@@ -18,9 +18,9 @@ namespace Thelia\Domain\Quote\Service;
  * Cleans what a person writes to another on a quote.
  *
  * Both notes are plain text, which every page, e-mail and document escapes when it prints them.
- * What a buyer writes loses its tags. What the shop writes loses them too, and what runs inside a
- * script or a style element with them; the entities it carries are read back as the characters they
- * stand for, and a paragraph or a line break of the markup becomes a line break of the text.
+ * They lose their tags, and what runs inside a script or a style element with them; a "<" that opens
+ * no tag stays, the entities are read back as the characters they stand for, and a paragraph or a
+ * line break of the markup becomes a line break of the text.
  */
 final readonly class QuoteNoteSanitizer
 {
@@ -36,9 +36,9 @@ final readonly class QuoteNoteSanitizer
 
     public function buyerComment(?string $comment): ?string
     {
-        $comment = null === $comment ? '' : trim(strip_tags($comment));
+        $comment = $this->text($comment);
 
-        return '' === $comment ? null : mb_substr($comment, 0, self::MAXIMUM_BUYER_COMMENT_LENGTH);
+        return null === $comment ? null : mb_substr($comment, 0, self::MAXIMUM_BUYER_COMMENT_LENGTH);
     }
 
     private function text(?string $value): ?string
