@@ -284,7 +284,7 @@ final class QuoteRequestTest extends QuoteDomainTestCase
         $quote = $this->request($buyer, null, new QuoteRequestInput(comment: '<b>Soon</b><script>alert(1)</script>', neededBy: new \DateTimeImmutable('2026-12-01')));
 
         $stored = $this->reread($quote);
-        self::assertSame('Soonalert(1)', $stored->getBuyerComment());
+        self::assertSame('Soon', $stored->getBuyerComment());
         self::assertSame('2026-12-01', $stored->getNeededBy('Y-m-d'));
     }
 
