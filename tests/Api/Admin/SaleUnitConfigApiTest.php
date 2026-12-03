@@ -16,6 +16,8 @@ namespace Thelia\Tests\Api\Admin;
 
 use Symfony\Component\HttpFoundation\Response;
 use Thelia\Core\Security\AccessManager;
+use Thelia\Core\Security\Encryption\SecretCipher;
+use Thelia\Core\Security\Encryption\StoredSecret;
 use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Model\Map\SaleUnitConfigTableMap;
 use Thelia\Model\Map\SaleUnitModuleConfigTableMap;
@@ -136,7 +138,8 @@ final class SaleUnitConfigApiTest extends ApiTestCase
         self::assertSame(['mode' => 'TEST', 'secret_key' => null], $this->valuesByName($collection));
         self::assertStringNotContainsString('sk_lyon_123', (string) $collection->getContent());
 
-        self::assertSame('sk_lyon_123', $this->storedValue($keyId), 'the secret is stored as written');
+        self::assertSame('sk_lyon_123', $this->storedValue($keyId), 'the secret reads back as written');
+        self::assertTrue(SecretCipher::isEncrypted($this->rawValue($keyId)), 'the secret is stored encrypted');
     }
 
     public function testChangingAnotherFieldOfASecretKeepsTheStoredValue(): void
@@ -208,6 +211,11 @@ final class SaleUnitConfigApiTest extends ApiTestCase
     }
 
     private function storedValue(int $id): ?string
+    {
+        return StoredSecret::open($this->rawValue($id));
+    }
+
+    private function rawValue(int $id): ?string
     {
         SaleUnitModuleConfigTableMap::clearInstancePool();
 

@@ -18,6 +18,10 @@ use Symfony\Component\Serializer\Annotation\Groups;
 
 class ModuleConfigI18n extends I18n
 {
+    /**
+     * Left out for a setting the module declares as a secret: it is written, never read
+     * back (ModuleConfig::hidesTranslatedField()).
+     */
     #[Groups([ModuleConfig::GROUP_ADMIN_READ, ModuleConfig::GROUP_ADMIN_WRITE])]
     protected ?string $value = null;
 
