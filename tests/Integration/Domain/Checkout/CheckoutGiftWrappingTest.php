@@ -39,6 +39,7 @@ use Thelia\Model\OrderPostage;
 use Thelia\Model\OrderProduct;
 use Thelia\Model\OrderProductQuery;
 use Thelia\Model\OrderQuery;
+use Thelia\Model\TaxRuleCountry;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\IntegrationTestCase;
 
@@ -324,6 +325,27 @@ final class CheckoutGiftWrappingTest extends IntegrationTestCase
             $provider->taxedPrice($wrapping),
             'A wrapping read without a destination is priced at its bare price: the same figure.',
         );
+    }
+
+    /**
+     * 0.15 taxed at 10 % is 0.16499999999999998 in floating point: the service is charged
+     * 0.17, the half cent going up on every PHP version.
+     */
+    public function testATaxedPriceThatIsAHalfCentInTheMakingIsRoundedUp(): void
+    {
+        $country = $this->factory->country(['isocode' => '996', 'isoalpha2' => 'XV', 'isoalpha3' => 'XVX']);
+        $taxRule = $this->factory->taxRule(['isDefault' => false]);
+        $tax = $this->factory->tax(['requirements' => ['percent' => '10'], 'title' => 'VAT 10']);
+        (new TaxRuleCountry())
+            ->setTaxRuleId($taxRule->getId())
+            ->setCountryId($country->getId())
+            ->setTaxId($tax->getId())
+            ->setPosition(1)
+            ->save($this->getPropelConnection());
+        $wrapping = $this->createGiftWrapping('gift-box-half-cent', '0.150000', ['en_US' => 'Gift box']);
+        $wrapping->setTaxRuleId($taxRule->getId())->save($this->getPropelConnection());
+
+        self::assertSame(0.17, $this->getService(GiftWrappingProvider::class)->taxedPrice($wrapping, $country));
     }
 
     // ------------------------------------------------------------------

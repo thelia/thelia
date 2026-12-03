@@ -16,6 +16,7 @@ namespace Thelia\Domain\Taxation\Service;
 
 use Propel\Runtime\Exception\PropelException;
 use Thelia\Domain\Checkout\Service\GiftWrappingProvider;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorFactoryInterface;
 use Thelia\Model\Cart;
 use Thelia\Model\CartItem;
@@ -85,7 +86,7 @@ readonly class ExemptedVatCalculator
 
         $vat += $postageVat + $this->giftWrappingVat($cart, $country, $state);
 
-        return round(max(0.0, $vat), 2);
+        return MoneyRounding::toTheCent(max(0.0, $vat));
     }
 
     /**
@@ -134,7 +135,7 @@ readonly class ExemptedVatCalculator
             $vat -= $vat * $discount / $untaxedTotal;
         }
 
-        return round(max(0.0, $vat + $postageVat + $wrappingVat), 2);
+        return MoneyRounding::toTheCent(max(0.0, $vat + $postageVat + $wrappingVat));
     }
 
     private function wrappingVatOf(OrderProduct $line, Country $country, ?State $state): float
@@ -146,7 +147,7 @@ readonly class ExemptedVatCalculator
         }
 
         return $this->giftWrappingProvider->taxedPrice($giftWrapping, $country, $state)
-            - round((float) $giftWrapping->getPrice(), 2);
+            - MoneyRounding::toTheCent((float) $giftWrapping->getPrice());
     }
 
     private function giftWrappingVat(Cart $cart, Country $country, ?State $state): float
@@ -160,16 +161,20 @@ readonly class ExemptedVatCalculator
         }
 
         return $this->giftWrappingProvider->taxedPrice($giftWrapping, $country, $state)
-            - round((float) $giftWrapping->getPrice(), 2);
+            - MoneyRounding::toTheCent((float) $giftWrapping->getPrice());
     }
 
+    /**
+     * The line total as the cart adds it up, so that an exempt cart and the cart it would have
+     * been agree to the cent: any change here belongs in CartItem::summedLineTotal() too.
+     */
     private function lineTotal(float $unitPrice, float $quantity): float
     {
         if (ConfigQuery::isRoundingModeRoundingOfSums()) {
-            return round($unitPrice * $quantity, 2);
+            return MoneyRounding::toTheCent($unitPrice * $quantity);
         }
 
-        return round($unitPrice, 2) * $quantity;
+        return MoneyRounding::toTheCent($unitPrice) * $quantity;
     }
 
     /**

@@ -176,6 +176,18 @@ final class ProductShippingRulesPostageTest extends ActionIntegrationTestCase
         self::assertEqualsWithDelta(10.0 + 20.0, $postage->getUntaxedAmount(), 0.0001);
     }
 
+    public function testAConvertedSurchargeThatIsAHalfCentInTheMakingIsRoundedUp(): void
+    {
+        $fixtures = $this->cart([['price' => '30.00', 'surcharge' => '0.75', 'mode' => ShippingSurchargeMode::PerLine]]);
+        $secondaryCurrency = $this->factory->currency(['code' => 'XTS', 'rate' => 0.7 * (float) Currency::getDefaultCurrency()->getRate()]);
+        $fixtures['cart']->setCurrencyId($secondaryCurrency->getId())->save($this->getPropelConnection());
+
+        $postage = $this->quote($fixtures);
+
+        // 0.75 at 0.7 is 0.52499999999999991 in floating point: a surcharge of 0.53 on the 10.00 quoted.
+        self::assertSame(10.53, $postage->getUntaxedAmount());
+    }
+
     public function testTheOptionsListedToTheBuyerCarryTheSurcharge(): void
     {
         $fixtures = $this->cart([['price' => '30.00', 'quantity' => 3, 'surcharge' => '5', 'mode' => ShippingSurchargeMode::PerUnit]]);

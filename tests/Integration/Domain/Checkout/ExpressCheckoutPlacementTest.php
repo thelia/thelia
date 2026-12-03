@@ -30,6 +30,7 @@ use Thelia\Model\AddressQuery;
 use Thelia\Model\AreaDeliveryModule;
 use Thelia\Model\AreaDeliveryModuleQuery;
 use Thelia\Model\Cart;
+use Thelia\Model\CartItemQuery;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\ConsentQuery;
 use Thelia\Model\Country;
@@ -161,6 +162,27 @@ final class ExpressCheckoutPlacementTest extends IntegrationTestCase
         }
 
         self::assertSame($ordersBefore, OrderQuery::create()->count());
+    }
+
+    /**
+     * The sheet adds up the price of a line, 2.005, and the postage, 7.5, without rounding the
+     * line: 9.504999… in floating point. The shop charges 9.51 (the line is 2.01), and the
+     * wallet must not be refused for a half cent that both of them read as 9.51.
+     */
+    public function testATotalShownWithAHalfCentInTheMakingIsTheTotalOfTheCartRoundedUp(): void
+    {
+        [$cart, $country] = $this->aCartReadyForAWallet();
+        $cartItem = CartItemQuery::create()->filterByCartId($cart->getId())->findOne($this->getPropelConnection());
+        self::assertNotNull($cartItem);
+        $cartItem->setPrice('2.005000')->setPromoPrice('2.005000')->save($this->getPropelConnection());
+        $this->chooseTheDeliveryInTheCheckout($cart, $country, 'Lyon');
+        $cart->reload(true, $this->getPropelConnection());
+        $shown = 2.005 + FixedPostageDeliveryModule::AMOUNT;
+
+        $order = OrderQuery::create()->findPk($this->service()->place($this->requestFor($cart, $country, totalShown: $shown))->orderId);
+
+        self::assertNotNull($order);
+        self::assertSame(9.51, $order->getTotalAmount());
     }
 
     /**

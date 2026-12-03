@@ -22,6 +22,7 @@ use Thelia\Domain\Checkout\DTO\CheckoutPlacementResult;
 use Thelia\Domain\Checkout\DTO\ExpressCheckoutRequest;
 use Thelia\Domain\Checkout\Exception\CheckoutPlacementInProgressException;
 use Thelia\Domain\Checkout\Exception\ExpressCheckoutRefusedException;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Shipping\Service\PostageHandler;
 use Thelia\Model\Address;
 use Thelia\Model\Cart;
@@ -175,7 +176,7 @@ final readonly class ExpressCheckoutPlacementService
     private function refuseATotalTheBuyerNeverSaw(Cart $cart, ExpressCheckoutRequest $request): void
     {
         $computed = $this->checkoutTotal->of($cart) ?? throw ExpressCheckoutRefusedException::becauseNoDeliveryIsChosenYet();
-        $shown = round($request->totalTaxIncludedShownToTheBuyer, 2);
+        $shown = MoneyRounding::toTheCent($request->totalTaxIncludedShownToTheBuyer);
 
         if ($this->inCents($computed) !== $this->inCents($shown)) {
             throw ExpressCheckoutRefusedException::becauseTheTotalDoesNotMatch($shown, $computed);
