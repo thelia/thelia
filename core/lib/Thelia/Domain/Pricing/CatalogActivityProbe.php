@@ -133,7 +133,7 @@ class CatalogActivityProbe implements ResetInterface
                     SELECT 1 FROM `price_list_assignment` assignment
                     INNER JOIN `price_list` assigned_list ON assigned_list.id = assignment.price_list_id AND assigned_list.active = 1
                     WHERE assignment.customer_group_id = (SELECT id FROM `customer_group` WHERE is_default = 1 ORDER BY id LIMIT 1)
-                ) AS default_group_price_lists,
+                ) OR EXISTS (SELECT 1 FROM `price_list` WHERE active = 1 AND for_everyone = 1) AS default_group_price_lists,
                 EXISTS (
                     SELECT 1 FROM `catalog_restriction` default_restriction
                     WHERE default_restriction.customer_group_id = (SELECT id FROM `customer_group` WHERE is_default = 1 ORDER BY id LIMIT 1)
