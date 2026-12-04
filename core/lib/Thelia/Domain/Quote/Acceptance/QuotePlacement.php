@@ -16,9 +16,9 @@ namespace Thelia\Domain\Quote\Acceptance;
 
 use Propel\Runtime\Connection\ConnectionInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Quote\Cart\QuoteOrderSlot;
 use Thelia\Domain\Quote\Enum\QuoteState;
-use Thelia\Domain\Quote\Event\QuoteEvents;
 use Thelia\Domain\Quote\Event\QuoteOrderedEvent;
 use Thelia\Domain\Quote\Exception\QuoteAlreadyOrderedException;
 use Thelia\Domain\Quote\Exception\QuoteCartChangedException;
@@ -178,7 +178,7 @@ final readonly class QuotePlacement
         $model = QuoteQuery::create()->findPk($quote->quoteId);
 
         if (null !== $model) {
-            $dispatcher->dispatch(new QuoteOrderedEvent($model, $quote->revisionNumber), QuoteEvents::ORDERED);
+            $dispatcher->dispatch(new QuoteOrderedEvent($model, $quote->revisionNumber), TheliaEvents::QUOTE_ORDERED);
         }
     }
 }

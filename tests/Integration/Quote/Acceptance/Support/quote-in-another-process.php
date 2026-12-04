@@ -35,7 +35,6 @@ use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Core\Security\SecurityContext;
 use Thelia\Domain\Checkout\DTO\OrderPaymentRequest;
 use Thelia\Domain\Checkout\Service\CheckoutPaymentService;
-use Thelia\Domain\Quote\Event\QuoteEvents;
 use Thelia\Domain\Quote\Exception\QuoteException;
 use Thelia\Domain\Quote\QuoteFacade;
 use Thelia\Model\CartQuery;
@@ -65,7 +64,7 @@ $outcome = ['action' => $action];
 try {
     if ('accept' === $action) {
         $accepted = 0;
-        $dispatcher->addListener(QuoteEvents::ACCEPTED, static function () use (&$accepted): void {
+        $dispatcher->addListener(TheliaEvents::QUOTE_ACCEPTED, static function () use (&$accepted): void {
             ++$accepted;
         });
 

@@ -14,10 +14,10 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Quote;
 
+use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Quote\DTO\QuoteItemRequestInput;
 use Thelia\Domain\Quote\DTO\QuoteRequestInput;
 use Thelia\Domain\Quote\Enum\QuoteState;
-use Thelia\Domain\Quote\Event\QuoteEvents;
 use Thelia\Domain\Quote\Event\QuoteRejectedEvent;
 use Thelia\Domain\Quote\Exception\CounterOfferRefusedException;
 use Thelia\Domain\Quote\Exception\QuoteActionRefusedException;
@@ -113,7 +113,7 @@ final class QuoteAnswerTest extends QuoteDomainTestCase
 
         self::assertSame(QuoteState::Quoted->value, $this->reread($quote)->getState(), 'nothing was answered');
         self::assertSame(0, QuoteItemRequestQuery::create()->filterByQuoteItemId($lineOfA)->count());
-        self::assertSame([], $this->eventsOf(QuoteEvents::COUNTERED));
+        self::assertSame([], $this->eventsOf(TheliaEvents::QUOTE_COUNTERED));
     }
 
     public function testACounterProposalAsksForAPriceAboveZero(): void
@@ -179,7 +179,7 @@ final class QuoteAnswerTest extends QuoteDomainTestCase
 
         self::assertSame(QuoteState::Quoted->value, $this->reread($quote)->getState(), 'nothing was answered');
         self::assertSame(0, QuoteItemRequestQuery::create()->filterByQuoteItemId([$lineOfA, $lineOfB])->count());
-        self::assertSame([], $this->eventsOf(QuoteEvents::COUNTERED));
+        self::assertSame([], $this->eventsOf(TheliaEvents::QUOTE_COUNTERED));
     }
 
     public function testABuyerOfASuspendedCompanyCounterProposesNothingButMayStillTurnTheQuoteDown(): void
@@ -200,7 +200,7 @@ final class QuoteAnswerTest extends QuoteDomainTestCase
 
         self::assertSame(QuoteState::Quoted->value, $this->reread($quote)->getState());
         self::assertSame(0, QuoteItemRequestQuery::create()->filterByQuoteItemId($line)->count());
-        self::assertSame([], $this->eventsOf(QuoteEvents::COUNTERED));
+        self::assertSame([], $this->eventsOf(TheliaEvents::QUOTE_COUNTERED));
 
         $this->quotes->reject($quote, $buyer, 2);
 
@@ -275,7 +275,7 @@ final class QuoteAnswerTest extends QuoteDomainTestCase
             self::assertSame(QuoteState::Rejected->value, $this->reread($quote)->getState());
         }
 
-        $heard = $this->eventsOf(QuoteEvents::REJECTED);
+        $heard = $this->eventsOf(TheliaEvents::QUOTE_REJECTED);
         self::assertCount(2, $heard);
         self::assertInstanceOf(QuoteRejectedEvent::class, $heard[0]);
         self::assertSame(2, $heard[0]->getRevisionNumber());
@@ -313,8 +313,8 @@ final class QuoteAnswerTest extends QuoteDomainTestCase
             self::assertSame(QuoteState::Quoted->value, $this->reread($quote)->getState());
         }
 
-        self::assertSame([], $this->eventsOf(QuoteEvents::REJECTED));
-        self::assertSame([], $this->eventsOf(QuoteEvents::COUNTERED));
+        self::assertSame([], $this->eventsOf(TheliaEvents::QUOTE_REJECTED));
+        self::assertSame([], $this->eventsOf(TheliaEvents::QUOTE_COUNTERED));
     }
 
     public function testACompanyAnswersTheQuotesOfItsBuyersAndNoOtherCompanyDoes(): void

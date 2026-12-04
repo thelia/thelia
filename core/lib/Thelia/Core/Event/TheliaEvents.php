@@ -975,4 +975,22 @@ final class TheliaEvents
     public const SEARCH_TERM_REDIRECT_TOGGLE = 'action.search.term_redirect.toggle';
 
     // -- END SEARCH DICTIONARY EVENTS ------------------------------------------
+
+    // -- QUOTE EVENTS -------------------------------------------------------
+
+    public const QUOTE_REQUESTED = 'action.quote.requested';
+    public const QUOTE_CREATED = 'action.quote.created';
+    public const QUOTE_DRAFT_SAVED = 'action.quote.draft_saved';
+    public const QUOTE_DUPLICATED = 'action.quote.duplicated';
+    public const QUOTE_DELETED = 'action.quote.deleted';
+    public const QUOTE_SENT = 'action.quote.sent';
+    public const QUOTE_COUNTERED = 'action.quote.countered';
+    public const QUOTE_ACCEPTED = 'action.quote.accepted';
+    public const QUOTE_REJECTED = 'action.quote.rejected';
+    public const QUOTE_EXTENDED = 'action.quote.extended';
+    public const QUOTE_REMINDED = 'action.quote.reminded';
+    public const QUOTE_EXPIRED = 'action.quote.expired';
+    public const QUOTE_ORDERED = 'action.quote.ordered';
+
+    // -- END QUOTE EVENTS ---------------------------------------------------
 }

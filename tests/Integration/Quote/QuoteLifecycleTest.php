@@ -16,11 +16,11 @@ namespace Thelia\Tests\Integration\Quote;
 
 use Symfony\Component\Console\Tester\CommandTester;
 use Thelia\Command\QuoteExpireCommand;
+use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Quote\DTO\QuoteDraftInput;
 use Thelia\Domain\Quote\DTO\QuoteDraftLine;
 use Thelia\Domain\Quote\DTO\QuoteItemRequestInput;
 use Thelia\Domain\Quote\Enum\QuoteState;
-use Thelia\Domain\Quote\Event\QuoteEvents;
 use Thelia\Domain\Quote\Event\QuoteExpiredEvent;
 use Thelia\Domain\Quote\Event\QuoteRemindedEvent;
 use Thelia\Domain\Quote\Exception\QuoteDraftRefusedException;
@@ -95,7 +95,7 @@ final class QuoteLifecycleTest extends QuoteDomainTestCase
         $this->assertSendRefused($quote, QuoteDraftRefusedException::VALIDITY_IN_THE_PAST);
 
         self::assertSame(QuoteState::Requested->value, $this->reread($quote)->getState(), 'nothing was sent');
-        self::assertSame([], $this->eventsOf(QuoteEvents::SENT));
+        self::assertSame([], $this->eventsOf(TheliaEvents::QUOTE_SENT));
     }
 
     public function testTheDayChosenWithTheDraftIsTheLastDayOfTheQuote(): void
@@ -149,12 +149,12 @@ final class QuoteLifecycleTest extends QuoteDomainTestCase
         }
 
         self::assertSame('2026-12-31', $this->reread($quote)->getValidUntil('Y-m-d'));
-        self::assertSame([], $this->eventsOf(QuoteEvents::EXTENDED));
+        self::assertSame([], $this->eventsOf(TheliaEvents::QUOTE_EXTENDED));
 
         $this->quotes->extend($quote, new \DateTimeImmutable('2027-01-01'));
 
         self::assertSame('2027-01-01', $this->reread($quote)->getValidUntil('Y-m-d'));
-        self::assertCount(1, $this->eventsOf(QuoteEvents::EXTENDED));
+        self::assertCount(1, $this->eventsOf(TheliaEvents::QUOTE_EXTENDED));
     }
 
     public function testNothingIsExtendedThatDoesNotWaitForTheBuyerOrIsOver(): void
@@ -179,7 +179,7 @@ final class QuoteLifecycleTest extends QuoteDomainTestCase
             self::assertSame(QuoteDraftRefusedException::VALIDITY_IN_THE_PAST, $refused->reason());
         }
 
-        self::assertSame([], $this->eventsOf(QuoteEvents::EXTENDED));
+        self::assertSame([], $this->eventsOf(TheliaEvents::QUOTE_EXTENDED));
     }
 
     public function testTheShopRemindsTheBuyerOfAQuoteThatWaits(): void
@@ -193,11 +193,11 @@ final class QuoteLifecycleTest extends QuoteDomainTestCase
         $this->quotes->remind($quote);
 
         self::assertSame('2026-12-10 14:30:00', $this->reread($quote)->getRemindedAt('Y-m-d H:i:s'));
-        $heard = $this->eventsOf(QuoteEvents::REMINDED);
+        $heard = $this->eventsOf(TheliaEvents::QUOTE_REMINDED);
         self::assertCount(1, $heard);
         self::assertInstanceOf(QuoteRemindedEvent::class, $heard[0]);
         self::assertSame(2, $heard[0]->getRevisionNumber());
-        self::assertSame(self::TEST_TRANSACTION_LEVELS, $this->quoteEvents[QuoteEvents::REMINDED][0]['transactionLevel']);
+        self::assertSame(self::TEST_TRANSACTION_LEVELS, $this->quoteEvents[TheliaEvents::QUOTE_REMINDED][0]['transactionLevel']);
     }
 
     public function testANewSendingStartsTheRemindersOver(): void
@@ -240,7 +240,7 @@ final class QuoteLifecycleTest extends QuoteDomainTestCase
         }
 
         self::assertNull($this->reread($quote)->getRemindedAt());
-        self::assertSame([], $this->eventsOf(QuoteEvents::REMINDED));
+        self::assertSame([], $this->eventsOf(TheliaEvents::QUOTE_REMINDED));
     }
 
     public function testTheExpiryIsWrittenOnceAndOnlyForTheQuotesThatWaitPastTheirLastDay(): void
@@ -276,7 +276,7 @@ final class QuoteLifecycleTest extends QuoteDomainTestCase
 
         self::assertSame(2, $this->quotes->expireOverdue(new \DateTimeImmutable('2026-12-17')));
 
-        $heard = $this->quoteEvents[QuoteEvents::EXPIRED];
+        $heard = $this->quoteEvents[TheliaEvents::QUOTE_EXPIRED];
         self::assertCount(2, $heard, 'one event per quote written, none for the quote that is still valid or was decided');
         $ids = [];
 
@@ -292,7 +292,7 @@ final class QuoteLifecycleTest extends QuoteDomainTestCase
         self::assertNotContains($onTheLastDay->getId(), $ids);
 
         self::assertSame(0, $this->quotes->expireOverdue(new \DateTimeImmutable('2026-12-17')));
-        self::assertCount(2, $this->quoteEvents[QuoteEvents::EXPIRED], 'a second run tells nothing');
+        self::assertCount(2, $this->quoteEvents[TheliaEvents::QUOTE_EXPIRED], 'a second run tells nothing');
     }
 
     public function testTheConsoleWritesTheExpiryAndCanRunAgain(): void

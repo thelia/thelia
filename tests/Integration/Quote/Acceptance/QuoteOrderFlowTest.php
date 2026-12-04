@@ -24,7 +24,6 @@ use Thelia\Domain\Checkout\Service\CheckoutPlacementService;
 use Thelia\Domain\Company\Checkout\Exception\CompanyOrderRefusedException;
 use Thelia\Domain\Quote\Acceptance\QuotePlacement;
 use Thelia\Domain\Quote\Enum\QuoteState;
-use Thelia\Domain\Quote\Event\QuoteEvents;
 use Thelia\Domain\Quote\Event\QuoteOrderedEvent;
 use Thelia\Domain\Quote\Exception\QuoteAlreadyOrderedException;
 use Thelia\Domain\Quote\Exception\QuoteCartChangedException;
@@ -85,12 +84,12 @@ final class QuoteOrderFlowTest extends QuoteAcceptanceTestCase
         $this->pay($cart);
 
         self::assertSame(QuoteState::Ordered->value, $this->reread($quote)->getState());
-        $heard = $this->eventsOf(QuoteEvents::ORDERED);
+        $heard = $this->eventsOf(TheliaEvents::QUOTE_ORDERED);
         self::assertCount(1, $heard);
         self::assertInstanceOf(QuoteOrderedEvent::class, $heard[0]);
         self::assertSame(2, $heard[0]->getRevisionNumber());
         self::assertSame($quote->getId(), $heard[0]->getQuote()->getId());
-        self::assertSame(self::TEST_TRANSACTION_LEVELS, $this->quoteEvents[QuoteEvents::ORDERED][0]['transactionLevel']);
+        self::assertSame(self::TEST_TRANSACTION_LEVELS, $this->quoteEvents[TheliaEvents::QUOTE_ORDERED][0]['transactionLevel']);
     }
 
     public function testAnOrderThatIsRefusedLeavesTheQuoteAcceptedAndTellsNothing(): void
@@ -110,7 +109,7 @@ final class QuoteOrderFlowTest extends QuoteAcceptanceTestCase
         // The order rows of the refused attempt are not undone here: the rollback of a transaction
         // nested in the one of the test only marks it. What is read is the quote, which is written last.
         self::assertSame(QuoteState::Accepted->value, $this->reread($scenario['quote'])->getState());
-        self::assertSame([], $this->eventsOf(QuoteEvents::ORDERED));
+        self::assertSame([], $this->eventsOf(TheliaEvents::QUOTE_ORDERED));
     }
 
     public function testAnOrderThatIsCancelledGivesTheQuoteBackAndThePaymentIsTriedAgain(): void
@@ -129,7 +128,7 @@ final class QuoteOrderFlowTest extends QuoteAcceptanceTestCase
         self::assertNotSame($order->getId(), $again->getId());
         self::assertSame($quote->getId(), $again->getQuoteId());
         self::assertSame(QuoteState::Ordered->value, $this->reread($quote)->getState());
-        self::assertCount(2, $this->eventsOf(QuoteEvents::ORDERED));
+        self::assertCount(2, $this->eventsOf(TheliaEvents::QUOTE_ORDERED));
         self::assertSame(1, OrderQuery::create()->filterByQuoteId($quote->getId())->count(), 'the cancelled order let the quote go');
     }
 
@@ -143,7 +142,7 @@ final class QuoteOrderFlowTest extends QuoteAcceptanceTestCase
         $again = $this->quotes->accept($quote, $scenario['buyer'], 2);
 
         self::assertSame($cart->getId(), $again->getId(), 'a cancelled order is no order: the cart is still the one to pay');
-        self::assertCount(1, $this->eventsOf(QuoteEvents::ACCEPTED), 'the buyer was told once');
+        self::assertCount(1, $this->eventsOf(TheliaEvents::QUOTE_ACCEPTED), 'the buyer was told once');
     }
 
     public function testTheCancelledOrderLetsGoOfTheQuoteWhenTheNextOneIsBegun(): void
@@ -214,7 +213,7 @@ final class QuoteOrderFlowTest extends QuoteAcceptanceTestCase
         self::assertSame(1, OrderQuery::create()->filterByQuoteId($quote->getId())->count());
         self::assertSame(0, OrderQuery::create()->filterByCartId($secondCart->getId())->count());
         self::assertSame($order->getId(), OrderQuery::create()->filterByQuoteId($quote->getId())->findOne()?->getId());
-        self::assertCount(1, $this->eventsOf(QuoteEvents::ORDERED));
+        self::assertCount(1, $this->eventsOf(TheliaEvents::QUOTE_ORDERED));
     }
 
     public function testTheCheckoutAnswersASecondOrderOfTheQuoteLikeItAnswersEveryRefusal(): void
@@ -274,7 +273,7 @@ final class QuoteOrderFlowTest extends QuoteAcceptanceTestCase
 
         self::assertSame(QuoteState::Accepted->value, $this->reread($quote)->getState());
         self::assertSame(0, OrderQuery::create()->filterByCartId($cart->getId())->count());
-        self::assertSame([], $this->eventsOf(QuoteEvents::ORDERED));
+        self::assertSame([], $this->eventsOf(TheliaEvents::QUOTE_ORDERED));
     }
 
     public function testTheCheckoutAnswersAQuoteThatCannotBeOrderedAnyMoreLikeItAnswersEveryRefusal(): void
@@ -350,7 +349,7 @@ final class QuoteOrderFlowTest extends QuoteAcceptanceTestCase
 
         self::assertSame(QuoteState::Accepted->value, $this->reread($quote)->getState());
         self::assertSame(0, OrderQuery::create()->filterByCartId($cart->getId())->count());
-        self::assertSame([], $this->eventsOf(QuoteEvents::ORDERED));
+        self::assertSame([], $this->eventsOf(TheliaEvents::QUOTE_ORDERED));
     }
 
     public function testACartWhoseQuoteIsNotAcceptedIsNotOrdered(): void
@@ -384,7 +383,7 @@ final class QuoteOrderFlowTest extends QuoteAcceptanceTestCase
         $order = $this->pay($cart, $buyer);
 
         self::assertNull($order->getQuoteId());
-        self::assertSame([], $this->eventsOf(QuoteEvents::ORDERED));
+        self::assertSame([], $this->eventsOf(TheliaEvents::QUOTE_ORDERED));
     }
 
     public function testTheKeyOfTheDatabaseThatHoldsAQuoteToOneOrderIsAnsweredAsTheQuoteAnswersIt(): void
