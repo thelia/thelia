@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Model;
 
+use Thelia\Core\Security\Token\TokenFingerprint;
 use Thelia\Model\Base\AdminQuery as BaseAdminQuery;
 
 /**
@@ -25,6 +26,19 @@ use Thelia\Model\Base\AdminQuery as BaseAdminQuery;
  */
 class AdminQuery extends BaseAdminQuery
 {
+    /**
+     * The administrator a password renewal link was sent to. The column keeps the
+     * fingerprint of the token, so the token of the link is hashed before the lookup and
+     * the value read in the database opens nothing.
+     */
+    public function findOneByPasswordRenewToken(#[\SensitiveParameter] string $token): ?Admin
+    {
+        if ('' === $token) {
+            return null;
+        }
+
+        return $this->filterByPasswordRenewToken(TokenFingerprint::of($token))->findOne();
+    }
 }
 
 // AdminQuery
