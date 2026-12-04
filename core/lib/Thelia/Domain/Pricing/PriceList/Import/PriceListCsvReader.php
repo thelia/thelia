@@ -22,8 +22,8 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * The file is a regular file, readable, not a symbolic link, not under the public directory, at
  * most MAX_FILE_BYTES; the bytes read are counted as well, so a file that grows under the reader
  * does not escape the bound. The delimiter is a semicolon or a comma, read from the header. The
- * header carries known columns only, each once, a sale element column (pse_ref or pse_id) and an
- * amount column (price or discount_percent).
+ * header carries known columns only, each once, a sale element column (pse_ref or pse_id) or
+ * product_ref (the line then stands for every sale element of the product) and an amount column (price or discount_percent).
  */
 final readonly class PriceListCsvReader
 {
@@ -31,6 +31,7 @@ final readonly class PriceListCsvReader
 
     public const string COLUMN_REFERENCE = 'pse_ref';
     public const string COLUMN_ID = 'pse_id';
+    public const string COLUMN_PRODUCT_REFERENCE = 'product_ref';
     public const string COLUMN_MINIMUM_QUANTITY = 'min_quantity';
     public const string COLUMN_PRICE = 'price';
     public const string COLUMN_DISCOUNT_PERCENT = 'discount_percent';
@@ -38,6 +39,7 @@ final readonly class PriceListCsvReader
     private const array COLUMNS = [
         self::COLUMN_REFERENCE,
         self::COLUMN_ID,
+        self::COLUMN_PRODUCT_REFERENCE,
         self::COLUMN_MINIMUM_QUANTITY,
         self::COLUMN_PRICE,
         self::COLUMN_DISCOUNT_PERCENT,
@@ -147,8 +149,8 @@ final readonly class PriceListCsvReader
             throw new PriceListImportException('A column is given twice.');
         }
 
-        if (!\in_array(self::COLUMN_REFERENCE, $columns, true) && !\in_array(self::COLUMN_ID, $columns, true)) {
-            throw new PriceListImportException('The header needs pse_ref or pse_id.');
+        if (!\in_array(self::COLUMN_REFERENCE, $columns, true) && !\in_array(self::COLUMN_ID, $columns, true) && !\in_array(self::COLUMN_PRODUCT_REFERENCE, $columns, true)) {
+            throw new PriceListImportException('The header needs pse_ref, pse_id or product_ref.');
         }
 
         if (!\in_array(self::COLUMN_PRICE, $columns, true) && !\in_array(self::COLUMN_DISCOUNT_PERCENT, $columns, true)) {
@@ -187,12 +189,13 @@ final readonly class PriceListCsvReader
             $values[self::COLUMN_MINIMUM_QUANTITY] ?? null,
             $values[self::COLUMN_PRICE] ?? null,
             $values[self::COLUMN_DISCOUNT_PERCENT] ?? null,
+            $values[self::COLUMN_PRODUCT_REFERENCE] ?? null,
         );
     }
 
     private function failed(int $line, string $reason): PriceListCsvRow
     {
-        return new PriceListCsvRow($line, null, null, null, null, null, new PriceListImportLineError($line, $reason));
+        return new PriceListCsvRow($line, null, null, null, null, null, null, new PriceListImportLineError($line, $reason));
     }
 
     /**
