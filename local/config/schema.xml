@@ -920,11 +920,15 @@
     <column defaultValue="NULL" description="when the settlement was cancelled, NULL for a settlement that counts; a settlement is never deleted" name="cancelled_at" type="DATETIME" />
     <column defaultValue="NULL" description="the administrator who cancelled the settlement; a plain column" name="cancelled_by_admin_id" type="INTEGER" />
     <column defaultValue="NULL" description="why the settlement was cancelled" name="cancel_reason" size="255" type="VARCHAR" />
+    <column defaultValue="NULL" description="the settlement this one replaces: it was cancelled and this one was entered in its place, NULL for a settlement that replaces none; a plain trace, never rewritten" name="replaces_settlement_id" type="INTEGER" />
     <foreign-key foreignTable="order" name="fk_order_settlement_order_id" onDelete="CASCADE" onUpdate="RESTRICT">
       <reference foreign="id" local="order_id" />
     </foreign-key>
     <foreign-key foreignTable="currency" name="fk_order_settlement_currency_id" onDelete="RESTRICT" onUpdate="RESTRICT">
       <reference foreign="id" local="currency_id" />
+    </foreign-key>
+    <foreign-key foreignTable="order_settlement" name="fk_order_settlement_replaces_settlement_id" onDelete="SET NULL" onUpdate="RESTRICT">
+      <reference foreign="id" local="replaces_settlement_id" />
     </foreign-key>
     <index name="idx_order_settlement_order_id">
       <index-column name="order_id" />
@@ -932,6 +936,9 @@
     <index name="idx_order_settlement_currency_id">
       <index-column name="currency_id" />
     </index>
+    <unique name="uniq_order_settlement_replaces_settlement_id">
+      <unique-column name="replaces_settlement_id" />
+    </unique>
     <behavior name="timestampable" />
   </table>
   <table name="catalog_restriction" namespace="Thelia\Model">

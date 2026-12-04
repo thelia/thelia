@@ -615,11 +615,13 @@ SET @statement := IF(@create_table, 'CREATE TABLE `order_settlement`
     `cancelled_at` DATETIME COMMENT \'when the settlement was cancelled, NULL for a settlement that counts; a settlement is never deleted\',
     `cancelled_by_admin_id` INTEGER COMMENT \'the administrator who cancelled the settlement; a plain column\',
     `cancel_reason` VARCHAR(255) COMMENT \'why the settlement was cancelled\',
+    `replaces_settlement_id` INTEGER COMMENT \'the settlement this one replaces: it was cancelled and this one was entered in its place, NULL for a settlement that replaces none; a plain trace, never rewritten\',
     `created_at` TIMESTAMP NULL,
     `updated_at` TIMESTAMP NULL,
     PRIMARY KEY (`id`),
     INDEX `idx_order_settlement_order_id` (`order_id`),
     INDEX `idx_order_settlement_currency_id` (`currency_id`),
+    UNIQUE INDEX `uniq_order_settlement_replaces_settlement_id` (`replaces_settlement_id`),
     CONSTRAINT `fk_order_settlement_order_id`
         FOREIGN KEY (`order_id`)
         REFERENCES `order` (`id`)
@@ -629,11 +631,34 @@ SET @statement := IF(@create_table, 'CREATE TABLE `order_settlement`
         FOREIGN KEY (`currency_id`)
         REFERENCES `currency` (`id`)
         ON UPDATE RESTRICT
-        ON DELETE RESTRICT
+        ON DELETE RESTRICT,
+    CONSTRAINT `fk_order_settlement_replaces_settlement_id`
+        FOREIGN KEY (`replaces_settlement_id`)
+        REFERENCES `order_settlement` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE SET NULL
 ) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC;', 'DO 0');
 PREPARE create_table_statement FROM @statement;
 EXECUTE create_table_statement;
 DEALLOCATE PREPARE create_table_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_settlement' AND `COLUMN_NAME` = 'replaces_settlement_id');
+SET @statement := IF(@add_column, 'ALTER TABLE `order_settlement` ADD COLUMN `replaces_settlement_id` INTEGER COMMENT ''the settlement this one replaces: it was cancelled and this one was entered in its place, NULL for a settlement that replaces none; a plain trace, never rewritten'' AFTER `cancel_reason`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_index := (SELECT COUNT(*) = 0 FROM `information_schema`.`STATISTICS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_settlement' AND `INDEX_NAME` = 'uniq_order_settlement_replaces_settlement_id');
+SET @statement := IF(@add_index, 'ALTER TABLE `order_settlement` ADD UNIQUE INDEX `uniq_order_settlement_replaces_settlement_id` (`replaces_settlement_id`)', 'DO 0');
+PREPARE add_index_statement FROM @statement;
+EXECUTE add_index_statement;
+DEALLOCATE PREPARE add_index_statement;
+
+SET @add_foreign_key := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLE_CONSTRAINTS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_settlement' AND `CONSTRAINT_NAME` = 'fk_order_settlement_replaces_settlement_id');
+SET @statement := IF(@add_foreign_key, 'ALTER TABLE `order_settlement` ADD CONSTRAINT `fk_order_settlement_replaces_settlement_id` FOREIGN KEY (`replaces_settlement_id`) REFERENCES `order_settlement` (`id`) ON UPDATE RESTRICT ON DELETE SET NULL', 'DO 0');
+PREPARE add_foreign_key_statement FROM @statement;
+EXECUTE add_foreign_key_statement;
+DEALLOCATE PREPARE add_foreign_key_statement;
 
 SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'customer' AND `COLUMN_NAME` = 'credit_blocked');
 SET @statement := IF(@add_column, 'ALTER TABLE `customer` ADD COLUMN `credit_blocked` TINYINT DEFAULT 0 NOT NULL COMMENT ''1 when the shop refuses the customer the payment on account, whatever their available credit'' AFTER `customer_group_id`', 'DO 0');
