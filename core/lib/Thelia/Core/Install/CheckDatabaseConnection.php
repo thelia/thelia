@@ -43,7 +43,7 @@ class CheckDatabaseConnection extends BaseInstall
      * @param int        $port          Database port information
      * @param bool       $verifyInstall If verify install
      * @param Translator $translator    Translator Service
-     *                                  necessary for install wizard
+     *                                  necessary for the installation
      */
     public function __construct(protected $host, protected $user, protected $password, protected $port, bool $verifyInstall = true, protected ?Translator $translator = null)
     {

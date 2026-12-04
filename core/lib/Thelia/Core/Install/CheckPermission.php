@@ -74,7 +74,7 @@ class CheckPermission extends BaseInstall
      * Constructor.
      *
      * @param bool            $verifyInstall If verify install
-     * @param Translator|null $translator    Translator Service necessary for install wizard
+     * @param Translator|null $translator    Translator Service necessary for the installation
      */
     public function __construct(bool $verifyInstall = true, protected ?Translator $translator = null)
     {

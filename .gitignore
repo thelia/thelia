@@ -45,6 +45,7 @@ phpmyadmin
 composer.phar
 
 local/I18n/*.php
+local/I18n/symfony/
 .docker/mysql-data/*
 !.docker/mysql-data/.gitkeep
 local/session/
@@ -61,7 +62,6 @@ translations/
 .lighthouseci
 setup/audit/lighthouserc.yaml
 setup/audit/lighthouse-assert.*.json
-setup/audit/greenit.yaml
 ###> phpunit/phpunit ###
 /phpunit.xml
 .phpunit.result.cache

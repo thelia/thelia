@@ -17,6 +17,15 @@ on:
     branches: [ main ]
   # Required by a merge queue: it runs the checks on the queued merge commit.
   merge_group:
+  # A run by hand on a branch, with the other packages of the change mounted from
+  # their branch: same input as test.yml (.github/scripts/companions.sh).
+  workflow_dispatch:
+    inputs:
+      companions:
+        description: 'JSON array of {package, repo, branch, alias?, sha?} to mount from their branch (empty: none)'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -57,6 +66,12 @@ jobs:
             "thelia/email-default-template:dev-main as 1.99.0" \
             "thelia/pdf-default-template:dev-main as 1.99.0"
 
+      - name: Mount the companion branches
+        if: github.event_name == 'workflow_dispatch' && inputs.companions != ''
+        env:
+          COMPANIONS: ${{ inputs.companions }}
+        run: .github/scripts/companions.sh mount
+
       - name: Install Composer dependencies
         run: composer update --no-progress --prefer-dist --optimize-autoloader
 
@@ -70,10 +85,18 @@ jobs:
           echo "thelia/backoffice-default-twig-template -> $version ($reference)"
           case "$version" in dev-*|*-dev) ;; *) echo "::error::the theme resolved to $version, expected a development version"; exit 1 ;; esac
 
+      - name: Check that the companions under test are their branch tips
+        if: github.event_name == 'workflow_dispatch' && inputs.companions != ''
+        env:
+          COMPANIONS: ${{ inputs.companions }}
+        run: .github/scripts/companions.sh check
+
       - name: Prepare test env (builds the Propel models via App\Kernel)
         run: |
           printf 'DATABASE_HOST=127.0.0.1\nDATABASE_PORT=3306\nDATABASE_USER=root\nDATABASE_PASSWORD=root\nDATABASE_NAME=test\n' > .env.test.local
           php bin/test-prepare
 
       - name: PHPStan (level and paths come from phpstan-botwig.neon)
-        run: ./vendor/bin/phpstan analyse -c phpstan-botwig.neon --no-progress --error-format=github
+        # A run by hand prints the error table and its count, which a caller
+        # compares with a reference run; the other events keep the annotations.
+        run: ./vendor/bin/phpstan analyse -c phpstan-botwig.neon --no-progress --error-format=${{ github.event_name == 'workflow_dispatch' && 'table' || 'github' }}

@@ -25,6 +25,12 @@ class ModuleDeleteEvent extends ModuleEvent
 {
     protected bool $delete_data = false;
 
+    // Composer installed the module: the delete left its files in place, for `composer remove`.
+    protected bool $filesKeptForComposer = false;
+
+    // The Composer package of those files, null when it could not be read.
+    protected ?string $composerPackage = null;
+
     public function __construct(
         protected int $module_id,
         protected bool $assume_delete = false,
@@ -56,6 +62,24 @@ class ModuleDeleteEvent extends ModuleEvent
         $this->delete_data = $delete_data;
 
         return $this;
+    }
+
+    public function areFilesKeptForComposer(): bool
+    {
+        return $this->filesKeptForComposer;
+    }
+
+    public function keepFilesForComposer(?string $composerPackage): self
+    {
+        $this->filesKeptForComposer = true;
+        $this->composerPackage = $composerPackage;
+
+        return $this;
+    }
+
+    public function getComposerPackage(): ?string
+    {
+        return $this->composerPackage;
     }
 
     public function getAssumeDelete(): bool

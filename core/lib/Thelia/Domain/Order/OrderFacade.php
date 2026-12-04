@@ -19,7 +19,6 @@ use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Exception\PropelException;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
-use Thelia\Core\Event\ProductSaleElement\StockLevelChange;
 use Thelia\Core\Security\User\UserInterface;
 use Thelia\Domain\Catalog\Bundle\BundleComponentReader;
 use Thelia\Domain\Catalog\Bundle\BundleDecimal;
@@ -492,38 +491,25 @@ readonly class OrderFacade
     }
 
     /**
-     * Tells the listeners what the order did to the stock of each sale element it moved (the
-     * shared counter: the own stock of a sale unit is not a level of the sale element). One
-     * change per sale element, from what it was before the first line to what it is after the
-     * last. The order is placed whatever the listeners do: a failure is logged, not thrown.
+     * Tells the listeners what the order did to each stock it moved: the shared counter of a sale
+     * element, or the own stock of the sale unit (told on its own event). One change per stock,
+     * from what it was before the first line to what it is after the last. The order is placed
+     * whatever the listeners do: a failure is logged, not thrown.
      *
      * @param list<StockMovement> $stockMovements
      */
     private function announceStockChanges(EventDispatcherInterface $dispatcher, array $stockMovements): void
     {
-        /** @var array<int, StockLevelChange> $changes */
-        $changes = [];
-
-        foreach ($stockMovements as $movement) {
-            if ($movement->onSaleUnitStock()) {
-                continue;
-            }
-
-            $changes[$movement->productSaleElementsId] = new StockLevelChange(
-                $movement->productSaleElementsId,
-                isset($changes[$movement->productSaleElementsId]) ? $changes[$movement->productSaleElementsId]->previousQuantity : $movement->previousQuantity,
-                $movement->newQuantity,
-            );
-        }
+        $changes = StockMovement::foldIntoChanges($stockMovements);
 
         // Inside the transaction of a caller, once that one is over, and never when it is rolled back.
         if (null !== $this->stockLevelAnnouncer) {
-            $this->stockLevelAnnouncer->announceChanges(array_values($changes));
+            $this->stockLevelAnnouncer->announceChanges($changes);
 
             return;
         }
 
-        StockLevelAnnouncer::tell($dispatcher, array_values($changes));
+        StockLevelAnnouncer::tell($dispatcher, $changes);
     }
 
     /**

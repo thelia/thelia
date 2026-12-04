@@ -154,11 +154,11 @@ final readonly class AdjustStockAction implements OrderStatusActionInterface
     /**
      * @param list<OrderProduct> $lines
      *
-     * @return list<StockLevelChange> what went back to the shared counter of each sale element
+     * @return list<StockLevelChange> what went back to each stock: the sale unit's own, or the shared counter
      */
     private function putBack(array $lines, ?int $saleUnitId, ConnectionInterface $connection): array
     {
-        /** @var array<int, float> $putBack on the shared counter, by sale element id */
+        /** @var array<int, float> $putBack by sale element id */
         $putBack = [];
 
         foreach ($lines as $orderProduct) {
@@ -166,26 +166,14 @@ final readonly class AdjustStockAction implements OrderStatusActionInterface
             $quantity = (float) $orderProduct->getQuantity();
 
             $this->stockDecrementer->increment($productSaleElementsId, $quantity, $connection, $saleUnitId);
-
-            if (!$this->stockDecrementer->movesSaleUnitStock($saleUnitId, $productSaleElementsId)) {
-                $putBack[$productSaleElementsId] = ($putBack[$productSaleElementsId] ?? 0.0) + $quantity;
-            }
+            $putBack[$productSaleElementsId] = ($putBack[$productSaleElementsId] ?? 0.0) + $quantity;
         }
 
-        if ([] === $putBack || (null === $this->stockLevelAnnouncer && null === $this->dispatcher)) {
+        if (null === $this->stockLevelAnnouncer && null === $this->dispatcher) {
             return [];
         }
 
-        // Our own UPDATEs hold the rows: what is read now is what they left.
-        $statement = $connection->prepare('SELECT `id`, `quantity` FROM `product_sale_elements` WHERE `id` IN ('.implode(',', array_keys($putBack)).')');
-        $statement->execute();
-        $changes = [];
-
-        foreach ($statement->fetchAll(\PDO::FETCH_NUM) as [$id, $quantity]) {
-            $changes[] = new StockLevelChange((int) $id, (float) $quantity - $putBack[(int) $id], (float) $quantity);
-        }
-
-        return $changes;
+        return $this->stockDecrementer->levelsAfterPutBack($putBack, $connection, $saleUnitId);
     }
 
     /**
@@ -198,7 +186,7 @@ final readonly class AdjustStockAction implements OrderStatusActionInterface
      *
      * @param list<OrderProduct> $lines
      *
-     * @return list<StockLevelChange> what was taken from the shared counter of each sale element
+     * @return list<StockLevelChange> what was taken from each stock: the sale unit's own, or the shared counter
      */
     private function takeOut(OrderStatusActionContext $context, array $lines, ?int $saleUnitId, bool $checkAvailableStock, ConnectionInterface $connection): array
     {
@@ -218,18 +206,18 @@ final readonly class AdjustStockAction implements OrderStatusActionInterface
         }
 
         try {
-            $movements = $this->stockDecrementer->decrementAll($takes, !$checkAvailableStock, $connection, $saleUnitId);
+            $movementOfLine = $this->stockDecrementer->decrementAll($takes, !$checkAvailableStock, $connection, $saleUnitId);
         } catch (StockTakeRefusedException $shortage) {
             throw new TheliaProcessException($lines[$shortage->takeKey]->getProductSaleElementsRef().' : Not enough stock', previous: $shortage);
         }
 
-        /** @var array<int, StockLevelChange> $changes */
-        $changes = [];
+        /** @var list<StockMovement|null> $movements */
+        $movements = [];
         /** @var array<int, list<StockMovement|null>> $componentMovementsByPack */
         $componentMovementsByPack = [];
 
         foreach ($lines as $index => $orderProduct) {
-            $movement = $movements[$index] ?? null;
+            $movement = $movementOfLine[$index] ?? null;
 
             if (true === $movement?->preorder && 1 !== (int) $orderProduct->getIsPreorder()) {
                 $orderProduct->setIsPreorder(1)->setRestockDate($movement->restockDate)->save($connection);
@@ -239,13 +227,7 @@ final readonly class AdjustStockAction implements OrderStatusActionInterface
                 $componentMovementsByPack[(int) $orderProduct->getParent()][] = $movement;
             }
 
-            if (null !== $movement && !$movement->onSaleUnitStock()) {
-                $changes[$movement->productSaleElementsId] = new StockLevelChange(
-                    $movement->productSaleElementsId,
-                    $changes[$movement->productSaleElementsId]->previousQuantity ?? $movement->previousQuantity,
-                    $movement->newQuantity,
-                );
-            }
+            $movements[] = $movement;
         }
 
         // A pack is a preorder when one of its components is, and waits for the latest date.
@@ -261,6 +243,7 @@ final readonly class AdjustStockAction implements OrderStatusActionInterface
             }
         }
 
-        return array_values($changes);
+        // One change per stock, from before the first line to after the last.
+        return StockMovement::foldIntoChanges($movements);
     }
 }

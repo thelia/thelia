@@ -7,12 +7,31 @@ on:
     branches: [ main ]
   # Required by a merge queue: it runs the checks on the queued merge commit.
   merge_group:
+  # A run by hand on a branch, for a change that spans the core and other
+  # packages: `companions` names the branches of those packages (a theme, a
+  # module, a fork's included), mounted instead of their released versions by
+  # .github/scripts/companions.sh, which documents the format. `php` keeps one
+  # PHP version when the other two are not needed.
+  workflow_dispatch:
+    inputs:
+      companions:
+        description: 'JSON array of {package, repo, branch, alias?, sha?} to mount from their branch (empty: none)'
+        required: false
+        default: ''
+        type: string
+      php:
+        description: 'PHP version to test (all: the whole matrix)'
+        required: false
+        default: all
+        type: choice
+        options: [ all, '8.3', '8.4', '8.5' ]
 
 # A new push to a pull request makes its previous run pointless: cancel it and
 # give the runners back (the organisation shares a pool of concurrent jobs).
-# Runs on main are never cancelled.
+# Runs on main are never cancelled, nor is a run by hand replaced by another one
+# on the same commit.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || (github.event_name == 'workflow_dispatch' && github.run_id) || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -29,7 +48,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php: [ '8.3', '8.4', '8.5' ]
+        php: ${{ fromJSON((inputs.php == '8.3' || inputs.php == '8.4' || inputs.php == '8.5') && format('["{0}"]', inputs.php) || '["8.3", "8.4", "8.5"]') }}
         group: [ static, integration, api, http ]
         exclude:
           - { php: '8.4', group: static }
@@ -39,9 +58,10 @@ jobs:
           - { group: api, suites: api }
           - { group: http, suites: unit http-flexy http-backoffice }
     # A leaked DB transaction once kept a DDL test waiting on a metadata lock
-    # until the 6-hour runner limit. The longest group takes ~6 minutes;
-    # anything beyond this is a hang, fail fast.
-    timeout-minutes: 20
+    # until the 6-hour runner limit. The integration group (7,000 tests) now
+    # takes 10 to 20 minutes on a hosted runner; 35 leaves room for a slow
+    # runner and still stops a hang long before that limit.
+    timeout-minutes: 35
     env:
       PHP_CS_FIXER_IGNORE_ENV: 1
       # Without a token, Flex silently skips the thelia/thelia-recipes endpoint
@@ -90,6 +110,14 @@ jobs:
             "thelia/email-default-template:dev-main as 1.99.0" \
             "thelia/pdf-default-template:dev-main as 1.99.0"
 
+      - name: Mount the companion branches
+        # Run by hand only: the other packages of the change, each from its own
+        # branch. The input goes through the environment, never into the script.
+        if: github.event_name == 'workflow_dispatch' && inputs.companions != ''
+        env:
+          COMPANIONS: ${{ inputs.companions }}
+        run: .github/scripts/companions.sh mount
+
       - name: Locate the Composer download cache
         id: composer-cache
         run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
@@ -130,6 +158,12 @@ jobs:
             case "$version" in dev-*|*-dev) ;; *) echo "::error::thelia/$package resolved to $version, expected a development version"; exit 1 ;; esac
           done
 
+      - name: Check that the companions under test are their branch tips
+        if: github.event_name == 'workflow_dispatch' && inputs.companions != ''
+        env:
+          COMPANIONS: ${{ inputs.companions }}
+        run: .github/scripts/companions.sh check
+
       - name: Build the test database
         # The Twig lint and the test suites both need the Propel models, which are
         # generated against the test database.
@@ -144,12 +178,14 @@ jobs:
           php bin/console lint:yaml config/ --env=test --no-debug
           php bin/console lint:twig templates/frontOffice templates/email templates/pdf core/lib/Thelia/Resources/views --env=test --no-debug
 
+      # A run by hand reports both checks even when the first one fails: the
+      # caller compares each of them with a reference run.
       - name: Coding standard
-        if: matrix.group == 'static'
+        if: matrix.group == 'static' && (success() || github.event_name == 'workflow_dispatch')
         run: composer cs-diff
 
       - name: Static analysis
-        if: matrix.group == 'static'
+        if: matrix.group == 'static' && (success() || github.event_name == 'workflow_dispatch')
         run: composer phpstan
 
       - name: Restore the Sass and Tailwind binaries
@@ -206,6 +242,17 @@ jobs:
         with:
           name: junit-php${{ matrix.php }}-${{ matrix.group }}
           path: ${{ runner.temp }}/junit/*.xml
+          retention-days: 30
+          if-no-files-found: warn
+
+      - name: Keep the test log
+        # The warnings and deprecations the suites wrote: a run on a copy of the same tree
+        # can compare its own log with this one instead of replaying the suites of main.
+        if: ${{ !cancelled() && matrix.group != 'static' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-log-php${{ matrix.php }}-${{ matrix.group }}
+          path: var/log/test.log
           retention-days: 30
           if-no-files-found: warn
 
