@@ -16,6 +16,7 @@ namespace Thelia\Tests\Api\Front;
 
 use Propel\Runtime\Propel;
 use Thelia\Domain\Catalog\Quantity\QuantityConstraints;
+use Thelia\Domain\Catalog\Quantity\QuantityRule as CatalogQuantityRule;
 use Thelia\Domain\Catalog\Quantity\QuantityRuleResolver;
 use Thelia\Domain\Pricing\CatalogActivityProbe;
 use Thelia\Model\Customer;
@@ -129,6 +130,19 @@ final class ProductSaleElementsCustomerQuantityRulesApiTest extends ApiTestCase
         self::assertSame($short, $long, \sprintf('%d queries for 2 products, %d for 6.', $short, $long));
     }
 
+    public function testAPageOfCombinationsCostsTheSameQueriesWhateverItsLengthForACustomerWithoutRules(): void
+    {
+        $factory = $this->createFixtureFactory();
+        $customer = $factory->customer($factory->customerTitle());
+        $token = $this->authenticateAsCustomer($customer);
+
+        $this->queriesSpentReadingAPageOf(1, $customer, $token, assigned: false);
+        $short = $this->queriesSpentReadingAPageOf(2, $customer, $token, assigned: false);
+        $long = $this->queriesSpentReadingAPageOf(6, $customer, $token, assigned: false);
+
+        self::assertSame($short, $long, \sprintf('%d queries for 2 products, %d for 6.', $short, $long));
+    }
+
     public function testTheAdministrationWritesAndReadsWhatTheCombinationStoresNotWhatItInherits(): void
     {
         $factory = $this->createFixtureFactory();
@@ -205,12 +219,16 @@ final class ProductSaleElementsCustomerQuantityRulesApiTest extends ApiTestCase
      * A page of as many products, or of their combinations: each product has its default
      * combination and one more that a line of the rule of the customer targets.
      */
-    private function queriesSpentReadingAPageOf(int $length, Customer $customer, string $token, bool $products = false): int
+    private function queriesSpentReadingAPageOf(int $length, Customer $customer, string $token, bool $products = false, bool $assigned = true): int
     {
         $factory = $this->createFixtureFactory();
         $rule = (new QuantityRule())->setCode('page-'.uniqid())->setPriority(10)->setActive(1);
         $rule->save();
-        (new QuantityRuleAssignment())->setQuantityRuleId($rule->getId())->setCustomerId($customer->getId())->save();
+
+        if ($assigned) {
+            (new QuantityRuleAssignment())->setQuantityRuleId($rule->getId())->setCustomerId($customer->getId())->save();
+        }
+
         $category = $factory->category();
         $taxRule = $factory->taxRule();
         $currency = $factory->currency();
@@ -229,7 +247,7 @@ final class ProductSaleElementsCustomerQuantityRulesApiTest extends ApiTestCase
             $references[] = (string) $product->getDefaultSaleElements()->getRef();
             $references[] = (string) $pse->getRef();
             $expected[] = 12.0;
-            $expected[] = 24.0 + $written;
+            $expected[] = $assigned ? 24.0 + $written : (float) CatalogQuantityRule::ofCatalog($pse)->minQuantity;
         }
 
         $this->forget();
