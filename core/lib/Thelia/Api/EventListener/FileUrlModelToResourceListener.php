@@ -23,6 +23,8 @@ use Thelia\Core\Event\Document\DocumentEvent;
 use Thelia\Core\Event\Image\ImageEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\File\LocalizedFileModelInterface;
+use Thelia\Exception\ImageException;
+use Thelia\Log\Tlog;
 use Thelia\Model\ConfigQuery;
 
 class FileUrlModelToResourceListener implements EventSubscriberInterface
@@ -86,7 +88,17 @@ class FileUrlModelToResourceListener implements EventSubscriberInterface
         $event->setSourceFilepath($sourceFilePath);
         $event->setCacheSubdirectory($resource::getItemType());
 
-        $this->eventDispatcher->dispatch($event, $eventName);
+        // A stored file that is not an image (an empty upload, a truncated copy) is never
+        // published: the resource is given no address, as when the file is missing, instead of
+        // failing the whole payload. The image loop does the same.
+        try {
+            $this->eventDispatcher->dispatch($event, $eventName);
+        } catch (ImageException $exception) {
+            Tlog::getInstance()->addError(\sprintf('Failed to publish a %s image: %s', $resource::getItemType(), $exception->getMessage()));
+            $resource->setFileUrl(null);
+
+            return;
+        }
 
         $urlGetter = 'image' === $documentType ? 'getFileUrl' : 'getDocumentUrl';
         $resource->setFileUrl($event->{$urlGetter}());
