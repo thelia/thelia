@@ -145,7 +145,7 @@
             "allow-contrib": true,
             "require": "7.4.*",
             "endpoint": [
-                "https://api.github.com/repos/thelia/thelia-recipes/contents/index.json?ref=main",
+                "https://raw.githubusercontent.com/thelia/thelia-recipes/main/index.json",
                 "flex://defaults"
             ]
         }
