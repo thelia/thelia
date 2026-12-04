@@ -223,6 +223,7 @@ final class ProductSaleElementsApiTest extends ApiTestCase
         $factory = $this->createFixtureFactory();
         $product = $factory->product($factory->category(), $factory->taxRule(), $factory->currency());
         $pse = $factory->productSaleElement($product, ['ref' => 'PSE-BAD-RULES']);
+        $storedStep = $pse->getQuantityStep();
 
         $response = $this->jsonRequest('PATCH', '/api/admin/product_sale_elements/'.$pse->getId(), $payload, $token, 'merge-patch+json');
 
@@ -231,7 +232,7 @@ final class ProductSaleElementsApiTest extends ApiTestCase
         self::assertContains($property, array_column($violations, 'propertyPath'), (string) $response->getContent());
 
         $reloaded = ProductSaleElementsQuery::create()->findPk($pse->getId());
-        self::assertSame('1.000000', $reloaded->getQuantityStep());
+        self::assertSame($storedStep, $reloaded->getQuantityStep());
         self::assertSame(0, $reloaded->getQuantityDecimals());
         self::assertNull($reloaded->getUnitCode());
     }
