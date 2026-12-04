@@ -24,13 +24,19 @@ use Thelia\Api\EventListener\ProductPriceCurrencyListener;
 use Thelia\Api\Resource\FilterValue;
 use Thelia\Domain\Catalog\Product\VisitorPriceReader;
 use Thelia\Domain\Pricing\PriceVisibility\PriceVisibilityResolver;
+use Thelia\Domain\Taxation\TaxEngine\Calculator;
+use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorResolverTrait;
 use Thelia\Domain\Taxation\TaxEngine\TaxEngine;
+use Thelia\Domain\Taxation\TaxEngine\TaxType\FixAmountTaxType;
+use Thelia\Domain\Taxation\TaxEngine\TaxType\PricePercentTaxType;
 use Thelia\Model\Country;
 use Thelia\Model\Currency;
 use Thelia\Model\Product;
 use Thelia\Model\ProductQuery;
 use Thelia\Model\ProductSaleElementsQuery;
+use Thelia\Model\Tax;
 use Thelia\Model\TaxRule;
+use Thelia\Model\TaxRuleQuery;
 
 /**
  * Narrows a listing to a price interval, the one a buyer draws with the two handles of a
@@ -61,10 +67,14 @@ use Thelia\Model\TaxRule;
 final class PriceFilter implements TheliaFilterInterface, TheliaAggregatedFilterInterface, ResetInterface
 {
     use SelectedValuesTrait;
+    use TaxCalculatorResolverTrait;
 
     public const LOWER_BOUND = 1;
 
     public const UPPER_BOUND = 2;
+
+    /** The tax types that compute an amount without reading the product they tax. */
+    private const PRODUCT_INDEPENDENT_TAX_TYPES = [PricePercentTaxType::class, FixAmountTaxType::class];
 
     /** @var array<string, array<int, float|null>> displayed price of each product priced so far (null: none to show), per currency, country and customer */
     private array $catalogue = [];
@@ -259,12 +269,15 @@ final class PriceFilter implements TheliaFilterInterface, TheliaAggregatedFilter
      */
     private function computeDisplayedPrices(array $productIds, Currency $currency, Country $country): array
     {
-        $saleElements = ProductSaleElementsQuery::create()
+        // The tax rule of the product comes along with its default sale element, in one statement.
+        /** @var array<int, array{Id: int, ProductId: int, 'Product.TaxRuleId': int|null}> $rows */
+        $rows = ProductSaleElementsQuery::create()
             ->filterByIsDefault(true)
-            ->filterByProductId($productIds, Criteria::IN);
-
-        /** @var array<int, array{Id: int, ProductId: int}> $rows */
-        $rows = $saleElements->select(['Id', 'ProductId'])->find()->getData();
+            ->filterByProductId($productIds, Criteria::IN)
+            ->joinProduct()
+            ->select(['Id', 'ProductId', 'Product.TaxRuleId'])
+            ->find()
+            ->getData();
 
         if ($rows === []) {
             return [];
@@ -288,25 +301,115 @@ final class PriceFilter implements TheliaFilterInterface, TheliaAggregatedFilter
         }
 
         $displaysTaxedPrices = $this->visitorPriceReader->displaysTaxedPrices();
-        $displayed = [];
 
-        /** @var Product $product */
-        foreach (ProductQuery::create()
-            ->joinWithTaxRule(Criteria::LEFT_JOIN)
-            ->filterById(array_keys($untaxedByProduct), Criteria::IN)
-            ->find() as $product
-        ) {
-            $untaxed = $untaxedByProduct[(int) $product->getId()];
+        /** @var array<int, int|null> $taxRuleIdByProduct */
+        $taxRuleIdByProduct = [];
+
+        foreach ($rows as $row) {
+            $productId = (int) $row['ProductId'];
+
+            if (\array_key_exists($productId, $untaxedByProduct)) {
+                $taxRuleIdByProduct[$productId] = null === $row['Product.TaxRuleId'] ? null : (int) $row['Product.TaxRuleId'];
+            }
+        }
+
+        $taxRules = $displaysTaxedPrices ? $this->taxRulesOf($taxRuleIdByProduct) : [];
+        $calculatorByTaxRule = [];
+        $displayed = [];
+        $pricedOneByOne = [];
+        $pricedByTaxRule = [];
+
+        foreach ($taxRuleIdByProduct as $productId => $taxRuleId) {
+            $untaxed = $untaxedByProduct[$productId];
+            $taxRule = null === $taxRuleId ? null : ($taxRules[$taxRuleId] ?? null);
 
             // No tax rule means no tax, as on the product card; a group shown untaxed
             // prices is drawn its slider on them.
-            $taxed = $displaysTaxedPrices && $product->getTaxRule() instanceof TaxRule
-                ? (float) $product->getTaxedPrice($country, $untaxed)
-                : $untaxed;
+            if (!$taxRule instanceof TaxRule) {
+                $displayed[$productId] = round($untaxed, 2);
 
-            $displayed[(int) $product->getId()] = round($taxed, 2);
+                continue;
+            }
+
+            $calculator = $calculatorByTaxRule[$taxRuleId] ??= $this->productIndependentCalculator($taxRule, $country);
+
+            if (false === $calculator) {
+                $pricedOneByOne[] = $productId;
+
+                continue;
+            }
+
+            $pricedByTaxRule[$taxRuleId][$productId] = $untaxed;
+        }
+
+        foreach ($pricedByTaxRule as $taxRuleId => $untaxedOfRule) {
+            /** @var Calculator $calculator */
+            $calculator = $calculatorByTaxRule[$taxRuleId];
+
+            foreach ($calculator->getTaxedPrices($untaxedOfRule) as $productId => $taxed) {
+                $displayed[$productId] = round((float) $taxed, 2);
+            }
+        }
+
+        if ($pricedOneByOne !== []) {
+            /** @var Product $product */
+            foreach (ProductQuery::create()
+                ->joinWithTaxRule(Criteria::LEFT_JOIN)
+                ->filterById($pricedOneByOne, Criteria::IN)
+                ->find() as $product
+            ) {
+                $displayed[(int) $product->getId()] = round((float) $product->getTaxedPrice($country, $untaxedByProduct[(int) $product->getId()]), 2);
+            }
         }
 
         return $displayed;
+    }
+
+    /**
+     * @param array<int, int|null> $taxRuleIdByProduct
+     *
+     * @return array<int, TaxRule>
+     */
+    private function taxRulesOf(array $taxRuleIdByProduct): array
+    {
+        $taxRuleIds = array_values(array_unique(array_filter($taxRuleIdByProduct, static fn (?int $taxRuleId): bool => null !== $taxRuleId)));
+
+        if ($taxRuleIds === []) {
+            return [];
+        }
+
+        $taxRules = [];
+
+        /** @var TaxRule $taxRule */
+        foreach (TaxRuleQuery::create()->filterById($taxRuleIds, Criteria::IN)->find() as $taxRule) {
+            $taxRules[(int) $taxRule->getId()] = $taxRule;
+        }
+
+        return $taxRules;
+    }
+
+    /**
+     * One calculator for every product of a tax rule, when nothing in it reads the product: the
+     * calculator Thelia ships, and taxes that are a percentage or a fixed amount. It prices each
+     * of them as Product::getTaxedPrice() would, in one batch, without hydrating nine thousand
+     * products to hand each its own. A calculator a module supplies, or a tax that reads the product (a
+     * feature amount, a type a module adds), answers false: those products are priced one by one.
+     */
+    private function productIndependentCalculator(TaxRule $taxRule, Country $country): Calculator|false
+    {
+        $calculator = $this->createTaxCalculator();
+
+        if (!$calculator instanceof Calculator || Calculator::class !== $calculator::class) {
+            return false;
+        }
+
+        /** @var Tax $tax */
+        foreach ((new TaxRuleQuery())->getTaxCalculatorCollection($taxRule, $country) as $tax) {
+            if (!\in_array($tax->getTypeInstance()::class, self::PRODUCT_INDEPENDENT_TAX_TYPES, true)) {
+                return false;
+            }
+        }
+
+        return $calculator->loadTaxRuleWithoutProduct($taxRule, $country);
     }
 }

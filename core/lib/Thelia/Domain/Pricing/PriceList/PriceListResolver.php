@@ -292,7 +292,7 @@ final class PriceListResolver implements PriceListResolverInterface, ResetInterf
             return;
         }
 
-        $basePrices = $this->basePriceLoader->load(array_values($needed));
+        $basePrices = $this->basePriceLoader->load(array_values($needed), $currencyId);
 
         foreach ($needed as $pseId) {
             $this->catalogPrices[$currencyId][$pseId] = ($basePrices[$pseId] ?? null)?->in($currencyId);
