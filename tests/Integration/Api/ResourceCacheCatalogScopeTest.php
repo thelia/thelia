@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Api;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Clock\MockClock;
@@ -32,6 +33,7 @@ use Thelia\Domain\Catalog\Restriction\CatalogRestrictionRule;
 use Thelia\Domain\Catalog\Restriction\CatalogScopeProbe;
 use Thelia\Domain\Customer\Service\CustomerGroupResolver;
 use Thelia\Domain\Pricing\CatalogActivityProbe;
+use Thelia\Domain\Pricing\PriceList\PriceListTierPolicy;
 use Thelia\Domain\Pricing\PriceVisibility\PriceDisplayMode;
 use Thelia\Domain\Pricing\PricingActivityChecker;
 use Thelia\Domain\Sale\CurrentCustomerProvider;
@@ -325,6 +327,38 @@ final class ResourceCacheCatalogScopeTest extends IntegrationTestCase
         $this->warm();
         $list->delete($this->getPropelConnection());
         $this->assertComputedAgain('a list deleted');
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function settings(): iterable
+    {
+        yield 'the display of the prices' => [PriceDisplayMode::CONFIG_KEY, true];
+        yield 'the policy of the tiers of the price lists' => [PriceListTierPolicy::CONFIG_KEY, true];
+        yield 'a setting that prices nothing' => ['a_setting_that_prices_nothing', false];
+    }
+
+    #[DataProvider('settings')]
+    public function testAWriteToASettingThatPricesIsHeard(string $name, bool $heard): void
+    {
+        $this->warm();
+
+        ConfigQuery::write($name, 'lowest' === ConfigQuery::read($name) ? 'tier' : 'lowest');
+
+        if ($heard) {
+            $this->assertComputedAgain('the setting written');
+
+            return;
+        }
+
+        static::getContainer()->get(EventDispatcherInterface::class)->dispatch(
+            new TerminateEvent(static::getContainer()->get('kernel'), new Request(), new Response()),
+            KernelEvents::TERMINATE,
+        );
+        $this->probe();
+
+        self::assertSame(0, $this->computed, 'the entry is still in the cache');
     }
 
     /**

@@ -21,6 +21,7 @@ use Thelia\Domain\Pricing\EffectivePrice;
 use Thelia\Domain\Pricing\EffectivePriceCatalog;
 use Thelia\Domain\Pricing\PriceList\PriceListMatch;
 use Thelia\Domain\Pricing\PriceList\PriceListResolverInterface;
+use Thelia\Domain\Pricing\PriceList\PriceListTierPolicy;
 use Thelia\Domain\Pricing\Rule\Storage\BasePriceLoader;
 use Thelia\Domain\Pricing\Rule\Storage\BasePrices;
 use Thelia\Domain\SaleUnit\SaleUnitContext;
@@ -56,6 +57,9 @@ final class CustomerPriceContext implements CustomerPriceContextInterface, Reset
     /** @var array<string, array<int, ResolvedPrice|false>> per customer, group, currency and sale unit: the price, or false for "none" */
     private array $memo = [];
 
+    /** @var array<string, array<int, float|null>> the price a group pays before any rule, promotion or discount, per currency, group and sale unit (see referenceKeyOf()), then sale element, null when there is none: read once for the request */
+    private array $referencePrices = [];
+
     public function __construct(
         private readonly BasePriceLoader $basePriceLoader,
         private readonly CustomerGroupPriceLoader $customerGroupPriceLoader,
@@ -82,19 +86,22 @@ final class CustomerPriceContext implements CustomerPriceContextInterface, Reset
             return $this->resolveByChain($productSaleElementsIds, $currency, $customer);
         }
 
+        $policy = PriceListTierPolicy::fromShopConfiguration();
+        // A tier that stands alone needs nothing of the chain; one weighed against it or composed with it does.
         $chainIds = array_values(array_filter(
             $productSaleElementsIds,
-            static fn (int $pseId): bool => null === ($matches[$pseId] ?? null)?->untaxedPrice,
+            static fn (int $pseId): bool => PriceListTierPolicy::Tier !== $policy || null === ($matches[$pseId] ?? null)?->untaxedPrice,
         ));
         $chainPrices = $this->resolveByChain($chainIds, $currency, $customer);
         $groupId = $this->customerGroupResolver->groupIdOf($customer);
+        $referencePrices = PriceListTierPolicy::Lowest === $policy ? $this->referencePricesWhereTheChainMayWin($matches, $chainPrices, (int) $currency->getId(), $this->groupPricingOf($customer)[0]) : [];
         $prices = [];
 
         foreach ($productSaleElementsIds as $pseId) {
             $match = $matches[$pseId] ?? null;
 
             if (null !== $match && null !== $match->untaxedPrice) {
-                $prices[$pseId] = $this->priceListPrice($match, $groupId);
+                $prices[$pseId] = $this->priceOfTier($match, $policy, $chainPrices[$pseId] ?? null, $referencePrices[$pseId] ?? null, $groupId, $customer);
             } elseif (isset($chainPrices[$pseId])) {
                 $prices[$pseId] = null === $match ? $chainPrices[$pseId] : $chainPrices[$pseId]->closedBy($match->priceListId);
             }
@@ -198,6 +205,7 @@ final class CustomerPriceContext implements CustomerPriceContextInterface, Reset
     public function reset(): void
     {
         $this->memo = [];
+        $this->referencePrices = [];
     }
 
     /**
@@ -216,7 +224,95 @@ final class CustomerPriceContext implements CustomerPriceContextInterface, Reset
     }
 
     /**
-     * The price of a price list line: the price, with no promotion and no discount on top of it.
+     * The reference price, in the currency, of the sale elements whose chain price is not above their
+     * tier: the only ones for which the chain may beat the tier. It is what the group pays before any
+     * promotion or discount - the price it has of its own when it has one, the catalog price otherwise -
+     * remembered while the chain was resolved, so nothing is read again.
+     *
+     * @param array<int, PriceListMatch> $matches
+     * @param array<int, ResolvedPrice>  $chainPrices
+     *
+     * @return array<int, float|null>
+     */
+    private function referencePricesWhereTheChainMayWin(array $matches, array $chainPrices, int $currencyId, int $pricingGroupId): array
+    {
+        $referencePrices = [];
+
+        foreach ($matches as $pseId => $match) {
+            if (null !== $match->untaxedPrice && isset($chainPrices[$pseId]) && round($chainPrices[$pseId]->chargedPrice(), 6) <= round((float) $match->untaxedPrice, 6)) {
+                $referencePrices[$pseId] = $this->referencePrices[$this->referenceKeyOf($currencyId, $pricingGroupId)][$pseId] ?? null;
+            }
+        }
+
+        return $referencePrices;
+    }
+
+    /**
+     * The price of a tier under the shop policy, $chainPrice being what the customer would pay without it
+     * (null when the chain does not price the sale element) and $referencePrice what the group pays before any
+     * promotion or discount, in the currency (read only where the chain may beat the tier).
+     */
+    private function priceOfTier(PriceListMatch $match, PriceListTierPolicy $policy, ?ResolvedPrice $chainPrice, ?float $referencePrice, int $groupId, ?Customer $customer): ResolvedPrice
+    {
+        if (PriceListTierPolicy::Compose === $policy) {
+            return $this->composedPrice($match, $chainPrice, $groupId, $customer);
+        }
+
+        $tierPrice = $this->priceListPrice($match, $groupId);
+
+        if (PriceListTierPolicy::Tier === $policy || null === $chainPrice) {
+            return $tierPrice;
+        }
+
+        $withoutTier = $chainPrice->chargedPrice();
+
+        // The tier is the reference price: it yields only to a promotion or a discount that brings the
+        // chain under the price the group pays bare (its own price, the catalog price without one),
+        // never to that bare price.
+        if (null === $referencePrice || round($withoutTier, 6) >= round($referencePrice, 6)) {
+            return $tierPrice;
+        }
+
+        // The cheaper wins and a tie goes to the chain, so that a tier is retained only when it lowers the price.
+
+        return $tierPrice->untaxedPrice < $withoutTier ? $tierPrice : $chainPrice;
+    }
+
+    /**
+     * A tier in % comes off what the customer would pay before their discount, promotion included: the
+     * chain price already carries the discount, which is a factor, so the order does not matter. A tier
+     * in price replaces the catalog price: the discounts of the group and of the customer apply to it,
+     * the promotion does not.
+     */
+    private function composedPrice(PriceListMatch $match, ?ResolvedPrice $chainPrice, int $groupId, ?Customer $customer): ResolvedPrice
+    {
+        if (null !== $match->discountPercent && null !== $chainPrice) {
+            $price = $chainPrice->chargedPrice() * (1 - (float) $match->discountPercent / 100);
+            $groupRate = $chainPrice->customerGroupDiscountRate;
+            $customerRate = $chainPrice->customerDiscountRate;
+        } else {
+            [, $groupRate] = $this->groupPricingOf($customer);
+            $customerRate = $this->customerDiscountRate->rateOf($customer);
+            $price = (float) $match->untaxedPrice * (1 - $groupRate / 100) * (1 - $customerRate / 100);
+        }
+
+        return new ResolvedPrice(
+            $price,
+            $price,
+            false,
+            false,
+            ResolvedPrice::SOURCE_PRICE_LIST,
+            $groupId,
+            $groupRate,
+            $customerRate,
+            true,
+            $match->priceListId,
+            $match->tiers,
+        );
+    }
+
+    /**
+     * The price of a price list line as it stands: no promotion and no discount on top of it.
      */
     private function priceListPrice(PriceListMatch $match, int $groupId): ResolvedPrice
     {
@@ -274,10 +370,16 @@ final class CustomerPriceContext implements CustomerPriceContextInterface, Reset
         $customerRate = $this->customerDiscountRate->rateOf($customer);
 
         $basePrices = $this->basePriceLoader->load($productSaleElementsIds);
+
         $groupPrices = $groupsHavePrices
             ? $this->customerGroupPriceLoader->load($productSaleElementsIds, $groupId, $currency)
             : [];
         $effectivePrices = $this->effectivePriceCatalog->warm($productSaleElementsIds, $currency, $customer);
+
+        foreach ($productSaleElementsIds as $pseId) {
+            $pricedByGroup = !\in_array(($effectivePrices[$pseId] ?? null)?->source, [EffectivePrice::SOURCE_SALE_UNIT, EffectivePrice::SOURCE_BUNDLE], true);
+            $this->referencePrices[$this->referenceKeyOf($currencyId, $groupId)][$pseId] = ($pricedByGroup ? ($groupPrices[$pseId] ?? null)?->untaxedPrice : null) ?? ($basePrices[$pseId] ?? null)?->in($currencyId);
+        }
 
         $resolved = [];
 
@@ -435,6 +537,12 @@ final class CustomerPriceContext implements CustomerPriceContextInterface, Reset
             $candidate->customerGroupDiscountRate,
             0.0,
         );
+    }
+
+    private function referenceKeyOf(int $currencyId, int $groupId): string
+    {
+        // The sale unit decides whether the group's own price is the reference, so it is part of the key, as in keyOf().
+        return $currencyId.'|'.$groupId.'|'.($this->saleUnitContext?->getSaleUnit()?->getId() ?? 0);
     }
 
     private function keyOf(Currency $currency, ?Customer $customer, int $groupId): string

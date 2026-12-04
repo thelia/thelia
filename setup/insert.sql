@@ -157,7 +157,8 @@ INSERT INTO `config` (`id`, `name`, `value`, `secured`, `hidden`, `created_at`, 
 (146, 'replenishment_coverage_days', '30', 0, 0, NOW(), NOW()),
 (147, 'sales_forecast_mode', 'simple', 0, 0, NOW(), NOW()),
 (148, 'overstock_coverage_days', '180', 0, 0, NOW(), NOW()),
-(149, 'replenishment_default_lead_time_days', '7', 0, 0, NOW(), NOW())
+(149, 'replenishment_default_lead_time_days', '7', 0, 0, NOW(), NOW()),
+(150, 'price_list_tier_policy', 'lowest', 0, 0, NOW(), NOW())
 
 ;
 
@@ -2482,6 +2483,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (147, 'cs_CZ', 'Způsob prognózy prodejů pro doplnění: simple (průměr posledních dní) nebo seasonal (stejné období loni, upravené o vývoj), simple, pokud je neplatný', NULL, NULL, NULL),
     (148, 'cs_CZ', 'Počet dní předpokládaných prodejů, které smí zásoba pokrýt, než ji zpráva o nadměrných zásobách uvede (180, pokud je neplatný)', NULL, NULL, NULL),
     (149, 'cs_CZ', 'Dodací lhůta ve dnech počítaná pro položku, když ji nemá ani její vazba na dodavatele, ani dodavatel, 0 pro dodání ve stejný den (7, pokud je neplatná)', NULL, NULL, NULL),
+    (150, 'cs_CZ', NULL, NULL, NULL, NULL),
     (1, 'de_DE', 'Verfügbaren Lagerbestand prüfen (1) oder ignorieren (0) beim Anzeigen und Änderung der bestellte Menge', NULL, NULL, NULL),
     (2, 'de_DE', 'Name der aktiven Front Office Template', NULL, NULL, NULL),
     (3, 'de_DE', 'Name der aktiven Back Office Template', NULL, NULL, NULL),
@@ -2607,6 +2609,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (147, 'de_DE', 'Methode der Verkaufsprognose für die Nachbestellung: simple (Durchschnitt der letzten Tage) oder seasonal (gleicher Zeitraum im Vorjahr, um den Trend korrigiert), simple, wenn ungültig', NULL, NULL, NULL),
     (148, 'de_DE', 'Anzahl der prognostizierten Verkaufstage, die ein Bestand abdecken darf, bevor ihn der Überbestandsbericht auflistet (180, wenn ungültig)', NULL, NULL, NULL),
     (149, 'de_DE', 'Lieferzeit in Tagen für einen Artikel, wenn weder seine Lieferantenzuordnung noch sein Lieferant eine hat, 0 für eine Lieferung am selben Tag (7, wenn ungültig)', NULL, NULL, NULL),
+    (150, 'de_DE', NULL, NULL, NULL, NULL),
     (1, 'en_US', 'Check available product stock (1) or ignore it (0) when displaying and changing ordered quantity', NULL, NULL, NULL),
     (2, 'en_US', 'Name of the active front-office template', NULL, NULL, NULL),
     (3, 'en_US', 'Name of the active back-office template', NULL, NULL, NULL),
@@ -2732,6 +2735,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (147, 'en_US', 'How the replenishment forecasts the sales: simple (the average of the last days) or seasonal (the same period a year earlier, scaled by the trend), simple when invalid', NULL, NULL, NULL),
     (148, 'en_US', 'Days of forecast sales a stock may cover before the overstock report lists it (180 when invalid)', NULL, NULL, NULL),
     (149, 'en_US', 'Lead time in days counted for an article when neither its supplier link nor its supplier has one, 0 for a delivery the same day (7 when invalid)', NULL, NULL, NULL),
+    (150, 'en_US', 'How a quantity tier of a price list meets the promotion and the discounts: lowest (the lowest price wins), tier (the tier is final) or compose (the tier applies on top of them)', NULL, NULL, NULL),
     (1, 'es_ES', 'Comprobar disponibilidad de stock de producto (1) o ignorar (0) cuando se muestra o cambia cantidad en pedido', NULL, NULL, NULL),
     (2, 'es_ES', 'Nombre de la plantilla activa de recepción', NULL, NULL, NULL),
     (3, 'es_ES', 'Nombe de la plantilla del administrador activo', NULL, NULL, NULL),
@@ -2857,6 +2861,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (147, 'es_ES', 'Método de previsión de ventas del reaprovisionamiento: simple (media de los últimos días) o seasonal (mismo periodo del año anterior, corregido por la tendencia), simple si no es válido', NULL, NULL, NULL),
     (148, 'es_ES', 'Días de ventas previstas que un stock puede cubrir antes de que el informe de sobrestock lo incluya (180 si no es válido)', NULL, NULL, NULL),
     (149, 'es_ES', 'Plazo de entrega en días que se cuenta para un artículo cuando ni su vínculo con el proveedor ni su proveedor tienen uno, 0 para una entrega el mismo día (7 si no es válido)', NULL, NULL, NULL),
+    (150, 'es_ES', NULL, NULL, NULL, NULL),
     (1, 'fr_FR', 'Vérifier la présence de produits en stock (1) ou l\'ignorer (0) lors de l\'affichage et la modification des quantités commandées', NULL, NULL, NULL),
     (2, 'fr_FR', 'Nom du modèle de front-office actif', NULL, NULL, NULL),
     (3, 'fr_FR', 'Nom du modèle de back-office actif', NULL, NULL, NULL),
@@ -2982,6 +2987,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (147, 'fr_FR', 'Méthode de prévision des ventes du réapprovisionnement : simple (moyenne des derniers jours) ou seasonal (même période l\'an dernier, corrigée de l\'évolution), simple si invalide', NULL, NULL, NULL),
     (148, 'fr_FR', 'Nombre de jours de ventes prévues qu\'un stock peut couvrir avant d\'être listé par le rapport de surstock (180 si invalide)', NULL, NULL, NULL),
     (149, 'fr_FR', 'Délai en jours compté pour un article quand ni son rattachement fournisseur ni son fournisseur n\'en ont, 0 pour une livraison le jour même (7 si invalide)', NULL, NULL, NULL),
+    (150, 'fr_FR', 'Comment un palier de quantité d\'une liste de prix se combine avec la promotion et les remises : lowest (le prix le plus bas gagne), tier (le palier prime) ou compose (le palier s\'y ajoute)', NULL, NULL, NULL),
     (1, 'it_IT', NULL, NULL, NULL, NULL),
     (2, 'it_IT', NULL, NULL, NULL, NULL),
     (3, 'it_IT', NULL, NULL, NULL, NULL),
@@ -3107,6 +3113,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (147, 'it_IT', 'Metodo di previsione delle vendite del riassortimento: simple (media degli ultimi giorni) o seasonal (stesso periodo dell\'anno precedente, corretto dalla tendenza), simple se non valido', NULL, NULL, NULL),
     (148, 'it_IT', 'Giorni di vendite previste che una scorta può coprire prima di essere elencata dal rapporto sulle eccedenze (180 se non valido)', NULL, NULL, NULL),
     (149, 'it_IT', 'Tempo di consegna in giorni contato per un articolo quando né il suo collegamento al fornitore né il suo fornitore ne hanno uno, 0 per una consegna in giornata (7 se non valido)', NULL, NULL, NULL),
+    (150, 'it_IT', NULL, NULL, NULL, NULL),
     (1, 'nl_NL', NULL, NULL, NULL, NULL),
     (2, 'nl_NL', NULL, NULL, NULL, NULL),
     (3, 'nl_NL', NULL, NULL, NULL, NULL),
@@ -3232,6 +3239,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (147, 'nl_NL', 'Methode van de verkoopprognose voor aanvulling: simple (gemiddelde van de laatste dagen) of seasonal (dezelfde periode vorig jaar, gecorrigeerd met de trend), simple indien ongeldig', NULL, NULL, NULL),
     (148, 'nl_NL', 'Aantal dagen verwachte verkoop dat een voorraad mag dekken voordat het overvoorraadrapport hem vermeldt (180 indien ongeldig)', NULL, NULL, NULL),
     (149, 'nl_NL', 'Levertijd in dagen voor een artikel wanneer noch de leverancierskoppeling noch de leverancier er een heeft, 0 voor levering op dezelfde dag (7 indien ongeldig)', NULL, NULL, NULL),
+    (150, 'nl_NL', NULL, NULL, NULL, NULL),
     (1, 'ru_RU', 'Проверять доступный запас товара (1) или игнорировать его (0) при отображении и изменении количества в заказе', NULL, NULL, NULL),
     (2, 'ru_RU', 'Имя активного шаблона магазина', NULL, NULL, NULL),
     (3, 'ru_RU', 'Имя активного шаблона админки', NULL, NULL, NULL),
@@ -3356,7 +3364,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (146, 'ru_RU', 'Число дней продаж, которые заказ на пополнение покрывает после поставки (30, если значение недопустимо)', NULL, NULL, NULL),
     (147, 'ru_RU', 'Метод прогноза продаж для пополнения: simple (среднее за последние дни) или seasonal (тот же период прошлого года с поправкой на динамику), simple, если значение недопустимо', NULL, NULL, NULL),
     (148, 'ru_RU', 'Число дней прогнозных продаж, которое может покрывать запас, прежде чем его укажет отчёт об избытке запасов (180, если значение недопустимо)', NULL, NULL, NULL),
-    (149, 'ru_RU', 'Срок поставки в днях для товара, если он не указан ни в привязке к поставщику, ни у поставщика; 0 означает поставку в тот же день (7, если значение недопустимо)', NULL, NULL, NULL)
+    (149, 'ru_RU', 'Срок поставки в днях для товара, если он не указан ни в привязке к поставщику, ни у поставщика; 0 означает поставку в тот же день (7, если значение недопустимо)', NULL, NULL, NULL),
+    (150, 'ru_RU', NULL, NULL, NULL, NULL)
 ;
 
 -- Insert I18n front hooks
