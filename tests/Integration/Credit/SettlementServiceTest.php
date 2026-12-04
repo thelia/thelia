@@ -216,6 +216,132 @@ final class SettlementServiceTest extends CreditTestCase
         self::assertSame('300.000000', $this->calculator()->outstandingWithoutMemo((int) $customer->getId()));
     }
 
+    public function testAReplacementCancelsTheOriginalLinksToItAndTheOutstandingFollowsTheNewAmount(): void
+    {
+        $customer = $this->customer();
+        $order = $this->orderOf($customer, '800');
+        $recorder = $this->fixtures->admin(['login' => 'recorder']);
+        $editor = $this->fixtures->admin(['login' => 'editor']);
+        $original = $this->service()->record($order, '300', new \DateTimeImmutable('2026-06-10'), 'transfer', 'VIR-1', null, $recorder);
+
+        $replacement = $this->service()->replace($original, 'Typed 300 instead of 350', '350', new \DateTimeImmutable('2026-06-11'), ' Cheque ', ' CHQ-2 ', '<b>corrected</b>', $editor);
+
+        $old = OrderSettlementQuery::create()->findPk($original->getId());
+        self::assertSame('300.000000', $old->getAmount(), 'The old value stays on the cancelled line.');
+        self::assertNotNull($old->getCancelledAt());
+        self::assertSame($editor->getId(), $old->getCancelledByAdminId());
+        self::assertSame('Typed 300 instead of 350', $old->getCancelReason());
+        self::assertNull($old->getReplacesSettlementId());
+
+        $new = OrderSettlementQuery::create()->findPk($replacement->getId());
+        self::assertSame($original->getId(), $new->getReplacesSettlementId(), 'The new settlement is linked to the one it replaces.');
+        self::assertSame('350.000000', $new->getAmount());
+        self::assertSame('2026-06-11', $new->getPaidAt('Y-m-d'));
+        self::assertSame('Cheque', $new->getMethod());
+        self::assertSame('CHQ-2', $new->getReference());
+        self::assertSame('corrected', $new->getNote());
+        self::assertSame('editor', $new->getAdminLogin());
+        self::assertNull($new->getCancelledAt());
+        self::assertSame($order->getId(), $new->getOrderId());
+
+        self::assertSame(2, OrderSettlementQuery::create()->filterByOrderId($order->getId())->count(), 'Nothing is deleted.');
+        self::assertSame('450.000000', $this->calculator()->balanceOfOrder((int) $order->getId()));
+        self::assertSame('450.000000', $this->calculator()->outstandingWithoutMemo((int) $customer->getId()));
+        self::assertSame($original->getId(), $this->heard[TheliaEvents::CREDIT_SETTLEMENT_CANCEL]->getSettlement()->getId());
+        self::assertSame($replacement->getId(), $this->heard[TheliaEvents::CREDIT_SETTLEMENT_RECORD]->getSettlement()->getId());
+    }
+
+    public function testAReplacementMayTakeTheWholeBalanceThatTheOriginalHeld(): void
+    {
+        $order = $this->orderOf($this->customer(), '800');
+        $admin = $this->fixtures->admin();
+        $original = $this->service()->record($order, '300', new \DateTimeImmutable('2026-06-10'), 'transfer', null, null, $admin);
+
+        $this->service()->replace($original, 'Whole amount received', '800', new \DateTimeImmutable('2026-06-11'), 'transfer', null, null, $admin);
+
+        self::assertSame('0.000000', $this->calculator()->balanceOfOrder((int) $order->getId()));
+        self::assertSame(OrderStatus::CODE_PAID, $this->statusCodeOf($order), 'A replacement that brings the balance to zero pays the order, as an entry does.');
+    }
+
+    public function testAReplacementAboveTheBalanceIsRefusedAndTheOriginalStaysAsItWas(): void
+    {
+        $customer = $this->customer();
+        $order = $this->orderOf($customer, '800');
+        $admin = $this->fixtures->admin();
+        $original = $this->service()->record($order, '300', new \DateTimeImmutable('2026-06-10'), 'transfer', null, null, $admin);
+
+        try {
+            $this->service()->replace($original, 'Too much', '800.01', new \DateTimeImmutable('2026-06-11'), 'transfer', null, null, $admin);
+            self::fail('A replacement above what the order owes is refused.');
+        } catch (InvalidSettlementException) {
+        }
+
+        self::assertNull(OrderSettlementQuery::create()->findPk($original->getId())->getCancelledAt(), 'The refusal rolls the cancellation back.');
+        self::assertSame(1, OrderSettlementQuery::create()->filterByOrderId($order->getId())->count());
+        self::assertSame('500.000000', $this->calculator()->outstandingWithoutMemo((int) $customer->getId()));
+    }
+
+    public function testAReplacementNeedsItsReasonAndAPositiveAmount(): void
+    {
+        $order = $this->orderOf($this->customer(), '800');
+        $admin = $this->fixtures->admin();
+        $original = $this->service()->record($order, '300', new \DateTimeImmutable('2026-06-10'), 'transfer', null, null, $admin);
+
+        foreach ([[' <i></i> ', '100'], ['Typo', '0'], ['Typo', '-1'], ['Typo', 'abc']] as [$reason, $amount]) {
+            try {
+                $this->service()->replace($original, $reason, $amount, new \DateTimeImmutable('2026-06-11'), 'transfer', null, null, $admin);
+                self::fail('Refused: reason "'.$reason.'", amount "'.$amount.'".');
+            } catch (InvalidSettlementException) {
+            }
+        }
+        try {
+            $this->service()->replace($original, 'Typo', '100', new \DateTimeImmutable('2026-06-11'), ' ', null, null, $admin);
+            self::fail('A replacement needs its method.');
+        } catch (InvalidSettlementException) {
+        }
+
+        self::assertNull(OrderSettlementQuery::create()->findPk($original->getId())->getCancelledAt());
+        self::assertSame(1, OrderSettlementQuery::create()->filterByOrderId($order->getId())->count());
+    }
+
+    public function testACancelledSettlementCannotBeReplacedAndASettlementIsReplacedOnce(): void
+    {
+        $order = $this->orderOf($this->customer(), '800');
+        $admin = $this->fixtures->admin();
+        $cancelled = $this->service()->record($order, '100', new \DateTimeImmutable('2026-06-10'), 'transfer', null, null, $admin);
+        $this->service()->cancel($cancelled, 'Mistake', $admin);
+        $replaced = $this->service()->record($order, '200', new \DateTimeImmutable('2026-06-10'), 'transfer', null, null, $admin);
+        $this->service()->replace($replaced, 'First change', '250', new \DateTimeImmutable('2026-06-11'), 'transfer', null, null, $admin);
+
+        foreach ([$cancelled, $replaced] as $settlement) {
+            try {
+                $this->service()->replace($settlement, 'Second change', '10', new \DateTimeImmutable('2026-06-12'), 'transfer', null, null, $admin);
+                self::fail('A settlement already cancelled is not replaced.');
+            } catch (InvalidSettlementException) {
+            }
+        }
+
+        self::assertSame(1, OrderSettlementQuery::create()->filterByReplacesSettlementId($replaced->getId())->count(), 'Never two replacements of the same settlement.');
+        self::assertSame(0, OrderSettlementQuery::create()->filterByReplacesSettlementId($cancelled->getId())->count());
+    }
+
+    public function testASettlementOfAClosedOrderCannotBeReplaced(): void
+    {
+        $order = $this->orderOf($this->customer(), '800');
+        $admin = $this->fixtures->admin();
+        $original = $this->service()->record($order, '300', new \DateTimeImmutable('2026-06-10'), 'transfer', null, null, $admin);
+        $order->setStatusId(OrderStatusQuery::create()->findOneByCode(OrderStatus::CODE_CANCELED)->getId())->save($this->getPropelConnection());
+
+        $this->expectException(InvalidSettlementException::class);
+        $this->service()->replace($original, 'Too late', '100', new \DateTimeImmutable('2026-06-11'), 'transfer', null, null, $admin);
+    }
+
+    public function testAnUnknownSettlementCannotBeReplaced(): void
+    {
+        $this->expectException(InvalidSettlementException::class);
+        $this->service()->replace(2_000_000_000, 'Nothing', '10', new \DateTimeImmutable('2026-06-11'), 'transfer', null, null, $this->fixtures->admin());
+    }
+
     private function statusCodeOf(Order $order): string
     {
         return (string) OrderStatusQuery::create()->findPk(OrderQuery::create()->filterById($order->getId())->findOne()->getStatusId())->getCode();
