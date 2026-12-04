@@ -38,6 +38,7 @@ trait PriceListFixtures
         ?\DateTimeInterface $startsAt = null,
         ?\DateTimeInterface $endsAt = null,
         bool $active = true,
+        bool $forEveryone = false,
     ): PriceList {
         $list = (new PriceList())
             ->setCode($code ?? 'LIST-'.(++$this->priceListSequence).'-'.bin2hex(random_bytes(3)))
@@ -46,7 +47,8 @@ trait PriceListFixtures
             ->setExclusive($exclusive ? 1 : 0)
             ->setStartsAt($startsAt)
             ->setEndsAt($endsAt)
-            ->setActive($active ? 1 : 0);
+            ->setActive($active ? 1 : 0)
+            ->setForEveryone($forEveryone ? 1 : 0);
         $list->save($this->getPropelConnection());
 
         return $list;
