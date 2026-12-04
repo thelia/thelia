@@ -3371,6 +3371,7 @@
     <column defaultValue="0" name="include_documents" required="true" type="TINYINT" />
     <column name="range_start" type="TIMESTAMP" />
     <column name="range_end" type="TIMESTAMP" />
+    <column defaultValue="NULL" description="the filters of the screen the export was launched from, as JSON, NULL for an export launched without any" name="filters" type="LONGVARCHAR" />
     <column defaultValue="0" description="the rows written so far" name="processed_rows" required="true" type="INTEGER" />
     <column description="where the finished file is, on the server" name="file_path" size="255" type="VARCHAR" />
     <column description="the name the file is downloaded under" name="file_name" size="255" type="VARCHAR" />

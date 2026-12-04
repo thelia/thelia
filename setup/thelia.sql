@@ -6600,6 +6600,7 @@ CREATE TABLE `export_job`
     `include_documents` TINYINT DEFAULT 0 NOT NULL,
     `range_start` DATETIME,
     `range_end` DATETIME,
+    `filters` TEXT COMMENT 'the filters of the screen the export was launched from, as JSON, NULL for an export launched without any',
     `processed_rows` INTEGER DEFAULT 0 NOT NULL COMMENT 'the rows written so far',
     `file_path` VARCHAR(255) COMMENT 'where the finished file is, on the server',
     `file_name` VARCHAR(255) COMMENT 'the name the file is downloaded under',
