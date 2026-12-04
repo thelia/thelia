@@ -118,8 +118,8 @@ readonly class OrderFacade
         private ?StockLevelAnnouncer $stockLevelAnnouncer = null,
         private ?CompanyPlacementGuard $companyPlacement = null,
         private ?CompanyBillingAddressImposer $companyBillingAddress = null,
-        private ?OrderApprovalPlacement $approvalPlacement = null,
         private ?CreditPlacementGuard $creditPlacement = null,
+        private ?OrderApprovalPlacement $approvalPlacement = null,
     ) {
         // A facade built without them sells as a shop that does not reserve its stock.
         $this->sellableStock = $sellableStock ?? new SellableStock(new NoReservedQuantity(), new SaleUnitAvailableStock($saleUnitContext, $saleUnitStockResolver));
