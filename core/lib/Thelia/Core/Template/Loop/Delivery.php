@@ -23,6 +23,7 @@ use Thelia\Core\Template\Loop\Argument\ArgumentCollection;
 use Thelia\Domain\Addressing\Service\AddressAccess;
 use Thelia\Domain\Shipping\ProductRule\CartShippingRules;
 use Thelia\Domain\Shipping\ProductRule\ProductShippingRuleQuoter;
+use Thelia\Domain\TradeTerms\TradeTermsModuleFilter;
 use Thelia\Model\AddressQuery;
 use Thelia\Model\AreaDeliveryModuleQuery;
 use Thelia\Model\Cart;
@@ -54,6 +55,7 @@ class Delivery extends BaseSpecificModule
         protected readonly ?CartShippingRules $cartShippingRules = null,
         protected readonly ?ProductShippingRuleQuoter $productShippingRuleQuoter = null,
         protected readonly ?AddressAccess $addressAccess = null,
+        protected readonly ?TradeTermsModuleFilter $tradeTermsModuleFilter = null,
     ) {
     }
 
@@ -117,6 +119,11 @@ class Delivery extends BaseSpecificModule
 
             // A carrier a product of the cart refuses is not offered for it.
             if ($this->cartShippingRules?->for($cart)->excludes((int) $deliveryModule->getId())) {
+                continue;
+            }
+
+            // A carrier the trade terms of the customer close is not offered to them.
+            if (false === $this->tradeTermsModuleFilter?->isDeliveryModuleAllowed((int) $deliveryModule->getId(), $cart->getCustomer())) {
                 continue;
             }
 

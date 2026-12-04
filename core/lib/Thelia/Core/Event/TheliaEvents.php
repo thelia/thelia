@@ -204,6 +204,28 @@ final class TheliaEvents
 
     // -- END COMPANY EVENTS ---------------------------------------------------------
 
+    // -- CREDIT EVENTS -----------------------------------------------
+
+    /** Sent once a customer is blocked from paying on account ({@see \Thelia\Domain\Credit\Event\CreditAccountEvent}), after the write. */
+    public const CREDIT_ACCOUNT_BLOCK = 'action.credit.account.block';
+
+    /** Sent once a customer blocked from paying on account is unblocked. */
+    public const CREDIT_ACCOUNT_UNBLOCK = 'action.credit.account.unblock';
+
+    /** Sent once a one-off overrun of the credit limit is granted to a customer, until a date. */
+    public const CREDIT_ACCOUNT_OVERRIDE_GRANT = 'action.credit.account.overrideGrant';
+
+    /** Sent once the one-off overrun of a customer is withdrawn before its date. */
+    public const CREDIT_ACCOUNT_OVERRIDE_REVOKE = 'action.credit.account.overrideRevoke';
+
+    /** Sent once a settlement of an order is recorded ({@see \Thelia\Domain\Credit\Event\SettlementEvent}), after its transaction. */
+    public const CREDIT_SETTLEMENT_RECORD = 'action.credit.settlement.record';
+
+    /** Sent once a settlement of an order is cancelled, on the same terms. */
+    public const CREDIT_SETTLEMENT_CANCEL = 'action.credit.settlement.cancel';
+
+    // -- END CREDIT EVENTS ---------------------------------------------------------
+
     // -- FOLDER EVENTS -----------------------------------------------
 
     public const FOLDER_CREATE = 'action.createFolder';

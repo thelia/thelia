@@ -271,7 +271,7 @@ final class OrderSpendingLimitStepTest extends OrderCompanyTestCase
             $this->getService(CheckoutProgressionService::class)->providersInTunnelOrder(),
         );
 
-        self::assertSame(['cart', 'delivery', 'company.spending_limit', 'payment', 'confirmation'], $codes);
+        self::assertSame(['cart', 'delivery', 'company.spending_limit', 'credit.on_account', 'payment', 'confirmation'], $codes);
         self::assertInstanceOf(CheckoutStepViolationCollectorInterface::class, $this->provider());
     }
 

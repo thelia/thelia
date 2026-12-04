@@ -140,7 +140,8 @@ INSERT INTO `config` (`id`, `name`, `value`, `secured`, `hidden`, `created_at`, 
 (129, 'subscription_retry_attempts', '3', 0, 0, NOW(), NOW()),
 (130, 'subscription_retry_interval_days', '2', 0, 0, NOW(), NOW()),
 (131, 'customer_dormant_after_days', '180', 0, 0, NOW(), NOW()),
-(132, 'pdf_preparation_file', 'preparation', 0, 0, NOW(), NOW())
+(132, 'pdf_preparation_file', 'preparation', 0, 0, NOW(), NOW()),
+(133, 'credit_outstanding_includes_unshipped', '1', 0, 0, NOW(), NOW())
 
 ;
 
@@ -2296,7 +2297,8 @@ INSERT INTO resource (`id`, `code`, `created_at`, `updated_at`) VALUES
 (70, 'admin.pricing', NOW(), NOW()),
 (71, 'admin.subscription', NOW(), NOW()),
 (72, 'admin.company', NOW(), NOW()),
-(73, 'admin.order.payment-refund', NOW(), NOW())
+(73, 'admin.order.payment-refund', NOW(), NOW()),
+(74, 'admin.customer.credit', NOW(), NOW())
 ;
 
 INSERT INTO `message` (`id`, `name`, `secured`, `text_layout_file_name`, `text_template_file_name`, `html_layout_file_name`, `html_template_file_name`, `created_at`, `updated_at`) VALUES
@@ -2432,7 +2434,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (129, '{{ locale }}', {{ intl('Number of declined charges of an installment after which a subscription is suspended (3 when invalid)', locale) }}, NULL, NULL, NULL),
     (130, '{{ locale }}', {{ intl('Days between two charges of a declined installment of a subscription (2 when invalid)', locale) }}, NULL, NULL, NULL),
     (131, '{{ locale }}', {{ intl('Days without an order after which a customer is dormant in the customer reports (180 when invalid)', locale) }}, NULL, NULL, NULL),
-    (132, '{{ locale }}', {{ intl('Name of the picking slip view in the current PDF template (without extension)', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
+    (132, '{{ locale }}', {{ intl('Name of the picking slip view in the current PDF template (without extension)', locale) }}, NULL, NULL, NULL),
+    (133, '{{ locale }}', {{ intl('Whether an order not invoiced nor shipped yet counts in the outstanding of a customer (1 = yes, 0 = no)', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
 
 {% endfor %}
 ;
@@ -4189,7 +4192,8 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (70, '{{ locale }}', {{ intl('Pricing', locale) }}, NULL, NULL, NULL),
     (71, '{{ locale }}', {{ intl('Subscriptions', locale) }}, NULL, NULL, NULL),
     (72, '{{ locale }}', {{ intl('Companies', locale) }}, NULL, NULL, NULL),
-    (73, '{{ locale }}', {{ intl('Order payment refund', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
+    (73, '{{ locale }}', {{ intl('Order payment refund', locale) }}, NULL, NULL, NULL),
+    (74, '{{ locale }}', {{ intl('Customer credit', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
 
 {% endfor %}
 ;

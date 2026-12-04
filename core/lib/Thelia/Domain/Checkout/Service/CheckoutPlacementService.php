@@ -29,6 +29,8 @@ use Thelia\Domain\Checkout\Exception\DeliverySlotFullException;
 use Thelia\Domain\Checkout\Exception\UnknownConsentException;
 use Thelia\Domain\Company\Checkout\CompanySpendingStepProvider;
 use Thelia\Domain\Company\Checkout\Exception\CompanyOrderRefusedException;
+use Thelia\Domain\Credit\Checkout\Exception\CreditOrderRefusedException;
+use Thelia\Domain\Credit\Checkout\OnAccountCreditStepProvider;
 use Thelia\Domain\Order\Exception\CartAlreadyOrderedException;
 use Thelia\Model\CheckoutStep;
 use Thelia\Model\Order;
@@ -173,6 +175,10 @@ final readonly class CheckoutPlacementService
                 // judged again once it was written, on what the buyer's other orders had used up
                 // meanwhile, and rolled back. Answered like every other refusal.
                 throw new CheckoutRefusedException([CheckoutViolation::fromRefusal(CompanySpendingStepProvider::CODE, $refused)], previous: $refused);
+            } catch (CreditOrderRefusedException $refused) {
+                // Judged against the credit of the buyer once the order was written, under the lock
+                // of their account, on what their other orders had used up meanwhile; rolled back.
+                throw new CheckoutRefusedException([CheckoutViolation::fromRefusal(OnAccountCreditStepProvider::CODE, $refused)], previous: $refused);
             } catch (CartAlreadyOrderedException $race) {
                 // Another node wrote the order between the re-read above and the insert:
                 // the lock this request holds is local to the server it runs on, and the

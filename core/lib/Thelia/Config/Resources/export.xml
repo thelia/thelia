@@ -182,6 +182,21 @@
             </export_descriptive>
         </export>
 
+        <export id="thelia.export.due_payments" class="Thelia\Domain\DataTransfer\Export\Type\DuePaymentsExport" category_id="thelia.export.orders">
+            <export_descriptive locale="en_US">
+                <title>Due payments</title>
+                <description>
+                    The orders still to be settled, the oldest due date first: customer, company, due date, days overdue and what is left to pay. Only for administrators who can view the customer credit accounts.
+                </description>
+            </export_descriptive>
+            <export_descriptive locale="fr_FR">
+                <title>Échéancier</title>
+                <description>
+                    Les commandes restant à régler, de l'échéance la plus ancienne à la plus récente : client, société, échéance, jours de retard et reste à payer. Réservé aux administrateurs qui peuvent voir les comptes clients.
+                </description>
+            </export_descriptive>
+        </export>
+
         <export id="thelia.export.product_i18n" class="Thelia\Domain\DataTransfer\Export\Type\ProductI18nExport" category_id="thelia.export.products">
             <export_descriptive locale="en_US">
                 <title>Product I18n information</title>

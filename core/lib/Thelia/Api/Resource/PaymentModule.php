@@ -71,6 +71,18 @@ class PaymentModule extends AbstractTranslatableResource
     ])]
     public array $optionGroups = [];
 
+    /**
+     * Only for a module on account, and only for a customer who has the right to pay on account:
+     * `status` (available, blocked or over_limit, never a figure), and the payment delay of their
+     * trade terms for the reminder at checkout. Null for every other module and customer.
+     *
+     * @var array{status: string, paymentDelayDays: int|null, paymentDelayStart: string|null}|null
+     */
+    #[Groups([
+        self::GROUP_FRONT_READ,
+    ])]
+    public ?array $onAccount = null;
+
     #[Groups([
         self::GROUP_FRONT_READ,
     ])]
@@ -147,6 +159,24 @@ class PaymentModule extends AbstractTranslatableResource
     public function setOptionGroups(array $optionGroups): self
     {
         $this->optionGroups = $optionGroups;
+
+        return $this;
+    }
+
+    /**
+     * @return array{status: string, paymentDelayDays: int|null, paymentDelayStart: string|null}|null
+     */
+    public function getOnAccount(): ?array
+    {
+        return $this->onAccount;
+    }
+
+    /**
+     * @param array{status: string, paymentDelayDays: int|null, paymentDelayStart: string|null}|null $onAccount
+     */
+    public function setOnAccount(?array $onAccount): self
+    {
+        $this->onAccount = $onAccount;
 
         return $this;
     }

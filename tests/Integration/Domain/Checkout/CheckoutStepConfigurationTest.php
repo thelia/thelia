@@ -99,12 +99,12 @@ final class CheckoutStepConfigurationTest extends IntegrationTestCase
     {
         $configuration = $this->configuration();
 
-        // The step of the company account is created when it is first synchronised; every other
-        // step comes with the installation.
-        self::assertSame(['company.spending_limit'], $configuration->synchronize());
+        // The steps of the company account and of the credit account are created when they are first
+        // synchronised; every other step comes with the installation.
+        self::assertSame(['company.spending_limit', 'credit.on_account'], $configuration->synchronize());
         self::assertSame([], $configuration->synchronize());
         self::assertSame(
-            ['cart', 'company.spending_limit', 'confirmation', 'delivery', 'payment'],
+            ['cart', 'company.spending_limit', 'confirmation', 'credit.on_account', 'delivery', 'payment'],
             $this->sortedCodes(),
         );
     }
