@@ -26,9 +26,10 @@ use Thelia\Model\Map\PriceListItemTableMap;
  *
  * The lists apply in rank order ({@see ApplicablePriceLists}). The first one that has a
  * line for the sale element at the quantity asked wins, and its line is the one with the
- * greatest minimum quantity not above the quantity. A price list is final: nothing the
- * catalog, a group or the customer holds is applied to it. A line in % applies to the
- * catalog price, never to the promo price.
+ * greatest minimum quantity not above the quantity. What the catalog, a group or the customer
+ * holds is applied to it as the shop policy says ({@see PriceListTierPolicy}), by the caller:
+ * the match is the line, nothing more. A line in % applies to the catalog price, never to the
+ * promo price.
  *
  * An exclusive list that does not hold the sale element, with no list of higher rank
  * pricing it, closes it: the answer is a match that cannot be bought. A list ranked after
@@ -120,7 +121,7 @@ final class PriceListResolver implements PriceListResolverInterface, ResetInterf
                         : array_values(array_filter($tiers, static fn (array $tier): bool => $tier['minQuantity'] < $ceiling));
 
                     if ([] !== $below) {
-                        $published = [...$below, ...$published];
+                        $published = [...$this->withoutPercent($below), ...$published];
                         $ceiling = $below[0]['minQuantity'];
                     }
                 }
@@ -164,7 +165,15 @@ final class PriceListResolver implements PriceListResolverInterface, ResetInterf
             }
 
             if (null !== $retained) {
-                return new PriceListMatch($list->id, $list->code, $retained['untaxedPrice'], true, $retained['minQuantity'], $tiers);
+                return new PriceListMatch(
+                    $list->id,
+                    $list->code,
+                    $retained['untaxedPrice'],
+                    true,
+                    $retained['minQuantity'],
+                    $this->withoutPercent($tiers),
+                    $retained['discountPercent'],
+                );
             }
 
             // The exclusive list closes what it does not hold, in whatever currency it is read.
@@ -183,7 +192,7 @@ final class PriceListResolver implements PriceListResolverInterface, ResetInterf
      *
      * @param array<int, array{price: string|null, discount: string|null}> $linesByMinimumQuantity
      *
-     * @return list<array{minQuantity: int, untaxedPrice: string}>
+     * @return list<array{minQuantity: int, untaxedPrice: string, discountPercent: string|null}>
      */
     private function tiersOf(ApplicablePriceList $list, array $linesByMinimumQuantity, int $currencyId, int $pseId): array
     {
@@ -195,6 +204,8 @@ final class PriceListResolver implements PriceListResolverInterface, ResetInterf
         $tiers = [];
 
         foreach ($linesByMinimumQuantity as $minQuantity => $line) {
+            $discountPercent = null;
+
             if (null !== $line['price']) {
                 $price = (float) $line['price'];
             } else {
@@ -205,12 +216,30 @@ final class PriceListResolver implements PriceListResolverInterface, ResetInterf
                 }
 
                 $price = $catalogPrice * (1 - (float) $line['discount'] / 100);
+                $discountPercent = $line['discount'];
             }
 
-            $tiers[] = ['minQuantity' => $minQuantity, 'untaxedPrice' => number_format(round($price, 6), 6, '.', '')];
+            $tiers[] = [
+                'minQuantity' => $minQuantity,
+                'untaxedPrice' => number_format(round($price, 6), 6, '.', ''),
+                'discountPercent' => $discountPercent,
+            ];
         }
 
         return $tiers;
+    }
+
+    /**
+     * @param list<array{minQuantity: int, untaxedPrice: string, discountPercent: string|null}> $tiers
+     *
+     * @return list<array{minQuantity: int, untaxedPrice: string}>
+     */
+    private function withoutPercent(array $tiers): array
+    {
+        return array_map(
+            static fn (array $tier): array => ['minQuantity' => $tier['minQuantity'], 'untaxedPrice' => $tier['untaxedPrice']],
+            $tiers,
+        );
     }
 
     /**

@@ -150,7 +150,8 @@ INSERT INTO `config` (`id`, `name`, `value`, `secured`, `hidden`, `created_at`, 
 (139, 'quote_ref_format', 'QUO%08d', 0, 0, NOW(), NOW()),
 (140, 'order_approval_expiry_days', '7', 0, 0, NOW(), NOW()),
 (141, 'order_approval_reminder_hours', '24', 0, 0, NOW(), NOW()),
-(142, 'order_approval_self_approval', '0', 0, 0, NOW(), NOW())
+(142, 'order_approval_self_approval', '0', 0, 0, NOW(), NOW()),
+(143, 'price_list_tier_policy', 'lowest', 0, 0, NOW(), NOW())
 
 ;
 
@@ -2463,6 +2464,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (140, 'cs_CZ', NULL, NULL, NULL, NULL),
     (141, 'cs_CZ', NULL, NULL, NULL, NULL),
     (142, 'cs_CZ', NULL, NULL, NULL, NULL),
+    (143, 'cs_CZ', NULL, NULL, NULL, NULL),
     (1, 'de_DE', 'Verfügbaren Lagerbestand prüfen (1) oder ignorieren (0) beim Anzeigen und Änderung der bestellte Menge', NULL, NULL, NULL),
     (2, 'de_DE', 'Name der aktiven Front Office Template', NULL, NULL, NULL),
     (3, 'de_DE', 'Name der aktiven Back Office Template', NULL, NULL, NULL),
@@ -2581,6 +2583,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (140, 'de_DE', NULL, NULL, NULL, NULL),
     (141, 'de_DE', NULL, NULL, NULL, NULL),
     (142, 'de_DE', NULL, NULL, NULL, NULL),
+    (143, 'de_DE', NULL, NULL, NULL, NULL),
     (1, 'en_US', 'Check available product stock (1) or ignore it (0) when displaying and changing ordered quantity', NULL, NULL, NULL),
     (2, 'en_US', 'Name of the active front-office template', NULL, NULL, NULL),
     (3, 'en_US', 'Name of the active back-office template', NULL, NULL, NULL),
@@ -2699,6 +2702,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (140, 'en_US', 'Days a pending order approval request waits for a decision before it expires (7 when invalid)', NULL, NULL, NULL),
     (141, 'en_US', 'Hours before the expiry of a pending order approval request at which the approvers are reminded (0 for no reminder)', NULL, NULL, NULL),
     (142, 'en_US', 'Let a buyer who may approve orders approve their own requests (1) or not (0)', NULL, NULL, NULL),
+    (143, 'en_US', 'How a quantity tier of a price list meets the promotion and the discounts: lowest (the lowest price wins), tier (the tier is final) or compose (the tier applies on top of them)', NULL, NULL, NULL),
     (1, 'es_ES', 'Comprobar disponibilidad de stock de producto (1) o ignorar (0) cuando se muestra o cambia cantidad en pedido', NULL, NULL, NULL),
     (2, 'es_ES', 'Nombre de la plantilla activa de recepción', NULL, NULL, NULL),
     (3, 'es_ES', 'Nombe de la plantilla del administrador activo', NULL, NULL, NULL),
@@ -2817,6 +2821,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (140, 'es_ES', NULL, NULL, NULL, NULL),
     (141, 'es_ES', NULL, NULL, NULL, NULL),
     (142, 'es_ES', NULL, NULL, NULL, NULL),
+    (143, 'es_ES', NULL, NULL, NULL, NULL),
     (1, 'fr_FR', 'Vérifier la présence de produits en stock (1) ou l\'ignorer (0) lors de l\'affichage et la modification des quantités commandées', NULL, NULL, NULL),
     (2, 'fr_FR', 'Nom du modèle de front-office actif', NULL, NULL, NULL),
     (3, 'fr_FR', 'Nom du modèle de back-office actif', NULL, NULL, NULL),
@@ -2935,6 +2940,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (140, 'fr_FR', 'Jours pendant lesquels une demande de validation de commande attend une décision avant d\'expirer (7 si invalide)', NULL, NULL, NULL),
     (141, 'fr_FR', 'Heures avant l\'expiration d\'une demande de validation de commande auxquelles les valideurs reçoivent un rappel (0 pour aucun rappel)', NULL, NULL, NULL),
     (142, 'fr_FR', 'Autoriser un acheteur qui peut valider les commandes à valider ses propres demandes (1) ou non (0)', NULL, NULL, NULL),
+    (143, 'fr_FR', 'Comment un palier de quantité d\'une liste de prix se combine avec la promotion et les remises : lowest (le prix le plus bas gagne), tier (le palier prime) ou compose (le palier s\'y ajoute)', NULL, NULL, NULL),
     (1, 'it_IT', NULL, NULL, NULL, NULL),
     (2, 'it_IT', NULL, NULL, NULL, NULL),
     (3, 'it_IT', NULL, NULL, NULL, NULL),
@@ -3053,6 +3059,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (140, 'it_IT', NULL, NULL, NULL, NULL),
     (141, 'it_IT', NULL, NULL, NULL, NULL),
     (142, 'it_IT', NULL, NULL, NULL, NULL),
+    (143, 'it_IT', NULL, NULL, NULL, NULL),
     (1, 'nl_NL', NULL, NULL, NULL, NULL),
     (2, 'nl_NL', NULL, NULL, NULL, NULL),
     (3, 'nl_NL', NULL, NULL, NULL, NULL),
@@ -3171,6 +3178,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (140, 'nl_NL', NULL, NULL, NULL, NULL),
     (141, 'nl_NL', NULL, NULL, NULL, NULL),
     (142, 'nl_NL', NULL, NULL, NULL, NULL),
+    (143, 'nl_NL', NULL, NULL, NULL, NULL),
     (1, 'ru_RU', 'Проверять доступный запас товара (1) или игнорировать его (0) при отображении и изменении количества в заказе', NULL, NULL, NULL),
     (2, 'ru_RU', 'Имя активного шаблона магазина', NULL, NULL, NULL),
     (3, 'ru_RU', 'Имя активного шаблона админки', NULL, NULL, NULL),
@@ -3288,7 +3296,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (139, 'ru_RU', 'Формат номера коммерческого предложения, шаблон printf для порядкового номера (QUO%08d, если значение недопустимо)', NULL, NULL, NULL),
     (140, 'ru_RU', NULL, NULL, NULL, NULL),
     (141, 'ru_RU', NULL, NULL, NULL, NULL),
-    (142, 'ru_RU', NULL, NULL, NULL, NULL)
+    (142, 'ru_RU', NULL, NULL, NULL, NULL),
+    (143, 'ru_RU', NULL, NULL, NULL, NULL)
 ;
 
 -- Insert I18n front hooks

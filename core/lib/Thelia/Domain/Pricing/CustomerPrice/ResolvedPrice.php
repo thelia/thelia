@@ -15,12 +15,13 @@ declare(strict_types=1);
 namespace Thelia\Domain\Pricing\CustomerPrice;
 
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
+use Thelia\Domain\Pricing\PriceList\PriceListTierPolicy;
 
 /**
  * What one sale element sells at for a given customer, once the price of the
  * group, the promotions and the two discounts (the group one, then the
- * customer one) have all been applied - or the price of a price list, which
- * nothing is applied to.
+ * customer one) have all been applied - or the price of a price list tier, which the
+ * shop policy ({@see PriceListTierPolicy}) lets stand alone or combine with them.
  *
  * Untaxed and not rounded: the line of a cart rounds once when it is written,
  * and a screen rounds once when it displays.
@@ -34,7 +35,7 @@ final readonly class ResolvedPrice
     /** A price the group has of its own. */
     public const SOURCE_CUSTOMER_GROUP = 'customer_group';
 
-    /** A price list line, final: nothing else applies to it. */
+    /** A price list line, priced as the shop policy says. */
     public const SOURCE_PRICE_LIST = 'price_list';
 
     public function __construct(

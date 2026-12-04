@@ -1731,4 +1731,20 @@ PREPARE add_column_statement FROM @statement;
 EXECUTE add_column_statement;
 DEALLOCATE PREPARE add_column_statement;
 
+-- ---------------------------------------------------------------------
+-- `price_list_tier_policy` says how a quantity tier of a price list meets the
+-- promotion and the discounts: `lowest` (the lowest price wins), `tier` (the
+-- tier is final) or `compose` (the tier applies on top of them). A shop that
+-- updates keeps `tier`, the behaviour it had; a new install starts on `lowest`.
+-- ---------------------------------------------------------------------
+
+INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`, `updated_at`) VALUES ('price_list_tier_policy', 'tier', 0, 0, NOW(), NOW());
+
+INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`)
+SELECT `config`.`id`, 'en_US', 'How a quantity tier of a price list meets the promotion and the discounts: lowest (the lowest price wins), tier (the tier is final) or compose (the tier applies on top of them)', NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'price_list_tier_policy'
+UNION ALL
+SELECT `config`.`id`, 'fr_FR', 'Comment un palier de quantité d''une liste de prix se combine avec la promotion et les remises : lowest (le prix le plus bas gagne), tier (le palier prime) ou compose (le palier s''y ajoute)', NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'price_list_tier_policy';
+
 SET FOREIGN_KEY_CHECKS = 1;
