@@ -138,23 +138,29 @@ class TheliaTemplateHelper implements TemplateHelperInterface, EventSubscriberIn
             try {
                 // Every subdir of the basedir is supposed to be a template.
                 $di = new \DirectoryIterator($baseDir);
-
-                /** @var \DirectoryIterator $file */
-                foreach ($di as $file) {
-                    // Ignore 'dot' elements
-                    if ($file->isDot() || !$file->isDir()) {
-                        continue;
-                    }
-
-                    // Ignore reserved directory names
-                    if (\in_array($file->getFilename(), $exclude, true)) {
-                        continue;
-                    }
-
-                    $list[] = new TemplateDefinition($file->getFilename(), $templateType);
-                }
             } catch (\Exception) {
                 continue;
+            }
+
+            /** @var \DirectoryIterator $file */
+            foreach ($di as $file) {
+                // Ignore 'dot' elements
+                if ($file->isDot() || !$file->isDir()) {
+                    continue;
+                }
+
+                // Ignore reserved directory names
+                if (\in_array($file->getFilename(), $exclude, true)) {
+                    continue;
+                }
+
+                // A folder with an invalid descriptor is left out on its own: the templates
+                // listed after it stay in the list.
+                try {
+                    $list[] = new TemplateDefinition($file->getFilename(), $templateType);
+                } catch (\Exception) {
+                    continue;
+                }
             }
         }
 
