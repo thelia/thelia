@@ -361,8 +361,8 @@ The step is a `CheckoutStepProviderInterface`, see [checkout-steps.md](checkout-
 
 ## Known limits
 
-- The lock at placement is not tested with two real connections: the test harness wraps every test in a transaction, so
-  the tests prove the second judgment on the moved outstanding, not the wait on the lock.
+- The lock at placement is tested with two real processes (`OnAccountPlacementConcurrencyTest`, outside the test
+  transaction): it drives `CreditPlacementGuard` in the order of the placement, not the whole `OrderFacade`.
 - An order created in the back office or by a subscription is counted in the outstanding but not judged against the limit.
 - The `onAccount` status (`available` or `over_limit`) lets a customer find their limit by trying carts of different
   totals. No amount is exposed.
@@ -371,7 +371,6 @@ The step is a `CheckoutStepProviderInterface`, see [checkout-steps.md](checkout-
 - The free delivery threshold is read when the postage is quoted: it is not computed again after a coupon is applied.
 - The change to paid at a zero balance happens in the transaction of the settlement: a listener of `ORDER_UPDATE_STATUS`
   that fails rolls the settlement back.
-- The due payments export lists the whole schedule, without the filters of the screen.
 - The early payment discount is informative: stored and shown, never applied.
 
 ## Test map
