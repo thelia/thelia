@@ -1337,6 +1337,7 @@ CREATE TABLE `price_list`
     `starts_at` DATETIME COMMENT 'the list applies from this date on, NULL when it has no start',
     `ends_at` DATETIME COMMENT 'the list applies until this date, NULL when it has no end',
     `active` TINYINT DEFAULT 1 NOT NULL COMMENT 'a list turned off applies to nobody, and is kept with its lines and assignments',
+    `for_everyone` TINYINT DEFAULT 0 NOT NULL COMMENT '1 when the list applies to every buyer, signed in or not, whatever their customer group, on top of its assignments',
     `created_at` TIMESTAMP NULL,
     `updated_at` TIMESTAMP NULL,
     PRIMARY KEY (`id`),

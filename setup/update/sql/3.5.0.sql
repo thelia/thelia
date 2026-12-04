@@ -1718,4 +1718,17 @@ INSERT IGNORE INTO `message_i18n` (`id`, `locale`, `title`, `subject`) VALUES
     (@order_approval_reminder_message_id, 'nl_NL', 'Herinnering aan de goedkeurders van een bedrijf voordat een verzoek om goedkeuring van een bestelling verloopt', 'Een verzoek om goedkeuring van een bestelling bij {{ config("store_name") }} verloopt binnenkort'),
     (@order_approval_reminder_message_id, 'ru_RU', 'Напоминание утверждающим компании перед истечением срока запроса на утверждение заказа', 'Срок запроса на утверждение заказа в {{ config("store_name") }} скоро истекает');
 
+-- ---------------------------------------------------------------------
+-- `price_list.for_everyone` makes a price list apply to every buyer: a visitor,
+-- a guest and a customer of any group, on top of the groups and customers it is
+-- assigned to. Existing lists keep 0 and apply as before. The column is added
+-- only when missing, so the script can be replayed.
+-- ---------------------------------------------------------------------
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'price_list' AND `COLUMN_NAME` = 'for_everyone');
+SET @statement := IF(@add_column, 'ALTER TABLE `price_list` ADD `for_everyone` TINYINT DEFAULT 0 NOT NULL COMMENT \'1 when the list applies to every buyer, signed in or not, whatever their customer group, on top of its assignments\' AFTER `active`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
 SET FOREIGN_KEY_CHECKS = 1;

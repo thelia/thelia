@@ -1118,6 +1118,7 @@
     <column defaultValue="NULL" description="the list applies from this date on, NULL when it has no start" name="starts_at" type="DATETIME" />
     <column defaultValue="NULL" description="the list applies until this date, NULL when it has no end" name="ends_at" type="DATETIME" />
     <column defaultValue="1" description="a list turned off applies to nobody, and is kept with its lines and assignments" name="active" required="true" type="TINYINT" />
+    <column defaultValue="0" description="1 when the list applies to every buyer, signed in or not, whatever their customer group, on top of its assignments" name="for_everyone" required="true" type="TINYINT" />
     <column defaultValue="NULL" name="title" size="255" type="VARCHAR" />
     <foreign-key foreignTable="currency" name="fk_price_list_currency_id" onDelete="RESTRICT" onUpdate="RESTRICT">
       <reference foreign="id" local="currency_id" />
