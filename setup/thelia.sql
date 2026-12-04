@@ -1096,11 +1096,13 @@ CREATE TABLE `order_settlement`
     `cancelled_at` DATETIME COMMENT 'when the settlement was cancelled, NULL for a settlement that counts; a settlement is never deleted',
     `cancelled_by_admin_id` INTEGER COMMENT 'the administrator who cancelled the settlement; a plain column',
     `cancel_reason` VARCHAR(255) COMMENT 'why the settlement was cancelled',
+    `replaces_settlement_id` INTEGER COMMENT 'the settlement this one replaces: it was cancelled and this one was entered in its place, NULL for a settlement that replaces none; a plain trace, never rewritten',
     `created_at` TIMESTAMP NULL,
     `updated_at` TIMESTAMP NULL,
     PRIMARY KEY (`id`),
     INDEX `idx_order_settlement_order_id` (`order_id`),
     INDEX `idx_order_settlement_currency_id` (`currency_id`),
+    UNIQUE INDEX `uniq_order_settlement_replaces_settlement_id` (`replaces_settlement_id`),
     CONSTRAINT `fk_order_settlement_order_id`
         FOREIGN KEY (`order_id`)
         REFERENCES `order` (`id`)
@@ -1111,6 +1113,12 @@ CREATE TABLE `order_settlement`
         REFERENCES `currency` (`id`)
         ON UPDATE RESTRICT
         ON DELETE RESTRICT
+,
+    CONSTRAINT `fk_order_settlement_replaces_settlement_id`
+        FOREIGN KEY (`replaces_settlement_id`)
+        REFERENCES `order_settlement` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE SET NULL
 ) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
 
 -- ---------------------------------------------------------------------
