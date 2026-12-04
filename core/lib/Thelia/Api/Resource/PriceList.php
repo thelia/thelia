@@ -72,6 +72,7 @@ use Thelia\Model\PriceListQuery;
     properties: [
         'active',
         'exclusive',
+        'forEveryone',
     ],
 )]
 #[ApiFilter(
@@ -114,6 +115,12 @@ class PriceList extends AbstractTranslatableResource
 
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_ADMIN_WRITE])]
     public ?bool $exclusive = null;
+
+    /**
+     * Open to every buyer (visitor, guest, customer of any group), besides its assignments.
+     */
+    #[Groups([self::GROUP_ADMIN_READ, self::GROUP_ADMIN_WRITE])]
+    public ?bool $forEveryone = false;
 
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_ADMIN_WRITE])]
     public ?\DateTime $startsAt = null;
@@ -223,6 +230,18 @@ class PriceList extends AbstractTranslatableResource
     public function setExclusive(?bool $exclusive): self
     {
         $this->exclusive = $exclusive;
+
+        return $this;
+    }
+
+    public function getForEveryone(): ?bool
+    {
+        return $this->forEveryone;
+    }
+
+    public function setForEveryone(?bool $forEveryone): self
+    {
+        $this->forEveryone = $forEveryone;
 
         return $this;
     }

@@ -6942,6 +6942,16 @@
             "explode": false
         },
         {
+            "name": "forEveryone",
+            "in": "query",
+            "required": false,
+            "schema": {
+                "type": "boolean"
+            },
+            "style": "form",
+            "explode": false
+        },
+        {
             "name": "id",
             "in": "query",
             "required": false,

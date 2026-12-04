@@ -2319,4 +2319,17 @@ UNION ALL
 SELECT `config`.`id`, 'ru_RU', 'Количество товаров с низким запасом, которое показывает панель управления, от 0 до 100 (5 при неверном значении)', NULL, NULL, NULL
 FROM `config` WHERE `config`.`name` = 'dashboard_low_stock_limit';
 
+-- ---------------------------------------------------------------------
+-- `price_list.for_everyone` makes a price list apply to every buyer: a visitor,
+-- a guest and a customer of any group, on top of the groups and customers it is
+-- assigned to. Existing lists keep 0 and apply as before. The column is added
+-- only when missing, so the script can be replayed.
+-- ---------------------------------------------------------------------
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'price_list' AND `COLUMN_NAME` = 'for_everyone');
+SET @statement := IF(@add_column, 'ALTER TABLE `price_list` ADD `for_everyone` TINYINT DEFAULT 0 NOT NULL COMMENT \'1 when the list applies to every buyer, signed in or not, whatever their customer group, on top of its assignments\' AFTER `active`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
 SET FOREIGN_KEY_CHECKS = 1;
