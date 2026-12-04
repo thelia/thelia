@@ -70,6 +70,26 @@ final class TemplateListTest extends TestCase
         self::assertSame([$valid], $names);
     }
 
+    /**
+     * The parent named by a child is built while the child is: an invalid parent leaves out the
+     * child as well, and the themes listed after them stay.
+     */
+    public function testAChildOfAnInvalidParentLeavesTheOtherTemplatesOfItsTypeInTheList(): void
+    {
+        for ($index = 0; $index < 10; ++$index) {
+            $this->createTemplate(true, $this->createTemplate(false));
+        }
+
+        $valid = $this->createTemplate(true);
+
+        $names = array_map(
+            static fn (TemplateDefinition $template): string => $template->getName(),
+            $this->templateHelper()->getList(TemplateDefinition::FRONT_OFFICE, $this->base),
+        );
+
+        self::assertSame([$valid], $names);
+    }
+
     private function templateHelper(): TheliaTemplateHelper
     {
         return new TheliaTemplateHelper(sys_get_temp_dir(), $this->createStub(ComposerHelper::class), 'test');
@@ -80,7 +100,7 @@ final class TemplateListTest extends TestCase
      * TemplateDefinition reads it, under THELIA_TEMPLATE_DIR. The descriptor of an invalid template
      * has no languages, which the schema requires.
      */
-    private function createTemplate(bool $valid): string
+    private function createTemplate(bool $valid, ?string $parent = null): string
     {
         $templateName = uniqid('thelia-list-test-', false);
         $this->createdTemplates[] = $templateName;
@@ -90,15 +110,16 @@ final class TemplateListTest extends TestCase
 
         $this->filesystem->dumpFile(
             THELIA_TEMPLATE_DIR.self::TYPE.DS.$templateName.DS.'template.xml',
-            self::descriptor($templateName, $valid),
+            self::descriptor($templateName, $valid, $parent),
         );
 
         return $templateName;
     }
 
-    private static function descriptor(string $templateName, bool $valid): string
+    private static function descriptor(string $templateName, bool $valid, ?string $parent): string
     {
         $languages = $valid ? '<languages><language>en_US</language></languages>' : '';
+        $parentElement = null === $parent ? '' : '<parent>'.$parent.'</parent>';
 
         return <<<XML
             <?xml version="1.0" encoding="UTF-8"?>
@@ -106,6 +127,7 @@ final class TemplateListTest extends TestCase
                 <descriptive locale="en">
                     <title>{$templateName}</title>
                 </descriptive>
+                {$parentElement}
                 {$languages}
                 <version>1.0.0</version>
                 <stability>prod</stability>
