@@ -103,9 +103,31 @@ final readonly class RunExportJobHandler
                 $job->setProcessedRows($rows)->setUpdatedAt(new \DateTime())->save();
             },
             $this->saleUnitsOf($job),
+            $this->filtersOf($job),
         );
 
         $this->record($job, $event, $archiver instanceof ArchiverInterface ? $archiver->getExtension() : $serializer->getExtension());
+    }
+
+    /**
+     * The filters the export was launched with, null when it had none. A value that is not
+     * a plain one is left out: the row is read by a worker, nothing in it is trusted.
+     *
+     * @return array<string, scalar>|null
+     */
+    private function filtersOf(ExportJob $job): ?array
+    {
+        if (null === $job->getFilters()) {
+            return null;
+        }
+
+        try {
+            $stored = json_decode($job->getFilters(), true, 2, \JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            return null;
+        }
+
+        return \is_array($stored) ? array_filter($stored, static fn (mixed $value, mixed $name): bool => \is_string($name) && \is_scalar($value), \ARRAY_FILTER_USE_BOTH) : null;
     }
 
     /**
