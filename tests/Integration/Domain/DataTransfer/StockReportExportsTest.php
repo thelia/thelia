@@ -1,0 +1,216 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * This file is part of the Thelia package.
+ * http://www.thelia.net
+ *
+ * (c) OpenStudio <info@thelia.net>
+ *
+ * For the full copyright and license information, please view the LICENSE
+ * file that was distributed with this source code.
+ */
+
+namespace Thelia\Tests\Integration\Domain\DataTransfer;
+
+use PHPUnit\Framework\Attributes\DataProvider;
+use Thelia\Core\Serializer\SerializerManager;
+use Thelia\Domain\DataTransfer\Export\AbstractExport;
+use Thelia\Domain\DataTransfer\Export\Type\DormantStockExport;
+use Thelia\Domain\DataTransfer\Export\Type\StockRotationExport;
+use Thelia\Domain\DataTransfer\Export\Type\StockValuationExport;
+use Thelia\Domain\DataTransfer\ExportHandler;
+use Thelia\Model\Export;
+use Thelia\Model\ExportQuery;
+use Thelia\Model\LangQuery;
+use Thelia\Model\Order;
+use Thelia\Model\OrderStatus;
+use Thelia\Model\Product;
+use Thelia\Test\FixtureFactory;
+use Thelia\Test\IntegrationTestCase;
+
+/**
+ * The stock exports write the rows of the "Reports > Stock" screen. The products are tagged with a
+ * reference prefix so that the rows of the test are told apart from the rest of the test database,
+ * and the orders are placed in 2001, a year the database holds no order of.
+ */
+final class StockReportExportsTest extends IntegrationTestCase
+{
+    private const PREFIX = 'STOCKRPT-';
+
+    private FixtureFactory $factory;
+
+    /** @var list<string> */
+    private array $files = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->factory = $this->createFixtureFactory();
+    }
+
+    protected function tearDown(): void
+    {
+        foreach ($this->files as $file) {
+            if (is_file($file)) {
+                unlink($file);
+            }
+        }
+
+        parent::tearDown();
+    }
+
+    /**
+     * @return iterable<string, array{string, class-string<AbstractExport>, bool}>
+     */
+    public static function theExports(): iterable
+    {
+        yield 'valuation' => ['thelia.export.stock_valuation', StockValuationExport::class, false];
+        yield 'rotation' => ['thelia.export.stock_rotation', StockRotationExport::class, true];
+        yield 'dormant stock' => ['thelia.export.dormant_stock', DormantStockExport::class, true];
+    }
+
+    #[DataProvider('theExports')]
+    public function testTheExportIsRegisteredInTheReports(string $ref, string $class, bool $withPeriod): void
+    {
+        $export = ExportQuery::create()->findOneByRef($ref);
+
+        self::assertNotNull($export);
+        self::assertSame($class, $export->getHandleClass());
+        self::assertSame('thelia.export.reports', $export->getExportCategory()?->getRef());
+        self::assertSame($withPeriod, $export->getHandleClassInstance()->useRangeDate());
+        self::assertNotSame('', (string) $export->setLocale('fr_FR')->getTitle());
+    }
+
+    public function testTheValuationUsesThePurchasePriceElseTheSellingPriceAndLeavesOutVirtualAndEmptyStock(): void
+    {
+        $this->product('A', price: 10.0, quantity: 3, purchase: '4.000000');
+        $this->product('B', price: 20.0, quantity: 2);
+        $this->product('EMPTY', price: 20.0, quantity: 0);
+        $this->product('VIRTUAL', price: 20.0, quantity: 5, virtual: true);
+
+        [$headers, $rows] = $this->csv(StockValuationExport::class, null);
+
+        self::assertSame(['Reference', 'Product', 'Quantity', 'Purchase price', 'Selling price excl. tax', 'Value, purchase price else selling price', 'Value at the selling price excl. tax'], $headers);
+        self::assertSame([
+            [self::PREFIX.'B', 'Product B', '2', '', '20', '40', '40'],
+            [self::PREFIX.'A', 'Product A', '3', '4', '10', '12', '30'],
+        ], $this->mine($rows), 'A purchase price left empty stays empty, it is not a cost of zero.');
+    }
+
+    public function testTheRotationCountsThePaidSalesOfThePeriodAndListsTheReferencesWithoutSaleAtZero(): void
+    {
+        $this->product('SLOW', price: 10.0, quantity: 8);
+        $this->product('IDLE', price: 10.0, quantity: 5);
+        $this->product('GONE', price: 10.0, quantity: 0);
+        $this->product('UNPAID', price: 10.0, quantity: 5);
+        $this->sell(self::PREFIX.'SLOW', 4, '2001-02-10 10:00:00');
+        $this->sell(self::PREFIX.'UNPAID', 4, '2001-02-10 10:00:00', OrderStatus::CODE_NOT_PAID);
+        $this->sell(self::PREFIX.'IDLE', 4, '2001-07-10 10:00:00');
+
+        [$headers, $rows] = $this->csv(StockRotationExport::class, $this->firstQuarter());
+
+        self::assertSame(['Reference', 'Product', 'Quantity', 'Quantity sold', 'Rotation'], $headers);
+        // The average stock is the stock now plus half of the sales: 8 + 2 = 10, and 4 / 10 = 0.4.
+        self::assertSame([
+            [self::PREFIX.'IDLE', 'Product IDLE', '5', '0', '0'],
+            [self::PREFIX.'UNPAID', 'Product UNPAID', '5', '0', '0'],
+            [self::PREFIX.'SLOW', 'Product SLOW', '8', '4', '0.4'],
+        ], $this->mine($rows), 'The slowest first; a reference without a sale turns over zero times, one without stock or sale is not listed.');
+    }
+
+    public function testTheDormantStockListsTheCombinationsWithoutSaleEvenWithAnEmptyStock(): void
+    {
+        $this->product('SOLD', price: 10.0, quantity: 3);
+        $this->product('DORMANT', price: 10.0, quantity: 5, purchase: '2.500000');
+        $this->product('EMPTY', price: 10.0, quantity: 0);
+        $this->product('VIRTUAL', price: 10.0, quantity: 5, virtual: true);
+        $this->sell(self::PREFIX.'SOLD', 1, '2001-02-10 10:00:00');
+
+        [, $rows] = $this->csv(DormantStockExport::class, $this->firstQuarter());
+
+        self::assertSame([
+            [self::PREFIX.'DORMANT', 'Product DORMANT', '5', '2.5', '10', '12.5', '50'],
+            [self::PREFIX.'EMPTY', 'Product EMPTY', '0', '', '10', '0', '0'],
+        ], $this->mine($rows));
+    }
+
+    /**
+     * @param list<list<string>> $rows
+     *
+     * @return list<list<string>>
+     */
+    private function mine(array $rows): array
+    {
+        return array_values(array_filter($rows, static fn (array $row): bool => str_starts_with($row[0], self::PREFIX)));
+    }
+
+    /**
+     * @return array{start: \DateTime, end: \DateTime}
+     */
+    private function firstQuarter(): array
+    {
+        return ['start' => new \DateTime('2001-01-01 00:00:00'), 'end' => new \DateTime('2001-03-31 23:59:59')];
+    }
+
+    private function product(string $name, float $price, int $quantity, ?string $purchase = null, bool $virtual = false): Product
+    {
+        $product = $this->factory->product(
+            $this->factory->category(),
+            $this->factory->taxRule(),
+            \Thelia\Model\Currency::getDefaultCurrency(),
+            ['ref' => self::PREFIX.$name, 'title' => 'Product '.$name, 'basePrice' => $price, 'baseQuantity' => $quantity],
+        );
+        $product->setVirtual($virtual ? 1 : 0)->save($this->getPropelConnection());
+
+        $pse = $product->getDefaultSaleElements();
+        $pse->setRef(self::PREFIX.$name)->setPurchasePrice($purchase)->save($this->getPropelConnection());
+
+        return $product;
+    }
+
+    private function sell(string $combinationRef, int $quantity, string $at, string $status = OrderStatus::CODE_PAID): Order
+    {
+        $order = $this->factory->order($this->factory->customer($this->factory->customerTitle()), ['statusCode' => $status, 'postage' => '0.000000']);
+        $order->setCreatedAt(new \DateTime($at));
+        $order->save($this->getPropelConnection());
+        $this->factory->orderProduct($order, ['productSaleElementsRef' => $combinationRef, 'quantity' => $quantity]);
+
+        return $order;
+    }
+
+    /**
+     * @param array{start: \DateTime|null, end: \DateTime|null}|null $range
+     *
+     * @return array{list<string>, list<list<string>>} the header and the rows of the CSV file
+     */
+    private function csv(string $handleClass, ?array $range): array
+    {
+        $export = (new Export())->setRef('stock-report-test')->setHandleClass($handleClass);
+
+        $event = $this->getService(ExportHandler::class)->export(
+            $export,
+            $this->getService(SerializerManager::class)->get('thelia.csv'),
+            null,
+            LangQuery::create()->findOneByLocale('en_US'),
+            false,
+            false,
+            $range,
+        );
+        $this->files[] = $event->getFilePath();
+
+        $handle = fopen($event->getFilePath(), 'r');
+        $headers = fgetcsv($handle, null, ',', '"', '');
+        $rows = [];
+
+        while (false !== ($row = fgetcsv($handle, null, ',', '"', ''))) {
+            $rows[] = $row;
+        }
+
+        fclose($handle);
+
+        return [$headers, $rows];
+    }
+}

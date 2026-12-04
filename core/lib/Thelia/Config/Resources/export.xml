@@ -298,6 +298,51 @@
             </export_descriptive>
         </export>
 
+        <export id="thelia.export.stock_valuation" class="Thelia\Domain\DataTransfer\Export\Type\StockValuationExport" category_id="thelia.export.reports">
+            <export_descriptive locale="en_US">
+                <title>Stock valuation</title>
+                <description>
+                    The combinations in stock, biggest value first, with the quantity, the purchase price when it is entered, the selling price excl. tax, and the value at the purchase price when it is entered and at the selling price otherwise (not an accounting value). A combination with no stock and a virtual product are left out.
+                </description>
+            </export_descriptive>
+            <export_descriptive locale="fr_FR">
+                <title>Valorisation du stock</title>
+                <description>
+                    Les déclinaisons en stock, plus grosse valeur en tête, avec la quantité, le prix d'achat quand il est renseigné, le prix de vente hors taxes, et la valeur au prix d'achat quand il est renseigné, au prix de vente sinon (ce n'est pas une valeur comptable). Une déclinaison sans stock et un produit virtuel n'y figurent pas.
+                </description>
+            </export_descriptive>
+        </export>
+
+        <export id="thelia.export.stock_rotation" class="Thelia\Domain\DataTransfer\Export\Type\StockRotationExport" category_id="thelia.export.reports">
+            <export_descriptive locale="en_US">
+                <title>Stock rotation</title>
+                <description>
+                    The rotation of every combination over the period, slowest first, with the quantity in stock, the quantity sold and the rotation. The average stock is an estimate: the stock now plus half of what sold since. Without a period, from the first order until today.
+                </description>
+            </export_descriptive>
+            <export_descriptive locale="fr_FR">
+                <title>Rotation du stock</title>
+                <description>
+                    La rotation de chaque déclinaison sur la période, la plus lente en tête, avec la quantité en stock, la quantité vendue et la rotation. Le stock moyen est une estimation : le stock actuel plus la moitié de ce qui s'est vendu depuis. Sans période, depuis la première commande jusqu'à aujourd'hui.
+                </description>
+            </export_descriptive>
+        </export>
+
+        <export id="thelia.export.dormant_stock" class="Thelia\Domain\DataTransfer\Export\Type\DormantStockExport" category_id="thelia.export.reports">
+            <export_descriptive locale="en_US">
+                <title>Dormant stock</title>
+                <description>
+                    The combinations without a sale in the period, biggest stock first, with the quantity, the purchase price when it is entered, the selling price excl. tax and the value at the purchase price when it is entered and at the selling price otherwise. Without a period, from the first order until today.
+                </description>
+            </export_descriptive>
+            <export_descriptive locale="fr_FR">
+                <title>Stock dormant</title>
+                <description>
+                    Les déclinaisons sans vente dans la période, plus gros stock en tête, avec la quantité, le prix d'achat quand il est renseigné, le prix de vente hors taxes et la valeur au prix d'achat quand il est renseigné, au prix de vente sinon. Sans période, depuis la première commande jusqu'à aujourd'hui.
+                </description>
+            </export_descriptive>
+        </export>
+
         <export id="thelia.export.sales_by_customer" class="Thelia\Domain\DataTransfer\Export\Type\SalesByCustomerExport" category_id="thelia.export.reports">
             <export_descriptive locale="en_US">
                 <title>Sales by customer</title>
