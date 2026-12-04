@@ -141,7 +141,10 @@ INSERT INTO `config` (`id`, `name`, `value`, `secured`, `hidden`, `created_at`, 
 (130, 'subscription_retry_interval_days', '2', 0, 0, NOW(), NOW()),
 (131, 'customer_dormant_after_days', '180', 0, 0, NOW(), NOW()),
 (132, 'pdf_preparation_file', 'preparation', 0, 0, NOW(), NOW()),
-(133, 'credit_outstanding_includes_unshipped', '1', 0, 0, NOW(), NOW())
+(133, 'credit_outstanding_includes_unshipped', '1', 0, 0, NOW(), NOW()),
+(134, 'order_approval_expiry_days', '7', 0, 0, NOW(), NOW()),
+(135, 'order_approval_reminder_hours', '24', 0, 0, NOW(), NOW()),
+(136, 'order_approval_self_approval', '0', 0, 0, NOW(), NOW())
 
 ;
 
@@ -2318,7 +2321,10 @@ INSERT INTO `message` (`id`, `name`, `secured`, `text_layout_file_name`, `text_t
 (14, 'subscription_payment_failed', NULL, NULL, 'subscription_payment_failed.txt', NULL, 'subscription_payment_failed.html', NOW(), NOW()),
 (15, 'subscription_suspended', NULL, NULL, 'subscription_suspended.txt', NULL, 'subscription_suspended.html', NOW(), NOW()),
 (16, 'subscription_cancelled', NULL, NULL, 'subscription_cancelled.txt', NULL, 'subscription_cancelled.html', NOW(), NOW()),
-(17, 'company_invitation', NULL, NULL, 'company_invitation.txt', NULL, 'company_invitation.html', NOW(), NOW())
+(17, 'company_invitation', NULL, NULL, 'company_invitation.txt', NULL, 'company_invitation.html', NOW(), NOW()),
+(18, 'order_approval_requested', NULL, NULL, 'order_approval_requested.txt', NULL, 'order_approval_requested.html', NOW(), NOW()),
+(19, 'order_approval_decided', NULL, NULL, 'order_approval_decided.txt', NULL, 'order_approval_decided.html', NOW(), NOW()),
+(20, 'order_approval_reminder', NULL, NULL, 'order_approval_reminder.txt', NULL, 'order_approval_reminder.html', NOW(), NOW())
 ;
 
 /**
@@ -2435,7 +2441,10 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (130, '{{ locale }}', {{ intl('Days between two charges of a declined installment of a subscription (2 when invalid)', locale) }}, NULL, NULL, NULL),
     (131, '{{ locale }}', {{ intl('Days without an order after which a customer is dormant in the customer reports (180 when invalid)', locale) }}, NULL, NULL, NULL),
     (132, '{{ locale }}', {{ intl('Name of the picking slip view in the current PDF template (without extension)', locale) }}, NULL, NULL, NULL),
-    (133, '{{ locale }}', {{ intl('Whether an order not invoiced nor shipped yet counts in the outstanding of a customer (1 = yes, 0 = no)', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
+    (133, '{{ locale }}', {{ intl('Whether an order not invoiced nor shipped yet counts in the outstanding of a customer (1 = yes, 0 = no)', locale) }}, NULL, NULL, NULL),
+    (134, '{{ locale }}', {{ intl('Days a pending order approval request waits for a decision before it expires (7 when invalid)', locale) }}, NULL, NULL, NULL),
+    (135, '{{ locale }}', {{ intl('Hours before the expiry of a pending order approval request at which the approvers are reminded (0 for no reminder)', locale) }}, NULL, NULL, NULL),
+    (136, '{{ locale }}', {{ intl('Let a buyer who may approve orders approve their own requests (1) or not (0)', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
 
 {% endfor %}
 ;
@@ -4217,7 +4226,10 @@ INSERT INTO `message_i18n` (`id`, `locale`, `title`, `subject`, `text_message`, 
     (14, '{{ locale }}', {{ intl('Message sent to the customer when the charge of an installment of its subscription fails', locale) }}, {{ intl('Payment failed for your subscription {{ subscription_ref }} on {{ config("store_name") }}', locale) }}, NULL, NULL),
     (15, '{{ locale }}', {{ intl('Message sent to the customer, and to the shop, when a subscription is suspended', locale) }}, {{ intl('{% if recipient == "shop" %}Subscription {{ subscription_ref }} suspended after {{ failure_count }} failed charges{% else %}Your subscription {{ subscription_ref }} on {{ config("store_name") }} is suspended{% endif %}', locale) }}, NULL, NULL),
     (16, '{{ locale }}', {{ intl('Message sent to the customer when a subscription is cancelled', locale) }}, {{ intl('Your subscription {{ subscription_ref }} on {{ config("store_name") }} is cancelled', locale) }}, NULL, NULL),
-    (17, '{{ locale }}', {{ intl('Invitation to join a company, sent to the person invited', locale) }}, {{ intl('Join {{ company_name }} on {{ config("store_name") }}', locale) }}, NULL, NULL){% if not loop.last %},{% endif %}
+    (17, '{{ locale }}', {{ intl('Invitation to join a company, sent to the person invited', locale) }}, {{ intl('Join {{ company_name }} on {{ config("store_name") }}', locale) }}, NULL, NULL),
+    (18, '{{ locale }}', {{ intl('Order approval request sent to the approvers of a company', locale) }}, {{ intl('Order approval requested by {{ requester_name }} on {{ config("store_name") }}', locale) }}, NULL, NULL),
+    (19, '{{ locale }}', {{ intl('Decision on an order approval request, sent to the buyer who asked', locale) }}, {{ intl('{% if status == "accepted" %}Your order on {{ config("store_name") }} is approved{% elseif status == "rejected" %}Your order on {{ config("store_name") }} is declined{% else %}Your order approval request on {{ config("store_name") }} is closed{% endif %}', locale) }}, NULL, NULL),
+    (20, '{{ locale }}', {{ intl('Reminder sent to the approvers of a company before an order approval request expires', locale) }}, {{ intl('An order approval request expires soon on {{ config("store_name") }}', locale) }}, NULL, NULL){% if not loop.last %},{% endif %}
 
 {% endfor %}
 ;

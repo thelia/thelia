@@ -64,6 +64,7 @@ use Thelia\Core\Bundle\TheliaBundle;
 use Thelia\Core\Cache\ConfigCacheService;
 use Thelia\Core\DependencyInjection\Compiler\RegisterAiToolPass;
 use Thelia\Core\DependencyInjection\Compiler\RegisterAiUsagePass;
+use Thelia\Core\DependencyInjection\Compiler\RegisterOrderApprovalRulePass;
 use Thelia\Core\DependencyInjection\Loader\XmlFileLoader;
 use Thelia\Core\DependencyInjection\LoggingDefaults;
 use Thelia\Core\DependencyInjection\McpServerConfiguration;
@@ -95,6 +96,7 @@ use Thelia\Domain\Ai\Tool\Security\AiToolTokenAuthenticator;
 use Thelia\Domain\Checkout\Service\Step\CheckoutStepProviderInterface;
 use Thelia\Domain\Company\CompanyPermissionProviderInterface;
 use Thelia\Domain\Customer\Service\CustomerPersonalDataProviderInterface;
+use Thelia\Domain\OrderApproval\Rule\OrderApprovalRuleInterface;
 use Thelia\Domain\Promotion\Coupon\Type\CouponInterface;
 use Thelia\Domain\Taxation\TaxEngine\TaxTypeInterface;
 use Thelia\Form\FormInterface;
@@ -718,6 +720,7 @@ class TheliaKernel extends Kernel
             CustomerPersonalDataProviderInterface::class => 'thelia.customer.personal_data_provider',
             CheckoutStepProviderInterface::class => 'thelia.checkout.step_provider',
             CompanyPermissionProviderInterface::class => 'thelia.company.permission_provider',
+            OrderApprovalRuleInterface::class => RegisterOrderApprovalRulePass::TAG,
 
             QueryCollectionExtensionInterface::class => 'thelia.api.propel.query_extension.collection',
             QueryItemExtensionInterface::class => 'thelia.api.propel.query_extension.item',

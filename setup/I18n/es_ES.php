@@ -1228,4 +1228,10 @@ return [
     'Your subscription {{ subscription_ref }} on {{ config("store_name") }} is cancelled' => 'Su suscripción {{ subscription_ref }} en {{ config("store_name") }} está cancelada',
     'Invitation to join a company, sent to the person invited' => 'Invitación a unirse a una empresa, enviada a la persona invitada',
     'Join {{ company_name }} on {{ config("store_name") }}' => 'Únase a {{ company_name }} en {{ config("store_name") }}',
+    'Order approval request sent to the approvers of a company' => 'Solicitud de aprobación de pedido enviada a los aprobadores de una empresa',
+    'Order approval requested by {{ requester_name }} on {{ config("store_name") }}' => 'Aprobación de pedido solicitada por {{ requester_name }} en {{ config("store_name") }}',
+    'Decision on an order approval request, sent to the buyer who asked' => 'Decisión sobre una solicitud de aprobación de pedido, enviada al comprador que la hizo',
+    '{% if status == "accepted" %}Your order on {{ config("store_name") }} is approved{% elseif status == "rejected" %}Your order on {{ config("store_name") }} is declined{% else %}Your order approval request on {{ config("store_name") }} is closed{% endif %}' => '{% if status == "accepted" %}Su pedido en {{ config("store_name") }} ha sido aprobado{% elseif status == "rejected" %}Su pedido en {{ config("store_name") }} ha sido rechazado{% else %}Su solicitud de aprobación de pedido en {{ config("store_name") }} está cerrada{% endif %}',
+    'Reminder sent to the approvers of a company before an order approval request expires' => 'Recordatorio enviado a los aprobadores de una empresa antes de que caduque una solicitud de aprobación de pedido',
+    'An order approval request expires soon on {{ config("store_name") }}' => 'Una solicitud de aprobación de pedido caduca pronto en {{ config("store_name") }}',
 ];

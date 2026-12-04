@@ -22,7 +22,8 @@ use Thelia\Model\Customer;
  * Implementations are auto-registered: any service implementing this
  * interface is tagged `thelia.customer.personal_data_provider` and is called
  * by CustomerPersonalDataExporter when the data of a customer is exported,
- * and by CustomerAnonymizer when that customer is anonymized.
+ * by CustomerAnonymizer when that customer is anonymized, and by the deletion
+ * of the account (Thelia\Action\Customer::delete()) just before the row goes.
  *
  * Core covers the sections listed in
  * CustomerPersonalDataExporter::CORE_SECTION_NAMES. Everything else — a
@@ -57,8 +58,8 @@ interface CustomerPersonalDataProviderInterface
     /**
      * Neutralizes or deletes the personal data held about this customer.
      *
-     * Runs inside the anonymization transaction: throwing rolls back the
-     * whole operation, including what core already anonymized.
+     * Runs inside the anonymization transaction, or the deletion one: throwing
+     * rolls back the whole operation, including what core already did.
      */
     public function anonymizePersonalData(Customer $customer): void;
 }

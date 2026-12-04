@@ -1193,4 +1193,10 @@ return [
     'Your subscription {{ subscription_ref }} on {{ config("store_name") }} is cancelled' => 'Ihr Abonnement {{ subscription_ref }} bei {{ config("store_name") }} wurde gekündigt',
     'Invitation to join a company, sent to the person invited' => 'Einladung, einem Unternehmen beizutreten, an die eingeladene Person gesendet',
     'Join {{ company_name }} on {{ config("store_name") }}' => 'Treten Sie {{ company_name }} bei {{ config("store_name") }} bei',
+    'Order approval request sent to the approvers of a company' => 'An die Genehmiger eines Unternehmens gesendete Anfrage zur Bestellfreigabe',
+    'Order approval requested by {{ requester_name }} on {{ config("store_name") }}' => 'Bestellfreigabe angefordert von {{ requester_name }} bei {{ config("store_name") }}',
+    'Decision on an order approval request, sent to the buyer who asked' => 'Entscheidung über eine Anfrage zur Bestellfreigabe, an den anfragenden Einkäufer gesendet',
+    '{% if status == "accepted" %}Your order on {{ config("store_name") }} is approved{% elseif status == "rejected" %}Your order on {{ config("store_name") }} is declined{% else %}Your order approval request on {{ config("store_name") }} is closed{% endif %}' => '{% if status == "accepted" %}Ihre Bestellung bei {{ config("store_name") }} ist freigegeben{% elseif status == "rejected" %}Ihre Bestellung bei {{ config("store_name") }} wurde abgelehnt{% else %}Ihre Anfrage zur Bestellfreigabe bei {{ config("store_name") }} ist abgeschlossen{% endif %}',
+    'Reminder sent to the approvers of a company before an order approval request expires' => 'Erinnerung an die Genehmiger eines Unternehmens vor Ablauf einer Anfrage zur Bestellfreigabe',
+    'An order approval request expires soon on {{ config("store_name") }}' => 'Eine Anfrage zur Bestellfreigabe bei {{ config("store_name") }} läuft bald ab',
 ];
