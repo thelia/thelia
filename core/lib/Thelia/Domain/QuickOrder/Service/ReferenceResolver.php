@@ -140,7 +140,8 @@ final readonly class ReferenceResolver
             $locales,
         );
         $attributes = $this->attributesOf(array_keys($ambiguous), $locales);
-        $prices = $this->untaxedUnitPricesOf($chosen, $customer, $currency, $this->quantitiesOf($decisions, $cart));
+        $held = $this->heldIn($cart, array_keys($chosen));
+        $prices = $this->untaxedUnitPricesOf($chosen, $customer, $currency, $this->quantitiesOf($decisions, $held));
         $bundleStocks = $this->bundleDisplayedStock->forModels($chosen);
         $this->warmTaxRulesOf($chosen);
         // Read once: it goes through the session cart and, for a signed-in customer
@@ -150,7 +151,7 @@ final readonly class ReferenceResolver
         $tableLines = [];
 
         foreach ($decisions as $decision) {
-            $tableLines[] = $this->lineOf($decision['line'], $decision['chosen'], $decision['candidates'], $titles, $attributes, $prices, $deliveryCountry, $bundleStocks, $customer);
+            $tableLines[] = $this->lineOf($decision['line'], $decision['chosen'], $decision['candidates'], $titles, $attributes, $prices, $deliveryCountry, $bundleStocks, $customer, $held);
         }
 
         return new QuickOrderTable($tableLines);
@@ -173,6 +174,7 @@ final readonly class ReferenceResolver
         ?Country $deliveryCountry,
         array $bundleStocks = [],
         ?Customer $customer = null,
+        array $held = [],
     ): QuickOrderLine {
         if (null === $chosen) {
             if (\count($candidates) < 2 || null !== $line->productSaleElementsId) {
@@ -196,7 +198,7 @@ final readonly class ReferenceResolver
             return new QuickOrderLine($line->reference, $line->quantity, LineStatus::Unavailable, $saleElementsId, $productId, $title);
         }
 
-        [$quantity, $refusal] = $this->judgedByTheRules($chosen, $line->quantity, $customer);
+        [$quantity, $refusal] = $this->judgedByTheRules($chosen, $line->quantity, $customer, $held[$saleElementsId] ?? 0.0);
 
         if (null !== $refusal) {
             return new QuickOrderLine($line->reference, $line->quantity, LineStatus::QuantityRefused, $saleElementsId, $productId, $title, refusalReason: $refusal);
@@ -240,23 +242,27 @@ final readonly class ReferenceResolver
     /**
      * The quantity the line will hold, raised when the shop rounds up, and why the rules of
      * the combination refuse it otherwise: its minimum, its step, its maximum and the decimals
-     * it is sold with, as on its product page.
+     * it is sold with, as on its product page. What the cart already holds of the combination
+     * counts, as the cart judges the line it will hold (Action\Cart::addItem()).
      *
      * @return array{float, ?string}
      */
-    private function judgedByTheRules(ProductSaleElements $saleElements, float $quantity, ?Customer $customer): array
+    private function judgedByTheRules(ProductSaleElements $saleElements, float $quantity, ?Customer $customer, float $held = 0.0): array
     {
+        $held = $quantity > 0.0 ? $held : 0.0;
+        $judged = round($held + $quantity, QuantityScale::MAXIMUM_DECIMALS);
+
         try {
             $decision = null === $this->quantityJudge
-                ? $this->quantityPolicy->decide($quantity, QuantityRule::ofCatalog($saleElements), QuantityJudge::mode())
-                : $this->quantityJudge->decide($quantity, $saleElements, $customer);
+                ? $this->quantityPolicy->decide($judged, QuantityRule::ofCatalog($saleElements), QuantityJudge::mode())
+                : $this->quantityJudge->decide($judged, $saleElements, $customer);
         } catch (QuantityRefusedException|NotPositiveQuantityException|UnreadableQuantityException $refusal) {
             return [$quantity, $refusal->getMessage()];
         } catch (InvalidQuantityRuleException) {
             return [$quantity, null];
         }
 
-        return [$decision->roundedUp ? (float) $decision->quantity : $quantity, null];
+        return [$decision->roundedUp ? round((float) $decision->quantity - $held, QuantityScale::MAXIMUM_DECIMALS) : $quantity, null];
     }
 
     /**
@@ -479,10 +485,11 @@ final readonly class ReferenceResolver
      * the lines it offers are not counted).
      *
      * @param list<array{line: ReferenceQuantity, chosen: ProductSaleElements|null, candidates: list<ProductSaleElements>}> $decisions
+     * @param array<int, float>                                                                                             $held
      *
      * @return array<int, int>
      */
-    private function quantitiesOf(array $decisions, ?Cart $cart): array
+    private function quantitiesOf(array $decisions, array $held): array
     {
         $quantities = [];
 
@@ -493,17 +500,39 @@ final readonly class ReferenceResolver
             }
         }
 
-        if (null !== $cart && [] !== $quantities) {
-            foreach (CartItemQuery::create()->filterByCartId($cart->getId())->filterByProductSaleElementsId(array_keys($quantities))->find() as $item) {
-                if (1 !== (int) $item->getIsOffered()) {
-                    $saleElementsId = (int) $item->getProductSaleElementsId();
-                    $quantities[$saleElementsId] += (float) $item->getQuantity();
-                }
+        foreach ($held as $saleElementsId => $quantity) {
+            if (isset($quantities[$saleElementsId])) {
+                $quantities[$saleElementsId] += $quantity;
             }
         }
 
         // A tier counts whole units, as the cart reads it.
         return array_map(static fn (float $quantity): int => (int) floor(QuantityScale::micro($quantity) / QuantityScale::micro(1)), $quantities);
+    }
+
+    /**
+     * What the cart holds of each sale element, the lines a promotion offers left out.
+     *
+     * @param list<int> $saleElementsIds
+     *
+     * @return array<int, float>
+     */
+    private function heldIn(?Cart $cart, array $saleElementsIds): array
+    {
+        if (null === $cart || [] === $saleElementsIds) {
+            return [];
+        }
+
+        $held = [];
+
+        foreach (CartItemQuery::create()->filterByCartId($cart->getId())->filterByProductSaleElementsId($saleElementsIds)->find() as $item) {
+            if (1 !== (int) $item->getIsOffered()) {
+                $saleElementsId = (int) $item->getProductSaleElementsId();
+                $held[$saleElementsId] = ($held[$saleElementsId] ?? 0.0) + (float) $item->getQuantity();
+            }
+        }
+
+        return $held;
     }
 
     /**

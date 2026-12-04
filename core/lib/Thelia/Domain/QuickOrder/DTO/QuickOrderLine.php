@@ -82,6 +82,28 @@ final readonly class QuickOrderLine
     }
 
     /**
+     * The line the rules of its combination turned down when the cart judged it, with their reason.
+     */
+    public function refusedByTheRules(string $reason): self
+    {
+        return new self(
+            $this->reference,
+            $this->quantity,
+            LineStatus::QuantityRefused,
+            $this->productSaleElementsId,
+            $this->productId,
+            $this->title,
+            $this->untaxedUnitPrice,
+            $this->taxedUnitPrice,
+            $this->promo,
+            null,
+            $this->candidates,
+            false,
+            '' === $reason ? null : $reason,
+        );
+    }
+
+    /**
      * The line a destination restriction keeps from the address of the cart, with the
      * reason its group gives the buyer, if it gives one.
      */
