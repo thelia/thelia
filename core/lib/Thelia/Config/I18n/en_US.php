@@ -1250,4 +1250,10 @@ return [
     'Your role in your company does not allow you to place orders.' => 'Your role in your company does not allow you to place orders.',
     'This order of %total exceeds the %limit your company allows for a single order.' => 'This order of %total exceeds the %limit your company allows for a single order.',
     'This order of %total, added to the %spent already ordered over the period, exceeds the %limit your company allows.' => 'This order of %total, added to the %spent already ordered over the period, exceeds the %limit your company allows.',
+    'Purchase price' => 'Purchase price',
+    'Selling price excl. tax' => 'Selling price excl. tax',
+    'Value, purchase price else selling price' => 'Value, purchase price else selling price',
+    'Value at the selling price excl. tax' => 'Value at the selling price excl. tax',
+    'Quantity sold' => 'Quantity sold',
+    'Rotation' => 'Rotation',
 ];

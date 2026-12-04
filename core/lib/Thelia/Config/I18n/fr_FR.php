@@ -1309,4 +1309,10 @@ return [
     'Your role in your company does not allow you to place orders.' => 'Votre rôle dans votre société ne vous permet pas de passer commande.',
     'This order of %total exceeds the %limit your company allows for a single order.' => 'Cette commande de %total dépasse les %limit que votre société autorise pour une seule commande.',
     'This order of %total, added to the %spent already ordered over the period, exceeds the %limit your company allows.' => 'Cette commande de %total, ajoutée aux %spent déjà commandés sur la période, dépasse les %limit que votre société autorise.',
+    'Purchase price' => 'Prix d\'achat',
+    'Selling price excl. tax' => 'Prix de vente HT',
+    'Value, purchase price else selling price' => 'Valeur, prix d\'achat sinon prix de vente',
+    'Value at the selling price excl. tax' => 'Valeur au prix de vente HT',
+    'Quantity sold' => 'Quantité vendue',
+    'Rotation' => 'Rotation',
 ];
