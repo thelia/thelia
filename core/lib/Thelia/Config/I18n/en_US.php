@@ -1328,4 +1328,10 @@ return [
     'Items in overstock' => 'Items in overstock',
     'Days of coverage allowed' => 'Days of coverage allowed',
     'Items without a known cost' => 'Items without a known cost',
+    'Purchase price' => 'Purchase price',
+    'Selling price excl. tax' => 'Selling price excl. tax',
+    'Value, purchase price else selling price' => 'Value, purchase price else selling price',
+    'Value at the selling price excl. tax' => 'Value at the selling price excl. tax',
+    'Quantity sold' => 'Quantity sold',
+    'Rotation' => 'Rotation',
 ];
