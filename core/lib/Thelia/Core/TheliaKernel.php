@@ -73,6 +73,8 @@ use Thelia\Core\Hook\BaseHookInterface;
 use Thelia\Core\HttpFoundation\Request as TheliaRequest;
 use Thelia\Core\Propel\PropelInitService;
 use Thelia\Core\Propel\Schema\SchemaLocator;
+use Thelia\Core\Security\Encryption\SecretCipher;
+use Thelia\Core\Security\Encryption\StoredSecret;
 use Thelia\Core\Security\Http\Authentication\ThrottledLoginFailureHandler;
 use Thelia\Core\Security\RateLimiter\ApiLoginRateLimiter;
 use Thelia\Core\Security\UserChecker\CustomerUserChecker;
@@ -153,6 +155,11 @@ class TheliaKernel extends Kernel
     public function boot(): void
     {
         parent::boot();
+
+        // The models seal and open the stored secrets with the key of the container,
+        // which may come from the Symfony secrets vault. Built on first use only.
+        $container = $this->getContainer();
+        StoredSecret::useCipher(static fn (): SecretCipher => $container->get(SecretCipher::class));
 
         /** @var EventDispatcherInterface $eventDispatcher */
         $eventDispatcher = $this->getContainer()->get('event_dispatcher');

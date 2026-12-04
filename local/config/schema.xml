@@ -1893,7 +1893,7 @@
   </table>
   <table name="admin_two_factor" namespace="Thelia\Model">
     <column name="admin_id" primaryKey="true" required="true" type="INTEGER" />
-    <column description="the shared TOTP secret, base32 encoded" name="secret" required="true" size="64" type="VARCHAR" />
+    <column description="the shared TOTP secret, base32 encoded, encrypted with THELIA_ENCRYPTION_KEY" name="secret" required="true" size="255" type="VARCHAR" />
     <column description="when the administrator proved the secret with a first code" name="enabled_at" type="TIMESTAMP" />
     <column description="the last 30-second TOTP step accepted, so that a code cannot be used twice" name="last_used_step" type="INTEGER" />
     <foreign-key foreignTable="admin" name="fk_admin_two_factor_admin_id" onDelete="CASCADE" onUpdate="RESTRICT">
@@ -3914,7 +3914,7 @@
        paid without typing it again. The provider keeps the card or the mandate; the
        shop keeps only the opaque reference the provider handed back, and a label the
        payment module wrote for the customer to recognize it by ("Visa ending 4242").
-       The token is stored in clear until it is encrypted at rest, and is never
+       The token is stored encrypted with THELIA_ENCRYPTION_KEY, and is never
        logged nor serialized. A module cannot be removed while a row names it: the
        deletion asks the module to forget its methods, then drops them. -->
   <table name="customer_payment_method" namespace="Thelia\Model">
@@ -3979,7 +3979,7 @@
     <column autoIncrement="true" name="id" primaryKey="true" required="true" type="INTEGER" />
     <column description="what the administrator calls this subscription" name="title" required="true" size="255" type="VARCHAR" />
     <column description="the address that receives the signed requests" name="url" required="true" size="2048" type="VARCHAR" />
-    <column description="the shared secret that signs every request, shown once at creation" name="secret" required="true" size="128" type="VARCHAR" />
+    <column description="the shared secret that signs every request, shown once at creation, encrypted with THELIA_ENCRYPTION_KEY" name="secret" required="true" size="255" type="VARCHAR" />
     <column description="JSON list of the published event names this subscription asks for" name="events" required="true" type="LONGVARCHAR" />
     <column defaultValue="full" description="full: the object as the admin API shows it; identifiers: its identifiers only" name="payload_mode" required="true" size="16" type="VARCHAR" />
     <column defaultValue="active" description="active, inactive, or error once the retries of a delivery ran out" name="status" required="true" size="16" type="VARCHAR" />
