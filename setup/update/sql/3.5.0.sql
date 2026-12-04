@@ -764,4 +764,15 @@ INSERT IGNORE INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `descripti
     (@customer_credit_resource_id, 'nl_NL', NULL, NULL, NULL, NULL),
     (@customer_credit_resource_id, 'ru_RU', NULL, NULL, NULL, NULL);
 
+-- ---------------------------------------------------------------------
+-- The filters an export is launched with (the due payments export takes the
+-- ones of its screen), kept on the job so that a worker runs it as it was asked.
+-- ---------------------------------------------------------------------
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'export_job' AND `COLUMN_NAME` = 'filters');
+SET @statement := IF(@add_column, 'ALTER TABLE `export_job` ADD `filters` TEXT COMMENT \'the filters of the screen the export was launched from, as JSON, NULL for an export launched without any\' AFTER `range_end`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
 SET FOREIGN_KEY_CHECKS = 1;
