@@ -106,6 +106,57 @@ final class OrderStatusStockAnnouncementApiTest extends ApiTestCase
     }
 
     /**
+     * A payment the stock cannot cover is refused as the checkout refuses it: a conflict with the
+     * state of the stock that names the sale element, not a server error. Nothing is written.
+     */
+    public function testAPaymentShortOfStockIsRefusedAsAConflictNamingTheSaleElement(): void
+    {
+        [$order, $combination] = $this->unpaidOrderOf(0);
+        $unpaid = (int) $order->getStatusId();
+
+        $response = $this->payThrough($order);
+
+        self::assertSame(409, $response->getStatusCode(), (string) $response->getContent());
+        self::assertStringContainsString($combination->getRef().' : Not enough stock', (string) $response->getContent());
+        self::assertSame(0.0, $this->stockOf($combination));
+        self::assertSame([], $this->changes, 'A refused payment tells no stock change.');
+
+        $statement = $this->getPropelConnection()->prepare('SELECT `status_id` FROM `order` WHERE `id` = ?');
+        $statement->execute([(int) $order->getId()]);
+        self::assertSame($unpaid, (int) $statement->fetchColumn(), 'A refused payment leaves the order in its status.');
+    }
+
+    /**
+     * The same refusal when a stock action, not the core rule, takes the stock.
+     */
+    public function testAStockActionShortOfStockIsRefusedAsAConflictNamingTheSaleElement(): void
+    {
+        [$order, $combination] = $this->unpaidOrderOf(0);
+        $processing = OrderStatusQuery::create()->findOneByCode(OrderStatus::CODE_PROCESSING, $this->getPropelConnection());
+        $sent = OrderStatusQuery::create()->findOneByCode(OrderStatus::CODE_SENT, $this->getPropelConnection());
+        $order->setStatusId($processing->getId())->save($this->getPropelConnection());
+        (new OrderStatusAction())
+            ->setTriggerType(OrderStatusActionTrigger::TRANSITION->value)
+            ->setFromStatusId($processing->getId())
+            ->setToStatusId($sent->getId())
+            ->setActionType(AdjustStockAction::getType())
+            ->setDecodedPayload([AdjustStockAction::FIELD_OPERATION => AdjustStockAction::OPERATION_DECREASE])
+            ->setPosition(1)
+            ->setActive(true)
+            ->save($this->getPropelConnection());
+        $this->getService(OrderStatusActionRunner::class)->reset();
+
+        $response = $this->jsonRequest('PATCH', '/api/admin/orders/'.$order->getId(), [
+            'orderStatus' => '/api/admin/order_statutes/'.$sent->getId(),
+        ], $this->authenticateAsAdmin(), 'merge-patch+json');
+
+        self::assertSame(409, $response->getStatusCode(), (string) $response->getContent());
+        self::assertStringContainsString($combination->getRef().' : Not enough stock', (string) $response->getContent());
+        self::assertSame(0.0, $this->stockOf($combination));
+        $this->getService(OrderStatusActionRunner::class)->reset();
+    }
+
+    /**
      * When the shop reserves its stock, the stock rows a payment takes from are locked right after the
      * order, before the persistence reads anything: the read view of the transaction then sees the
      * reservations of the other carts as they stand.
