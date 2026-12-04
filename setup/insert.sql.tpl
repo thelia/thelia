@@ -147,7 +147,8 @@ INSERT INTO `config` (`id`, `name`, `value`, `secured`, `hidden`, `created_at`, 
 (136, 'search_log_retention_days', '90', 0, 0, NOW(), NOW()),
 (137, 'quote_mode', 'disabled', 0, 0, NOW(), NOW()),
 (138, 'quote_validity_days', '30', 0, 0, NOW(), NOW()),
-(139, 'quote_ref_format', 'QUO%08d', 0, 0, NOW(), NOW())
+(139, 'quote_ref_format', 'QUO%08d', 0, 0, NOW(), NOW()),
+(140, 'price_list_tier_policy', 'lowest', 0, 0, NOW(), NOW())
 
 ;
 
@@ -2454,7 +2455,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (136, '{{ locale }}', {{ intl('Days a search stays in the search log before the maintenance purge removes it', locale) }}, NULL, NULL, NULL),
     (137, '{{ locale }}', {{ intl('How buyers ask for quotes: disabled (no quote), alongside (a quote or an immediate order) or only (an order only through a quote)', locale) }}, NULL, NULL, NULL),
     (138, '{{ locale }}', {{ intl('Days a quote stays valid after it is sent (30 when invalid)', locale) }}, NULL, NULL, NULL),
-    (139, '{{ locale }}', {{ intl('Format of the reference of a quote, a printf pattern for its sequence number (QUO%08d when invalid)', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
+    (139, '{{ locale }}', {{ intl('Format of the reference of a quote, a printf pattern for its sequence number (QUO%08d when invalid)', locale) }}, NULL, NULL, NULL),
+    (140, '{{ locale }}', {{ intl('How a quantity tier of a price list meets the promotion and the discounts: lowest (the lowest price wins), tier (the tier is final) or compose (the tier applies on top of them)', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
 
 {% endfor %}
 ;

@@ -1045,6 +1045,7 @@ return [
     'Name of the cart cookie' => 'Name of the cart cookie',
     'Name of the delivery view in the current PDF template (without extension)' => 'Name of the delivery view in the current PDF template (without extension)',
     'Name of the picking slip view in the current PDF template (without extension)' => 'Name of the picking slip view in the current PDF template (without extension)',
+    'How a quantity tier of a price list meets the promotion and the discounts: lowest (the lowest price wins), tier (the tier is final) or compose (the tier applies on top of them)' => 'How a quantity tier of a price list meets the promotion and the discounts: lowest (the lowest price wins), tier (the tier is final) or compose (the tier applies on top of them)',
     'Name of the graphic driver used by the Imagine library (see https://imagine.readthedocs.org)' => 'Name of the graphic driver used by the Imagine library (see https://imagine.readthedocs.org)',
     'Name of the invoice view in the current PDF template (without extension)' => 'Name of the invoice view in the current PDF template (without extension)',
     'Name of the template view returned when an obsolete (or inactive) product URL is invoked' => 'Name of the template view returned when an obsolete (or inactive) product URL is invoked',
