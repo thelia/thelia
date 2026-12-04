@@ -147,10 +147,15 @@ invoice date, not the reference, so it does not depend on the reference numberin
   unknown order.
 - When the balance reaches zero on an order in a not-paid status, the service moves it to paid with `ORDER_UPDATE_STATUS`,
   in the same transaction: both are written, or neither. An order in any other status keeps it.
-- A settlement is never deleted or edited. `cancel($settlement, $reason, $admin)` keeps the row with who cancelled it, when
+- A settlement is never deleted. `cancel($settlement, $reason, $admin)` keeps the row with who cancelled it, when
   and why (reason required, 255 characters at most; an already cancelled settlement is refused). It does not move the order
   back to unpaid: what a payment taken back means for the order stays a decision of the shop.
-- `CREDIT_SETTLEMENT_RECORD` and `CREDIT_SETTLEMENT_CANCEL` (`SettlementEvent`) are dispatched after the commit.
+- `replace($settlement, $reason, $amount, $paidAt, $method, $reference, $note, $admin)` changes a settlement without losing
+  the previous value: under the lock of the order, it cancels the settlement with the reason given and records the new one,
+  linked to it by `replaces_settlement_id`. The column is unique, so a settlement is replaced once; the new amount is checked
+  against the balance the order would have without the old one, and the outstanding follows it.
+- `CREDIT_SETTLEMENT_RECORD` and `CREDIT_SETTLEMENT_CANCEL` (`SettlementEvent`) are dispatched after the commit, both of them
+  for a replacement.
 
 The service takes the administrator as an argument and checks no right: the right and the anti-replay token are the job of
 the caller (the back office does it, see [Back office](#back-office)).
@@ -280,7 +285,7 @@ The back office screens belong to the `default-twig` theme and run on the servic
 | Trade terms | `/admin/configuration/trade-terms` | List, create, edit, delete a set (code, title, delay and its start, discount, free delivery threshold, credit limit, priority, active, modules allowed or denied). A blank amount means no value. |
 | Assignments | `/admin/configuration/trade-terms/{id}/assignments/...` | Assign a set to groups, customers or companies. Picking a customer or a company asks for the right to view them. |
 | Credit account | `/admin/customer/{id}/account` | Terms that apply, limit, outstanding, available, ageing, orders to settle, settlements. Block, unblock, grant or revoke an overrun (until the end of the day chosen). `?recalculate=1` reads the outstanding again from the orders. A link on the customer sheet leads to it. |
-| Settlements | sheet of an order, and the credit account | Enter a settlement (`POST /admin/credit/orders/{id}/settlements`) or cancel one with a reason (`POST /admin/credit/settlements/{id}/cancel`). The block shows only for an order flagged `outstanding`. |
+| Settlements | sheet of an order, and the credit account | Enter a settlement (`POST /admin/credit/orders/{id}/settlements`), change one with a reason (`POST /admin/credit/settlements/{id}/replace`) or cancel one with a reason (`POST /admin/credit/settlements/{id}/cancel`). The history shows the previous value, who changed it, when and why. The block shows only for an order flagged `outstanding`. |
 | Due payments | `/admin/credit/due-payments` | The orders still to settle by age, filtered by customer, company and bracket, with the total left. |
 
 The screens refuse a settlement dated in the future and a day that is not a date; the amount may use a comma. The
@@ -295,8 +300,10 @@ write that went through is entered in the administration log (`admin_log`) with 
 
 `DuePaymentsExport` (`thelia.export.due_payments`, in the Orders category) writes one row per order still to settle:
 `order_ref`, `ordered_at`, `customer`, `company`, `due_date`, `days_overdue`, `currency`, `total`, `settled`, `balance`
-(in the currency of the order) and `remaining_default_currency`. It exports everything that counts, ignoring the filters of
-the screen. The names are protected against spreadsheet formulas.
+(in the currency of the order) and `remaining_default_currency`. Launched from the due payments screen, it applies the
+filters of the screen (customer, company, lateness band) through `FilterableExportInterface::filterWith()`; launched
+without filters, or as a scheduled export, it exports everything that counts. The job keeps the filters it was launched
+with (`export_job.filters`). The names are protected against spreadsheet formulas.
 
 It implements `ResourceRestrictedExportInterface::requiredResource()`, here `admin.customer.credit`. The back office asks
 the administrator for that resource on top of the right on the exports: the export is not listed, not opened and not
