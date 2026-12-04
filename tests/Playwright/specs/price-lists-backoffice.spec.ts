@@ -231,7 +231,7 @@ test.describe('Price lists: back-office', () => {
         adminPage.getByTestId('price-list-import-confirm').click(),
       ]);
       const refusedCount = Object.keys(REFUSED).length;
-      await expect(adminPage.getByRole('heading', { name: /import report/i })).toBeVisible();
+      await expect(adminPage.getByRole('heading', { name: /import report|rapport d'import/i })).toBeVisible();
       await expect(adminPage.getByTestId('price-list-import-created')).toHaveText(String(200 - refusedCount));
       await expect(adminPage.getByTestId('price-list-import-errors')).toHaveText(String(refusedCount));
       await expect(adminPage.getByTestId('price-list-import-error-table').locator('tbody tr')).toHaveCount(refusedCount);
