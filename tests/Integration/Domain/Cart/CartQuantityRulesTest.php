@@ -190,6 +190,18 @@ final class CartQuantityRulesTest extends ActionIntegrationTestCase
         self::assertSame(['The smallest quantity you can order is 24.'], $this->cartFormErrors('6', '0'), 'six replacing the line is below the minimum');
     }
 
+    public function testTheCartFormLeavesALineAPromotionOfferedOutOfWhatTheLineHolds(): void
+    {
+        $this->rule(new QuantityRule(minQuantity: 6.0, step: 6.0));
+        $this->line(1, ['isOffered' => 1]);
+        $session = $this->getService(RequestStack::class)->getMainRequest()?->getSession();
+        self::assertInstanceOf(Session::class, $session);
+        $session->set(Session::SESSION_CART_ID_NAME, $this->cart->getId());
+
+        self::assertSame([], $this->cartFormErrors('6', '1'), 'the gift is a line of its own, six open the paid one');
+        self::assertSame(['The smallest quantity you can order is 6.'], $this->cartFormErrors('5', '1'), 'five alone is below the minimum');
+    }
+
     /**
      * Rules written around their validation (a minimum below the millionth a quantity
      * is counted in) cannot decide any quantity: the buyer is refused the way any other

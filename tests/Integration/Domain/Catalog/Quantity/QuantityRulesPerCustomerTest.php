@@ -15,8 +15,12 @@ declare(strict_types=1);
 namespace Thelia\Tests\Integration\Domain\Catalog\Quantity;
 
 use Propel\Runtime\Propel;
+use Symfony\Component\Form\Extension\Core\Type\FormType;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Thelia\Core\Event\Cart\CartEvent;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Core\Form\TheliaFormFactory;
+use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Domain\Cart\CartFacade;
 use Thelia\Domain\Cart\DTO\CartItemAddDTO;
 use Thelia\Domain\Cart\DTO\CartItemUpdateQuantityDTO;
@@ -29,6 +33,7 @@ use Thelia\Domain\Checkout\Exception\CartQuantitiesAdjustedException;
 use Thelia\Domain\Checkout\Service\Step\CartStepProvider;
 use Thelia\Domain\Customer\Service\CustomerGroupResolver;
 use Thelia\Domain\Pricing\CatalogActivityProbe;
+use Thelia\Form\CartAdd;
 use Thelia\Model\Cart;
 use Thelia\Model\CartItemQuery;
 use Thelia\Model\Company;
@@ -250,6 +255,32 @@ final class QuantityRulesPerCustomerTest extends ActionIntegrationTestCase
 
         $this->add($cart, 100);
         self::assertSame([100.0], $this->quantities($cart));
+    }
+
+    public function testTheCartFormJudgesWithTheCustomerOfTheCartLikeTheCart(): void
+    {
+        $this->assign($this->rule('wholesale', 100, [$this->saleElementsItem(new QuantityConstraints(minQuantity: 100.0))]), customer: $this->customer);
+        $cart = $this->factory->cart($this->customer);
+        $session = $this->getService(RequestStack::class)->getMainRequest()?->getSession();
+        self::assertInstanceOf(Session::class, $session);
+        self::assertNull($session->getCustomerUser());
+        $session->set(Session::SESSION_CART_ID_NAME, $cart->getId());
+
+        $form = $this->getService(TheliaFormFactory::class)
+            ->createForm(CartAdd::class, FormType::class, [], ['csrf_protection' => false])
+            ->getForm();
+        $form->submit([
+            'product' => (string) $this->product->getId(),
+            'product_sale_elements_id' => (string) $this->saleElements->getId(),
+            'quantity' => '12',
+            'append' => '1',
+            'newness' => '0',
+        ]);
+
+        self::assertSame(['The smallest quantity you can order is 100.'], array_values(array_map(
+            static fn ($error): string => $error->getMessage(),
+            iterator_to_array($form->get('quantity')->getErrors()),
+        )));
     }
 
     public function testTheCartRefusesAboveTheMaximumOnAdditionAndOnUpdate(): void

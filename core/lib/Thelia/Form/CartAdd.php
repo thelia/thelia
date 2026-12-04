@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Form;
 
+use Propel\Runtime\ActiveQuery\Criteria;
 use Symfony\Component\Form\Extension\Core\Type\IntegerType;
 use Symfony\Component\Form\Extension\Core\Type\NumberType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
@@ -36,9 +37,12 @@ use Thelia\Domain\Catalog\Stock\VisitorSellableStock;
 use Thelia\Domain\SaleUnit\Stock\SaleUnitAvailableStock;
 use Thelia\Form\Exception\ProductNotFoundException;
 use Thelia\Form\Exception\StockNotFoundException;
+use Thelia\Model\Cart;
 use Thelia\Model\CartItemQuery;
+use Thelia\Model\CartQuery;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\ProductQuery;
+use Thelia\Model\ProductSaleElements;
 use Thelia\Model\ProductSaleElementsQuery;
 
 /**
@@ -200,10 +204,15 @@ class CartAdd extends BaseForm
             return;
         }
 
+        if (1 === (int) $productSaleElements->getProduct()?->getIsBundle()) {
+            return;
+        }
+
         try {
             $session = $this->getRequest()->hasSession() ? $this->getRequest()->getSession() : null;
-            $customer = $session instanceof Session ? $session->getCustomerUser() : null;
-            $lineQuantity = (float) $value + (0 !== (int) ($data['append'] ?? 0) ? $this->heldInTheCart($session, (int) $productSaleElements->getId()) : 0.0);
+            $cart = $this->cartOf($session);
+            $customer = null === $cart ? ($session instanceof Session ? $session->getCustomerUser() : null) : (null === $cart->getCustomerId() ? null : $cart->getCustomer());
+            $lineQuantity = (float) $value + (null !== $cart && 0 !== (int) ($data['append'] ?? 0) ? $this->quantityOnTheLine($cart, $productSaleElements) : 0.0);
             null === $this->quantityJudge
                 ? ($this->quantityPolicy ?? new QuantityPolicy())->decide($lineQuantity, QuantityRule::ofCatalog($productSaleElements), QuantityJudge::mode())
                 : $this->quantityJudge->decide($lineQuantity, $productSaleElements, $customer);
@@ -212,21 +221,24 @@ class CartAdd extends BaseForm
         }
     }
 
-    private function heldInTheCart(mixed $session, int $productSaleElementsId): float
+    private function cartOf(mixed $session): ?Cart
     {
         $cartId = $session instanceof Session ? (int) $session->get(Session::SESSION_CART_ID_NAME) : 0;
 
-        if (0 === $cartId) {
-            return 0.0;
-        }
+        return 0 === $cartId ? null : CartQuery::create()->findPk($cartId);
+    }
 
-        $held = 0.0;
+    private function quantityOnTheLine(Cart $cart, ProductSaleElements $productSaleElements): float
+    {
+        $line = CartItemQuery::create()
+            ->filterByCartId($cart->getId())
+            ->filterByProductId($productSaleElements->getProductId())
+            ->filterByProductSaleElementsId($productSaleElements->getId())
+            ->filterByIsOffered(0)
+            ->filterByBundleComposition(null, Criteria::ISNULL)
+            ->findOne();
 
-        foreach (CartItemQuery::create()->filterByCartId($cartId)->filterByProductSaleElementsId($productSaleElementsId)->find() as $line) {
-            $held += (float) $line->getQuantity();
-        }
-
-        return $held;
+        return null === $line ? 0.0 : (float) $line->getQuantity();
     }
 
     /**
