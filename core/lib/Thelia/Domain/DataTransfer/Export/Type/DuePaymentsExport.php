@@ -16,11 +16,13 @@ namespace Thelia\Domain\DataTransfer\Export\Type;
 
 use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Core\Security\Resource\AdminResources;
+use Thelia\Domain\Credit\DTO\AgeingBracket;
 use Thelia\Domain\Credit\DTO\DuePayment;
 use Thelia\Domain\Credit\DTO\DuePaymentsFilter;
 use Thelia\Domain\Credit\Service\DuePaymentsReader;
 use Thelia\Domain\Credit\Service\OutstandingCalculator;
 use Thelia\Domain\DataTransfer\Export\ArrayAbstractExport;
+use Thelia\Domain\DataTransfer\Export\FilterableExportInterface;
 use Thelia\Domain\DataTransfer\Export\ResourceRestrictedExportInterface;
 use Thelia\Domain\DataTransfer\Export\SpreadsheetFormulaGuard;
 
@@ -29,10 +31,20 @@ use Thelia\Domain\DataTransfer\Export\SpreadsheetFormulaGuard;
  * the shop handles with its own tools. The amounts are in the currency of the order (its code is on
  * the row), the remaining one in the default currency of the shop, as the outstanding counts it.
  * Only an administrator who may view the credit accounts runs it: it lists what customers owe.
+ * Launched from the due payments screen it carries the filters of the screen (customer, company,
+ * bracket of lateness) and lists the same orders; launched without any, it lists them all.
  */
-class DuePaymentsExport extends ArrayAbstractExport implements ResourceRestrictedExportInterface
+class DuePaymentsExport extends ArrayAbstractExport implements ResourceRestrictedExportInterface, FilterableExportInterface
 {
     public const FILE_NAME = 'due_payments';
+
+    public const FILTER_CUSTOMER = 'customer_id';
+
+    public const FILTER_COMPANY = 'company_id';
+
+    public const FILTER_BRACKET = 'bracket';
+
+    private ?DuePaymentsFilter $filter = null;
 
     /** @var array<string, string> */
     protected array $orderAndAliases = [
@@ -54,6 +66,22 @@ class DuePaymentsExport extends ArrayAbstractExport implements ResourceRestricte
         return AdminResources::CUSTOMER_CREDIT;
     }
 
+    /**
+     * The filters of the due payments screen: a customer, a company, a bracket of lateness. A value
+     * that is not one of them is left out, as the screen leaves it out.
+     */
+    public function filterWith(array $filters): void
+    {
+        $customerId = (int) ($filters[self::FILTER_CUSTOMER] ?? 0);
+        $companyId = (int) ($filters[self::FILTER_COMPANY] ?? 0);
+
+        $this->filter = new DuePaymentsFilter(
+            $customerId > 0 ? $customerId : null,
+            $companyId > 0 ? $companyId : null,
+            AgeingBracket::tryFrom((string) ($filters[self::FILTER_BRACKET] ?? '')),
+        );
+    }
+
     public function beforeSerialize(array $data): array
     {
         // Names typed by customers: a value that starts like a formula is not run by a spreadsheet.
@@ -64,7 +92,7 @@ class DuePaymentsExport extends ArrayAbstractExport implements ResourceRestricte
     {
         $rows = [];
 
-        foreach ((new DuePaymentsReader(new OutstandingCalculator()))->each(new DuePaymentsFilter()) as $due) {
+        foreach ((new DuePaymentsReader(new OutstandingCalculator()))->each($this->filter ?? new DuePaymentsFilter()) as $due) {
             $rows[] = self::row($due);
         }
 
