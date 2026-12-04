@@ -47,6 +47,9 @@ final class QuantityPolicyTest extends TestCase
         yield 'a tenth read from a float that is not one' => [new QuantityRule(minQuantity: 0.1, step: 0.1, decimals: 1), 0.1 + 0.2, 0.3];
         yield 'grams of a kilogram' => [new QuantityRule(minQuantity: 0.001, step: 0.001, decimals: 3), 1.234, 1.234];
         yield 'a large stock-like quantity' => [new QuantityRule(), 999999.0, 999999.0];
+        yield 'twelve, the minimum sold by six from twelve' => [self::byCartonsOfTwelveAndHalves(), 12.0, 12.0];
+        yield 'eighteen sold by six from twelve' => [self::byCartonsOfTwelveAndHalves(), 18.0, 18.0];
+        yield 'twenty-four sold by six from twelve' => [self::byCartonsOfTwelveAndHalves(), 24.0, 24.0];
     }
 
     #[DataProvider('acceptedQuantities')]
@@ -76,6 +79,8 @@ final class QuantityPolicyTest extends TestCase
         yield 'a half sold by the piece' => [new QuantityRule(), 1.5, QuantityAdjustment::TooManyDecimals, 'The quantity must be a whole number.'];
         yield 'a half below one by the piece' => [new QuantityRule(), 0.5, QuantityAdjustment::BelowMinimum, 'The smallest quantity you can order is 1.'];
         yield 'a minimum between two multiples' => [new QuantityRule(minQuantity: 7, step: 6), 11.0, QuantityAdjustment::BelowMinimum, 'The smallest quantity you can order is 12.'];
+        yield 'three below a minimum of twelve' => [self::byCartonsOfTwelveAndHalves(), 3.0, QuantityAdjustment::BelowMinimum, 'The smallest quantity you can order is 12.'];
+        yield 'fifteen sold by six from twelve' => [self::byCartonsOfTwelveAndHalves(), 15.0, QuantityAdjustment::OffStep, 'Sold by 6: 12, 18, 24…'];
     }
 
     #[DataProvider('refusedQuantities')]
@@ -226,6 +231,11 @@ final class QuantityPolicyTest extends TestCase
     private static function bySix(): QuantityRule
     {
         return new QuantityRule(minQuantity: 2, step: 6);
+    }
+
+    private static function byCartonsOfTwelveAndHalves(): QuantityRule
+    {
+        return new QuantityRule(minQuantity: 12, step: 6);
     }
 
     private static function byQuarters(): QuantityRule

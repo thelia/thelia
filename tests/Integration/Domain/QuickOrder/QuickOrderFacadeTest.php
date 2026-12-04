@@ -196,6 +196,32 @@ final class QuickOrderFacadeTest extends IntegrationTestCase
         self::assertSame('The smallest quantity you can order is 6.', $table->lines[0]->refusalReason);
     }
 
+    public function testALoadedPurchaseListReachesTheCartWithoutTheLineTheRulesRefuse(): void
+    {
+        $cart = $this->factory->cart($this->customer, ['currency' => $this->currency]);
+        $bySix = $this->saleElements();
+        (new QuantityRule(minQuantity: 6.0, step: 6.0))->applyTo($bySix);
+        $bySix->save();
+        $plain = $this->saleElements();
+        $list = $this->getService(PurchaseListFacade::class)->create($this->customer, 'Restock', self::lines([
+            (string) $bySix->getRef() => 3,
+            (string) $plain->getRef() => 2,
+        ]));
+        $loaded = $this->facade->resolvePurchaseList($this->customer, (int) $list->getId(), $this->currency);
+
+        $table = $this->facade->addToCart($this->customer, $cart, new ReferenceQuantityLines(array_map(
+            static fn (QuickOrderLine $line): ReferenceQuantity => new ReferenceQuantity($line->reference, $line->quantity),
+            $loaded->lines,
+        )));
+
+        self::assertSame(
+            [['quantity_refused', false], ['resolved', true]],
+            array_map(static fn (QuickOrderLine $line): array => [$line->status->value, $line->added], $table->lines),
+        );
+        self::assertSame('The smallest quantity you can order is 6.', $table->lines[0]->refusalReason);
+        self::assertSame([[(int) $plain->getId(), 2.0]], $this->cartLines($cart));
+    }
+
     public function testTheListOfAnotherAccountIsNotLoaded(): void
     {
         $list = $this->getService(PurchaseListFacade::class)->create($this->factory->customer($this->factory->customerTitle()), 'Not yours');

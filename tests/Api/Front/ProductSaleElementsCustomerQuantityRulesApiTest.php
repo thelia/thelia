@@ -68,6 +68,41 @@ final class ProductSaleElementsCustomerQuantityRulesApiTest extends ApiTestCase
         self::assertNull($visitor['maxQuantity'] ?? null);
     }
 
+    public function testTwoCustomersWithARuleOfTheirOwnEachReadTheirsAndNeverTheOtherOne(): void
+    {
+        $factory = $this->createFixtureFactory();
+        $product = $factory->product($factory->category(), $factory->taxRule(), $factory->currency());
+        $pse = $factory->productSaleElement($product);
+        $first = $factory->customer($factory->customerTitle());
+        $second = $factory->customer($factory->customerTitle());
+        $this->ruleOf($first, (int) $pse->getId(), 'first-own', new QuantityConstraints(minQuantity: 24.0, maxQuantity: 240.0));
+        $this->ruleOf($second, (int) $pse->getId(), 'second-own', new QuantityConstraints(minQuantity: 50.0, maxQuantity: 500.0));
+        $this->forget();
+
+        $firstRead = $this->read((int) $pse->getId(), $this->authenticateAsCustomer($first));
+        self::assertEquals([24, 240], [$firstRead['minQuantity'], $firstRead['maxQuantity']]);
+
+        $this->forget();
+        $secondRead = $this->read((int) $pse->getId(), $this->authenticateAsCustomer($second));
+        self::assertEquals([50, 500], [$secondRead['minQuantity'], $secondRead['maxQuantity']]);
+    }
+
+    public function testTheShopCannotReadTheRulesThemselves(): void
+    {
+        $factory = $this->createFixtureFactory();
+        $customer = $factory->customer($factory->customerTitle());
+        $rule = $this->ruleOf($customer, (int) $factory->productSaleElement($factory->product($factory->category(), $factory->taxRule(), $factory->currency()))->getId(), 'not-for-the-shop', new QuantityConstraints(minQuantity: 24.0));
+        $token = $this->authenticateAsCustomer($customer);
+
+        foreach (['/api/front/quantity_rules', '/api/front/quantity_rules/'.$rule->getId(), '/api/front/quantity_rule_items', '/api/front/quantity_rule_assignments'] as $path) {
+            self::assertSame(404, $this->jsonRequest('GET', $path, token: $token)->getStatusCode(), $path);
+        }
+
+        foreach (['/api/admin/quantity_rules', '/api/admin/quantity_rule_items', '/api/admin/quantity_rule_assignments'] as $path) {
+            self::assertContains($this->jsonRequest('GET', $path, token: $token)->getStatusCode(), [401, 403], $path);
+        }
+    }
+
     public function testAPageOfCombinationsCostsTheSameQueriesWhateverItsLengthForACustomerWithRules(): void
     {
         $factory = $this->createFixtureFactory();
@@ -232,5 +267,17 @@ final class ProductSaleElementsCustomerQuantityRulesApiTest extends ApiTestCase
     {
         static::getContainer()->get(QuantityRuleResolver::class)->reset();
         static::getContainer()->get(CatalogActivityProbe::class)->reset();
+    }
+
+    private function ruleOf(Customer $customer, int $productSaleElementsId, string $code, QuantityConstraints $constraints): QuantityRule
+    {
+        $rule = (new QuantityRule())->setCode($code)->setPriority(10)->setActive(1);
+        $rule->save();
+        $item = (new QuantityRuleItem())->setQuantityRuleId($rule->getId())->setProductSaleElementsId($productSaleElementsId);
+        $constraints->applyToQuantityRuleItem($item);
+        $item->save();
+        (new QuantityRuleAssignment())->setQuantityRuleId($rule->getId())->setCustomerId($customer->getId())->save();
+
+        return $rule;
     }
 }

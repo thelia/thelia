@@ -175,6 +175,20 @@ final class CustomerQuantityRulesSelectorTest extends WebIntegrationTestCase
         self::assertSame(24.0, (float) CartItemQuery::create()->filterByCartId($cart->getId())->findOne()?->getQuantity());
     }
 
+    public function testTheCartTellsTheCartonsALineOfUnitsHolds(): void
+    {
+        $this->productSoldBy(new QuantityConstraints(step: 6.0, packagingQuantity: 12.0, packagingCode: PackagingCode::CARTON));
+        $this->openASessionWithACart();
+        $this->liveAction($this->openTheSheet(), 'save', ['quantity' => '24']);
+
+        $this->assertPageRenders('/checkout/cart');
+        $line = $this->client->getCrawler()->filter('.CartItem')->reduce(static fn (Crawler $item): bool => str_contains($item->text(), 'A wholesale product'));
+
+        self::assertCount(1, $line);
+        self::assertSame('24', $line->filter('.CartItem-quantity input[data-model]')->attr('value'));
+        self::assertSame('2 × carton', trim($line->filter('.CartItem-packaging')->text()));
+    }
+
     public function testAWholesaleCustomerIsOfferedItsOwnMinimumAndAnyoneElseTheCatalogOne(): void
     {
         $product = $this->productSoldBy(new QuantityConstraints());

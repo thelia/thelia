@@ -313,6 +313,25 @@ final class QuantityRulesPerCustomerTest extends ActionIntegrationTestCase
         self::assertSame([6.0], $this->quantities($cart));
     }
 
+    public function testTheCheckoutTakesOutALineBelowAMinimumTheCustomerGotAfterBuildingTheCart(): void
+    {
+        $cart = $this->factory->cart($this->customer);
+        $this->add($cart, 6);
+        $this->assign($this->rule('raised-minimum', 100, [$this->saleElementsItem(new QuantityConstraints(minQuantity: 12.0))]), customer: $this->customer);
+
+        try {
+            $this->getService(CartStepProvider::class)->check($cart);
+            self::fail('The cart holds less than the customer may order.');
+        } catch (CartQuantitiesAdjustedException $refusal) {
+            $line = $refusal->violationDetails()['lines'][0];
+            self::assertSame(6.0, $line['requested']);
+            self::assertNull($line['quantity']);
+            self::assertSame('This line was removed: the smallest quantity you can order is 12.', $line['message']);
+        }
+
+        self::assertSame([], $this->quantities($cart));
+    }
+
     public function testWithoutAnActiveRuleTheResolverAsksNothingOfTheRuleTables(): void
     {
         $resolver = $this->resolver();
