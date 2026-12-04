@@ -19,6 +19,7 @@ use Thelia\Core\Archiver\ArchiverManager;
 use Thelia\Core\Serializer\SerializerManager;
 use Thelia\Domain\DataTransfer\Exception\JobRefusedException;
 use Thelia\Domain\DataTransfer\Export\ExportPeriod;
+use Thelia\Domain\DataTransfer\Export\FilterableExportInterface;
 use Thelia\Model\Export;
 use Thelia\Model\ExportJob;
 use Thelia\Model\Lang;
@@ -42,6 +43,7 @@ final readonly class ExportJobLauncher
 
     /**
      * @param array{start?: mixed, end?: mixed}|null $rangeDate as ExportHandler::export() takes it
+     * @param array<string, scalar>|null             $filters   the filters of the screen the export is launched from; kept on the job only for an export that takes filters
      */
     public function launch(
         Export $export,
@@ -52,6 +54,7 @@ final readonly class ExportJobLauncher
         bool $includeDocuments = false,
         ?array $rangeDate = null,
         ?int $adminId = null,
+        ?array $filters = null,
     ): ExportJob {
         // Refused here, in the request, rather than by a worker minutes later.
         $this->serializerManager->has($serializerId, true);
@@ -76,11 +79,24 @@ final readonly class ExportJobLauncher
             ->setIncludeImages($includeImages ? 1 : 0)
             ->setIncludeDocuments($includeDocuments ? 1 : 0)
             ->setRangeStart($rangeDate['start'] ?? null)
-            ->setRangeEnd($rangeDate['end'] ?? null);
+            ->setRangeEnd($rangeDate['end'] ?? null)
+            ->setFilters($this->filtersToKeep($export, $filters));
         $job->save();
 
         $this->lifecycle->dispatch($job, new RunExportJob($job->getId()));
 
         return $job;
+    }
+
+    /**
+     * @param array<string, scalar>|null $filters
+     */
+    private function filtersToKeep(Export $export, ?array $filters): ?string
+    {
+        if ([] === $filters || null === $filters || !$export->isHandlerAvailable() || !$export->getHandleClassInstance() instanceof FilterableExportInterface) {
+            return null;
+        }
+
+        return json_encode($filters, \JSON_THROW_ON_ERROR);
     }
 }

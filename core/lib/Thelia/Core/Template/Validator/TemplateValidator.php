@@ -90,12 +90,14 @@ class TemplateValidator
             $this->checkVersion($templateDescriptor);
 
             if (!empty($this->xmlDescriptorContent->parent)) {
+                $parentName = (string) $this->xmlDescriptorContent->parent;
+
                 // Just try to instantiate template definition for the parent template
                 // An exception will be thrown if something goes wrong.
                 try {
                     $templateDescriptor->setParent(
                         new TemplateDefinition(
-                            (string) $this->xmlDescriptorContent->parent,
+                            $parentName,
                             $type,
                         ),
                     );
@@ -105,14 +107,14 @@ class TemplateValidator
                         $message = Translator::getInstance()->trans(
                             'The parent template "%parent" of template "%name" could not be found',
                             [
-                                '%parent' => $templateDescriptor->getParent()->getName(),
+                                '%parent' => $parentName,
                                 '%name' => $templateDescriptor->getName(),
                             ],
                         );
                     } catch (\Exception) {
                         $message = \sprintf(
                             'The parent template "%s" of template "%s" could not be found',
-                            $templateDescriptor->getParent()->getName(),
+                            $parentName,
                             $templateDescriptor->getName(),
                         );
                     }

@@ -17,6 +17,7 @@ namespace Thelia\Domain\Shipping\ProductRule;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Thelia\Api\Resource\DeliveryModuleOption;
 use Thelia\Domain\Pricing\CurrencyConverter;
+use Thelia\Domain\TradeTerms\TradeTermsFreeShipping;
 use Thelia\Model\Cart;
 use Thelia\Model\Country;
 use Thelia\Model\Currency;
@@ -41,6 +42,7 @@ final readonly class ProductShippingRuleQuoter
         private CartShippingRules $cartShippingRules,
         private ContainerInterface $container,
         private CurrencyConverter $currencyConverter,
+        private ?TradeTermsFreeShipping $tradeTermsFreeShipping = null,
     ) {
     }
 
@@ -48,6 +50,24 @@ final readonly class ProductShippingRuleQuoter
      * @param callable(Cart): ?OrderPostage $askCarrier the carrier quote for the cart it is given
      */
     public function quote(Module $module, Cart $cart, Country $country, ?State $state, callable $askCarrier): ?OrderPostage
+    {
+        $postage = $this->quoteWithProductRules($module, $cart, $country, $state, $askCarrier);
+
+        // The free delivery of the trade terms of the customer: the carrier was asked, whether it
+        // takes the cart or not, and what it quoted is waived, the surcharges of the products too.
+        if ($postage instanceof OrderPostage && true === $this->tradeTermsFreeShipping?->appliesTo($cart, $country, $state)) {
+            $postage->setAmount(0.0);
+            $postage->setAmountTax(0.0);
+            $postage->setUntaxedAmount(0.0);
+        }
+
+        return $postage;
+    }
+
+    /**
+     * @param callable(Cart): ?OrderPostage $askCarrier
+     */
+    private function quoteWithProductRules(Module $module, Cart $cart, Country $country, ?State $state, callable $askCarrier): ?OrderPostage
     {
         $rules = $this->cartShippingRules->for($cart);
 
@@ -82,7 +102,27 @@ final readonly class ProductShippingRuleQuoter
      *
      * @return list<DeliveryModuleOption>
      */
-    public function quoteOptions(Module $module, Cart $cart, Country $country, callable $askCarrier): array
+    public function quoteOptions(Module $module, Cart $cart, Country $country, callable $askCarrier, ?State $state = null): array
+    {
+        $options = $this->quoteOptionsWithProductRules($module, $cart, $country, $askCarrier);
+
+        if (true === $this->tradeTermsFreeShipping?->appliesTo($cart, $country, $state)) {
+            foreach ($options as $option) {
+                if ($option instanceof DeliveryModuleOption && null !== $option->getPostage()) {
+                    $option->setPostage(0.0)->setPostageTax(0.0)->setPostageUntaxed(0.0);
+                }
+            }
+        }
+
+        return $options;
+    }
+
+    /**
+     * @param callable(Cart): list<DeliveryModuleOption> $askCarrier
+     *
+     * @return list<DeliveryModuleOption>
+     */
+    private function quoteOptionsWithProductRules(Module $module, Cart $cart, Country $country, callable $askCarrier): array
     {
         $rules = $this->cartShippingRules->for($cart);
 

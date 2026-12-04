@@ -16,6 +16,7 @@ namespace Thelia\Domain\Shipping\Service;
 
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Thelia\Domain\Shipping\ProductRule\CartShippingRules;
+use Thelia\Domain\TradeTerms\TradeTermsModuleFilter;
 use Thelia\Model\AreaDeliveryModuleQuery;
 use Thelia\Model\Cart;
 use Thelia\Model\Country;
@@ -29,6 +30,7 @@ final readonly class DeliveryModuleEligibilityChecker
     public function __construct(
         private ContainerInterface $container,
         private CartShippingRules $cartShippingRules,
+        private TradeTermsModuleFilter $tradeTermsModuleFilter,
     ) {
     }
 
@@ -81,6 +83,11 @@ final readonly class DeliveryModuleEligibilityChecker
 
     private function servesTheCart(Module $module, Cart $cart, Country $country, ?State $state, ?string $zipCode): bool
     {
+        // A carrier the trade terms of the customer close is not one that serves them.
+        if (!$this->tradeTermsModuleFilter->isDeliveryModuleAllowed((int) $module->getId(), $cart->getCustomer())) {
+            return false;
+        }
+
         $isCartVirtual = $cart->isVirtual();
 
         $areaDeliveryModule = AreaDeliveryModuleQuery::create()

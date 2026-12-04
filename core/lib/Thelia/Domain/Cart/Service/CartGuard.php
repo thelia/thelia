@@ -41,6 +41,7 @@ use Thelia\Domain\Shipping\DestinationRestriction\DestinationRestrictionChecker;
 use Thelia\Domain\Shipping\ProductRule\CartShippingRules;
 use Thelia\Domain\Shipping\Service\DeliveryModuleEligibilityChecker;
 use Thelia\Domain\Shipping\Service\DeliveryPostageQuerier;
+use Thelia\Domain\TradeTerms\TradeTermsModuleFilter;
 use Thelia\Model\AddressQuery;
 use Thelia\Model\Cart;
 use Thelia\Model\CartAddressQuery;
@@ -63,6 +64,7 @@ class CartGuard
         private readonly ?DestinationRestrictionChecker $destinationRestrictionChecker = null,
         private readonly ?BundleOrderPlanner $bundleOrderPlanner = null,
         private readonly ?CartQuantityReconciler $cartQuantityReconciler = null,
+        private readonly ?TradeTermsModuleFilter $tradeTermsModuleFilter = null,
     ) {
     }
 
@@ -383,6 +385,11 @@ class CartGuard
         // as a module stops the propagation, and a module a customer group is shut out of
         // must be refused whoever answers.
         $this->customerGroupPaymentPolicy->refuseUnlessAllowedForCart((int) $module->getId(), $cart);
+
+        // Same for the modules the trade terms of the customer close.
+        if (false === $this->tradeTermsModuleFilter?->isPaymentModuleAllowed((int) $module->getId(), $cart->getCustomer())) {
+            throw new InvalidPaymentException('Payment module is not available');
+        }
 
         // Same judge as the payment options offered at checkout.
         $isValidPaymentEvent = new IsValidPaymentEvent($module->getPaymentModuleInstance($this->container), $cart);

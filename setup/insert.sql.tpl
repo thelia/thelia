@@ -141,9 +141,10 @@ INSERT INTO `config` (`id`, `name`, `value`, `secured`, `hidden`, `created_at`, 
 (130, 'subscription_retry_interval_days', '2', 0, 0, NOW(), NOW()),
 (131, 'customer_dormant_after_days', '180', 0, 0, NOW(), NOW()),
 (132, 'pdf_preparation_file', 'preparation', 0, 0, NOW(), NOW()),
-(133, 'order_approval_expiry_days', '7', 0, 0, NOW(), NOW()),
-(134, 'order_approval_reminder_hours', '24', 0, 0, NOW(), NOW()),
-(135, 'order_approval_self_approval', '0', 0, 0, NOW(), NOW())
+(133, 'credit_outstanding_includes_unshipped', '1', 0, 0, NOW(), NOW()),
+(134, 'order_approval_expiry_days', '7', 0, 0, NOW(), NOW()),
+(135, 'order_approval_reminder_hours', '24', 0, 0, NOW(), NOW()),
+(136, 'order_approval_self_approval', '0', 0, 0, NOW(), NOW())
 
 ;
 
@@ -2299,7 +2300,8 @@ INSERT INTO resource (`id`, `code`, `created_at`, `updated_at`) VALUES
 (70, 'admin.pricing', NOW(), NOW()),
 (71, 'admin.subscription', NOW(), NOW()),
 (72, 'admin.company', NOW(), NOW()),
-(73, 'admin.order.payment-refund', NOW(), NOW())
+(73, 'admin.order.payment-refund', NOW(), NOW()),
+(74, 'admin.customer.credit', NOW(), NOW())
 ;
 
 INSERT INTO `message` (`id`, `name`, `secured`, `text_layout_file_name`, `text_template_file_name`, `html_layout_file_name`, `html_template_file_name`, `created_at`, `updated_at`) VALUES
@@ -2439,9 +2441,10 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (130, '{{ locale }}', {{ intl('Days between two charges of a declined installment of a subscription (2 when invalid)', locale) }}, NULL, NULL, NULL),
     (131, '{{ locale }}', {{ intl('Days without an order after which a customer is dormant in the customer reports (180 when invalid)', locale) }}, NULL, NULL, NULL),
     (132, '{{ locale }}', {{ intl('Name of the picking slip view in the current PDF template (without extension)', locale) }}, NULL, NULL, NULL),
-    (133, '{{ locale }}', {{ intl('Days a pending order approval request waits for a decision before it expires (7 when invalid)', locale) }}, NULL, NULL, NULL),
-    (134, '{{ locale }}', {{ intl('Hours before the expiry of a pending order approval request at which the approvers are reminded (0 for no reminder)', locale) }}, NULL, NULL, NULL),
-    (135, '{{ locale }}', {{ intl('Let a buyer who may approve orders approve their own requests (1) or not (0)', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
+    (133, '{{ locale }}', {{ intl('Whether an order not invoiced nor shipped yet counts in the outstanding of a customer (1 = yes, 0 = no)', locale) }}, NULL, NULL, NULL),
+    (134, '{{ locale }}', {{ intl('Days a pending order approval request waits for a decision before it expires (7 when invalid)', locale) }}, NULL, NULL, NULL),
+    (135, '{{ locale }}', {{ intl('Hours before the expiry of a pending order approval request at which the approvers are reminded (0 for no reminder)', locale) }}, NULL, NULL, NULL),
+    (136, '{{ locale }}', {{ intl('Let a buyer who may approve orders approve their own requests (1) or not (0)', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
 
 {% endfor %}
 ;
@@ -4198,7 +4201,8 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (70, '{{ locale }}', {{ intl('Pricing', locale) }}, NULL, NULL, NULL),
     (71, '{{ locale }}', {{ intl('Subscriptions', locale) }}, NULL, NULL, NULL),
     (72, '{{ locale }}', {{ intl('Companies', locale) }}, NULL, NULL, NULL),
-    (73, '{{ locale }}', {{ intl('Order payment refund', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
+    (73, '{{ locale }}', {{ intl('Order payment refund', locale) }}, NULL, NULL, NULL),
+    (74, '{{ locale }}', {{ intl('Customer credit', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
 
 {% endfor %}
 ;

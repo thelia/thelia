@@ -1648,4 +1648,6 @@ return [
     '{% if status == "accepted" %}Your order on {{ config("store_name") }} is approved{% elseif status == "rejected" %}Your order on {{ config("store_name") }} is declined{% else %}Your order approval request on {{ config("store_name") }} is closed{% endif %}' => '{% if status == "accepted" %}Votre commande sur {{ config("store_name") }} est validée{% elseif status == "rejected" %}Votre commande sur {{ config("store_name") }} est refusée{% else %}Votre demande de validation de commande sur {{ config("store_name") }} est close{% endif %}',
     'Reminder sent to the approvers of a company before an order approval request expires' => 'Rappel envoyé aux valideurs d\'une société avant l\'expiration d\'une demande de validation de commande',
     'An order approval request expires soon on {{ config("store_name") }}' => 'Une demande de validation de commande expire bientôt sur {{ config("store_name") }}',
+    'Whether an order not invoiced nor shipped yet counts in the outstanding of a customer (1 = yes, 0 = no)' => 'Une commande ni facturée ni expédiée compte-t-elle dans l\'encours d\'un client (1 = oui, 0 = non)',
+    'Customer credit' => 'Crédit client',
 ];

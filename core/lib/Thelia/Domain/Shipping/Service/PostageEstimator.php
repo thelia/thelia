@@ -25,6 +25,7 @@ use Thelia\Domain\Promotion\Coupon\Service\CouponFreeShippingEvaluator;
 use Thelia\Domain\Shipping\DTO\EstimatedPostageDTO;
 use Thelia\Domain\Shipping\ProductRule\CartShippingRules;
 use Thelia\Domain\Shipping\ProductRule\ProductShippingRuleQuoter;
+use Thelia\Domain\TradeTerms\TradeTermsModuleFilter;
 use Thelia\Log\Tlog;
 use Thelia\Model\AreaDeliveryModuleQuery;
 use Thelia\Model\Cart;
@@ -46,6 +47,7 @@ class PostageEstimator
         protected PostageTaxBreakdownCalculator $postageTaxBreakdownCalculator,
         protected ?ProductShippingRuleQuoter $productShippingRuleQuoter = null,
         protected ?CartShippingRules $cartShippingRules = null,
+        protected ?TradeTermsModuleFilter $tradeTermsModuleFilter = null,
     ) {
     }
 
@@ -111,6 +113,11 @@ class PostageEstimator
                 continue;
             }
 
+            // Nor one the trade terms of the customer close.
+            if (false === $this->tradeTermsModuleFilter?->isDeliveryModuleAllowed((int) $deliveryModule->getId(), $cart->getCustomer())) {
+                continue;
+            }
+
             $modulePostage = $this->computePostageForModule($deliveryModule, $cart, $country, $state);
 
             if ($modulePostage instanceof OrderPostage) {
@@ -150,7 +157,9 @@ class PostageEstimator
 
         // The carrier of the session, unless a product of the cart refuses it: the
         // estimate then falls back on the carriers the buyer can still pick.
-        if (null !== $sessionDeliveryModuleId && !$this->cartShippingRules?->for($cart)->excludes($sessionDeliveryModuleId)) {
+        if (null !== $sessionDeliveryModuleId
+            && !$this->cartShippingRules?->for($cart)->excludes($sessionDeliveryModuleId)
+            && false !== $this->tradeTermsModuleFilter?->isDeliveryModuleAllowed($sessionDeliveryModuleId, $cart->getCustomer())) {
             if ($deliveryModule = ModuleQuery::create()->findPk($sessionDeliveryModuleId)) {
                 $deliveryModules[] = $deliveryModule;
             }

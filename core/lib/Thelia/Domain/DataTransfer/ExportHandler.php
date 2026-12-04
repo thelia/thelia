@@ -27,6 +27,7 @@ use Thelia\Domain\DataTransfer\Exception\HandlerUnavailableException;
 use Thelia\Domain\DataTransfer\Export\AbstractExport;
 use Thelia\Domain\DataTransfer\Export\ExportPeriod;
 use Thelia\Domain\DataTransfer\Export\ExportStorage;
+use Thelia\Domain\DataTransfer\Export\FilterableExportInterface;
 use Thelia\Domain\DataTransfer\Export\SaleUnitScopedExportInterface;
 use Thelia\Domain\DataTransfer\Service\ExportCachePurger;
 use Thelia\Log\Tlog;
@@ -99,12 +100,13 @@ class ExportHandler
         ?array $rangeDate = null,
         ?\Closure $onProgress = null,
         ?array $saleUnitIds = null,
+        ?array $filters = null,
     ): ExportEvent {
         if (!$export->isHandlerAvailable()) {
             throw new HandlerUnavailableException(Translator::getInstance()->trans('The export "%ref" cannot be run: its handler class "%class" is not available. The module that provided it has probably been removed.', ['%ref' => $export->getRef(), '%class' => $export->getHandleClass()]));
         }
 
-        $instance = $this->configuredInstance($export, $archiver, $language, $includeImages, $includeDocuments, $rangeDate, $saleUnitIds);
+        $instance = $this->configuredInstance($export, $archiver, $language, $includeImages, $includeDocuments, $rangeDate, $saleUnitIds, $filters);
         $event = new ExportEvent($instance, $serializer, $archiver);
 
         $this->eventDispatcher->dispatch($event, TheliaEvents::EXPORT_BEGIN);
@@ -159,6 +161,7 @@ class ExportHandler
     /**
      * @param array{start?: mixed, end?: mixed}|null $rangeDate
      * @param list<int>|null                         $saleUnitIds
+     * @param array<string, scalar>|null             $filters     the filters of the screen the export was launched from
      */
     private function configuredInstance(
         Export $export,
@@ -168,6 +171,7 @@ class ExportHandler
         bool $includeDocuments,
         ?array $rangeDate,
         ?array $saleUnitIds,
+        ?array $filters,
     ): AbstractExport {
         $instance = $export->getHandleClassInstance();
         $instance->setLang($language);
@@ -190,6 +194,10 @@ class ExportHandler
 
         if ($instance instanceof SaleUnitScopedExportInterface) {
             $instance->restrictToSaleUnits($saleUnitIds);
+        }
+
+        if ($instance instanceof FilterableExportInterface && null !== $filters) {
+            $instance->filterWith($filters);
         }
 
         return $instance;
