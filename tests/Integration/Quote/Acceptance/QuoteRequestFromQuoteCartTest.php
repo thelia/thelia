@@ -14,8 +14,8 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Quote\Acceptance;
 
+use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Quote\DTO\QuoteRequestInput;
-use Thelia\Domain\Quote\Event\QuoteEvents;
 use Thelia\Domain\Quote\Exception\QuoteRequestRefusedException;
 use Thelia\Model\QuoteQuery;
 
@@ -39,7 +39,7 @@ final class QuoteRequestFromQuoteCartTest extends QuoteAcceptanceTestCase
         }
 
         self::assertSame($quotesBefore, QuoteQuery::create()->count());
-        self::assertCount(1, $this->eventsOf(QuoteEvents::REQUESTED), 'only the request the scenario made');
+        self::assertCount(1, $this->eventsOf(TheliaEvents::QUOTE_REQUESTED), 'only the request the scenario made');
     }
 
     public function testTheCartOfAQuoteOfAnotherAccountIsStillTheCartOfAnother(): void

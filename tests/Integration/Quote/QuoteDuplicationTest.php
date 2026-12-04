@@ -15,12 +15,12 @@ declare(strict_types=1);
 namespace Thelia\Tests\Integration\Quote;
 
 use Propel\Runtime\Connection\ConnectionWrapper;
+use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Quote\DTO\QuoteDraftInput;
 use Thelia\Domain\Quote\DTO\QuoteDraftLine;
 use Thelia\Domain\Quote\DTO\QuoteRequestInput;
 use Thelia\Domain\Quote\Enum\QuoteRevisionState;
 use Thelia\Domain\Quote\Enum\QuoteState;
-use Thelia\Domain\Quote\Event\QuoteEvents;
 use Thelia\Domain\Quote\Exception\QuoteDraftRefusedException;
 use Thelia\Model\Currency;
 use Thelia\Model\Customer;
@@ -189,8 +189,8 @@ final class QuoteDuplicationTest extends QuoteDomainTestCase
         self::assertSame(QuoteRevisionState::Sent->value, $revision->getState());
         self::assertSame('1620.000000', $revision->getTotalTaxed());
         self::assertCount(3, $this->linesOf($revision));
-        self::assertCount(1, $this->eventsOf(QuoteEvents::SENT));
-        self::assertSame(self::TEST_TRANSACTION_LEVELS, $this->quoteEvents[QuoteEvents::SENT][0]['transactionLevel'], 'the shop is told once the transaction is over');
+        self::assertCount(1, $this->eventsOf(TheliaEvents::QUOTE_SENT));
+        self::assertSame(self::TEST_TRANSACTION_LEVELS, $this->quoteEvents[TheliaEvents::QUOTE_SENT][0]['transactionLevel'], 'the shop is told once the transaction is over');
     }
 
     public function testADraftThatCannotBeSentIsNotLeftSavedAsIfNothingHadHappened(): void
@@ -209,7 +209,7 @@ final class QuoteDuplicationTest extends QuoteDomainTestCase
         }
 
         self::assertFalse($connection instanceof ConnectionWrapper ? $connection->isCommitable() : true, 'the draft and the sending are one transaction, rolled back as one');
-        self::assertSame([], $this->eventsOf(QuoteEvents::SENT));
+        self::assertSame([], $this->eventsOf(TheliaEvents::QUOTE_SENT));
         self::assertSame(QuoteState::Requested->value, $this->reread($quote)->getState());
     }
 

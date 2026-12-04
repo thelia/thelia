@@ -15,11 +15,11 @@ declare(strict_types=1);
 namespace Thelia\Tests\Integration\Quote;
 
 use Psr\Log\AbstractLogger;
+use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Quote\DTO\QuoteRequestInput;
 use Thelia\Domain\Quote\Enum\QuoteRevisionAuthor;
 use Thelia\Domain\Quote\Enum\QuoteRevisionState;
 use Thelia\Domain\Quote\Enum\QuoteState;
-use Thelia\Domain\Quote\Event\QuoteEvents;
 use Thelia\Domain\Quote\Event\QuoteRequestedEvent;
 use Thelia\Domain\Quote\Exception\QuoteRequestRefusedException;
 use Thelia\Model\CartItemQuery;
@@ -91,12 +91,12 @@ final class QuoteRequestTest extends QuoteDomainTestCase
 
         $quote = $this->request($buyer);
 
-        self::assertCount(1, $this->eventsOf(QuoteEvents::REQUESTED));
-        $event = $this->eventsOf(QuoteEvents::REQUESTED)[0];
+        self::assertCount(1, $this->eventsOf(TheliaEvents::QUOTE_REQUESTED));
+        $event = $this->eventsOf(TheliaEvents::QUOTE_REQUESTED)[0];
         self::assertInstanceOf(QuoteRequestedEvent::class, $event);
         self::assertSame($quote->getId(), $event->getQuote()->getId());
         self::assertSame(1, $event->getRevisionNumber());
-        self::assertSame(self::TEST_TRANSACTION_LEVELS, $this->quoteEvents[QuoteEvents::REQUESTED][0]['transactionLevel'], 'the transaction of the facade was committed before the event');
+        self::assertSame(self::TEST_TRANSACTION_LEVELS, $this->quoteEvents[TheliaEvents::QUOTE_REQUESTED][0]['transactionLevel'], 'the transaction of the facade was committed before the event');
     }
 
     public function testTwoHundredAndFiftyLinesAreWrittenInOneInsertPerTwoHundredLines(): void
@@ -158,7 +158,7 @@ final class QuoteRequestTest extends QuoteDomainTestCase
         $buyer = $this->customer();
 
         $this->assertRefused(QuoteRequestRefusedException::QUOTE_DISABLED, fn () => $this->request($buyer));
-        self::assertSame([], $this->eventsOf(QuoteEvents::REQUESTED));
+        self::assertSame([], $this->eventsOf(TheliaEvents::QUOTE_REQUESTED));
     }
 
     public function testAnUnreadableModeIsNoQuoteEither(): void
@@ -239,7 +239,7 @@ final class QuoteRequestTest extends QuoteDomainTestCase
         $this->assertRefused(QuoteRequestRefusedException::COMPANY_SUSPENDED, fn () => $this->request($buyer, $cart));
 
         self::assertSame(0, QuoteQuery::create()->filterByCustomerId($buyer->getId())->count());
-        self::assertSame([], $this->eventsOf(QuoteEvents::REQUESTED));
+        self::assertSame([], $this->eventsOf(TheliaEvents::QUOTE_REQUESTED));
     }
 
     public function testAnAccountWithNoCompanyAsksForItself(): void

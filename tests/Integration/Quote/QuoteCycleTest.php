@@ -14,12 +14,12 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Quote;
 
+use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Quote\DTO\QuoteItemRequestInput;
 use Thelia\Domain\Quote\Enum\QuoteRevisionAuthor;
 use Thelia\Domain\Quote\Enum\QuoteRevisionState;
 use Thelia\Domain\Quote\Enum\QuoteState;
 use Thelia\Domain\Quote\Event\QuoteCounteredEvent;
-use Thelia\Domain\Quote\Event\QuoteEvents;
 use Thelia\Domain\Quote\Event\QuoteExtendedEvent;
 use Thelia\Domain\Quote\Event\QuoteSentEvent;
 use Thelia\Domain\Quote\Exception\QuoteTransitionRefusedException;
@@ -65,11 +65,11 @@ final class QuoteCycleTest extends QuoteDomainTestCase
         self::assertSame('2026-12-31', $this->reread($quote)->getValidUntil('Y-m-d'), 'the day of the sending plus thirty days');
         self::assertSame('2026-12-01', $this->reread($quote)->getSentAt('Y-m-d'));
 
-        $heard = $this->eventsOf(QuoteEvents::SENT);
+        $heard = $this->eventsOf(TheliaEvents::QUOTE_SENT);
         self::assertCount(1, $heard);
         self::assertInstanceOf(QuoteSentEvent::class, $heard[0]);
         self::assertSame(2, $heard[0]->getRevisionNumber());
-        self::assertSame(self::TEST_TRANSACTION_LEVELS, $this->quoteEvents[QuoteEvents::SENT][0]['transactionLevel']);
+        self::assertSame(self::TEST_TRANSACTION_LEVELS, $this->quoteEvents[TheliaEvents::QUOTE_SENT][0]['transactionLevel']);
     }
 
     public function testACounterProposalAddsNoRevisionAndNoLineAndRemovesNone(): void
@@ -93,7 +93,7 @@ final class QuoteCycleTest extends QuoteDomainTestCase
         self::assertNull($requests[0]->getQuantity(), 'the quantity is left as it is');
         self::assertSame('85.000000', $requests[0]->getPrice());
 
-        $heard = $this->eventsOf(QuoteEvents::COUNTERED);
+        $heard = $this->eventsOf(TheliaEvents::QUOTE_COUNTERED);
         self::assertCount(1, $heard);
         self::assertInstanceOf(QuoteCounteredEvent::class, $heard[0]);
         self::assertSame(2, $heard[0]->getRevisionNumber());
@@ -144,7 +144,7 @@ final class QuoteCycleTest extends QuoteDomainTestCase
         self::assertSame(QuoteState::Quoted, $this->quotes->effectiveState($this->reread($quote), new \DateTimeImmutable('2026-12-23')));
         self::assertSame(2, $this->reread($quote)->getCurrentRevision(), 'the revision is the same one');
 
-        $heard = $this->eventsOf(QuoteEvents::EXTENDED);
+        $heard = $this->eventsOf(TheliaEvents::QUOTE_EXTENDED);
         self::assertCount(1, $heard);
         self::assertInstanceOf(QuoteExtendedEvent::class, $heard[0]);
         self::assertSame(2, $heard[0]->getRevisionNumber());

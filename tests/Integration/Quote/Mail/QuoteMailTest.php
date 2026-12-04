@@ -19,13 +19,13 @@ use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\Routing\Exception\RouteNotFoundException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\Template\Parser\ParserResolver;
 use Thelia\Core\Template\TemplateHelperInterface;
 use Thelia\Domain\Quote\Document\QuoteDocumentContext;
 use Thelia\Domain\Quote\DTO\QuoteItemRequestInput;
 use Thelia\Domain\Quote\DTO\QuoteRequestInput;
 use Thelia\Domain\Quote\Event\QuoteAcceptedEvent;
-use Thelia\Domain\Quote\Event\QuoteEvents;
 use Thelia\Domain\Quote\Exception\QuoteTransitionRefusedException;
 use Thelia\Domain\Quote\Mail\QuoteMailSubscriber;
 use Thelia\Model\ConfigQuery;
@@ -127,7 +127,7 @@ final class QuoteMailTest extends QuoteDomainTestCase
         ['quote' => $quote] = $this->sent();
         $before = \count($this->mailsTo(self::MANAGER));
 
-        self::getContainer()->get('event_dispatcher')->dispatch(new QuoteAcceptedEvent($this->reread($quote), 2), QuoteEvents::ACCEPTED);
+        self::getContainer()->get('event_dispatcher')->dispatch(new QuoteAcceptedEvent($this->reread($quote), 2), TheliaEvents::QUOTE_ACCEPTED);
 
         $mails = $this->mailsTo(self::MANAGER);
         self::assertCount($before + 1, $mails);

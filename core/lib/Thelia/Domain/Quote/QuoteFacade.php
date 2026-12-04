@@ -19,6 +19,7 @@ use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Propel;
 use Psr\Clock\ClockInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Quote\Acceptance\QuoteAcceptance;
 use Thelia\Domain\Quote\Acceptance\QuoteSellability;
 use Thelia\Domain\Quote\DTO\QuoteDraftInput;
@@ -37,7 +38,6 @@ use Thelia\Domain\Quote\Event\QuoteCreatedEvent;
 use Thelia\Domain\Quote\Event\QuoteDeletedEvent;
 use Thelia\Domain\Quote\Event\QuoteDraftSavedEvent;
 use Thelia\Domain\Quote\Event\QuoteDuplicatedEvent;
-use Thelia\Domain\Quote\Event\QuoteEvents;
 use Thelia\Domain\Quote\Event\QuoteExpiredEvent;
 use Thelia\Domain\Quote\Event\QuoteExtendedEvent;
 use Thelia\Domain\Quote\Event\QuoteRejectedEvent;
@@ -255,7 +255,7 @@ final readonly class QuoteFacade
             return $quote;
         });
 
-        $this->dispatcher->dispatch(new QuoteRequestedEvent($quote, 1), QuoteEvents::REQUESTED);
+        $this->dispatcher->dispatch(new QuoteRequestedEvent($quote, 1), TheliaEvents::QUOTE_REQUESTED);
 
         return $quote;
     }
@@ -341,7 +341,7 @@ final readonly class QuoteFacade
             $quote->setState(QuoteState::Countered->value)->save($connection);
         });
 
-        $this->dispatcher->dispatch(new QuoteCounteredEvent($quote, $revisionNumber), QuoteEvents::COUNTERED);
+        $this->dispatcher->dispatch(new QuoteCounteredEvent($quote, $revisionNumber), TheliaEvents::QUOTE_COUNTERED);
 
         return $quote;
     }
@@ -362,7 +362,7 @@ final readonly class QuoteFacade
             $quote->setState(QuoteState::Rejected->value)->save($connection);
         });
 
-        $this->dispatcher->dispatch(new QuoteRejectedEvent($quote, $revisionNumber), QuoteEvents::REJECTED);
+        $this->dispatcher->dispatch(new QuoteRejectedEvent($quote, $revisionNumber), TheliaEvents::QUOTE_REJECTED);
 
         return $quote;
     }
@@ -418,7 +418,7 @@ final readonly class QuoteFacade
         }
 
         if ($becameAccepted) {
-            $this->dispatcher->dispatch(new QuoteAcceptedEvent($quote, $revisionNumber), QuoteEvents::ACCEPTED);
+            $this->dispatcher->dispatch(new QuoteAcceptedEvent($quote, $revisionNumber), TheliaEvents::QUOTE_ACCEPTED);
         }
 
         return $cart;
@@ -457,7 +457,7 @@ final readonly class QuoteFacade
             return $quote;
         });
 
-        $this->dispatcher->dispatch(new QuoteCreatedEvent($quote, 1), QuoteEvents::CREATED);
+        $this->dispatcher->dispatch(new QuoteCreatedEvent($quote, 1), TheliaEvents::QUOTE_CREATED);
 
         return $quote;
     }
@@ -524,7 +524,7 @@ final readonly class QuoteFacade
             return new QuoteDuplication($copy, $partition['unavailable']);
         });
 
-        $this->dispatcher->dispatch(new QuoteDuplicatedEvent($duplication->quote, $source, 1), QuoteEvents::DUPLICATED);
+        $this->dispatcher->dispatch(new QuoteDuplicatedEvent($duplication->quote, $source, 1), TheliaEvents::QUOTE_DUPLICATED);
 
         return $duplication;
     }
@@ -551,7 +551,7 @@ final readonly class QuoteFacade
             return $this->writeDraft($quote, $admin, $draft, $connection);
         });
 
-        $this->dispatcher->dispatch(new QuoteDraftSavedEvent($quote, (int) $revision->getNumber()), QuoteEvents::DRAFT_SAVED);
+        $this->dispatcher->dispatch(new QuoteDraftSavedEvent($quote, (int) $revision->getNumber()), TheliaEvents::QUOTE_DRAFT_SAVED);
 
         return $revision;
     }
@@ -579,7 +579,7 @@ final readonly class QuoteFacade
             return $this->sendLocked($quote, $admin, $connection);
         });
 
-        $this->dispatcher->dispatch(new QuoteSentEvent($quote, $revisionNumber), QuoteEvents::SENT);
+        $this->dispatcher->dispatch(new QuoteSentEvent($quote, $revisionNumber), TheliaEvents::QUOTE_SENT);
 
         return $quote;
     }
@@ -601,7 +601,7 @@ final readonly class QuoteFacade
             return $this->sendLocked($quote, $admin, $connection);
         });
 
-        $this->dispatcher->dispatch(new QuoteSentEvent($quote, $revisionNumber), QuoteEvents::SENT);
+        $this->dispatcher->dispatch(new QuoteSentEvent($quote, $revisionNumber), TheliaEvents::QUOTE_SENT);
 
         return $quote;
     }
@@ -643,7 +643,7 @@ final readonly class QuoteFacade
             return $revisionNumber;
         });
 
-        $this->dispatcher->dispatch(new QuoteDeletedEvent($quote, $revisionNumber), QuoteEvents::DELETED);
+        $this->dispatcher->dispatch(new QuoteDeletedEvent($quote, $revisionNumber), TheliaEvents::QUOTE_DELETED);
     }
 
     /**
@@ -690,7 +690,7 @@ final readonly class QuoteFacade
             QuoteRevisionTableMap::clearInstancePool();
         });
 
-        $this->dispatcher->dispatch(new QuoteExtendedEvent($quote, (int) $quote->getCurrentRevision()), QuoteEvents::EXTENDED);
+        $this->dispatcher->dispatch(new QuoteExtendedEvent($quote, (int) $quote->getCurrentRevision()), TheliaEvents::QUOTE_EXTENDED);
 
         return $quote;
     }
@@ -715,7 +715,7 @@ final readonly class QuoteFacade
             $quote->setRemindedAt($this->clock->now())->save($connection);
         });
 
-        $this->dispatcher->dispatch(new QuoteRemindedEvent($quote, (int) $quote->getCurrentRevision()), QuoteEvents::REMINDED);
+        $this->dispatcher->dispatch(new QuoteRemindedEvent($quote, (int) $quote->getCurrentRevision()), TheliaEvents::QUOTE_REMINDED);
 
         return $quote;
     }
@@ -760,7 +760,7 @@ final readonly class QuoteFacade
             $quote = QuoteQuery::create()->findPk($id);
 
             if ($quote instanceof Quote) {
-                $this->dispatcher->dispatch(new QuoteExpiredEvent($quote, (int) $quote->getCurrentRevision()), QuoteEvents::EXPIRED);
+                $this->dispatcher->dispatch(new QuoteExpiredEvent($quote, (int) $quote->getCurrentRevision()), TheliaEvents::QUOTE_EXPIRED);
             }
         }
 

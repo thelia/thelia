@@ -15,10 +15,10 @@ declare(strict_types=1);
 namespace Thelia\Tests\Integration\Quote\Acceptance;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Quote\DTO\QuoteItemRequestInput;
 use Thelia\Domain\Quote\Enum\QuoteState;
 use Thelia\Domain\Quote\Event\QuoteAcceptedEvent;
-use Thelia\Domain\Quote\Event\QuoteEvents;
 use Thelia\Domain\Quote\Exception\QuoteActionRefusedException;
 use Thelia\Domain\Quote\Exception\QuoteCurrencyUnavailableException;
 use Thelia\Domain\Quote\Exception\QuoteLinesUnavailableException;
@@ -78,11 +78,11 @@ final class QuoteAcceptTest extends QuoteAcceptanceTestCase
         self::assertSame(['90.000000', '45.000000', '20.000000'], array_map(static fn ($line): string => (string) $line->getPrice(), $lines));
         self::assertSame([12.0, 4.0, 5.0], array_map(static fn ($line): float => (float) $line->getQuantity(), $lines));
 
-        $heard = $this->eventsOf(QuoteEvents::ACCEPTED);
+        $heard = $this->eventsOf(TheliaEvents::QUOTE_ACCEPTED);
         self::assertCount(1, $heard);
         self::assertInstanceOf(QuoteAcceptedEvent::class, $heard[0]);
         self::assertSame(2, $heard[0]->getRevisionNumber());
-        self::assertSame(self::TEST_TRANSACTION_LEVELS, $this->quoteEvents[QuoteEvents::ACCEPTED][0]['transactionLevel'], 'told once the transaction is committed');
+        self::assertSame(self::TEST_TRANSACTION_LEVELS, $this->quoteEvents[TheliaEvents::QUOTE_ACCEPTED][0]['transactionLevel'], 'told once the transaction is committed');
     }
 
     public function testThePricesAreThoseOfTheQuoteWhateverTheCatalogSaysNow(): void
@@ -160,7 +160,7 @@ final class QuoteAcceptTest extends QuoteAcceptanceTestCase
 
         self::assertSame($state, $this->reread($quote)->getState());
         self::assertSame(0, CartQuery::create()->filterByQuoteId($quote->getId())->count());
-        self::assertSame([], $this->eventsOf(QuoteEvents::ACCEPTED));
+        self::assertSame([], $this->eventsOf(TheliaEvents::QUOTE_ACCEPTED));
     }
 
     public function testACounterProposalDoesNotLetTheBuyerAcceptTheRevisionTheyCounteredUntilTheShopSendsAgain(): void
@@ -191,7 +191,7 @@ final class QuoteAcceptTest extends QuoteAcceptanceTestCase
 
         self::assertSame(QuoteState::Quoted->value, $this->reread($quote)->getState());
         self::assertSame(0, CartQuery::create()->filterByQuoteId($quote->getId())->count());
-        self::assertSame([], $this->eventsOf(QuoteEvents::ACCEPTED));
+        self::assertSame([], $this->eventsOf(TheliaEvents::QUOTE_ACCEPTED));
     }
 
     public function testTheLastValidDayStillCountsTheDayAfterDoesNotAndAnExtensionBringsItBack(): void
@@ -236,7 +236,7 @@ final class QuoteAcceptTest extends QuoteAcceptanceTestCase
         self::assertSame($first->getId(), $second->getId());
         self::assertSame(1, CartQuery::create()->filterByQuoteId($scenario['quote']->getId())->count());
         self::assertSame(3, CartItemQuery::create()->filterByCartId($first->getId())->count());
-        self::assertCount(1, $this->eventsOf(QuoteEvents::ACCEPTED));
+        self::assertCount(1, $this->eventsOf(TheliaEvents::QUOTE_ACCEPTED));
     }
 
     public function testAcceptingAgainAfterTheCartWasPurgedBuildsANewOneAndTellsNothing(): void
@@ -258,7 +258,7 @@ final class QuoteAcceptTest extends QuoteAcceptanceTestCase
 
         self::assertNotSame($first->getId(), $again->getId());
         self::assertSame(3, CartItemQuery::create()->filterByCartId($again->getId())->count());
-        self::assertCount(1, $this->eventsOf(QuoteEvents::ACCEPTED), 'the buyer was told once, when the quote was accepted');
+        self::assertCount(1, $this->eventsOf(TheliaEvents::QUOTE_ACCEPTED), 'the buyer was told once, when the quote was accepted');
     }
 
     public function testACartThatNoLongerHoldsTheLinesOfTheRevisionIsNotGivenBack(): void
@@ -309,7 +309,7 @@ final class QuoteAcceptTest extends QuoteAcceptanceTestCase
 
         self::assertSame(QuoteState::Quoted->value, $this->reread($quote)->getState());
         self::assertSame(0, CartQuery::create()->filterByQuoteId($quote->getId())->count());
-        self::assertSame([], $this->eventsOf(QuoteEvents::ACCEPTED));
+        self::assertSame([], $this->eventsOf(TheliaEvents::QUOTE_ACCEPTED));
         self::assertCount(3, $this->linesOf($this->revisionOf($quote, 2)), 'the quote stays readable');
         self::assertSame('Product B', $this->lineOf($this->revisionOf($quote, 2), $scenario['b']->getRef())->getTitle());
     }
@@ -388,7 +388,7 @@ final class QuoteAcceptTest extends QuoteAcceptanceTestCase
             self::assertSame(0, CartQuery::create()->filterByQuoteId($quote->getId())->count());
         }
 
-        self::assertSame([], $this->eventsOf(QuoteEvents::ACCEPTED));
+        self::assertSame([], $this->eventsOf(TheliaEvents::QUOTE_ACCEPTED));
     }
 
     public function testAnAccountThatIsNotTheBuyerOfTheQuoteCannotAcceptWithTheQuoteOfTheirCompanyEither(): void
@@ -473,7 +473,7 @@ final class QuoteAcceptTest extends QuoteAcceptanceTestCase
 
         self::assertSame(QuoteState::Quoted->value, $this->reread($scenario['quote'])->getState());
         self::assertSame(0, CartQuery::create()->filterByQuoteId($scenario['quote']->getId())->count());
-        self::assertSame([], $this->eventsOf(QuoteEvents::ACCEPTED));
+        self::assertSame([], $this->eventsOf(TheliaEvents::QUOTE_ACCEPTED));
     }
 
     public function testAnApproverWhoCannotAskForQuotesCannotAccept(): void
