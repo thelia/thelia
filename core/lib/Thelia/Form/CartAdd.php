@@ -36,6 +36,7 @@ use Thelia\Domain\Catalog\Stock\VisitorSellableStock;
 use Thelia\Domain\SaleUnit\Stock\SaleUnitAvailableStock;
 use Thelia\Form\Exception\ProductNotFoundException;
 use Thelia\Form\Exception\StockNotFoundException;
+use Thelia\Model\CartItemQuery;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\ProductQuery;
 use Thelia\Model\ProductSaleElementsQuery;
@@ -202,12 +203,30 @@ class CartAdd extends BaseForm
         try {
             $session = $this->getRequest()->hasSession() ? $this->getRequest()->getSession() : null;
             $customer = $session instanceof Session ? $session->getCustomerUser() : null;
+            $lineQuantity = (float) $value + (0 !== (int) ($data['append'] ?? 0) ? $this->heldInTheCart($session, (int) $productSaleElements->getId()) : 0.0);
             null === $this->quantityJudge
-                ? ($this->quantityPolicy ?? new QuantityPolicy())->decide((float) $value, QuantityRule::ofCatalog($productSaleElements), QuantityJudge::mode())
-                : $this->quantityJudge->decide((float) $value, $productSaleElements, $customer);
+                ? ($this->quantityPolicy ?? new QuantityPolicy())->decide($lineQuantity, QuantityRule::ofCatalog($productSaleElements), QuantityJudge::mode())
+                : $this->quantityJudge->decide($lineQuantity, $productSaleElements, $customer);
         } catch (QuantityRefusedException|NotPositiveQuantityException|UnreadableQuantityException|InvalidQuantityRuleException $refusal) {
             $context->addViolation($refusal->getMessage());
         }
+    }
+
+    private function heldInTheCart(mixed $session, int $productSaleElementsId): float
+    {
+        $cartId = $session instanceof Session ? (int) $session->get(Session::SESSION_CART_ID_NAME) : 0;
+
+        if (0 === $cartId) {
+            return 0.0;
+        }
+
+        $held = 0.0;
+
+        foreach (CartItemQuery::create()->filterByCartId($cartId)->filterByProductSaleElementsId($productSaleElementsId)->find() as $line) {
+            $held += (float) $line->getQuantity();
+        }
+
+        return $held;
     }
 
     /**

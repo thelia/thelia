@@ -21,6 +21,7 @@ use Thelia\Core\Event\Cart\CartItemQuantityAdjustedEvent;
 use Thelia\Core\Event\Cart\CartRestoreEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\Form\TheliaFormFactory;
+use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Domain\Cart\CartFacade;
 use Thelia\Domain\Cart\DTO\CartItemAddDTO;
 use Thelia\Domain\Cart\DTO\CartItemUpdateQuantityDTO;
@@ -177,6 +178,18 @@ final class CartQuantityRulesTest extends ActionIntegrationTestCase
         ));
     }
 
+    public function testTheCartFormJudgesAnAdditionOnWhatTheLineWillHold(): void
+    {
+        $this->rule(new QuantityRule(minQuantity: 24.0, step: 6.0));
+        $this->line(24);
+        $session = $this->getService(RequestStack::class)->getMainRequest()?->getSession();
+        self::assertInstanceOf(Session::class, $session);
+        $session->set(Session::SESSION_CART_ID_NAME, $this->cart->getId());
+
+        self::assertSame([], $this->cartFormErrors('6', '1'), 'twenty-four held and six more make thirty');
+        self::assertSame(['The smallest quantity you can order is 24.'], $this->cartFormErrors('6', '0'), 'six replacing the line is below the minimum');
+    }
+
     /**
      * Rules written around their validation (a minimum below the millionth a quantity
      * is counted in) cannot decide any quantity: the buyer is refused the way any other
@@ -330,6 +343,29 @@ final class CartQuantityRulesTest extends ActionIntegrationTestCase
     private function unreadableRule(): void
     {
         $this->productSaleElements->setMinQuantity('0.000000')->save($this->getPropelConnection());
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function cartFormErrors(string $quantity, string $append): array
+    {
+        $form = $this->getService(TheliaFormFactory::class)
+            ->createForm(CartAdd::class, FormType::class, [], ['csrf_protection' => false])
+            ->getForm();
+
+        $form->submit([
+            'product' => (string) $this->product->getId(),
+            'product_sale_elements_id' => (string) $this->productSaleElements->getId(),
+            'quantity' => $quantity,
+            'append' => $append,
+            'newness' => '0',
+        ]);
+
+        return array_values(array_map(
+            static fn ($error): string => $error->getMessage(),
+            iterator_to_array($form->get('quantity')->getErrors()),
+        ));
     }
 
     private function add(float $quantity): void

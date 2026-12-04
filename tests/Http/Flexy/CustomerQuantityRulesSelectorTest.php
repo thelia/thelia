@@ -129,18 +129,18 @@ final class CustomerQuantityRulesSelectorTest extends WebIntegrationTestCase
         self::assertSame(30.0, (float) CartItemQuery::create()->filterByCartId($cart->getId())->findOne()?->getQuantity());
     }
 
-    public function testACartonSheetStartsAtOneUnitWhenTheStockHoldsLessThanACarton(): void
+    public function testAProductSoldByThePieceIsTypedInUnitsEvenWithACarton(): void
     {
         $this->productSoldBy(new QuantityConstraints(packagingQuantity: 12.0, packagingCode: PackagingCode::CARTON), 5);
         $sheet = $this->openTheSheet();
 
-        self::assertCount(0, $sheet->filter('input[data-molecules--button--quantity-target="output"]'), 'no carton fits the stock');
+        self::assertCount(0, $sheet->filter('input[data-molecules--button--quantity-target="output"]'), 'one piece is sold: no whole number of cartons');
         self::assertSame('1', $sheet->filter('input[name$="[quantity]"]')->attr('value'));
     }
 
     public function testACartonSheetBringsAQuantityAboveTheStockDownToWholeCartons(): void
     {
-        $this->productSoldBy(new QuantityConstraints(packagingQuantity: 12.0, packagingCode: PackagingCode::CARTON), 40);
+        $this->productSoldBy(new QuantityConstraints(step: 12.0, packagingQuantity: 12.0, packagingCode: PackagingCode::CARTON), 40);
         $cart = $this->openASessionWithACart();
 
         $this->liveAction($this->openTheSheet(), 'save', ['quantity' => '48']);
@@ -150,7 +150,7 @@ final class CustomerQuantityRulesSelectorTest extends WebIntegrationTestCase
 
     public function testACartonSheetAddsTheCartonsItShowsRatherThanAQuantityOutOfThem(): void
     {
-        $this->productSoldBy(new QuantityConstraints(packagingQuantity: 12.0, packagingCode: PackagingCode::CARTON));
+        $this->productSoldBy(new QuantityConstraints(step: 12.0, packagingQuantity: 12.0, packagingCode: PackagingCode::CARTON));
         $cart = $this->openASessionWithACart();
 
         $this->liveAction($this->openTheSheet(), 'save', ['quantity' => '18']);
@@ -160,7 +160,7 @@ final class CustomerQuantityRulesSelectorTest extends WebIntegrationTestCase
 
     public function testCartonsAreTypedAndTheCartReceivesTheUnitsTheyHold(): void
     {
-        $this->productSoldBy(new QuantityConstraints(step: 6.0, packagingQuantity: 12.0, packagingCode: PackagingCode::CARTON));
+        $this->productSoldBy(new QuantityConstraints(step: 12.0, packagingQuantity: 12.0, packagingCode: PackagingCode::CARTON));
         $cart = $this->openASessionWithACart();
         $sheet = $this->openTheSheet();
 
@@ -173,6 +173,19 @@ final class CustomerQuantityRulesSelectorTest extends WebIntegrationTestCase
 
         self::assertSame(200, $this->client->getResponse()->getStatusCode());
         self::assertSame(24.0, (float) CartItemQuery::create()->filterByCartId($cart->getId())->findOne()?->getQuantity());
+    }
+
+    public function testHalfACartonSoldIsTypedInUnits(): void
+    {
+        $this->productSoldBy(new QuantityConstraints(step: 6.0, packagingQuantity: 12.0, packagingCode: PackagingCode::CARTON));
+        $cart = $this->openASessionWithACart();
+        $sheet = $this->openTheSheet();
+
+        self::assertCount(0, $sheet->filter('input[data-molecules--button--quantity-target="output"]'), 'six is sold: half a carton');
+
+        $this->liveAction($sheet, 'save', ['quantity' => '18']);
+
+        self::assertSame(18.0, (float) CartItemQuery::create()->filterByCartId($cart->getId())->findOne()?->getQuantity());
     }
 
     public function testTheCartTellsTheCartonsALineOfUnitsHolds(): void
