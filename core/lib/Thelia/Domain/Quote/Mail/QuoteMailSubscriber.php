@@ -18,11 +18,11 @@ use Propel\Runtime\ActiveQuery\Criteria;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\Routing\Exception\ExceptionInterface as RoutingException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Quote\Document\QuoteDocumentContext;
 use Thelia\Domain\Quote\Event\QuoteAcceptedEvent;
 use Thelia\Domain\Quote\Event\QuoteCounteredEvent;
 use Thelia\Domain\Quote\Event\QuoteEvent;
-use Thelia\Domain\Quote\Event\QuoteEvents;
 use Thelia\Domain\Quote\Event\QuoteRejectedEvent;
 use Thelia\Domain\Quote\Event\QuoteRemindedEvent;
 use Thelia\Domain\Quote\Event\QuoteRequestedEvent;
@@ -70,12 +70,12 @@ final readonly class QuoteMailSubscriber implements EventSubscriberInterface
     public static function getSubscribedEvents(): array
     {
         return [
-            QuoteEvents::REQUESTED => 'onRequested',
-            QuoteEvents::SENT => 'onSent',
-            QuoteEvents::REMINDED => 'onReminded',
-            QuoteEvents::COUNTERED => 'onCountered',
-            QuoteEvents::ACCEPTED => 'onAccepted',
-            QuoteEvents::REJECTED => 'onRejected',
+            TheliaEvents::QUOTE_REQUESTED => 'onRequested',
+            TheliaEvents::QUOTE_SENT => 'onSent',
+            TheliaEvents::QUOTE_REMINDED => 'onReminded',
+            TheliaEvents::QUOTE_COUNTERED => 'onCountered',
+            TheliaEvents::QUOTE_ACCEPTED => 'onAccepted',
+            TheliaEvents::QUOTE_REJECTED => 'onRejected',
         ];
     }
 

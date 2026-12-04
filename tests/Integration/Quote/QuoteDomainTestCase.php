@@ -18,11 +18,11 @@ use Propel\Runtime\Connection\ConnectionWrapper;
 use Propel\Runtime\Propel;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Quote\Acceptance\QuoteSellability;
 use Thelia\Domain\Quote\DTO\QuoteDraftInput;
 use Thelia\Domain\Quote\DTO\QuoteDraftLine;
 use Thelia\Domain\Quote\DTO\QuoteRequestInput;
-use Thelia\Domain\Quote\Event\QuoteEvents;
 use Thelia\Domain\Quote\QuoteFacade;
 use Thelia\Domain\Quote\QuoteTransitions;
 use Thelia\Domain\Quote\Service\QuoteAccess;
@@ -98,19 +98,19 @@ abstract class QuoteDomainTestCase extends CompanyDomainTestCase
         $connection = $this->getPropelConnection();
 
         foreach ([
-            QuoteEvents::REQUESTED,
-            QuoteEvents::CREATED,
-            QuoteEvents::DRAFT_SAVED,
-            QuoteEvents::DUPLICATED,
-            QuoteEvents::DELETED,
-            QuoteEvents::SENT,
-            QuoteEvents::COUNTERED,
-            QuoteEvents::ACCEPTED,
-            QuoteEvents::REJECTED,
-            QuoteEvents::EXTENDED,
-            QuoteEvents::REMINDED,
-            QuoteEvents::EXPIRED,
-            QuoteEvents::ORDERED,
+            TheliaEvents::QUOTE_REQUESTED,
+            TheliaEvents::QUOTE_CREATED,
+            TheliaEvents::QUOTE_DRAFT_SAVED,
+            TheliaEvents::QUOTE_DUPLICATED,
+            TheliaEvents::QUOTE_DELETED,
+            TheliaEvents::QUOTE_SENT,
+            TheliaEvents::QUOTE_COUNTERED,
+            TheliaEvents::QUOTE_ACCEPTED,
+            TheliaEvents::QUOTE_REJECTED,
+            TheliaEvents::QUOTE_EXTENDED,
+            TheliaEvents::QUOTE_REMINDED,
+            TheliaEvents::QUOTE_EXPIRED,
+            TheliaEvents::QUOTE_ORDERED,
         ] as $name) {
             $dispatcher->addListener($name, function (object $event) use ($name, $connection): void {
                 $this->quoteEvents[$name][] = [
