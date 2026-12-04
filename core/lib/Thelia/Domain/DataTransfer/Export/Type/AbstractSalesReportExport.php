@@ -22,6 +22,7 @@ use Thelia\Domain\DataTransfer\Export\ArrayAbstractExport;
 use Thelia\Domain\DataTransfer\Export\MailableReportInterface;
 use Thelia\Domain\DataTransfer\Export\ReportSummaryLine;
 use Thelia\Domain\DataTransfer\Export\SaleUnitScopedExportInterface;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Report\Sales\SalesReportCalculator;
 use Thelia\Domain\Report\Sales\SalesReportCriteria;
 use Thelia\Domain\Report\Sales\StatusScope;
@@ -98,7 +99,7 @@ abstract class AbstractSalesReportExport extends ArrayAbstractExport implements 
      */
     protected static function amount(float $amount): float
     {
-        return round($amount, 2) + 0.0;
+        return MoneyRounding::toTheCent($amount) + 0.0;
     }
 
     /**

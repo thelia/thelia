@@ -15,7 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Core\Template\Loop;
 
 use Propel\Runtime\Exception\PropelException;
-use Symfony\Component\EventDispatcher\EventDispatcher;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Template\Element\ArraySearchLoopInterface;
 use Thelia\Core\Template\Element\BaseLoop;
 use Thelia\Core\Template\Element\LoopResult;
@@ -25,6 +25,7 @@ use Thelia\Core\Template\Loop\Argument\ArgumentCollection;
 use Thelia\Domain\Cart\Bundle\CartLineAvailability;
 use Thelia\Domain\Catalog\Stock\NoReservedQuantity;
 use Thelia\Domain\Catalog\Stock\SellableStock;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\SaleUnit\Stock\SaleUnitAvailableStock;
 use Thelia\Model\Cart as CartModel;
 use Thelia\Model\CartItem as CartItemModel;
@@ -135,8 +136,8 @@ class Cart extends BaseLoop implements ArraySearchLoopInterface
             $loopResultRow
                 ->set('PRICE', $cartItem->getPrice())
                 ->set('PROMO_PRICE', $cartItem->getPromoPrice())
-                ->set('TAXED_PRICE', $cartItem->getTaxedPrice($taxCountry))
-                ->set('PROMO_TAXED_PRICE', $cartItem->getTaxedPromoPrice($taxCountry))
+                ->set('TAXED_PRICE', MoneyRounding::toTheCent($cartItem->getTaxedPrice($taxCountry)))
+                ->set('PROMO_TAXED_PRICE', MoneyRounding::toTheCent($cartItem->getTaxedPromoPrice($taxCountry)))
                 ->set('IS_PROMO', 1 === $cartItem->getPromo() ? 1 : 0);
 
             $loopResultRow
@@ -147,7 +148,7 @@ class Cart extends BaseLoop implements ArraySearchLoopInterface
 
             $loopResultRow
                 ->set('REAL_PRICE', $cartItem->getRealPrice())
-                ->set('REAL_TAXED_PRICE', $cartItem->getRealTaxedPrice($taxCountry))
+                ->set('REAL_TAXED_PRICE', MoneyRounding::toTheCent($cartItem->getRealTaxedPrice($taxCountry)))
                 ->set('REAL_TOTAL_PRICE', $cartItem->getTotalRealPrice())
                 ->set('REAL_TOTAL_TAXED_PRICE', $cartItem->getTotalRealTaxedPrice($taxCountry));
 
@@ -161,9 +162,10 @@ class Cart extends BaseLoop implements ArraySearchLoopInterface
     }
 
     /**
-     * Return the event dispatcher,.
+     * The dispatcher the loop was given: a traced one in debug mode, never necessarily the
+     * concrete class.
      */
-    public function getDispatcher(): EventDispatcher
+    public function getDispatcher(): EventDispatcherInterface
     {
         return $this->dispatcher;
     }

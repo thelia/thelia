@@ -121,4 +121,22 @@ final class AccountingChartTest extends TestCase
 
         AccountingChart::fromValues('VE', 'Ventes', '411000', '708500', $setting);
     }
+
+    public function testARateIsFoundWhenItsTaxIsComputedAtHalfACent(): void
+    {
+        // 4.10 at 15% is 0.61499999… as a float, which PHP 8.4 rounds to 0.61: a tax of 0.63 would
+        // then be two cents off, when it is one cent off 0.62.
+        $chart = AccountingChart::fromValues('VE', 'Ventes', '411000', '708500', '15:706150:445715,20:706200:445720');
+
+        self::assertSame('15.00', $chart->rateFor(4.1, 0.63));
+    }
+
+    public function testARateIsFoundWhenItsTaxIsComputedJustBelowHalfACent(): void
+    {
+        // 4.099999 at 15% is 0.61499985, 0.00000015 below half a cent: stored at six decimals it is 0.615, the cent is 0.62,
+        // one cent off a tax of 0.63 where 0.61 would be two.
+        $chart = AccountingChart::fromValues('VE', 'Ventes', '411000', '708500', '15:706150:445715,20:706200:445720');
+
+        self::assertSame('15.00', $chart->rateFor(4.099999, 0.63));
+    }
 }

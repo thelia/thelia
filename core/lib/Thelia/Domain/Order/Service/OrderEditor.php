@@ -27,6 +27,7 @@ use Thelia\Domain\Order\Enum\OrderEditRefusal;
 use Thelia\Domain\Order\Enum\OrderHistoryEventType;
 use Thelia\Domain\Order\Exception\OrderEditRefusedException;
 use Thelia\Domain\Order\Exception\StockShortageException;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Shipping\DTO\PostageTaxLine;
 use Thelia\Domain\Shipping\Service\PostageTaxBreakdownCalculator;
 use Thelia\Domain\Taxation\Service\ExemptedVatCalculator;
@@ -436,7 +437,7 @@ final readonly class OrderEditor
     {
         $before = (string) $order->getPostage();
         $taxRuleTitle = $order->getPostageTaxRuleTitle();
-        $untaxedPostage = $this->amount(round((float) $untaxedPostage, 2));
+        $untaxedPostage = $this->amount(MoneyRounding::toTheCent((float) $untaxedPostage));
 
         $breakdown = [];
 
@@ -478,7 +479,7 @@ final readonly class OrderEditor
         $breakdown = $this->postageTaxBreakdownCalculator->splitForEditedOrder($order, $country, $state, (float) $untaxedPostage, $locale);
 
         if ([] !== $breakdown) {
-            $tax = $this->amount(round(array_sum(array_map(static fn (PostageTaxLine $line): float => $line->amount, $breakdown)), 2));
+            $tax = $this->amount(MoneyRounding::toTheCent(array_sum(array_map(static fn (PostageTaxLine $line): float => $line->amount, $breakdown))));
 
             return ['breakdown' => $breakdown, 'taxed' => $this->amount((float) $untaxedPostage + (float) $tax), 'tax' => $tax, 'taxRuleTitle' => null];
         }
@@ -516,7 +517,7 @@ final readonly class OrderEditor
         }
 
         $invoiceAddress
-            ->setVatExemptedAmount($this->amount(round(max(0.0, (float) $invoiceAddress->getVatExemptedAmount() - $before + $after), 2)))
+            ->setVatExemptedAmount($this->amount(MoneyRounding::toTheCent(max(0.0, (float) $invoiceAddress->getVatExemptedAmount() - $before + $after))))
             ->save($connection);
     }
 

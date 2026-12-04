@@ -17,6 +17,7 @@ namespace Thelia\Domain\Shipping\ProductRule;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Thelia\Api\Resource\DeliveryModuleOption;
 use Thelia\Domain\Pricing\CurrencyConverter;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Model\Cart;
 use Thelia\Model\Country;
 use Thelia\Model\Currency;
@@ -185,15 +186,15 @@ final readonly class ProductShippingRuleQuoter
             return null;
         }
 
-        $untaxedSurcharge = round($this->toCartCurrency($rules->untaxedSurcharge(), $cart), 2);
+        $untaxedSurcharge = MoneyRounding::toTheCent($this->toCartCurrency($rules->untaxedSurcharge(), $cart));
 
         // Taxed at the rate the carrier charged on its quote, under the same title: a
         // carrier taxing its postage under a rule of its own taxes the surcharge with it.
-        $untaxedQuote = null !== $quote ? round((float) $quote->getUntaxedAmount(), 2) : 0.0;
+        $untaxedQuote = null !== $quote ? MoneyRounding::toTheCent((float) $quote->getUntaxedAmount()) : 0.0;
 
         if (null !== $quote && $untaxedQuote > 0) {
-            $tax = round($untaxedSurcharge * (float) $quote->getAmountTax() / $untaxedQuote, 2);
-            $surcharge = new OrderPostage(round($untaxedSurcharge + $tax, 2), $tax, $quote->getTaxRuleTitle());
+            $tax = MoneyRounding::toTheCent($untaxedSurcharge * (float) $quote->getAmountTax() / $untaxedQuote);
+            $surcharge = new OrderPostage(MoneyRounding::toTheCent($untaxedSurcharge + $tax), $tax, $quote->getTaxRuleTitle());
             $surcharge->setUntaxedAmount($untaxedSurcharge);
 
             return $surcharge;
@@ -224,11 +225,11 @@ final readonly class ProductShippingRuleQuoter
             return;
         }
 
-        $untaxedPostage = round((float) $postage->getUntaxedAmount(), 2);
+        $untaxedPostage = MoneyRounding::toTheCent((float) $postage->getUntaxedAmount());
 
-        $postage->setAmount(round((float) $postage->getAmount() + (float) $surcharge->getAmount(), 2));
+        $postage->setAmount(MoneyRounding::toTheCent((float) $postage->getAmount() + (float) $surcharge->getAmount()));
         $postage->setAmountTax((float) $postage->getAmountTax() + (float) $surcharge->getAmountTax());
-        $postage->setUntaxedAmount(round($untaxedPostage + (float) $surcharge->getUntaxedAmount(), 2));
+        $postage->setUntaxedAmount(MoneyRounding::toTheCent($untaxedPostage + (float) $surcharge->getUntaxedAmount()));
 
         if (null === $postage->getTaxRuleTitle()) {
             $postage->setTaxRuleTitle($surcharge->getTaxRuleTitle());

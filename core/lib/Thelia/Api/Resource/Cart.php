@@ -27,6 +27,7 @@ use Thelia\Api\Bridge\Propel\Attribute\Column;
 use Thelia\Api\Bridge\Propel\Attribute\Relation;
 use Thelia\Api\Controller\Front\CartController;
 use Thelia\Api\State\Processor\CartCreationProcessor;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Model\Map\CartTableMap;
 
 #[ApiResource(
@@ -294,7 +295,7 @@ class Cart implements PropelResourceInterface
 
     public function getPostage(): ?float
     {
-        return null === $this->postage ? null : round($this->postage, 2);
+        return null === $this->postage ? null : MoneyRounding::toTheCent($this->postage);
     }
 
     public function setPostage(?float $postage): self
@@ -306,7 +307,7 @@ class Cart implements PropelResourceInterface
 
     public function getPostageTax(): ?float
     {
-        return null === $this->postageTax ? null : round($this->postageTax, 2);
+        return null === $this->postageTax ? null : MoneyRounding::toTheCent($this->postageTax);
     }
 
     public function setPostageTax(?float $postageTax): self
@@ -368,7 +369,7 @@ class Cart implements PropelResourceInterface
     {
         // Null until something computes it: the field is declared nullable, and rounding
         // a null is a TypeError rather than an answer.
-        return null === $this->taxes ? null : round($this->taxes, 2);
+        return null === $this->taxes ? null : MoneyRounding::toTheCent($this->taxes);
     }
 
     public function setTaxes(?float $taxes): self

@@ -142,6 +142,34 @@ final class OrderWithNothingToPayTest extends IntegrationTestCase
         self::assertSame([(int) $order->getId()], BalanceChargingTestPaymentModule::$paidOrderIds);
     }
 
+    public function testAHalfCentLeftToPayIsACentToPayWhateverThePhpVersion(): void
+    {
+        $cart = $this->cartWithAPromotionOf(100.0);
+        // What a module that takes part of the total off leaves: 0.015 less 0.01 is 0.00499999999999999924 in floating point.
+        $this->listenAt(TheliaEvents::ORDER_PAY_GET_TOTAL, 64, static function (OrderPayTotalEvent $event): void {
+            $event->setTotal(0.015 - 0.01);
+        });
+
+        $order = $this->pay($cart);
+
+        self::assertFalse($this->reread($order)->isPaid(false), 'A cent is left to pay: the order waits for its payment.');
+        self::assertSame([(int) $order->getId()], BalanceChargingTestPaymentModule::$paidOrderIds);
+    }
+
+    public function testALeftToPayOfSevenDecimalsJustBelowHalfACentIsACentToPay(): void
+    {
+        $cart = $this->cartWithAPromotionOf(100.0);
+        // What a module that charges a 1.5 % fee on 0.333333 leaves: 0.004999995, 0.0000005 below half a cent, a cent once stored at six decimals.
+        $this->listenAt(TheliaEvents::ORDER_PAY_GET_TOTAL, 64, static function (OrderPayTotalEvent $event): void {
+            $event->setTotal(0.333333 * 0.015);
+        });
+
+        $order = $this->pay($cart);
+
+        self::assertFalse($this->reread($order)->isPaid(false), 'A cent is left to pay: the order waits for its payment.');
+        self::assertSame([(int) $order->getId()], BalanceChargingTestPaymentModule::$paidOrderIds);
+    }
+
     public function testAModuleCanRefuseThatAnOrderWithNothingToPayIsPaidWithoutItsPaymentModule(): void
     {
         $cart = $this->cartWithAPromotionOf(100.0);

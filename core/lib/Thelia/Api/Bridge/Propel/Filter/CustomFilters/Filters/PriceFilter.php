@@ -23,6 +23,7 @@ use Thelia\Api\Bridge\Propel\Filter\CustomFilters\Filters\Interface\TheliaFilter
 use Thelia\Api\EventListener\ProductPriceCurrencyListener;
 use Thelia\Api\Resource\FilterValue;
 use Thelia\Domain\Catalog\Product\VisitorPriceReader;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Pricing\PriceVisibility\PriceVisibilityResolver;
 use Thelia\Domain\Taxation\TaxEngine\TaxEngine;
 use Thelia\Model\Country;
@@ -304,7 +305,7 @@ final class PriceFilter implements TheliaFilterInterface, TheliaAggregatedFilter
                 ? (float) $product->getTaxedPrice($country, $untaxed)
                 : $untaxed;
 
-            $displayed[(int) $product->getId()] = round($taxed, 2);
+            $displayed[(int) $product->getId()] = MoneyRounding::toTheCent($taxed);
         }
 
         return $displayed;

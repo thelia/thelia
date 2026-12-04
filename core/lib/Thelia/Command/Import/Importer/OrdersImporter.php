@@ -17,6 +17,7 @@ namespace Thelia\Command\Import\Importer;
 use Propel\Runtime\Connection\ConnectionInterface;
 use Thelia\Command\Import\AbstractDemoImporter;
 use Thelia\Command\Import\DemoImportContext;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Model\Address;
 use Thelia\Model\AddressQuery;
 use Thelia\Model\Cart;
@@ -282,7 +283,7 @@ final class OrdersImporter extends AbstractDemoImporter
         $orderProduct->setWasInPromo(0);
         $orderProduct->save($connection);
 
-        $taxAmount = round((float) $item['price'] * self::VAT_RATE, 2);
+        $taxAmount = MoneyRounding::toTheCent((float) $item['price'] * self::VAT_RATE);
 
         $orderProductTax = new OrderProductTax();
         $orderProductTax->setOrderProductId((int) $orderProduct->getId());

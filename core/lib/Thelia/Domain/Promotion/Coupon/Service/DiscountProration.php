@@ -14,6 +14,8 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Promotion\Coupon\Service;
 
+use Thelia\Domain\Pricing\MoneyRounding;
+
 /**
  * Distributes a stored cart discount over the amounts the individual promotions
  * priced. The stored `cart.discount` is the authoritative figure — it was capped
@@ -33,12 +35,12 @@ final class DiscountProration
      * @param float       $target     the stored discount the amounts must add up to
      *
      * @return list<float> one prorated amount per raw amount, summing exactly to
-     *                     round($target, 2); empty when there is nothing to
+     *                     MoneyRounding::toTheCent($target); empty when there is nothing to
      *                     distribute or nothing to distribute over
      */
     public static function prorate(array $rawAmounts, float $target): array
     {
-        $target = round($target, 2);
+        $target = MoneyRounding::toTheCent($target);
 
         if ($target <= 0.0 || [] === $rawAmounts) {
             return [];
@@ -60,15 +62,15 @@ final class DiscountProration
             if ($index === $lastIndex) {
                 // The rounding remainder of every other line lands here, which is
                 // what makes the sum exact.
-                $prorated[] = round($target - $allocated, 2);
+                $prorated[] = MoneyRounding::toTheCent($target - $allocated);
 
                 break;
             }
 
             // Shares rounded up can add up to more than the target before the
             // last line: each one is capped by what is left.
-            $amount = min(round($rawAmount * $factor, 2), round($target - $allocated, 2));
-            $allocated = round($allocated + $amount, 2);
+            $amount = min(MoneyRounding::toTheCent($rawAmount * $factor), MoneyRounding::toTheCent($target - $allocated));
+            $allocated = MoneyRounding::toTheCent($allocated + $amount);
             $prorated[] = $amount;
         }
 
@@ -82,7 +84,7 @@ final class DiscountProration
      */
     public static function factor(array $rawAmounts, float $target): float
     {
-        $target = round($target, 2);
+        $target = MoneyRounding::toTheCent($target);
         $rawSum = array_sum($rawAmounts);
 
         if ($target <= 0.0 || $rawSum <= 0.0) {

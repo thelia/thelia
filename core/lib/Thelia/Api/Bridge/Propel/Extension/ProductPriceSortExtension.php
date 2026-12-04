@@ -25,6 +25,7 @@ use Thelia\Api\Bridge\Propel\Filter\OrderFilter;
 use Thelia\Api\Bridge\Propel\State\Pagination\PresortedPropelModelPager;
 use Thelia\Api\EventListener\ProductPriceCurrencyListener;
 use Thelia\Domain\Catalog\Product\VisitorPriceReader;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Pricing\PriceVisibility\PriceVisibilityResolver;
 use Thelia\Model\Map\ProductTableMap;
 use Thelia\Model\ProductSaleElementsQuery;
@@ -186,7 +187,7 @@ final readonly class ProductPriceSortExtension implements QueryResultCollectionE
 
         foreach ($productIds as $productId) {
             $price = isset($hiddenProductIds[$productId]) || !isset($saleElementByProduct[$productId]) ? null : ($prices[$saleElementByProduct[$productId]] ?? null);
-            $ranked[] = [$productId, null === $price ? null : round($price->chargedPrice(), 2)];
+            $ranked[] = [$productId, null === $price ? null : MoneyRounding::toTheCent($price->chargedPrice())];
         }
 
         $sign = OrderFilter::DIRECTION_DESC === $direction ? -1 : 1;
