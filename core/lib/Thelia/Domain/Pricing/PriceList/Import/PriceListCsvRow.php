@@ -27,6 +27,7 @@ final readonly class PriceListCsvRow
         public ?string $minimumQuantity,
         public ?string $price,
         public ?string $discountPercent,
+        public ?string $productReference = null,
         public ?PriceListImportLineError $error = null,
     ) {
     }

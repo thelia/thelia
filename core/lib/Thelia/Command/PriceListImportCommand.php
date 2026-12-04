@@ -25,8 +25,9 @@ use Thelia\Domain\Pricing\PriceList\Import\PriceListLineImport;
 use Thelia\Model\PriceListQuery;
 
 /**
- * Loads the lines of a price list from a CSV file (pse_ref or pse_id, min_quantity, price or
- * discount_percent). With --dry-run nothing is written: the report says what would be. The exit
+ * Loads the lines of a price list from a CSV file (pse_ref or pse_id, or product_ref for every sale
+ * element of a product, min_quantity, price or discount_percent). With --dry-run nothing is
+ * written: the report says what would be. The exit
  * code is not zero when a line is in error, or when the file is refused.
  */
 #[AsCommand(
