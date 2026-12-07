@@ -16,15 +16,20 @@ namespace Thelia\Tests\Integration\Domain\Checkout;
 
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Thelia\Action\Cart as CartAction;
+use Thelia\Condition\ConditionCollection;
+use Thelia\Condition\ConditionFactory;
+use Thelia\Condition\Implementation\MatchForEveryone;
 use Thelia\Core\Event\Cart\CartCheckoutEvent;
 use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\Order\OrderPaymentEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Domain\Checkout\Service\CheckoutPaymentService;
+use Thelia\Domain\Promotion\Coupon\Service\CouponManager;
 use Thelia\Model\Cart;
 use Thelia\Model\CartAddress;
 use Thelia\Model\CartItem;
+use Thelia\Model\Coupon;
 use Thelia\Model\Currency;
 use Thelia\Model\Customer;
 use Thelia\Model\Module;
@@ -111,7 +116,24 @@ final class CartOrderPostageSemanticsTest extends ActionIntegrationTestCase
     {
         $fixtures = $this->createCheckoutReadyCart();
         $cart = $fixtures['cart'];
-        $cart->setPostage(null)->setPostageTax(null)->setPostageTaxRuleTitle(null)->save();
+
+        $session = $this->session();
+        $session->setSessionCart($cart);
+        $session->setConsumedCoupons([]);
+        $conditions = new ConditionCollection();
+        $conditions[] = $this->getService(MatchForEveryone::class);
+        $this->factory->coupon([
+            'code' => null,
+            'triggerMode' => Coupon::TRIGGER_MODE_AUTOMATIC,
+            'isRemovingPostage' => true,
+            'conditions' => $this->getService(ConditionFactory::class)->serializeConditionCollection($conditions),
+        ]);
+        $this->getService(CouponManager::class)->invalidateCurrentCoupons();
+
+        // The listener of the coupon, run for real: it takes the postage off the cart the session holds.
+        $this->kernelDispatcher()->dispatch(new CartCheckoutEvent($cart), TheliaEvents::CART_SET_POSTAGE);
+        $cart->reload();
+        self::assertNull($cart->getPostage(), 'the coupon left the cart with no postage');
 
         $order = $this->checkout($fixtures);
 
