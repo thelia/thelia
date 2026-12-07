@@ -31,7 +31,11 @@ use Thelia\Model\Cart;
  * quoted again and the placement stops, and what the buyer confirms next is what the
  * delivery costs.
  *
- * Everything else is left as it is: a cart that has a postage, a cart a coupon still covers,
+ * The same goes for a cart that carries the surcharges of its products alone, which is what a free-delivery
+ * coupon leaves on a cart whose products have some: the delivery is quoted again, and owed once the postage
+ * moves.
+ *
+ * Everything else is left as it is: a cart that has another postage, a cart a coupon still covers,
  * the cart of a quote (its postage is the one that was agreed), a cart with no carrier or no
  * address yet, and a carrier that quotes a free delivery.
  */
@@ -41,6 +45,7 @@ final readonly class CartPostageGuard
         private CouponManager $couponManager,
         private PostageHandler $postageHandler,
         private QuoteCartGuard $quoteCartGuard,
+        private FreeDeliverySurcharge $freeDeliverySurcharge,
     ) {
     }
 
@@ -53,6 +58,9 @@ final readonly class CartPostageGuard
             return;
         }
 
+        $postageBefore = $cart->getPostage();
+        $taxBefore = $cart->getPostageTax();
+
         try {
             $this->postageHandler->handlePostageOnCart($cart);
         } catch (\Throwable $carrierFailure) {
@@ -60,20 +68,61 @@ final readonly class CartPostageGuard
             throw new CartPostageChangedException($carrierFailure);
         }
 
+        $postage = $cart->getPostage();
+
         // A carrier that quotes writes an amount, a free one included ("0"): no amount at all is a carrier
-        // that could not quote (the cart lost it), and a delivery to pay is what the buyer has to read.
+        // that could not quote (the cart lost it).
+        if (null === $postage) {
+            throw new CartPostageChangedException();
+        }
+
+        // The cart carried the surcharges alone: the delivery is owed once the postage differs from them
+        // (a carrier whose own price is nothing gives the surcharges back, and nothing changed).
+        if (null !== $postageBefore) {
+            if (!$this->sameAmount($postageBefore, $postage) || !$this->sameAmount((string) $taxBefore, (string) $cart->getPostageTax())) {
+                throw new CartPostageChangedException();
+            }
+
+            return;
+        }
+
         // A carrier that quoted nothing to pay is let through, the order owes what the cart says.
-        if (null === $cart->getPostage() || (float) $cart->getPostage() > 0.0) {
+        if ((float) $postage > 0.0) {
             throw new CartPostageChangedException();
         }
     }
 
     private function mayHaveLostItsFreeDelivery(Cart $cart): bool
     {
-        return null === $cart->getPostage()
-            && null !== $cart->getDeliveryModuleId()
-            && null !== $cart->getAddressDeliveryId()
-            && !$this->quoteCartGuard->isQuoteCart($cart)
-            && !$this->couponManager->isCouponRemovingPostage($cart);
+        if (null === $cart->getDeliveryModuleId()
+            || null === $cart->getAddressDeliveryId()
+            || $this->quoteCartGuard->isQuoteCart($cart)
+            || $this->couponManager->isCouponRemovingPostage($cart)) {
+            return false;
+        }
+
+        return null === $cart->getPostage() || $this->carriesTheSurchargesAlone($cart);
+    }
+
+    /**
+     * Whether the postage of the cart is exactly what a free-delivery coupon would leave on it.
+     */
+    private function carriesTheSurchargesAlone(Cart $cart): bool
+    {
+        $surcharge = $this->freeDeliverySurcharge->of($cart);
+
+        return null !== $surcharge
+            && $this->sameAmount((string) $cart->getPostage(), $surcharge->getAmount())
+            && $this->sameAmount((string) $cart->getPostageTax(), $surcharge->getAmountTax());
+    }
+
+    private function sameAmount(string|float|int|null $left, string|float|int|null $right): bool
+    {
+        return 0 === bccomp($this->decimal($left), $this->decimal($right), 6);
+    }
+
+    private function decimal(string|float|int|null $amount): string
+    {
+        return \sprintf('%.6f', (float) $amount);
     }
 }
