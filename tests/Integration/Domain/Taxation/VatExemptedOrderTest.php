@@ -851,7 +851,10 @@ final class VatExemptedOrderTest extends ActionIntegrationTestCase
             ->setAddressDeliveryId($deliveryAddress->getId())
             ->setAddressInvoiceId($invoiceAddress->getId())
             ->setDeliveryModuleId($deliveryModule->getId())
-            ->setPaymentModuleId($paymentModule->getId());
+            ->setPaymentModuleId($paymentModule->getId())
+            // A carrier that quoted nothing to pay: a cart with no postage at all reads as a delivery a coupon offered.
+            ->setPostage('0')
+            ->setPostageTax('0');
         $cart->save($this->getPropelConnection());
 
         $productSaleElements = ProductSaleElementsQuery::create()
