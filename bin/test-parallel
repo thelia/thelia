@@ -1,0 +1,423 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Plays the PHPUnit suites on several processes at once, each one on its own
+ * test database (TEST_TOKEN=1 -> test_1, TEST_TOKEN=2 -> test_2, ...).
+ *
+ * Usage:
+ *   php bin/test-parallel [--processes=N] [--no-prepare] [--dry-run] [suite ...]
+ *   composer test:parallel -- --processes=2 integration api
+ *
+ *   --processes=N  number of processes, and of test databases (default: min(4, CPU cores))
+ *   --no-prepare   reuse the databases test_1..test_N left by a previous run
+ *   --dry-run      print the work units and their commands, run nothing
+ *   suite          unit, integration, api, http-flexy, http-backoffice (default: all five)
+ *
+ * Step 1 prepares the database and the container cache of each token.
+ * Step 2 cuts the suites into work units (bin/test-shard splits the large ones);
+ * each process takes the next unit as soon as it is free.
+ *
+ * Logs and JUnit reports land in var/log/test-parallel/, one pair per unit,
+ * and schedule.tsv lists which token ran which unit, and when.
+ *
+ * `composer test` stays the reference before opening a pull request.
+ *
+ * Environment: TEST_PARALLEL_PHPUNIT=/path/to/binary replaces vendor/bin/phpunit
+ * (used to test this script without a database).
+ */
+
+const EXIT_USAGE = 2;
+const ALL_SUITES = ['unit', 'integration', 'api', 'http-flexy', 'http-backoffice'];
+// Rough cost in seconds of each suite on a CI run, used only to start the heavy units first.
+const SUITE_WEIGHT = ['integration' => 958, 'api' => 282, 'http-flexy' => 240, 'http-backoffice' => 89, 'unit' => 9];
+
+$root = dirname(__DIR__);
+$logDirectory = $root.'/var/log/test-parallel';
+
+$usage = static function (string $message) : never {
+    fwrite(STDERR, ($message ? $message."\n" : '')."Usage: php bin/test-parallel [--processes=N] [--no-prepare] [--dry-run] [suite ...]\n  --processes=N  positive integer, default min(4, CPU cores)\n  --no-prepare   reuse the databases test_1..test_N of a previous run\n  --dry-run      print the work units and their commands, run nothing\n  suite          one or more of: ".implode(', ', ALL_SUITES)."\n");
+    exit(EXIT_USAGE);
+};
+
+// ---------------------------------------------------------------- arguments
+
+$processes = null;
+$prepare = true;
+$dryRun = false;
+$suites = [];
+foreach (array_slice($argv, 1) as $argument) {
+    if (1 === preg_match('/^--processes=(.*)$/', $argument, $matches)) {
+        if (1 !== preg_match('/^[1-9][0-9]*$/', $matches[1])) {
+            $usage(sprintf('--processes expects a positive integer, got "%s".', $matches[1]));
+        }
+        $processes = (int) $matches[1];
+    } elseif ('--no-prepare' === $argument) {
+        $prepare = false;
+    } elseif ('--dry-run' === $argument) {
+        $dryRun = true;
+    } elseif ('--help' === $argument || '-h' === $argument) {
+        $usage('');
+    } elseif (str_starts_with($argument, '-')) {
+        $usage(sprintf('Unknown option "%s".', $argument));
+    } elseif (!in_array($argument, ALL_SUITES, true)) {
+        $usage(sprintf('Unknown suite "%s".', $argument));
+    } else {
+        $suites[$argument] = $argument;
+    }
+}
+$suites = [] === $suites ? ALL_SUITES : array_values(array_intersect(ALL_SUITES, $suites));
+
+if (null === $processes) {
+    $cores = (int) trim((string) @shell_exec('nproc 2>/dev/null'));
+    $processes = min(4, $cores > 0 ? $cores : 2);
+}
+
+// ---------------------------------------------------------------- work units
+
+$phpunitXml = (string) @file_get_contents($root.'/phpunit.xml.dist');
+$directories = [];
+foreach ($suites as $suite) {
+    if (1 !== preg_match('#<testsuite name="'.preg_quote($suite, '#').'">\s*<directory[^>]*>([^<]+)</directory>#', $phpunitXml, $matches)) {
+        fwrite(STDERR, sprintf("ERROR: suite \"%s\" or its directory not found in phpunit.xml.dist.\n", $suite));
+        exit(1);
+    }
+    $directories[$suite] = trim($matches[1]);
+}
+
+// Number of units per suite: the heavy suites are cut with bin/test-shard.
+$partsPerSuite = ['integration' => 2 * $processes, 'api' => $processes, 'http-flexy' => 2];
+
+$phpunitBinary = getenv('TEST_PARALLEL_PHPUNIT') ?: null;
+$phpunitCommand = static function (string $suite, array $files, string $junit) use ($root, $phpunitBinary) : array {
+    $base = null !== $phpunitBinary
+        ? [$phpunitBinary]
+        : [PHP_BINARY, '-d', 'post_max_size=20M', $root.'/vendor/bin/phpunit'];
+
+    return [...$base, '--testsuite', $suite, ...$files, '--log-junit', $junit];
+};
+
+$units = [];
+foreach ($suites as $suite) {
+    $parts = $partsPerSuite[$suite] ?? 1;
+    for ($part = 1; $part <= $parts; ++$part) {
+        $files = [];
+        if ($parts > 1) {
+            $command = implode(' ', array_map('escapeshellarg', [PHP_BINARY, $root.'/bin/test-shard', $directories[$suite], (string) $part, (string) $parts]));
+            exec($command, $files, $exitCode);
+            if (0 !== $exitCode) {
+                fwrite(STDERR, sprintf("ERROR: bin/test-shard failed for %s part %d/%d (exit %d).\n", $suite, $part, $parts, $exitCode));
+                exit(1);
+            }
+            if ([] === $files) {
+                continue;
+            }
+        } else {
+            $count = 0;
+            $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root.'/'.$directories[$suite], FilesystemIterator::SKIP_DOTS));
+            foreach ($iterator as $file) {
+                if ($file->isFile() && str_ends_with($file->getFilename(), 'Test.php')) {
+                    ++$count;
+                }
+            }
+        }
+        $name = $parts > 1 ? sprintf('%s-%dof%d', $suite, $part, $parts) : $suite;
+        $units[] = [
+            'name' => $name,
+            'suite' => $suite,
+            'files' => $files,
+            'fileCount' => $parts > 1 ? count($files) : $count,
+            'weight' => SUITE_WEIGHT[$suite] / $parts,
+            'junit' => $logDirectory.'/'.$name.'.xml',
+            'log' => $logDirectory.'/'.$name.'.log',
+        ];
+    }
+}
+// Heaviest first (stable for equal weights), so the queue ends on the small units.
+foreach ($units as $position => &$unit) {
+    $unit['order'] = $position;
+}
+unset($unit);
+usort($units, static fn (array $a, array $b): int => [$b['weight'], $a['order']] <=> [$a['weight'], $b['order']]);
+
+if ($dryRun) {
+    printf("%d process(es), %d work unit(s), heaviest first. TEST_TOKEN is given by the first free process (1..%d).\n", $processes, count($units), $processes);
+    foreach ($units as $unit) {
+        $display = $phpunitCommand($unit['suite'], $unit['files'], 'var/log/test-parallel/'.$unit['name'].'.xml');
+        printf("\n%s  (%d file%s)\n  TEST_TOKEN=<k> %s\n", $unit['name'], $unit['fileCount'], 1 === $unit['fileCount'] ? '' : 's', implode(' ', array_map(static fn (string $part): string => str_contains($part, ' ') ? escapeshellarg($part) : $part, $display)));
+    }
+    exit(0);
+}
+
+// ---------------------------------------------------------------- processes
+
+if (null === $phpunitBinary && !is_file($root.'/vendor/autoload.php')) {
+    fwrite(STDERR, "ERROR: vendor/ is missing, run composer install first.\n");
+    exit(1);
+}
+if (!is_dir($logDirectory) && !mkdir($logDirectory, 0o775, true) && !is_dir($logDirectory)) {
+    fwrite(STDERR, "ERROR: cannot create {$logDirectory}.\n");
+    exit(1);
+}
+
+/** @var list<resource> $running */
+$running = [];
+$terminateAll = static function () use (&$running): void {
+    foreach ($running as $handle) {
+        if (is_resource($handle)) {
+            @proc_terminate($handle);
+        }
+    }
+};
+register_shutdown_function($terminateAll);
+if (function_exists('pcntl_async_signals')) {
+    pcntl_async_signals(true);
+    foreach ([SIGINT, SIGTERM] as $signal) {
+        pcntl_signal($signal, static function () use ($terminateAll): never {
+            fwrite(STDERR, "\nInterrupted, stopping the test processes.\n");
+            $terminateAll();
+            exit(130);
+        });
+    }
+}
+
+/**
+ * Starts the first step of a job; a job is a list of argv steps sharing one log file.
+ *
+ * @param list<list<string>> $steps
+ */
+$startJob = static function (array $steps, int $token, string $log) use ($root, &$running): array {
+    @unlink($log);
+    $job = ['steps' => $steps, 'step' => 0, 'token' => $token, 'log' => $log, 'start' => microtime(true), 'handle' => null, 'exit' => null];
+    $launch = static function (array &$job) use ($root, &$running): void {
+        $handle = proc_open(
+            $job['steps'][$job['step']],
+            [0 => ['file', '/dev/null', 'r'], 1 => ['file', $job['log'], 'a'], 2 => ['file', $job['log'], 'a']],
+            $pipes,
+            $root,
+            array_merge(getenv(), ['TEST_TOKEN' => (string) $job['token']]),
+        );
+        if (!is_resource($handle)) {
+            file_put_contents($job['log'], "Cannot start: ".implode(' ', $job['steps'][$job['step']])."\n", FILE_APPEND);
+            $job['exit'] = 127;
+            $job['handle'] = null;
+
+            return;
+        }
+        $job['handle'] = $handle;
+        $running[] = $handle;
+    };
+    $launch($job);
+    $job['launch'] = $launch;
+
+    return $job;
+};
+
+/** Advances a job; returns true once it is over (exit code in $job['exit']). */
+$pollJob = static function (array &$job) use (&$running): bool {
+    if (null !== $job['exit'] && null === $job['handle']) {
+        $job['end'] ??= microtime(true);
+
+        return true;
+    }
+    $status = proc_get_status($job['handle']);
+    if ($status['running']) {
+        return false;
+    }
+    $code = $status['exitcode'];
+    $running = array_values(array_filter($running, static fn ($handle): bool => $handle !== $job['handle']));
+    proc_close($job['handle']);
+    $job['handle'] = null;
+    if (0 === $code && $job['step'] + 1 < count($job['steps'])) {
+        ++$job['step'];
+        ($job['launch'])($job);
+
+        if (null === $job['handle']) {
+            $job['end'] = microtime(true);
+
+            return true;
+        }
+
+        return false;
+    }
+    $job['exit'] = $code;
+    $job['end'] = microtime(true);
+
+    return true;
+};
+
+$tail = static function (string $file, int $lines): string {
+    $content = is_file($file) ? file($file, FILE_IGNORE_NEW_LINES) : [];
+
+    return implode("\n", array_slice(false === $content ? [] : $content, -$lines));
+};
+
+// ---------------------------------------------------------------- step 1: preparation
+
+if ($prepare) {
+    $php = [PHP_BINARY, '-d', 'post_max_size=20M'];
+    // Two preparations racing on a missing JWT key pair would both generate it
+    // (bin/test-prepare checks, then generates): the first token goes alone then.
+    $keysMissing = !is_file($root.'/config/jwt/private.pem') || !is_file($root.'/config/jwt/public.pem');
+    $batches = $keysMissing && $processes > 1 ? [[1], range(2, $processes)] : [range(1, $processes)];
+    $started = microtime(true);
+    printf("Preparing %d test database(s)%s...\n", $processes, $keysMissing && $processes > 1 ? ' (JWT keys missing: token 1 first, then the others)' : '');
+    foreach ($batches as $batch) {
+        $jobs = [];
+        foreach ($batch as $token) {
+            $jobs[$token] = $startJob(
+                [[...$php, $root.'/bin/test-prepare'], [...$php, $root.'/bin/console', 'cache:warmup', '--env=test', '--no-debug']],
+                $token,
+                $logDirectory.'/prepare-'.$token.'.log',
+            );
+        }
+        while ([] !== $jobs) {
+            foreach ($jobs as $token => &$job) {
+                if ($pollJob($job)) {
+                    if (0 !== $job['exit']) {
+                        $terminateAll();
+                        fwrite(STDERR, sprintf("\nERROR: preparation of test_%d failed (exit %d). Log: %s\n%s\n", $token, $job['exit'], $job['log'], $tail($job['log'], 20)));
+                        exit(1);
+                    }
+                    printf("  test_%d ready (%.0f s)\n", $token, $job['end'] - $job['start']);
+                    unset($jobs[$token]);
+                }
+            }
+            unset($job);
+            usleep(100000);
+        }
+    }
+    printf("Preparation done in %.0f s.\n\n", microtime(true) - $started);
+}
+
+// ---------------------------------------------------------------- step 2: the units
+
+$schedule = fopen($logDirectory.'/schedule.tsv', 'w');
+fwrite($schedule, "unit\ttoken\tstart\tend\n");
+
+$queue = $units;
+$slots = array_fill(1, $processes, null);   // token => ['unit' => ..., 'job' => ...] or null
+$results = [];
+$wallStart = microtime(true);
+printf("Running %d unit(s) on %d process(es).\n", count($units), $processes);
+
+$readJunit = static function (string $file): ?array {
+    $xml = is_file($file) ? (string) file_get_contents($file) : '';
+    if (1 !== preg_match('/<testsuite\b[^>]*>/', $xml, $tag)) {
+        return null;
+    }
+    preg_match_all('/\b(\w+)="([^"]*)"/', $tag[0], $pairs, PREG_SET_ORDER);
+    $attributes = [];
+    foreach ($pairs as $pair) {
+        $attributes[$pair[1]] = $pair[2];
+    }
+    if (!isset($attributes['tests'])) {
+        return null;
+    }
+
+    return [
+        'tests' => (int) $attributes['tests'],
+        'assertions' => (int) ($attributes['assertions'] ?? 0),
+        'failures' => (int) ($attributes['failures'] ?? 0),
+        'errors' => (int) ($attributes['errors'] ?? 0),
+        'skipped' => (int) ($attributes['skipped'] ?? 0),
+        'time' => (float) ($attributes['time'] ?? 0),
+    ];
+};
+
+while ([] !== $queue || array_filter($slots)) {
+    foreach ($slots as $token => $slot) {
+        if (null === $slot && [] !== $queue) {
+            $unit = array_shift($queue);
+            @unlink($unit['junit']);
+            $slots[$token] = ['unit' => $unit, 'job' => $startJob([$phpunitCommand($unit['suite'], $unit['files'], $unit['junit'])], $token, $unit['log'])];
+        }
+    }
+    foreach ($slots as $token => $slot) {
+        if (null === $slot || !$pollJob($slots[$token]['job'])) {
+            continue;
+        }
+        $unit = $slot['unit'];
+        $job = $slots[$token]['job'];
+        $slots[$token] = null;
+        fprintf($schedule, "%s\t%d\t%.3f\t%.3f\n", $unit['name'], $token, $job['start'], $job['end']);
+        $junit = $readJunit($unit['junit']);
+        $measured = $job['end'] - $job['start'];
+        $problem = null;
+        if (null === $junit) {
+            $problem = sprintf('no usable JUnit report (exit %d)', $job['exit']);
+            $junit = ['tests' => 0, 'assertions' => 0, 'failures' => 0, 'errors' => 0, 'skipped' => 0, 'time' => $measured];
+        } elseif (0 !== $job['exit'] && 0 === $junit['failures'] + $junit['errors']) {
+            $problem = sprintf('PHPUnit exited with code %d without a failing test', $job['exit']);
+        }
+        $failed = null !== $problem || $junit['failures'] + $junit['errors'] > 0;
+        $results[] = $unit + $junit + ['failed' => $failed, 'problem' => $problem, 'exit' => $job['exit'], 'token' => $token];
+        printf(
+            "%s %-24s %5d tests  %3d failed  %3d skipped  %6.1f s  (test_%d)%s\n",
+            $failed ? '✘' : '✔',
+            $unit['name'],
+            $junit['tests'],
+            $junit['failures'] + $junit['errors'],
+            $junit['skipped'],
+            $junit['time'],
+            $token,
+            null !== $problem ? '  '.$problem : '',
+        );
+    }
+    usleep(50000);
+}
+fclose($schedule);
+$wall = microtime(true) - $wallStart;
+
+// ---------------------------------------------------------------- report
+
+$empty = ['units' => 0, 'tests' => 0, 'assertions' => 0, 'failures' => 0, 'errors' => 0, 'skipped' => 0, 'time' => 0.0];
+$perSuite = [];
+$total = $empty;
+foreach ($results as $result) {
+    foreach ([&$perSuite[$result['suite']], &$total] as &$line) {
+        $line ??= $empty;
+        ++$line['units'];
+        foreach (['tests', 'assertions', 'failures', 'errors', 'skipped', 'time'] as $key) {
+            $line[$key] += $result[$key];
+        }
+        // A unit that failed without any failing test counted (no JUnit, odd exit code) still shows as an error.
+        if ($result['failed'] && 0 === $result['failures'] + $result['errors']) {
+            ++$line['errors'];
+        }
+    }
+    unset($line);
+}
+
+printf("\n%-18s %5s %7s %10s %8s %7s %8s %10s\n", 'Suite', 'Units', 'Tests', 'Assertions', 'Failures', 'Errors', 'Skipped', 'Time (s)');
+$printLine = static fn (string $label, array $line) => printf("%-18s %5d %7d %10d %8d %7d %8d %10.1f\n", $label, $line['units'], $line['tests'], $line['assertions'], $line['failures'], $line['errors'], $line['skipped'], $line['time']);
+foreach ($suites as $suite) {
+    if (isset($perSuite[$suite])) {
+        $printLine($suite, $perSuite[$suite]);
+    }
+}
+$printLine('TOTAL', $total);
+printf("Cumulative time %.1f s, wall time %.1f s on %d process(es).\n", $total['time'], $wall, $processes);
+
+$failedResults = array_filter($results, static fn (array $result): bool => $result['failed']);
+foreach ($failedResults as $result) {
+    printf("\n✘ %s%s\n  Log: %s\n", $result['name'], null !== $result['problem'] ? ' - '.$result['problem'] : '', $result['log']);
+    $lines = is_file($result['log']) ? (file($result['log'], FILE_IGNORE_NEW_LINES) ?: []) : [];
+    $start = null;
+    foreach ($lines as $index => $line) {
+        if (1 === preg_match('/^There (was|were) \d+ (error|failure)/', $line)) {
+            $start = $index;
+            break;
+        }
+    }
+    echo implode("\n", null !== $start ? array_slice($lines, $start, 80) : array_slice($lines, -40)), "\n";
+}
+
+if ([] !== $failedResults) {
+    printf("\n%d unit(s) failed. Replay one with the command of --dry-run, on a TEST_TOKEN prepared by this run.\n", count($failedResults));
+    exit(1);
+}
+echo "\nAll units passed. composer test remains the reference before opening a pull request.\n";
+exit(0);
