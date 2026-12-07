@@ -47,7 +47,7 @@ final class XmlDescriptor
      */
     public static function loadingErrors(\DOMDocument $dom, string $file): array
     {
-        if (!is_file($file) || !is_readable($file)) {
+        if (!self::isReadableFile($file)) {
             return ['it is not a readable file'];
         }
 
@@ -85,7 +85,7 @@ final class XmlDescriptor
      */
     public static function read(string $file): \SimpleXMLElement|false
     {
-        if (!is_file($file) || !is_readable($file)) {
+        if (!self::isReadableFile($file)) {
             return false;
         }
 
@@ -211,6 +211,15 @@ final class XmlDescriptor
             libxml_clear_errors();
             libxml_use_internal_errors($previousErrorHandling);
         }
+    }
+
+    /**
+     * A path with a null byte names no file: PHP 8.6 throws on it where earlier versions
+     * answered false.
+     */
+    private static function isReadableFile(string $file): bool
+    {
+        return !str_contains($file, "\0") && is_file($file) && is_readable($file);
     }
 
     /**
