@@ -72,11 +72,19 @@ final class ShopDatabaseTransportFactoryTest extends TestCase
     public function testTheTlsOptionsOfThePropelConnectionAreKeptForTheQueue(): void
     {
         self::assertSame(
-            [\PDO::MYSQL_ATTR_SSL_CA => '/etc/ssl/db-ca.pem', \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION],
+            [self::sslCaAttribute() => '/etc/ssl/db-ca.pem', \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION],
             PdoDsnReader::driverOptionsOf([
-                'options' => [\PDO::MYSQL_ATTR_SSL_CA => '/etc/ssl/db-ca.pem'],
+                'options' => [self::sslCaAttribute() => '/etc/ssl/db-ca.pem'],
                 'attributes' => [\PDO::ATTR_ERRMODE => 'PDO::ERRMODE_EXCEPTION'],
             ]),
         );
+    }
+
+    /**
+     * PHP 8.4 moved the MySQL attributes to Pdo\Mysql and PHP 8.5 deprecates the old names on PDO.
+     */
+    private static function sslCaAttribute(): int
+    {
+        return \defined('Pdo\Mysql::ATTR_SSL_CA') ? \constant('Pdo\Mysql::ATTR_SSL_CA') : \PDO::MYSQL_ATTR_SSL_CA;
     }
 }
