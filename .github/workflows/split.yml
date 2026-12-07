@@ -2,7 +2,10 @@
 # thelia/config, the repositories Packagist serves. The work is done by
 # .github/scripts/split-downstream.sh, always taken from main.
 #
-# - main is published once the tests of its tip have passed;
+# - main is published once the test run of a push to main has ended green and
+#   its tip carries the three required checks, all green (the merge queue
+#   reports them, or the push run itself when it replays every PHP version;
+#   .github/scripts/commit-is-tested.sh, taken from main, tells);
 # - the maintenance branches have no CI and are published every hour;
 # - any maintainer can run it by hand for one branch (its tip).
 #
@@ -47,6 +50,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: publish-downstream
+    # Reading the workflow runs of the tested commit; the clone below is anonymous.
+    permissions:
+      actions: read
     env:
       SPLIT_MODE: publish
     steps:
@@ -71,8 +77,35 @@ jobs:
             echo 'skip=true' >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Check that the tip of main carries the required checks
+        # The push run may only play PHP 8.6, the merge queue having played the
+        # required versions on the same commit: its green end alone does not
+        # prove the tip tested. A tip that is not, or whose checks cannot be
+        # read, is not published; the next green tip will be.
+        if: github.event_name == 'workflow_run' && steps.source.outputs.skip != 'true'
+        id: tested
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          git -C "$RUNNER_TEMP/source.git" show refs/heads/main:.github/scripts/commit-is-tested.sh > "$RUNNER_TEMP/commit-is-tested.sh"
+          status=0
+          verdict="$(bash "$RUNNER_TEMP/commit-is-tested.sh" "$GITHUB_REPOSITORY" "$TESTED_SHA")" || status=$?
+          echo "$verdict"
+          case "$status" in
+            0) ;;
+            1)
+              echo "::notice title=Not published::$verdict"
+              echo 'skip=true' >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "::warning title=Not published::the checks of $TESTED_SHA could not be read (exit code $status): $verdict"
+              echo 'skip=true' >> "$GITHUB_OUTPUT"
+              ;;
+          esac
+
       - name: Install the deploy keys
-        if: steps.source.outputs.skip != 'true'
+        if: steps.source.outputs.skip != 'true' && steps.tested.outputs.skip != 'true'
         env:
           KEY_CORE: ${{ secrets.SPLIT_KEY_CORE }}
           KEY_SETUP: ${{ secrets.SPLIT_KEY_SETUP }}
@@ -87,7 +120,7 @@ jobs:
           echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$RUNNER_TEMP/known_hosts"
 
       - name: Publish
-        if: steps.source.outputs.skip != 'true'
+        if: steps.source.outputs.skip != 'true' && steps.tested.outputs.skip != 'true'
         env:
           BRANCHES: ${{ github.event_name == 'schedule' && '3.4 3.3 3.2 3.1' || inputs.branch || 'main' }}
           # The hourly run turns red when a maintenance branch is left unpublished
