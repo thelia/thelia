@@ -55,6 +55,7 @@ final readonly class CatalogActivity
         public bool $hasDefaultGroupCatalogRestrictions = false,
         /** A line of a cart still carries the trace of the price list that priced it, whether the list is still on, or gone. */
         public bool $hasCartLinesPricedByPriceLists = false,
+        public bool $hasQuantityRules = false,
     ) {
     }
 

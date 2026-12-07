@@ -41,8 +41,10 @@ use Thelia\Domain\Catalog\Bundle\Exception\InvalidBundleCompositionException;
 use Thelia\Domain\Catalog\DTO\ReferenceQuantityLines;
 use Thelia\Domain\Catalog\Quantity\InvalidQuantityRuleException;
 use Thelia\Domain\Catalog\Quantity\NotPositiveQuantityException;
+use Thelia\Domain\Catalog\Quantity\QuantityJudge;
 use Thelia\Domain\Catalog\Quantity\QuantityPolicy;
 use Thelia\Domain\Catalog\Quantity\QuantityRefusedException;
+use Thelia\Domain\Catalog\Quantity\QuantityRule;
 use Thelia\Domain\Catalog\Quantity\QuantityScale;
 use Thelia\Domain\Catalog\Quantity\UnreadableQuantityException;
 use Thelia\Domain\Catalog\Stock\StockReservationService;
@@ -86,6 +88,7 @@ final readonly class FrontCartItemProcessor implements ProcessorInterface
         private CartCompositionResolver $cartCompositionResolver,
         private ?StockReservationService $stockReservation = null,
         private QuantityPolicy $quantityPolicy = new QuantityPolicy(),
+        private ?QuantityJudge $quantityJudge = null,
     ) {
     }
 
@@ -169,7 +172,7 @@ final readonly class FrontCartItemProcessor implements ProcessorInterface
         $joined = $this->lineTheCartJoins($cart, $saleElements, $composition);
         $inLine = null === $joined ? 0.0 : (float) $joined->getQuantity();
         $quantity = self::positiveQuantity($data->quantity, $inLine);
-        $this->assertTheRulesAccept($inLine + $quantity, $saleElements);
+        $quantity = round($this->acceptedQuantity($inLine + $quantity, $saleElements, $cart) - $inLine, QuantityScale::MAXIMUM_DECIMALS);
 
         // The stock of a bundle is judged once, by the guard of the addition, from the composition
         // handed over below.
@@ -309,7 +312,7 @@ final readonly class FrontCartItemProcessor implements ProcessorInterface
         $saleElements = $cartItem->getProductSaleElements();
 
         if (null !== $saleElements) {
-            $this->assertTheRulesAccept($quantity, $saleElements);
+            $quantity = $this->acceptedQuantity($quantity, $saleElements, $cartItem->getCart(), (float) $cartItem->getQuantity());
         }
 
         return $this->cartFacade->updateItemQuantity(new CartItemUpdateQuantityDTO(
@@ -360,10 +363,13 @@ final readonly class FrontCartItemProcessor implements ProcessorInterface
      * The quantity the line will hold, judged by the rules of its combination: its
      * minimum, its step and its decimals. A refusal says which quantities are sold.
      */
-    private function assertTheRulesAccept(float $quantity, ProductSaleElements $saleElements): void
+    private function acceptedQuantity(float $quantity, ProductSaleElements $saleElements, Cart $cart, ?float $held = null): float
     {
         try {
-            $this->quantityPolicy->assertAcceptable($quantity, $saleElements);
+            $decision = $this->quantityJudge?->decide($quantity, $saleElements, null === $cart->getCustomerId() ? null : $cart->getCustomer(), $held)
+                ?? $this->quantityPolicy->decide($quantity, QuantityRule::ofCatalog($saleElements), QuantityJudge::mode(), $held);
+
+            return (float) $decision->quantity;
         } catch (QuantityRefusedException|NotPositiveQuantityException|UnreadableQuantityException|InvalidQuantityRuleException $refusal) {
             throw new UnprocessableEntityHttpException($refusal->getMessage(), $refusal);
         }

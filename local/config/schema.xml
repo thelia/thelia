@@ -66,6 +66,11 @@
     <column defaultValue="0" description="discount of a computed bundle, in percent or in the currency amount (see bundle_discount_type)" name="bundle_discount" required="true" scale="6" size="16" type="DECIMAL" />
     <column defaultValue="percent" description="percent or amount" name="bundle_discount_type" required="true" size="16" type="VARCHAR" />
     <column defaultValue="NULL" description="how the prices of the product show: visible, logged_in (identified customers only) or on_request (no price, a request button), NULL follows the shop setting price_display_mode" name="price_display_mode" size="16" type="VARCHAR" />
+    <column description="default smallest quantity of a cart line, for the combinations of this product that leave theirs empty" name="min_quantity" scale="6" size="16" type="DECIMAL" />
+    <column description="default quantity step of a cart line, for the combinations of this product that leave theirs empty" name="quantity_step" scale="6" size="16" type="DECIMAL" />
+    <column description="default largest quantity of a cart line, for the combinations of this product that leave theirs empty" name="max_quantity" scale="6" size="16" type="DECIMAL" />
+    <column description="default number of units one package holds, for the combinations of this product that leave theirs empty" name="packaging_quantity" scale="6" size="16" type="DECIMAL" />
+    <column description="default kind of package, for the combinations of this product that leave theirs empty" name="packaging_code" size="16" type="VARCHAR" />
     <foreign-key foreignTable="tax_rule" name="fk_product_tax_rule_id" onDelete="RESTRICT" onUpdate="RESTRICT">
       <reference foreign="id" local="tax_rule_id" />
     </foreign-key>
@@ -365,12 +370,15 @@
     <column description="units that can be sold below zero stock when out_of_stock_policy is 2" name="preorder_limit" type="DOUBLE" />
     <column description="date the stock is expected again, shown on preorders" name="restock_date" type="DATE" />
     <column description="stock level at or under which the shop owner is alerted; null: the shop-wide threshold" name="low_stock_threshold" type="DOUBLE" />
-    <column defaultValue="1" description="the smallest quantity a cart line of this combination may hold" name="min_quantity" required="true" scale="6" size="16" type="DECIMAL" />
-    <column defaultValue="1" description="the quantity of a cart line is a multiple of this step" name="quantity_step" required="true" scale="6" size="16" type="DECIMAL" />
+    <column description="the smallest quantity a cart line of this combination may hold; NULL takes the one of the product, then 1" name="min_quantity" scale="6" size="16" type="DECIMAL" />
+    <column description="the quantity of a cart line is a multiple of this step; NULL takes the one of the product, then 1" name="quantity_step" scale="6" size="16" type="DECIMAL" />
     <column defaultValue="0" description="how many decimals a quantity may carry: 0 sells by the piece, more sells by measure" name="quantity_decimals" required="true" type="TINYINT" />
     <column description="what one unit sold contains, in unit_code (0.75 for a 75 cl bottle), NULL when no reference price is shown" name="unit_quantity" scale="6" size="16" type="DECIMAL" />
     <column description="the quantity the reference price is given for, in unit_code (1 for a price per litre)" name="reference_unit_quantity" scale="6" size="16" type="DECIMAL" />
     <column description="the normalized code of the unit of measure (kg, l, m...), NULL when the combination has none" name="unit_code" size="16" type="VARCHAR" />
+    <column description="the largest quantity a cart line of this combination may hold; NULL takes the one of the product, then no limit" name="max_quantity" scale="6" size="16" type="DECIMAL" />
+    <column description="how many units sold one package holds (12 for a carton of twelve), for display and entry; NULL takes the one of the product, then no package" name="packaging_quantity" scale="6" size="16" type="DECIMAL" />
+    <column description="the kind of package (box, carton, pallet...); NULL takes the one of the product" name="packaging_code" size="16" type="VARCHAR" />
     <foreign-key foreignTable="product" name="fk_product_sale_element_product_id" onDelete="CASCADE" onUpdate="RESTRICT">
       <reference foreign="id" local="product_id" />
     </foreign-key>
@@ -847,6 +855,23 @@
       <parameter name="i18n_columns" value="title" />
     </behavior>
   </table>
+  <table name="quantity_rule" namespace="Thelia\Model">
+    <column autoIncrement="true" name="id" primaryKey="true" required="true" type="INTEGER" />
+    <column description="stable machine name a deployment references a quantity rule by, not meant as a label" name="code" required="true" size="64" type="VARCHAR" />
+    <column defaultValue="100" description="the order in which the quantity rules are looked up for a customer, lowest first, a tie goes to the rule assigned to the customer, then to the company, then to the group, then to the oldest rule" name="priority" required="true" type="INTEGER" />
+    <column defaultValue="1" description="a rule turned off applies to nobody, and is kept with its lines and assignments" name="active" required="true" type="TINYINT" />
+    <column defaultValue="NULL" name="title" size="255" type="VARCHAR" />
+    <unique name="quantity_rule_code_unique">
+      <unique-column name="code" />
+    </unique>
+    <index name="idx_quantity_rule_priority">
+      <index-column name="priority" />
+    </index>
+    <behavior name="timestampable" />
+    <behavior name="i18n">
+      <parameter name="i18n_columns" value="title" />
+    </behavior>
+  </table>
   <table name="trade_terms_assignment" namespace="Thelia\Model">
     <column autoIncrement="true" name="id" primaryKey="true" required="true" type="INTEGER" />
     <column name="trade_terms_id" required="true" type="INTEGER" />
@@ -940,6 +965,81 @@
       <unique-column name="replaces_settlement_id" />
     </unique>
     <behavior name="timestampable" />
+  </table>
+  <table name="quantity_rule_item" namespace="Thelia\Model">
+    <column autoIncrement="true" name="id" primaryKey="true" required="true" type="INTEGER" />
+    <column name="quantity_rule_id" required="true" type="INTEGER" />
+    <column description="the product the line targets; exactly one of product_id and product_sale_elements_id is set, a line on a combination wins over a line on its product in the same rule" name="product_id" type="INTEGER" />
+    <column description="the combination the line targets; exactly one of product_id and product_sale_elements_id is set, a line on a combination wins over a line on its product in the same rule" name="product_sale_elements_id" type="INTEGER" />
+    <column description="NULL keeps the value of the catalog" name="min_quantity" scale="6" size="16" type="DECIMAL" />
+    <column description="NULL keeps the value of the catalog" name="quantity_step" scale="6" size="16" type="DECIMAL" />
+    <column description="NULL keeps the value of the catalog" name="max_quantity" scale="6" size="16" type="DECIMAL" />
+    <column description="NULL keeps the value of the catalog" name="packaging_quantity" scale="6" size="16" type="DECIMAL" />
+    <column description="NULL keeps the value of the catalog" name="packaging_code" size="16" type="VARCHAR" />
+    <foreign-key foreignTable="quantity_rule" name="fk_quantity_rule_item_quantity_rule_id" onDelete="CASCADE" onUpdate="RESTRICT">
+      <reference foreign="id" local="quantity_rule_id" />
+    </foreign-key>
+    <foreign-key foreignTable="product" name="fk_quantity_rule_item_product_id" onDelete="CASCADE" onUpdate="RESTRICT">
+      <reference foreign="id" local="product_id" />
+    </foreign-key>
+    <foreign-key foreignTable="product_sale_elements" name="fk_quantity_rule_item_product_sale_elements_id" onDelete="CASCADE" onUpdate="RESTRICT">
+      <reference foreign="id" local="product_sale_elements_id" />
+    </foreign-key>
+    <unique name="quantity_rule_item_product_unique">
+      <unique-column name="quantity_rule_id" />
+      <unique-column name="product_id" />
+    </unique>
+    <unique name="quantity_rule_item_pse_unique">
+      <unique-column name="quantity_rule_id" />
+      <unique-column name="product_sale_elements_id" />
+    </unique>
+    <index name="idx_quantity_rule_item_product_id">
+      <index-column name="product_id" />
+    </index>
+    <index name="idx_quantity_rule_item_product_sale_elements_id">
+      <index-column name="product_sale_elements_id" />
+    </index>
+    <behavior name="timestampable" />
+  </table>
+  <table name="quantity_rule_assignment" namespace="Thelia\Model">
+    <column autoIncrement="true" name="id" primaryKey="true" required="true" type="INTEGER" />
+    <column name="quantity_rule_id" required="true" type="INTEGER" />
+    <column defaultValue="NULL" description="the customer group the rule is assigned to; exactly one of customer_group_id, customer_id and company_id is set" name="customer_group_id" type="INTEGER" />
+    <column defaultValue="NULL" description="the customer the rule is assigned to; exactly one of customer_group_id, customer_id and company_id is set" name="customer_id" type="INTEGER" />
+    <column defaultValue="NULL" description="the company the rule is assigned to; exactly one of customer_group_id, customer_id and company_id is set" name="company_id" type="INTEGER" />
+    <foreign-key foreignTable="quantity_rule" name="fk_quantity_rule_assignment_quantity_rule_id" onDelete="CASCADE" onUpdate="RESTRICT">
+      <reference foreign="id" local="quantity_rule_id" />
+    </foreign-key>
+    <foreign-key foreignTable="customer_group" name="fk_quantity_rule_assignment_customer_group_id" onDelete="CASCADE" onUpdate="RESTRICT">
+      <reference foreign="id" local="customer_group_id" />
+    </foreign-key>
+    <foreign-key foreignTable="customer" name="fk_quantity_rule_assignment_customer_id" onDelete="CASCADE" onUpdate="RESTRICT">
+      <reference foreign="id" local="customer_id" />
+    </foreign-key>
+    <foreign-key foreignTable="company" name="fk_quantity_rule_assignment_company_id" onDelete="CASCADE" onUpdate="RESTRICT">
+      <reference foreign="id" local="company_id" />
+    </foreign-key>
+    <unique name="quantity_rule_assignment_group_unique">
+      <unique-column name="quantity_rule_id" />
+      <unique-column name="customer_group_id" />
+    </unique>
+    <unique name="quantity_rule_assignment_customer_unique">
+      <unique-column name="quantity_rule_id" />
+      <unique-column name="customer_id" />
+    </unique>
+    <unique name="quantity_rule_assignment_company_unique">
+      <unique-column name="quantity_rule_id" />
+      <unique-column name="company_id" />
+    </unique>
+    <index name="idx_quantity_rule_assignment_customer_group_id">
+      <index-column name="customer_group_id" />
+    </index>
+    <index name="idx_quantity_rule_assignment_customer_id">
+      <index-column name="customer_id" />
+    </index>
+    <index name="idx_quantity_rule_assignment_company_id">
+      <index-column name="company_id" />
+    </index>
   </table>
   <table name="catalog_restriction" namespace="Thelia\Model">
     <column autoIncrement="true" name="id" primaryKey="true" required="true" type="INTEGER" />

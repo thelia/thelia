@@ -144,7 +144,8 @@ INSERT INTO `config` (`id`, `name`, `value`, `secured`, `hidden`, `created_at`, 
 (133, 'credit_outstanding_includes_unshipped', '1', 0, 0, NOW(), NOW()),
 (134, 'search_log_enabled', '1', 0, 0, NOW(), NOW()),
 (135, 'search_log_sample_rate', '100', 0, 0, NOW(), NOW()),
-(136, 'search_log_retention_days', '90', 0, 0, NOW(), NOW())
+(136, 'search_log_retention_days', '90', 0, 0, NOW(), NOW()),
+(137, 'quantity_rule_mode', 'refuse', 0, 0, NOW(), NOW())
 
 ;
 
@@ -2442,7 +2443,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (133, '{{ locale }}', {{ intl('Whether an order not invoiced nor shipped yet counts in the outstanding of a customer (1 = yes, 0 = no)', locale) }}, NULL, NULL, NULL),
     (134, '{{ locale }}', {{ intl('Keep a log of the searches of the shop (1 = yes, 0 = no)', locale) }}, NULL, NULL, NULL),
     (135, '{{ locale }}', {{ intl('Share of the searches written in the search log, in percent (100 = all)', locale) }}, NULL, NULL, NULL),
-    (136, '{{ locale }}', {{ intl('Days a search stays in the search log before the maintenance purge removes it', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
+    (136, '{{ locale }}', {{ intl('Days a search stays in the search log before the maintenance purge removes it', locale) }}, NULL, NULL, NULL),
+    (137, '{{ locale }}', {{ intl('What the shop does with a quantity the rules of a product do not sell: refuse (tell the buyer) or round_up (raise it to the next quantity sold and tell the buyer)', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
 
 {% endfor %}
 ;

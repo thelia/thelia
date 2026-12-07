@@ -82,7 +82,8 @@ final class QuantityRuleStorageTest extends ActionIntegrationTestCase
         )));
 
         $stored = $this->reloaded($combination);
-        self::assertSame('1.000000', $stored->getMinQuantity());
+        self::assertNull($stored->getMinQuantity());
+        self::assertSame(1.0, QuantityRule::fromProductSaleElements($stored)->minQuantity);
         self::assertSame('0.250000', $stored->getQuantityStep());
         self::assertSame(2, $stored->getQuantityDecimals());
         self::assertSame('1.000000', $stored->getUnitQuantity());

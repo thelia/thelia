@@ -196,6 +196,32 @@ final class QuickOrderFacadeTest extends IntegrationTestCase
         self::assertSame('The smallest quantity you can order is 6.', $table->lines[0]->refusalReason);
     }
 
+    public function testALoadedPurchaseListReachesTheCartWithoutTheLineTheRulesRefuse(): void
+    {
+        $cart = $this->factory->cart($this->customer, ['currency' => $this->currency]);
+        $bySix = $this->saleElements();
+        (new QuantityRule(minQuantity: 6.0, step: 6.0))->applyTo($bySix);
+        $bySix->save();
+        $plain = $this->saleElements();
+        $list = $this->getService(PurchaseListFacade::class)->create($this->customer, 'Restock', self::lines([
+            (string) $bySix->getRef() => 3,
+            (string) $plain->getRef() => 2,
+        ]));
+        $loaded = $this->facade->resolvePurchaseList($this->customer, (int) $list->getId(), $this->currency);
+
+        $table = $this->facade->addToCart($this->customer, $cart, new ReferenceQuantityLines(array_map(
+            static fn (QuickOrderLine $line): ReferenceQuantity => new ReferenceQuantity($line->reference, $line->quantity),
+            $loaded->lines,
+        )));
+
+        self::assertSame(
+            [['quantity_refused', false], ['resolved', true]],
+            array_map(static fn (QuickOrderLine $line): array => [$line->status->value, $line->added], $table->lines),
+        );
+        self::assertSame('The smallest quantity you can order is 6.', $table->lines[0]->refusalReason);
+        self::assertSame([[(int) $plain->getId(), 2.0]], $this->cartLines($cart));
+    }
+
     public function testTheListOfAnotherAccountIsNotLoaded(): void
     {
         $list = $this->getService(PurchaseListFacade::class)->create($this->factory->customer($this->factory->customerTitle()), 'Not yours');
@@ -283,6 +309,43 @@ final class QuickOrderFacadeTest extends IntegrationTestCase
             array_map(static fn (QuickOrderLine $line): array => [$line->status->value, $line->added, $line->availableQuantity], $table->lines),
         );
         self::assertSame([[(int) $saleElements->getId(), 3.0]], $this->cartLines($cart));
+    }
+
+    public function testALineOverTheMaximumWithWhatTheCartHoldsIsRefusedBeforeTheAdd(): void
+    {
+        $cart = $this->factory->cart($this->customer, ['currency' => $this->currency]);
+        $upToTen = $this->saleElements();
+        $upToTen->setMaxQuantity('10')->save();
+        $reference = (string) $upToTen->getRef();
+        $this->facade->addToCart($this->customer, $cart, self::lines([$reference => 6]));
+
+        self::assertSame(LineStatus::Resolved, $this->facade->resolve($this->customer, self::lines([$reference => 6]), $this->currency)->lines[0]->status, 'alone, the line fits');
+        $line = $this->facade->resolve($this->customer, self::lines([$reference => 6]), $this->currency, $cart)->lines[0];
+
+        self::assertSame(LineStatus::QuantityRefused, $line->status, 'with the six the cart holds, it does not');
+        self::assertNotNull($line->refusalReason);
+    }
+
+    public function testALineTheRulesRefuseAtTheCartIsToldAndTheOtherLinesGoOn(): void
+    {
+        $cart = $this->factory->cart($this->customer, ['currency' => $this->currency]);
+        $upToTen = $this->saleElements();
+        $upToTen->setMaxQuantity('10')->save();
+        $reference = (string) $upToTen->getRef();
+        $plain = $this->saleElements();
+
+        $table = $this->facade->addToCart($this->customer, $cart, new ReferenceQuantityLines([
+            new ReferenceQuantity($reference, 6),
+            new ReferenceQuantity(mb_strtolower($reference), 6),
+            new ReferenceQuantity((string) $plain->getRef(), 1),
+        ]));
+
+        self::assertSame(
+            [['resolved', true], ['quantity_refused', false], ['resolved', true]],
+            array_map(static fn (QuickOrderLine $line): array => [$line->status->value, $line->added], $table->lines),
+        );
+        self::assertNotNull($table->lines[1]->refusalReason);
+        self::assertSame([[(int) $upToTen->getId(), 6.0], [(int) $plain->getId(), 1.0]], $this->cartLines($cart));
     }
 
     /**

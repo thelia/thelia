@@ -22,12 +22,15 @@ use Thelia\Domain\Catalog\Quantity\InvalidQuantityRuleException;
 use Thelia\Domain\Catalog\Quantity\NotPositiveQuantityException;
 use Thelia\Domain\Catalog\Quantity\QuantityDecision;
 use Thelia\Domain\Catalog\Quantity\QuantityPolicy;
+use Thelia\Domain\Catalog\Quantity\QuantityRule;
+use Thelia\Domain\Catalog\Quantity\QuantityRuleResolver;
 use Thelia\Domain\Catalog\Quantity\UnreadableQuantityException;
 use Thelia\Domain\Catalog\Stock\StockReservationService;
 use Thelia\Domain\Promotion\Coupon\Type\FreeProduct;
 use Thelia\Model\Cart;
 use Thelia\Model\CartItem;
 use Thelia\Model\CartItemQuery;
+use Thelia\Model\Customer;
 use Thelia\Model\ProductSaleElements;
 
 /**
@@ -48,6 +51,7 @@ final readonly class CartQuantityReconciler
         private QuantityPolicy $quantityPolicy = new QuantityPolicy(),
         private ?RequestStack $requestStack = null,
         private ?StockReservationService $stockReservation = null,
+        private ?QuantityRuleResolver $quantityRuleResolver = null,
     ) {
     }
 
@@ -69,13 +73,15 @@ final readonly class CartQuantityReconciler
             ->filterByCartId($cart->getId())
             ->joinWithProductSaleElements()
             ->find();
+        $customer = null === $cart->getCustomerId() ? null : $cart->getCustomer();
+        $this->warm($lines, $customer);
 
         foreach ($lines as $line) {
             if (1 === (int) $line->getIsOffered() || \in_array((int) $line->getId(), $gifts, true)) {
                 continue;
             }
 
-            $decision = $this->decide($line->getProductSaleElements(), (float) $line->getQuantity());
+            $decision = $this->decide($line->getProductSaleElements(), (float) $line->getQuantity(), $customer);
 
             if (null === $decision) {
                 continue;
@@ -109,19 +115,43 @@ final readonly class CartQuantityReconciler
      * quantity of zero or less, or rules that cannot decide (written around the
      * validation of the combination), are no business of the rules: the line is left.
      */
-    public function decide(?ProductSaleElements $productSaleElements, float $quantity): ?QuantityDecision
+    public function decide(?ProductSaleElements $productSaleElements, float $quantity, ?Customer $customer = null): ?QuantityDecision
     {
         if (null === $productSaleElements) {
             return null;
         }
 
         try {
-            $decision = $this->quantityPolicy->normalize($quantity, $productSaleElements);
+            $rule = $this->quantityRuleResolver?->ruleFor($productSaleElements, $customer) ?? QuantityRule::ofCatalog($productSaleElements);
+            $decision = $this->quantityPolicy->normalize($quantity, $rule);
         } catch (NotPositiveQuantityException|UnreadableQuantityException|InvalidQuantityRuleException) {
             return null;
         }
 
         return $decision->isAdjusted() || $decision->removesTheLine() ? $decision : null;
+    }
+
+    /**
+     * @param iterable<CartItem> $lines
+     */
+    private function warm(iterable $lines, ?Customer $customer): void
+    {
+        if (null === $this->quantityRuleResolver) {
+            return;
+        }
+
+        $saleElements = [];
+
+        foreach ($lines as $line) {
+            if (null !== $productSaleElements = $line->getProductSaleElements()) {
+                $saleElements[] = $productSaleElements;
+            }
+        }
+
+        try {
+            $this->quantityRuleResolver->rulesFor($saleElements, $customer);
+        } catch (InvalidQuantityRuleException) {
+        }
     }
 
     /**

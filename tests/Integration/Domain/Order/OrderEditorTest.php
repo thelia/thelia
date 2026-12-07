@@ -572,6 +572,26 @@ final class OrderEditorTest extends IntegrationTestCase
         self::assertSame(1.25, (float) OrderProductQuery::create()->findPk($this->lineId())->getQuantity(), 'Under the minimum and off the step of the combination: the merchant decides.');
     }
 
+    public function testAnAddedLineIsHeldToTheQuantityRulesOfItsCombination(): void
+    {
+        $byTwelve = $this->aProduct(['baseQuantity' => 100])->getDefaultSaleElements();
+        $byTwelve->setMinQuantity('12.000000')->setQuantityStep('12.000000')->setMaxQuantity('48.000000')->save($this->getPropelConnection());
+
+        foreach ([6.0 => 'The smallest quantity you can order is 12.', 18.0 => 'Sold by 12: 12, 24, 36…', 60.0 => 'The largest quantity you can order is 48.'] as $quantity => $message) {
+            try {
+                $this->editor->edit($this->order, new OrderEdit(addedLines: [new AddedOrderLine((int) $byTwelve->getId(), (float) $quantity)]));
+                self::fail(\sprintf('%s is not sold by twelve up to forty-eight.', $quantity));
+            } catch (OrderEditRefusedException $refusal) {
+                self::assertSame(OrderEditRefusal::InvalidQuantity, $refusal->refusal);
+                self::assertStringContainsString($message, $refusal->getMessage());
+            }
+        }
+
+        $this->editor->edit($this->order, new OrderEdit(addedLines: [new AddedOrderLine((int) $byTwelve->getId(), 24.0)]));
+
+        self::assertSame(24.0, (float) OrderProductQuery::create()->filterByOrderId($this->order->getId())->filterByProductSaleElementsId($byTwelve->getId())->findOne()?->getQuantity());
+    }
+
     public function testAnAddedLineTakesTheDecimalsOfItsCombination(): void
     {
         $byThePiece = $this->aProduct(['baseQuantity' => 10])->getDefaultSaleElements();

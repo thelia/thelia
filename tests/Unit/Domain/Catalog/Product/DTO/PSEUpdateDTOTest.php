@@ -60,6 +60,7 @@ final class PSEUpdateDTOTest extends TestCase
                 'mpn' => 'MPN-42',
                 'manufacturer_brand_id' => 8,
                 'quantity_rule' => null,
+                'quantity_constraints' => null,
             ],
             $dto->toArray(),
         );

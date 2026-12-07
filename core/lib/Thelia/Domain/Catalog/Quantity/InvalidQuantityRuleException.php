@@ -44,9 +44,11 @@ final class InvalidQuantityRuleException extends \InvalidArgumentException
         ));
     }
 
-    /**
-     * @param array<string, string> $parameters
-     */
+    public static function maximumBelowSmallestQuantity(): self
+    {
+        return new self(self::trans('The maximum quantity of a combination cannot be below the smallest quantity it is sold in.'));
+    }
+
     private static function trans(string $message, array $parameters = []): string
     {
         try {

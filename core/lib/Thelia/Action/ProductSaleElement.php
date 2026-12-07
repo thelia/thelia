@@ -37,6 +37,7 @@ use Thelia\Domain\Catalog\Product\Identifier\Gtin;
 use Thelia\Domain\Catalog\Product\Identifier\InvalidGtinException;
 use Thelia\Domain\Catalog\Product\Identifier\InvalidMpnException;
 use Thelia\Domain\Catalog\Quantity\InvalidQuantityRuleException;
+use Thelia\Domain\Catalog\Quantity\QuantityConstraints;
 use Thelia\Domain\Catalog\Quantity\QuantityPolicy;
 use Thelia\Domain\Catalog\Quantity\QuantityRefusedException;
 use Thelia\Domain\Catalog\Quantity\QuantityRule;
@@ -262,6 +263,7 @@ class ProductSaleElement extends BaseAction implements EventSubscriberInterface
 
             $this->applyStockSettings($salesElement, $event);
             $event->getQuantityRule()?->applyTo($salesElement);
+            $event->getQuantityConstraints()?->applyToProductSaleElements($salesElement);
 
             $salesElement->save();
 
@@ -673,6 +675,7 @@ class ProductSaleElement extends BaseAction implements EventSubscriberInterface
             ->setLowStockThreshold($originalProductPSE->getLowStockThreshold())
             // The clone is sold as the original is, and keeps a stock with its decimals.
             ->setQuantityRule(self::quantityRuleOf($originalProductPSE))
+            ->setQuantityConstraints(QuantityConstraints::fromProductSaleElements($originalProductPSE))
             ->setTaxRuleId((int) $event->getOriginalProduct()->getTaxRuleId())
             ->setPrice((float) $originalProductPSEPrice->getPrice())
             ->setSalePrice((float) $originalProductPSEPrice->getPromoPrice())

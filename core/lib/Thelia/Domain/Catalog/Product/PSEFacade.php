@@ -83,6 +83,7 @@ final readonly class PSEFacade
             ->setMpn($dto->mpn)
             ->setManufacturerBrandId($dto->manufacturerBrandId)
             ->setQuantityRule($dto->quantityRule)
+            ->setQuantityConstraints($dto->quantityConstraints)
             ->setTaxRuleId($dto->taxRuleId)
             ->setFromDefaultCurrency($dto->fromDefaultCurrency ? 1 : 0);
 
