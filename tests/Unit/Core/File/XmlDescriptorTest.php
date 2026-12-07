@@ -45,6 +45,7 @@ final class XmlDescriptorTest extends TestCase
         self::assertSame([], XmlDescriptor::loadingErrors(new \DOMDocument(), $this->workDir.'/good.xml'));
         self::assertSame(['it is not a readable file'], XmlDescriptor::loadingErrors(new \DOMDocument(), $this->workDir.'/gone.xml'));
         self::assertSame(['it is not a readable file'], XmlDescriptor::loadingErrors(new \DOMDocument(), $this->workDir));
+        self::assertSame(['it is not a readable file'], XmlDescriptor::loadingErrors(new \DOMDocument(), $this->workDir."/a\0.xml"));
 
         $notXml = XmlDescriptor::loadingErrors(new \DOMDocument(), $this->workDir.'/bad.xml');
         self::assertNotSame([], $notXml);
@@ -103,6 +104,7 @@ final class XmlDescriptorTest extends TestCase
             self::assertFalse(XmlDescriptor::read($this->workDir.'/empty.xml'));
             self::assertFalse(XmlDescriptor::read($this->workDir.'/gone.xml'));
             self::assertFalse(XmlDescriptor::read($this->workDir));
+            self::assertFalse(XmlDescriptor::read($this->workDir."/a\0.xml"));
 
             self::assertSame([], $warnings);
             self::assertSame([], libxml_get_errors());
