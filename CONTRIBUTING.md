@@ -45,6 +45,25 @@ Each pull request also gets an evidence report (tests seen failing without the c
 
 Maintainers merge through the merge queue: it replays the checks on top of the latest `main`, so a pull request does not need to be rebased by hand before it is merged.
 
+## Writing tests
+
+The suites, from the cheapest to the most expensive test (orders of magnitude measured on `main`):
+
+- `unit` (`tests/Unit`): plain PHP objects, no kernel and no database. Under 1 ms per test.
+- `integration` (`tests/Integration`): the kernel and the test database, usually through `Thelia\Test\IntegrationTestCase`. About 0.1 s per test.
+- `api` (`tests/Api`): HTTP requests to the API, through `Thelia\Test\ApiTestCase`. About 0.15 s per test.
+- `http-flexy` and `http-backoffice` (`tests/Http`): front office and back office pages. About 0.3 s per test.
+
+Prove a business rule once, at the lowest level that can prove it: a unit test when the rule reads neither the database nor the container, an integration test otherwise. The levels above do not replay the rule.
+
+- An API test checks the HTTP contract: status code, shape of the response, access rights, and one refusal per route.
+- An HTTP test checks the wiring and the rendering: the page displays, the form posts with its CSRF token, the redirect goes where it should. Write one nominal path and one refusal per screen.
+- A data provider lists equivalence classes, not the cartesian product of the inputs. The same invariant over N values is one test with a loop.
+- Do not test a getter, a constant or the default value of a DTO.
+- A test that takes more than a second says why in a comment, for example a real timeout or real concurrency.
+
+Before adding a test, look for the one that already proves the rule and extend it. The evidence report on your pull request shows how many test methods you add or remove at each level.
+
 ## Mutation testing
 
 Mutation testing checks that the unit tests would notice a bug. [Infection](https://infection.github.io) makes small changes to the core code, for example negating a condition or moving a boundary, and runs the unit tests again. When no test fails, the change is an escaped mutant: a test is missing, or it does not check the result closely enough.
