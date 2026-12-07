@@ -1,0 +1,64 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Prints the test files of one shard of a test directory, one per line.
+ *
+ * A file belongs to the shard `crc32(<path relative to the project root>) % <total> + 1`.
+ * The assignment depends on the path only, so adding or removing a test file never
+ * moves another one from a shard to another: no list to maintain.
+ *
+ * Usage:
+ *   php bin/test-shard <directory> <index> <total>
+ *
+ * Run one shard of the integration suite, as the CI does:
+ *   composer test:integration -- $(php bin/test-shard tests/Integration 1 3)
+ */
+
+const EXIT_USAGE = 2;
+
+$usage = static function (string $message): never {
+    fwrite(STDERR, $message."\nUsage: php bin/test-shard <directory> <index> <total>\n  <directory>  relative to the project root, e.g. tests/Integration\n  <index>      1 to <total>\n  <total>      number of shards, at least 1\n");
+    exit(EXIT_USAGE);
+};
+
+if (4 !== $argc) {
+    $usage('Expected 3 arguments.');
+}
+
+[, $directory, $index, $total] = $argv;
+
+if (1 !== preg_match('/^[1-9][0-9]*$/', $index) || 1 !== preg_match('/^[1-9][0-9]*$/', $total)) {
+    $usage('<index> and <total> must be positive integers.');
+}
+
+$index = (int) $index;
+$total = (int) $total;
+if ($index > $total) {
+    $usage('<index> must not exceed <total>.');
+}
+
+$projectRoot = dirname(__DIR__);
+$directory = trim($directory, '/');
+if ('' === $directory || !is_dir($projectRoot.'/'.$directory)) {
+    $usage(sprintf('"%s" is not a directory of the project.', $directory));
+}
+
+$files = [];
+$iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($projectRoot.'/'.$directory, FilesystemIterator::SKIP_DOTS));
+foreach ($iterator as $file) {
+    if ($file->isFile() && str_ends_with($file->getFilename(), 'Test.php')) {
+        $relativePath = $directory.'/'.substr($file->getPathname(), strlen($projectRoot.'/'.$directory) + 1);
+        if (crc32($relativePath) % $total === $index - 1) {
+            $files[] = $relativePath;
+        }
+    }
+}
+
+sort($files, SORT_STRING);
+
+foreach ($files as $file) {
+    echo $file, "\n";
+}
