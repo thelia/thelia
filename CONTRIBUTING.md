@@ -45,6 +45,8 @@ There, the integration tests run in three parallel jobs. To replay one part loca
 ddev exec 'composer test:integration -- $(php bin/test-shard tests/Integration 2 3)'
 ```
 
+To get the test result sooner while you work, `composer test:parallel` plays the same five suites on several processes at once, each on its own database (`test_1`, `test_2`, ...), and prints one line per work unit and the totals. On two processes the tests take about half the time; each process more needs a CPU core and the memory of one more test run. `--processes=N` sets the number of processes (default: 4 at most, one per core), `--no-prepare` reuses the databases of the previous run, and `--dry-run` lists the work units without running anything. `composer test` remains the reference: run it before you open a pull request.
+
 Write commit messages in English, in the imperative, with a type prefix, for example `fix: prevent double tax on free shipping`. Keep one concern per commit.
 
 Each pull request also gets an evidence report (tests seen failing without the change, public surface changes, new duplicated code) and a review tier label. Neither blocks the merge for now.
