@@ -62,12 +62,12 @@ interface UserInterface
     public function eraseCredentials(): void;
 
     /**
-     * return the user token (used by remember me authnetication system).
+     * The fingerprint of the remember-me token, never the token the cookie carries.
      */
     public function getToken(): string;
 
     /**
-     * Set a token in the user data (used by remember me authnetication system).
+     * Keep the fingerprint of a new remember-me token (TokenFingerprint::of()).
      */
     public function setToken(string $token);
 

@@ -16,14 +16,18 @@ namespace Thelia\Tests\Http\BackOffice;
 
 use Symfony\Component\Mime\Email;
 use Thelia\Core\Template\TemplateHelperInterface;
+use Thelia\Model\Admin;
+use Thelia\Model\AdminQuery;
 use Thelia\Model\ConfigQuery;
+use Thelia\Model\Map\AdminTableMap;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\WebIntegrationTestCase;
 
 /**
  * An administrator who lost their password is mailed a link to choose a new one. The
  * link leads to the shop the administrator set up, whatever host the page that asked
- * for it was addressed to.
+ * for it was addressed to. The database keeps a fingerprint of the token of the link:
+ * the link opens the form, the value read in the database does not.
  */
 final class AdminLostPasswordLinkTest extends WebIntegrationTestCase
 {
@@ -51,11 +55,42 @@ final class AdminLostPasswordLinkTest extends WebIntegrationTestCase
         parent::tearDown();
     }
 
+    public function testTheLinkOpensTheFormAndTheValueReadInTheDatabaseDoesNot(): void
+    {
+        $admin = (new FixtureFactory($this->getPropelConnection()))->admin();
+        $body = $this->requestTheLinkFor($admin, 'http://localhost');
+
+        self::assertSame(1, preg_match('#/admin/password-create/([0-9a-f]+)#', $body, $match), 'The e-mail must carry the link.');
+        $sentToken = $match[1];
+
+        AdminTableMap::clearInstancePool();
+        $stored = (string) AdminQuery::create()->findPk($admin->getId())?->getPasswordRenewToken();
+        self::assertNotSame('', $stored);
+        self::assertStringNotContainsString($stored, $body);
+        self::assertSame(hash('sha256', $sentToken), $stored);
+
+        $form = $this->client->request('GET', '/admin/password-create/'.$sentToken);
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        self::assertSame(0, $form->filter('[data-testid="lost-password-token-error"]')->count(), 'The link must open the form that sets a new password.');
+        self::assertGreaterThan(0, $form->filter('input[type="password"]')->count());
+
+        $refused = $this->client->request('GET', '/admin/password-create/'.$stored);
+        self::assertSame(1, $refused->filter('[data-testid="lost-password-token-error"]')->count(), 'The value read in the database must be refused.');
+        self::assertSame(0, $refused->filter('input[type="password"]')->count());
+    }
+
     public function testTheLinkLeadsToTheConfiguredShopWhateverTheHostOfTheRequest(): void
     {
         $admin = (new FixtureFactory($this->getPropelConnection()))->admin();
+        $this->requestTheLinkFor($admin, 'http://elsewhere.example');
+    }
 
-        $crawler = $this->client->request('GET', 'http://elsewhere.example/admin/lost-password');
+    /**
+     * @return string the HTML and text bodies of the e-mail, which lead to the configured shop
+     */
+    private function requestTheLinkFor(Admin $admin, string $requestHost): string
+    {
+        $crawler = $this->client->request('GET', $requestHost.'/admin/lost-password');
         self::assertSame(200, $this->client->getResponse()->getStatusCode());
         // After the first request: a configuration written before it loses the session.
         ConfigQuery::write('url_site', self::SHOP_URL);
@@ -79,5 +114,7 @@ final class AdminLostPasswordLinkTest extends WebIntegrationTestCase
             self::assertMatchesRegularExpression('#'.preg_quote(self::SHOP_URL, '#').'/admin/password-create/[^"\s<]+#', (string) $body);
             self::assertStringNotContainsString('elsewhere.example', (string) $body);
         }
+
+        return (string) $mails[0]->getHtmlBody().(string) $mails[0]->getTextBody();
     }
 }

@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Core\Security\UserProvider;
 
 use Propel\Runtime\ActiveQuery\Criteria;
+use Thelia\Core\Security\Token\TokenFingerprint;
 use Thelia\Core\Security\User\UserInterface;
 use Thelia\Model\CustomerQuery;
 
@@ -23,17 +24,19 @@ use Thelia\Model\CustomerQuery;
  *
  * Guest rows are excluded like everywhere else a session is handed out: they hold no
  * credentials, and a converted guest stays one until its activation code is answered.
+ * The row is found by its serial, then the token is checked against its fingerprint.
  */
 class CustomerTokenUserProvider extends TokenUserProvider
 {
     public function getUser(array $key): UserInterface
     {
-        if (null === $customer = CustomerQuery::create()
+        $customer = CustomerQuery::create()
             ->filterByEmail($key['username'], Criteria::EQUAL)
             ->filterByIsGuest(0)
             ->filterByRememberMeSerial($key['serial'], Criteria::EQUAL)
-            ->filterByRememberMeToken($key['token'], Criteria::EQUAL)
-            ->findOne()) {
+            ->findOne();
+
+        if (null === $customer || !TokenFingerprint::matches($customer->getRememberMeToken(), $key['token'])) {
             throw new \InvalidArgumentException('No user found with this token (maybe try to delete your cookies)');
         }
 
