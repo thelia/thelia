@@ -143,6 +143,11 @@ abstract class WebIntegrationTestCase extends WebTestCase
         // is gone, and the blocks of the modules would be missing from them.
         (new \ReflectionProperty(ParserResolver::class, 'currentParser'))->setValue(null, null);
 
+        // A test that turned Propel's instance pool off must not leave it off: the relations
+        // of a collection are preloaded through the pool, so a later test that counts the
+        // statements of a request would count one read per row.
+        Propel::enableInstancePooling();
+
         parent::tearDown();
     }
 
