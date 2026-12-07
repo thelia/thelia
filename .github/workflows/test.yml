@@ -335,7 +335,9 @@ jobs:
     # turns the three of them red, the failing job names which one it is.
     name: CI (coding standard, static analysis, tests) (${{ matrix.php }})
     needs: checks
-    if: always()
+    # A run by hand on one PHP version did not test the other ones: it reports
+    # none of the three required checks, so it can never turn them green.
+    if: ${{ always() && (github.event_name != 'workflow_dispatch' || inputs.php == 'all') }}
     runs-on: ubuntu-latest
     strategy:
       matrix:
