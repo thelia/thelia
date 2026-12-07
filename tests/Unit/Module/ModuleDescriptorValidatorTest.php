@@ -279,7 +279,7 @@ final class ModuleDescriptorValidatorTest extends TestCase
             self::fail('A schema that cannot be read validates nothing.');
         } catch (InvalidXmlDocumentException $refusal) {
             self::assertStringContainsString('could not be checked against module-2_2.xsd', $refusal->getMessage());
-            self::assertStringContainsString('file_get_contents(module-2_2.xsd)', $refusal->getMessage());
+            self::assertStringContainsString('Permission denied', $refusal->getMessage());
             self::assertStringNotContainsString($this->workDir, $refusal->getMessage());
         }
     }
