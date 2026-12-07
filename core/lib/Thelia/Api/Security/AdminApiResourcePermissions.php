@@ -101,6 +101,9 @@ use Thelia\Api\Resource\ProductSaleElements;
 use Thelia\Api\Resource\ProductSaleElementsProductImage;
 use Thelia\Api\Resource\ProductSaleElementsProductVideo;
 use Thelia\Api\Resource\ProductVideo;
+use Thelia\Api\Resource\QuantityRule;
+use Thelia\Api\Resource\QuantityRuleAssignment;
+use Thelia\Api\Resource\QuantityRuleItem;
 use Thelia\Api\Resource\Sale;
 use Thelia\Api\Resource\SaleUnit;
 use Thelia\Api\Resource\SaleUnitConfig;
@@ -201,6 +204,9 @@ final readonly class AdminApiResourcePermissions
         PriceListItem::class => AdminResources::PRICING,
         CatalogRestriction::class => AdminResources::PRICING,
         Product::class => AdminResources::PRODUCT,
+        QuantityRule::class => AdminResources::PRODUCT,
+        QuantityRuleAssignment::class => AdminResources::PRODUCT,
+        QuantityRuleItem::class => AdminResources::PRODUCT,
         ProductAssociatedContent::class => AdminResources::PRODUCT,
         ProductAssociation::class => AdminResources::PRODUCT,
         ProductAssociationType::class => AdminResources::CONFIG,

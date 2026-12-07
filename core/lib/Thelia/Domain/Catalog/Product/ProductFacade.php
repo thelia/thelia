@@ -109,7 +109,8 @@ final readonly class ProductFacade
             ->setIsBundle($dto->isBundle)
             ->setBundlePriceMode($dto->bundlePriceMode)
             ->setBundleDiscount($dto->bundleDiscount)
-            ->setBundleDiscountType($dto->bundleDiscountType);
+            ->setBundleDiscountType($dto->bundleDiscountType)
+            ->setQuantityConstraints($dto->quantityConstraints);
 
         $this->dispatcher->dispatch($event, TheliaEvents::PRODUCT_UPDATE);
 

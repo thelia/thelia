@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Form;
 
+use Propel\Runtime\ActiveQuery\Criteria;
 use Symfony\Component\Form\Extension\Core\Type\IntegerType;
 use Symfony\Component\Form\Extension\Core\Type\NumberType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
@@ -21,20 +22,27 @@ use Symfony\Component\Validator\Constraints\Callback;
 use Symfony\Component\Validator\Constraints\GreaterThanOrEqual;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
+use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Core\Translation\Translator;
 use Thelia\Domain\Catalog\Bundle\BundleDisplayedStock;
 use Thelia\Domain\Catalog\Quantity\InvalidQuantityRuleException;
 use Thelia\Domain\Catalog\Quantity\NotPositiveQuantityException;
+use Thelia\Domain\Catalog\Quantity\QuantityJudge;
 use Thelia\Domain\Catalog\Quantity\QuantityPolicy;
 use Thelia\Domain\Catalog\Quantity\QuantityRefusedException;
+use Thelia\Domain\Catalog\Quantity\QuantityRule;
 use Thelia\Domain\Catalog\Quantity\UnreadableQuantityException;
 use Thelia\Domain\Catalog\Stock\SellableStock;
 use Thelia\Domain\Catalog\Stock\VisitorSellableStock;
 use Thelia\Domain\SaleUnit\Stock\SaleUnitAvailableStock;
 use Thelia\Form\Exception\ProductNotFoundException;
 use Thelia\Form\Exception\StockNotFoundException;
+use Thelia\Model\Cart;
+use Thelia\Model\CartItemQuery;
+use Thelia\Model\CartQuery;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\ProductQuery;
+use Thelia\Model\ProductSaleElements;
 use Thelia\Model\ProductSaleElementsQuery;
 
 /**
@@ -49,6 +57,7 @@ class CartAdd extends BaseForm
         protected readonly ?BundleDisplayedStock $bundleDisplayedStock = null,
         protected readonly ?VisitorSellableStock $visitorSellableStock = null,
         protected readonly ?QuantityPolicy $quantityPolicy = null,
+        protected readonly ?QuantityJudge $quantityJudge = null,
     ) {
     }
 
@@ -195,11 +204,41 @@ class CartAdd extends BaseForm
             return;
         }
 
+        if (1 === (int) $productSaleElements->getProduct()?->getIsBundle()) {
+            return;
+        }
+
         try {
-            ($this->quantityPolicy ?? new QuantityPolicy())->assertAcceptable((float) $value, $productSaleElements);
+            $session = $this->getRequest()->hasSession() ? $this->getRequest()->getSession() : null;
+            $cart = $this->cartOf($session);
+            $customer = null === $cart ? ($session instanceof Session ? $session->getCustomerUser() : null) : (null === $cart->getCustomerId() ? null : $cart->getCustomer());
+            $lineQuantity = (float) $value + (null !== $cart && 0 !== (int) ($data['append'] ?? 0) ? $this->quantityOnTheLine($cart, $productSaleElements) : 0.0);
+            null === $this->quantityJudge
+                ? ($this->quantityPolicy ?? new QuantityPolicy())->decide($lineQuantity, QuantityRule::ofCatalog($productSaleElements), QuantityJudge::mode())
+                : $this->quantityJudge->decide($lineQuantity, $productSaleElements, $customer);
         } catch (QuantityRefusedException|NotPositiveQuantityException|UnreadableQuantityException|InvalidQuantityRuleException $refusal) {
             $context->addViolation($refusal->getMessage());
         }
+    }
+
+    private function cartOf(mixed $session): ?Cart
+    {
+        $cartId = $session instanceof Session ? (int) $session->get(Session::SESSION_CART_ID_NAME) : 0;
+
+        return 0 === $cartId ? null : CartQuery::create()->findPk($cartId);
+    }
+
+    private function quantityOnTheLine(Cart $cart, ProductSaleElements $productSaleElements): float
+    {
+        $line = CartItemQuery::create()
+            ->filterByCartId($cart->getId())
+            ->filterByProductId($productSaleElements->getProductId())
+            ->filterByProductSaleElementsId($productSaleElements->getId())
+            ->filterByIsOffered(0)
+            ->filterByBundleComposition(null, Criteria::ISNULL)
+            ->findOne();
+
+        return null === $line ? 0.0 : (float) $line->getQuantity();
     }
 
     /**

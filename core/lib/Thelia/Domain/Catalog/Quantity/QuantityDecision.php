@@ -29,6 +29,8 @@ final readonly class QuantityDecision
         public ?float $quantity,
         public ?QuantityAdjustment $adjustment,
         public QuantityRule $rule,
+        public ?float $suggested = null,
+        public bool $roundedUp = false,
     ) {
     }
 
@@ -55,8 +57,19 @@ final readonly class QuantityDecision
             );
         }
 
+        if ($this->roundedUp) {
+            return null === $this->adjustment ? '' : QuantityTranslation::trans(
+                'The quantity was raised to %quantity.',
+                ['%quantity' => $this->formatted($this->quantity)],
+            );
+        }
+
         return match ($this->adjustment) {
             null => '',
+            QuantityAdjustment::AboveMaximum => QuantityTranslation::trans(
+                'The quantity was brought down to %quantity, the largest you can order.',
+                ['%quantity' => $this->formatted($this->quantity)],
+            ),
             QuantityAdjustment::OffStep => QuantityTranslation::trans(
                 'The quantity was brought down to %quantity: sold by %step.',
                 ['%quantity' => $this->formatted($this->quantity), '%step' => $this->formatted($this->rule->step)],
@@ -79,6 +92,10 @@ final readonly class QuantityDecision
             QuantityAdjustment::BelowMinimum => QuantityTranslation::trans(
                 'The smallest quantity you can order is %quantity.',
                 ['%quantity' => $this->formatted($this->rule->smallestQuantity())],
+            ),
+            QuantityAdjustment::AboveMaximum => QuantityTranslation::trans(
+                'The largest quantity you can order is %quantity.',
+                ['%quantity' => $this->formatted((float) $this->rule->largestQuantity())],
             ),
             QuantityAdjustment::OffStep => $this->offStepRefusal(),
             QuantityAdjustment::TooManyDecimals => $this->rule->isSoldByMeasure()

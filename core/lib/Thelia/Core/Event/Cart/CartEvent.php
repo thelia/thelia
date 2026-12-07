@@ -16,6 +16,7 @@ namespace Thelia\Core\Event\Cart;
 
 use Thelia\Core\Event\ActionEvent;
 use Thelia\Domain\Catalog\Bundle\BundleComposition;
+use Thelia\Domain\Catalog\Quantity\QuantityDecision;
 use Thelia\Model\Cart;
 use Thelia\Model\CartItem;
 
@@ -32,6 +33,7 @@ class CartEvent extends ActionEvent
     protected ?float $bundleAvailability = null;
     protected bool $offeredByAPromotion = false;
     protected ?int $subscriptionPlanId = null;
+    protected ?QuantityDecision $quantityDecision = null;
 
     public function __construct(
         protected Cart $cart,
@@ -208,6 +210,18 @@ class CartEvent extends ActionEvent
     public function getSubscriptionPlanId(): ?int
     {
         return $this->subscriptionPlanId;
+    }
+
+    public function setQuantityDecision(?QuantityDecision $quantityDecision): static
+    {
+        $this->quantityDecision = $quantityDecision;
+
+        return $this;
+    }
+
+    public function getQuantityDecision(): ?QuantityDecision
+    {
+        return $this->quantityDecision;
     }
 
     public function getCart(): Cart

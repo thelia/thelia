@@ -20,6 +20,7 @@ use Thelia\Api\EventListener\ProductPriceCurrencyListener;
 use Thelia\Domain\Catalog\Category\CategoryVisibility;
 use Thelia\Domain\Catalog\Product\ProductTaxedPriceResolver;
 use Thelia\Domain\Catalog\Product\ProductVisibility;
+use Thelia\Domain\Catalog\Quantity\QuantityRuleResolver;
 use Thelia\Domain\Catalog\Restriction\CatalogScopeProbe;
 use Thelia\Domain\Customer\Service\CustomerGroupResolver;
 use Thelia\Domain\Pricing\CatalogActivityProbe;
@@ -126,6 +127,7 @@ readonly class ResourceCache
         private ?ProductTaxedPriceResolver $taxedPriceResolver = null,
         private ?ProductPriceCurrencyListener $priceCurrency = null,
         private ?CatalogScopeProbe $catalogScopeProbe = null,
+        private ?QuantityRuleResolver $quantityRuleResolver = null,
     ) {
     }
 
@@ -271,7 +273,13 @@ readonly class ResourceCache
             return null;
         }
 
-        if (!$this->pricingActivityChecker->pricesDependOnWhoIsAsking($customer) && !$this->categoriesAreClosedToSomeGroup() && !$this->catalogIsScopedPerGroup()) {
+        $quantityRules = $this->catalogActivityProbe->read()->hasQuantityRules;
+
+        if ($quantityRules && true === $this->quantityRuleResolver?->customerIsRuledAlone($customer)) {
+            return null;
+        }
+
+        if (!$quantityRules && !$this->pricingActivityChecker->pricesDependOnWhoIsAsking($customer) && !$this->categoriesAreClosedToSomeGroup() && !$this->catalogIsScopedPerGroup()) {
             return '';
         }
 

@@ -1637,6 +1637,7 @@ return [
     'Message sent to the customer when a subscription is cancelled' => 'Message envoyé au client quand un abonnement est résilié',
     'Your subscription {{ subscription_ref }} on {{ config("store_name") }} is cancelled' => 'Votre abonnement {{ subscription_ref }} sur {{ config("store_name") }} est résilié',
     'Days without an order after which a customer is dormant in the customer reports (180 when invalid)' => 'Jours sans commande après lesquels un client est dormant dans les rapports clients (180 si invalide)',
+    'What the shop does with a quantity the rules of a product do not sell: refuse (tell the buyer) or round_up (raise it to the next quantity sold and tell the buyer)' => 'Ce que fait la boutique d\'une quantité que les règles d\'un produit ne vendent pas : refuse (le signaler à l\'acheteur) ou round_up (la porter à la quantité vendue suivante et le signaler)',
     'Invitation to join a company, sent to the person invited' => 'Invitation à rejoindre une société, envoyée à la personne invitée',
     'Join {{ company_name }} on {{ config("store_name") }}' => 'Rejoignez {{ company_name }} sur {{ config("store_name") }}',
     'Whether an order not invoiced nor shipped yet counts in the outstanding of a customer (1 = yes, 0 = no)' => 'Une commande ni facturée ni expédiée compte-t-elle dans l\'encours d\'un client (1 = oui, 0 = non)',

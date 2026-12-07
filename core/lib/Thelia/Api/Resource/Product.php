@@ -30,6 +30,7 @@ use Symfony\Component\Serializer\Annotation\Groups;
 use Symfony\Component\Validator\Constraints\Callback;
 use Symfony\Component\Validator\Constraints\Choice;
 use Symfony\Component\Validator\Constraints\NotBlank;
+use Symfony\Component\Validator\Constraints\Positive;
 use Symfony\Component\Validator\Constraints\PositiveOrZero;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 use Thelia\Api\Bridge\Propel\Attribute\Column;
@@ -50,8 +51,14 @@ use Thelia\Api\Bridge\Propel\Validator\I18nConstraint;
 use Thelia\Api\EventListener\ProductSearchSubmittedListener;
 use Thelia\Api\State\Processor\ProductStockProcessor;
 use Thelia\Core\Translation\Translator;
+use Thelia\Domain\Catalog\Quantity\InvalidQuantityRuleException;
+use Thelia\Domain\Catalog\Quantity\PackagingCode;
+use Thelia\Domain\Catalog\Quantity\QuantityConstraints;
+use Thelia\Domain\Catalog\Quantity\QuantityRule;
+use Thelia\Domain\Catalog\Quantity\QuantityScale;
 use Thelia\Model\Map\ProductTableMap;
 use Thelia\Model\ProductQuery;
+use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Model\Tools\UrlRewritingTrait;
 
 #[ApiResource(
@@ -259,6 +266,31 @@ class Product extends AbstractTranslatableResource
     public ?int $shippingSurchargeMode = null;
 
     #[Groups([self::GROUP_ADMIN_READ_SINGLE, self::GROUP_ADMIN_WRITE])]
+    #[ApiProperty(description: 'The smallest quantity a cart line may hold, for the combinations that leave theirs empty. Null: 1.')]
+    #[Positive]
+    public ?float $minQuantity = null;
+
+    #[Groups([self::GROUP_ADMIN_READ_SINGLE, self::GROUP_ADMIN_WRITE])]
+    #[ApiProperty(description: 'The step every quantity is a multiple of, for the combinations that leave theirs empty. Null: 1.')]
+    #[Positive]
+    public ?float $quantityStep = null;
+
+    #[Groups([self::GROUP_ADMIN_READ_SINGLE, self::GROUP_ADMIN_WRITE])]
+    #[ApiProperty(description: 'The largest quantity a cart line may hold, for the combinations that leave theirs empty. Null: no limit.')]
+    #[Positive]
+    public ?float $maxQuantity = null;
+
+    #[Groups([self::GROUP_ADMIN_READ_SINGLE, self::GROUP_ADMIN_WRITE])]
+    #[ApiProperty(description: 'How many units sold one package holds, for the combinations that leave theirs empty.')]
+    #[Positive]
+    public ?float $packagingQuantity = null;
+
+    #[Groups([self::GROUP_ADMIN_READ_SINGLE, self::GROUP_ADMIN_WRITE])]
+    #[ApiProperty(description: 'The kind of package (box, carton, pack, case, bag, crate, pallet), for the combinations that leave theirs empty.')]
+    #[Choice(callback: [PackagingCode::class, 'values'])]
+    public ?string $packagingCode = null;
+
+    #[Groups([self::GROUP_ADMIN_READ_SINGLE, self::GROUP_ADMIN_WRITE])]
     #[ApiProperty(description: 'The product is left out of the postage the carrier quotes')]
     public ?bool $freeShipping = null;
 
@@ -451,6 +483,66 @@ class Product extends AbstractTranslatableResource
         return $this;
     }
 
+    public function getMinQuantity(): ?float
+    {
+        return $this->minQuantity;
+    }
+
+    public function setMinQuantity(float|string|null $minQuantity): self
+    {
+        $this->minQuantity = null === $minQuantity ? null : (float) $minQuantity;
+
+        return $this;
+    }
+
+    public function getQuantityStep(): ?float
+    {
+        return $this->quantityStep;
+    }
+
+    public function setQuantityStep(float|string|null $quantityStep): self
+    {
+        $this->quantityStep = null === $quantityStep ? null : (float) $quantityStep;
+
+        return $this;
+    }
+
+    public function getMaxQuantity(): ?float
+    {
+        return $this->maxQuantity;
+    }
+
+    public function setMaxQuantity(float|string|null $maxQuantity): self
+    {
+        $this->maxQuantity = null === $maxQuantity ? null : (float) $maxQuantity;
+
+        return $this;
+    }
+
+    public function getPackagingQuantity(): ?float
+    {
+        return $this->packagingQuantity;
+    }
+
+    public function setPackagingQuantity(float|string|null $packagingQuantity): self
+    {
+        $this->packagingQuantity = null === $packagingQuantity ? null : (float) $packagingQuantity;
+
+        return $this;
+    }
+
+    public function getPackagingCode(): ?string
+    {
+        return $this->packagingCode;
+    }
+
+    public function setPackagingCode(?string $packagingCode): self
+    {
+        $this->packagingCode = $packagingCode;
+
+        return $this;
+    }
+
     public function getIsBundle(): ?bool
     {
         return $this->isBundle;
@@ -598,6 +690,47 @@ class Product extends AbstractTranslatableResource
     public static function getI18nResourceClass(): string
     {
         return ProductI18n::class;
+    }
+
+    #[Callback(groups: [self::GROUP_ADMIN_WRITE])]
+    public function validateQuantityDefaults(ExecutionContextInterface $context): void
+    {
+        foreach ([$this->minQuantity, $this->quantityStep, $this->maxQuantity, $this->packagingQuantity] as $value) {
+            if (null !== $value && $value <= 0) {
+                return;
+            }
+        }
+
+        $defaults = new QuantityConstraints($this->minQuantity, $this->quantityStep, $this->maxQuantity, $this->packagingQuantity, PackagingCode::tryFrom((string) $this->packagingCode));
+        $path = null !== $this->maxQuantity ? 'maxQuantity' : 'minQuantity';
+
+        try {
+            new QuantityRule(
+                minQuantity: $this->minQuantity ?? 1.0,
+                step: $this->quantityStep ?? 1.0,
+                decimals: QuantityScale::MAXIMUM_DECIMALS,
+                maxQuantity: $this->maxQuantity,
+                packagingQuantity: $this->packagingQuantity,
+            );
+        } catch (InvalidQuantityRuleException $invalid) {
+            $context->buildViolation($invalid->getMessage())->atPath($path)->addViolation();
+
+            return;
+        }
+
+        if (null === $this->getId()) {
+            return;
+        }
+
+        foreach (ProductSaleElementsQuery::create()->filterByProductId($this->getId())->find() as $saleElements) {
+            try {
+                QuantityRule::measureOf($saleElements)->withConstraints(QuantityConstraints::fromProductSaleElements($saleElements)->over($defaults));
+            } catch (InvalidQuantityRuleException $invalid) {
+                $context->buildViolation(\sprintf('%s (%s)', $invalid->getMessage(), $saleElements->getRef()))->atPath($path)->addViolation();
+
+                return;
+            }
+        }
     }
 
     #[Callback(groups: [self::GROUP_ADMIN_WRITE])]

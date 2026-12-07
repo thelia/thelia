@@ -43,11 +43,14 @@ use Thelia\Api\Bridge\Propel\Validator\GtinConstraint;
 use Thelia\Api\State\Processor\ProductSaleElementsStockProcessor;
 use Thelia\Domain\Catalog\Product\Identifier\InvalidMpnException;
 use Thelia\Domain\Catalog\Quantity\InvalidQuantityRuleException;
+use Thelia\Domain\Catalog\Quantity\PackagingCode;
+use Thelia\Domain\Catalog\Quantity\QuantityConstraints;
 use Thelia\Domain\Catalog\Quantity\QuantityRule;
 use Thelia\Domain\Catalog\Quantity\QuantityScale;
 use Thelia\Domain\Catalog\Quantity\UnitCode;
 use Thelia\Domain\Catalog\Stock\OutOfStockPolicy;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
+use Thelia\Model\ProductQuery as ProductModelQuery;
 use Thelia\Model\ProductSaleElementsQuery;
 
 #[ApiResource(
@@ -436,9 +439,9 @@ class ProductSaleElements implements PropelResourceInterface
         ProductAssociation::GROUP_ADMIN_READ,
         ProductAssociation::GROUP_FRONT_READ,
     ])]
-    #[ApiProperty(description: 'The smallest quantity a cart line of the combination may hold. 1 by default.')]
+    #[ApiProperty(description: 'The smallest quantity a cart line of the combination may hold. Written: null takes the one of the product, then 1. Read by the shop: the one that applies to the caller.')]
     #[Positive(groups: [self::GROUP_ADMIN_WRITE, Product::GROUP_ADMIN_WRITE])]
-    public float $minQuantity = 1.0;
+    public ?float $minQuantity = null;
 
     #[Groups([
         self::GROUP_ADMIN_READ,
@@ -453,9 +456,9 @@ class ProductSaleElements implements PropelResourceInterface
         ProductAssociation::GROUP_ADMIN_READ,
         ProductAssociation::GROUP_FRONT_READ,
     ])]
-    #[ApiProperty(description: 'Every quantity of a cart line is a multiple of this step: 6 sells by six, 0.25 by quarters. 1 by default.')]
+    #[ApiProperty(description: 'Every quantity of a cart line is a multiple of this step: 6 sells by six, 0.25 by quarters. Written: null takes the one of the product, then 1. Read by the shop: the one that applies to the caller.')]
     #[Positive(groups: [self::GROUP_ADMIN_WRITE, Product::GROUP_ADMIN_WRITE])]
-    public float $quantityStep = 1.0;
+    public ?float $quantityStep = null;
 
     #[Groups([
         self::GROUP_ADMIN_READ,
@@ -524,6 +527,57 @@ class ProductSaleElements implements PropelResourceInterface
     #[ApiProperty(description: 'The unit of measure of the combination: pc, kg, g, l, ml, m, cm, m2 or m3. Null when it has none.')]
     #[Choice(callback: [UnitCode::class, 'values'], groups: [self::GROUP_ADMIN_WRITE, Product::GROUP_ADMIN_WRITE])]
     public ?string $unitCode = null;
+
+    #[Groups([
+        self::GROUP_ADMIN_READ,
+        self::GROUP_FRONT_READ,
+        self::GROUP_ADMIN_WRITE,
+        Product::GROUP_ADMIN_READ_SINGLE,
+        Product::GROUP_FRONT_READ_SINGLE,
+        Product::GROUP_ADMIN_WRITE,
+        CartItem::GROUP_ADMIN_READ,
+        CartItem::GROUP_FRONT_READ,
+        Product::GROUP_FRONT_READ,
+        ProductAssociation::GROUP_ADMIN_READ,
+        ProductAssociation::GROUP_FRONT_READ,
+    ])]
+    #[ApiProperty(description: 'The largest quantity a cart line of the combination may hold. Written: null takes the one of the product, then no limit. Read by the shop: the one that applies to the caller.')]
+    #[Positive(groups: [self::GROUP_ADMIN_WRITE, Product::GROUP_ADMIN_WRITE])]
+    public ?float $maxQuantity = null;
+
+    #[Groups([
+        self::GROUP_ADMIN_READ,
+        self::GROUP_FRONT_READ,
+        self::GROUP_ADMIN_WRITE,
+        Product::GROUP_ADMIN_READ_SINGLE,
+        Product::GROUP_FRONT_READ_SINGLE,
+        Product::GROUP_ADMIN_WRITE,
+        CartItem::GROUP_ADMIN_READ,
+        CartItem::GROUP_FRONT_READ,
+        Product::GROUP_FRONT_READ,
+        ProductAssociation::GROUP_ADMIN_READ,
+        ProductAssociation::GROUP_FRONT_READ,
+    ])]
+    #[ApiProperty(description: 'How many units sold one package holds: 12 for a carton of twelve. Written: null takes the one of the product. Read by the shop: the one that applies to the caller.')]
+    #[Positive(groups: [self::GROUP_ADMIN_WRITE, Product::GROUP_ADMIN_WRITE])]
+    public ?float $packagingQuantity = null;
+
+    #[Groups([
+        self::GROUP_ADMIN_READ,
+        self::GROUP_FRONT_READ,
+        self::GROUP_ADMIN_WRITE,
+        Product::GROUP_ADMIN_READ_SINGLE,
+        Product::GROUP_FRONT_READ_SINGLE,
+        Product::GROUP_ADMIN_WRITE,
+        CartItem::GROUP_ADMIN_READ,
+        CartItem::GROUP_FRONT_READ,
+        Product::GROUP_FRONT_READ,
+        ProductAssociation::GROUP_ADMIN_READ,
+        ProductAssociation::GROUP_FRONT_READ,
+    ])]
+    #[ApiProperty(description: 'The kind of package: box, carton, pack, case, bag, crate or pallet. Written: null takes the one of the product. Read by the shop: the one that applies to the caller.')]
+    #[Choice(callback: [PackagingCode::class, 'values'], groups: [self::GROUP_ADMIN_WRITE, Product::GROUP_ADMIN_WRITE])]
+    public ?string $packagingCode = null;
 
     /**
      * The other combinations of the shop carrying the same GTIN, for the back office to
@@ -825,26 +879,73 @@ class ProductSaleElements implements PropelResourceInterface
         return $this;
     }
 
-    public function getMinQuantity(): float
+    public function getMinQuantity(): ?float
     {
         return $this->minQuantity;
     }
 
-    public function setMinQuantity(float $minQuantity): self
+    public function setMinQuantity(float|string|null $minQuantity): self
     {
-        $this->minQuantity = $minQuantity;
+        $this->minQuantity = null === $minQuantity ? null : (float) $minQuantity;
 
         return $this;
     }
 
-    public function getQuantityStep(): float
+    public function getQuantityStep(): ?float
     {
         return $this->quantityStep;
     }
 
-    public function setQuantityStep(float $quantityStep): self
+    public function setQuantityStep(float|string|null $quantityStep): self
     {
-        $this->quantityStep = $quantityStep;
+        $this->quantityStep = null === $quantityStep ? null : (float) $quantityStep;
+
+        return $this;
+    }
+
+    public function getMaxQuantity(): ?float
+    {
+        return $this->maxQuantity;
+    }
+
+    public function setMaxQuantity(float|string|null $maxQuantity): self
+    {
+        $this->maxQuantity = null === $maxQuantity ? null : (float) $maxQuantity;
+
+        return $this;
+    }
+
+    public function getPackagingQuantity(): ?float
+    {
+        return $this->packagingQuantity;
+    }
+
+    public function setPackagingQuantity(float|string|null $packagingQuantity): self
+    {
+        $this->packagingQuantity = null === $packagingQuantity ? null : (float) $packagingQuantity;
+
+        return $this;
+    }
+
+    public function getPackagingCode(): ?string
+    {
+        return $this->packagingCode;
+    }
+
+    public function setPackagingCode(?string $packagingCode): self
+    {
+        $this->packagingCode = $packagingCode;
+
+        return $this;
+    }
+
+    public function applyQuantityRule(QuantityRule $rule): self
+    {
+        $this->minQuantity = $rule->minQuantity;
+        $this->quantityStep = $rule->step;
+        $this->maxQuantity = $rule->maxQuantity;
+        $this->packagingQuantity = $rule->packagingQuantity;
+        $this->packagingCode = $rule->packagingCode?->value;
 
         return $this;
     }
@@ -920,6 +1021,8 @@ class ProductSaleElements implements PropelResourceInterface
             'quantityStep' => [$this->quantityStep, fn (): QuantityRule => new QuantityRule(step: $this->quantityStep, decimals: $this->quantityDecimals)],
             'unitQuantity' => [$this->unitQuantity, fn (): QuantityRule => new QuantityRule(unitQuantity: $this->unitQuantity)],
             'referenceUnitQuantity' => [$this->referenceUnitQuantity, fn (): QuantityRule => new QuantityRule(referenceUnitQuantity: $this->referenceUnitQuantity)],
+            'packagingQuantity' => [$this->packagingQuantity, fn (): QuantityRule => new QuantityRule(decimals: $this->quantityDecimals, packagingQuantity: $this->packagingQuantity)],
+            'maxQuantity' => [$this->maxQuantity, fn (): QuantityRule => $this->effectiveQuantityRule()],
         ];
 
         foreach ($rules as $property => [$value, $rule]) {
@@ -942,6 +1045,25 @@ class ProductSaleElements implements PropelResourceInterface
                 ->atPath('quantity')
                 ->addViolation();
         }
+    }
+
+    /**
+     * @throws InvalidQuantityRuleException
+     */
+    private function effectiveQuantityRule(): QuantityRule
+    {
+        $productId = isset($this->product) ? $this->product->getId() : null;
+        $product = null === $productId ? null : ProductModelQuery::create()->findPk($productId);
+        $constraints = (new QuantityConstraints($this->minQuantity, $this->quantityStep, $this->maxQuantity, $this->packagingQuantity, PackagingCode::tryFrom((string) $this->packagingCode)))
+            ->over(null === $product ? new QuantityConstraints() : QuantityConstraints::fromProduct($product));
+
+        return new QuantityRule(
+            minQuantity: $constraints->minQuantity ?? 1.0,
+            step: $constraints->step ?? 1.0,
+            decimals: $this->quantityDecimals,
+            maxQuantity: $constraints->maxQuantity,
+            packagingQuantity: $constraints->packagingQuantity,
+        );
     }
 
     /**

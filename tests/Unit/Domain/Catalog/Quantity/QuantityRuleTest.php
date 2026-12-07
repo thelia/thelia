@@ -150,8 +150,25 @@ final class QuantityRuleTest extends TestCase
 
         (new QuantityRule())->applyTo($combination);
 
+        self::assertSame('1.000000', $combination->getMinQuantity());
+        self::assertSame('1.000000', $combination->getQuantityStep());
         self::assertNull($combination->getUnitQuantity());
         self::assertNull($combination->getReferenceUnitQuantity());
         self::assertNull($combination->getUnitCode());
+    }
+
+    public function testAMinimumAndAStepTheCombinationAlreadyReadsLeaveItsEmptyColumnsToTheProduct(): void
+    {
+        $combination = new ProductSaleElements();
+
+        (new QuantityRule())->applyTo($combination);
+
+        self::assertNull($combination->getMinQuantity());
+        self::assertNull($combination->getQuantityStep());
+
+        (new QuantityRule(minQuantity: 6))->applyTo($combination);
+
+        self::assertSame('6.000000', $combination->getMinQuantity());
+        self::assertNull($combination->getQuantityStep());
     }
 }

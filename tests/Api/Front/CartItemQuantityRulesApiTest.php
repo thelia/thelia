@@ -15,12 +15,18 @@ declare(strict_types=1);
 namespace Thelia\Tests\Api\Front;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use Thelia\Domain\Catalog\Quantity\QuantityConstraints;
 use Thelia\Domain\Catalog\Quantity\QuantityRule;
+use Thelia\Domain\Catalog\Quantity\QuantityRuleMode;
 use Thelia\Model\Cart;
 use Thelia\Model\CartItemQuery;
+use Thelia\Model\ConfigQuery;
 use Thelia\Model\Customer;
 use Thelia\Model\Map\CartItemTableMap;
 use Thelia\Model\ProductSaleElements;
+use Thelia\Model\QuantityRule as QuantityRuleModel;
+use Thelia\Model\QuantityRuleAssignment;
+use Thelia\Model\QuantityRuleItem;
 use Thelia\Test\ApiTestCase;
 
 /**
@@ -64,6 +70,37 @@ final class CartItemQuantityRulesApiTest extends ApiTestCase
         }
 
         self::assertSame([], $this->quantitiesOf($cart), 'A refused addition adds nothing.');
+    }
+
+    public function testAnAdditionIsJudgedByTheRuleOfTheCustomerAndRoundedUpWhenTheShopSaysSo(): void
+    {
+        [$customer, $cart, $saleElements] = $this->cartAndCombination(new QuantityRule(step: 6.0));
+        $rule = (new QuantityRuleModel())->setCode('wholesale')->setPriority(10)->setActive(1);
+        $rule->save($this->getPropelConnection());
+        $item = (new QuantityRuleItem())->setQuantityRuleId($rule->getId())->setProductSaleElementsId($saleElements->getId());
+        (new QuantityConstraints(minQuantity: 24.0))->applyToQuantityRuleItem($item);
+        $item->save($this->getPropelConnection());
+        (new QuantityRuleAssignment())->setQuantityRuleId($rule->getId())->setCustomerId($customer->getId())->save($this->getPropelConnection());
+        $token = $this->authenticateAsCustomer($customer);
+        $line = [
+            'cart' => '/api/front/carts/'.$cart->getId(),
+            'productSaleElements' => '/api/front/product_sale_elements/'.$saleElements->getId(),
+            'quantity' => 12,
+        ];
+
+        $refused = $this->jsonRequest('POST', '/api/front/cart_items', $line, $token);
+        self::assertSame(422, $refused->getStatusCode());
+        self::assertStringContainsString('The smallest quantity you can order is 24.', (string) $refused->getContent());
+
+        ConfigQuery::write(QuantityRuleMode::CONFIG_KEY, QuantityRuleMode::RoundUp->value);
+
+        try {
+            $raised = $this->jsonRequest('POST', '/api/front/cart_items', ['quantity' => 25] + $line, $token);
+            self::assertContains($raised->getStatusCode(), [200, 201], (string) $raised->getContent());
+            self::assertSame([30.0], $this->quantitiesOf($cart));
+        } finally {
+            ConfigQuery::write(QuantityRuleMode::CONFIG_KEY, QuantityRuleMode::Refuse->value);
+        }
     }
 
     public function testARefusalOffTheStepGivesTheValidQuantities(): void

@@ -18,6 +18,7 @@ use Propel\Runtime\Propel;
 use Thelia\Core\Translation\Translator;
 use Thelia\Domain\Cart\CartFacade;
 use Thelia\Domain\Cart\DTO\CartItemAddDTO;
+use Thelia\Domain\Cart\Exception\CartQuantityRefusedException;
 use Thelia\Domain\Cart\Exception\NotEnoughStockException;
 use Thelia\Domain\Catalog\Bundle\BundleDisplayedStock;
 use Thelia\Domain\Catalog\DTO\ReferenceQuantityLines;
@@ -155,6 +156,10 @@ final readonly class QuickOrderFacade
                         (int) $line->productSaleElementsId,
                         $line->quantity,
                     ));
+                } catch (CartQuantityRefusedException $refusal) {
+                    $tableLines[] = $line->refusedByTheRules($refusal->getMessage());
+
+                    continue;
                 } catch (NotEnoughStockException $refusal) {
                     // A bundle line is refused out loud by the cart (nothing is capped): the
                     // control table tells what is left of the components. Any other line is

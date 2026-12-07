@@ -18,7 +18,14 @@ use Propel\Runtime\Connection\ConnectionInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\Order\OrderEditEvent;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Domain\Catalog\Quantity\InvalidQuantityRuleException;
+use Thelia\Domain\Catalog\Quantity\NotPositiveQuantityException;
+use Thelia\Domain\Catalog\Quantity\QuantityPolicy;
+use Thelia\Domain\Catalog\Quantity\QuantityRefusedException;
+use Thelia\Domain\Catalog\Quantity\QuantityRule;
+use Thelia\Domain\Catalog\Quantity\QuantityRuleResolver;
 use Thelia\Domain\Catalog\Quantity\QuantityScale;
+use Thelia\Domain\Catalog\Quantity\UnreadableQuantityException;
 use Thelia\Domain\Order\DTO\AddedOrderLine;
 use Thelia\Domain\Order\DTO\OrderEdit;
 use Thelia\Domain\Order\DTO\OrderEditPreview;
@@ -52,6 +59,7 @@ use Thelia\Model\OrderReturnLineQuery;
 use Thelia\Model\OrderShipmentItemQuery;
 use Thelia\Model\Product;
 use Thelia\Model\ProductQuery;
+use Thelia\Model\ProductSaleElements;
 use Thelia\Model\ProductSaleElementsQuery;
 
 final readonly class OrderEditor
@@ -74,6 +82,7 @@ final readonly class OrderEditor
         private ExemptedVatCalculator $exemptedVatCalculator,
         private OrderHistoryRecorder $historyRecorder,
         private EventDispatcherInterface $dispatcher,
+        private ?QuantityRuleResolver $quantityRuleResolver = null,
     ) {
     }
 
@@ -537,6 +546,7 @@ final readonly class OrderEditor
         }
 
         self::assertFitsTheDecimals($added->quantity, (int) $productSaleElements->getQuantityDecimals(), (string) $added->productSaleElementsId);
+        $this->assertTheRulesSell($added->quantity, $productSaleElements, $order);
 
         $prices = $productSaleElements->getPricesByCurrency($order->getCurrency(), (float) $order->getCustomer()?->getDiscount());
         $promo = 1 === (int) $productSaleElements->getPromo();
@@ -638,6 +648,19 @@ final readonly class OrderEditor
 
         if ((float) $order->getDiscount() > $order->getTotalAmount($tax, false, false) + 0.000001) {
             throw new OrderEditRefusedException(OrderEditRefusal::InvalidDiscount, 'the discount exceeds the order total');
+        }
+    }
+
+    /**
+     * @throws OrderEditRefusedException
+     */
+    private function assertTheRulesSell(float $quantity, ProductSaleElements $productSaleElements, Order $order): void
+    {
+        try {
+            $rule = $this->quantityRuleResolver?->ruleFor($productSaleElements, $order->getCustomer()) ?? QuantityRule::ofCatalog($productSaleElements);
+            (new QuantityPolicy())->assertAcceptable($quantity, $rule);
+        } catch (QuantityRefusedException|InvalidQuantityRuleException|NotPositiveQuantityException|UnreadableQuantityException $refusal) {
+            throw new OrderEditRefusedException(OrderEditRefusal::InvalidQuantity, \sprintf('%s: %s', $productSaleElements->getId(), $refusal->getMessage()));
         }
     }
 

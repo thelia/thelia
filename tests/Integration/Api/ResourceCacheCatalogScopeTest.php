@@ -38,6 +38,9 @@ use Thelia\Domain\Sale\CurrentCustomerProvider;
 use Thelia\Domain\Sale\ReservedSaleProductRule;
 use Thelia\Domain\Sale\SaleAudienceChecker;
 use Thelia\Model\CatalogRestriction;
+use Thelia\Model\Company;
+use Thelia\Model\CompanyCustomer;
+use Thelia\Model\CompanyRole;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Currency;
 use Thelia\Model\Customer;
@@ -48,6 +51,9 @@ use Thelia\Model\PriceList;
 use Thelia\Model\PriceListAssignment;
 use Thelia\Model\PriceListItem;
 use Thelia\Model\Product;
+use Thelia\Model\QuantityRule;
+use Thelia\Model\QuantityRuleAssignment;
+use Thelia\Model\QuantityRuleItem;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\IntegrationTestCase;
 use Thelia\Test\Trait\LogsInAsCustomer;
@@ -333,7 +339,7 @@ final class ResourceCacheCatalogScopeTest extends IntegrationTestCase
      */
     public function testAModelWrittenThroughTheApiFlushesThePoolOnceItsRequestEnds(): void
     {
-        foreach ([new PriceList(), new PriceListItem(), new PriceListAssignment(), new CatalogRestriction()] as $model) {
+        foreach ([new PriceList(), new PriceListItem(), new PriceListAssignment(), new CatalogRestriction(), new QuantityRule(), new QuantityRuleItem(), new QuantityRuleAssignment()] as $model) {
             $this->warm();
 
             static::getContainer()->get(EventDispatcherInterface::class)->dispatch(
@@ -354,7 +360,7 @@ final class ResourceCacheCatalogScopeTest extends IntegrationTestCase
 
         self::assertFalse($listener::isCatalogScopeModel(new Product()));
         self::assertSame(
-            ['propel.post.save.price_list', 'propel.post.delete.price_list', 'propel.post.save.price_list_item', 'propel.post.delete.price_list_item', 'propel.post.save.price_list_assignment', 'propel.post.delete.price_list_assignment', 'propel.post.save.catalog_restriction', 'propel.post.delete.catalog_restriction'],
+            ['propel.post.save.price_list', 'propel.post.delete.price_list', 'propel.post.save.price_list_item', 'propel.post.delete.price_list_item', 'propel.post.save.price_list_assignment', 'propel.post.delete.price_list_assignment', 'propel.post.save.catalog_restriction', 'propel.post.delete.catalog_restriction', 'propel.post.save.quantity_rule', 'propel.post.delete.quantity_rule', 'propel.post.save.quantity_rule_item', 'propel.post.delete.quantity_rule_item', 'propel.post.save.quantity_rule_assignment', 'propel.post.delete.quantity_rule_assignment'],
             $listener::CATALOG_SCOPE_WRITES,
         );
     }
@@ -457,6 +463,86 @@ final class ResourceCacheCatalogScopeTest extends IntegrationTestCase
         $this->probe();
 
         self::assertSame(0, $this->computed, 'a write that changes no price display is not flushed');
+    }
+
+    public function testAQuantityRuleOfAGroupPutsTheGroupInTheKeyOfThePricePaths(): void
+    {
+        $ruled = $this->factory->customerGroup();
+        $other = $this->factory->customerGroup();
+        $this->assignQuantityRule(group: $ruled);
+
+        self::assertSame('ruled', $this->read($this->member($ruled), self::PRODUCTS, 'ruled'));
+        self::assertSame('other', $this->read($this->member($other), self::PRODUCTS, 'other'));
+        self::assertSame('visitor', $this->read(null, self::PRODUCTS, 'visitor'));
+        self::assertSame('ruled', $this->read($this->member($ruled), self::PRODUCTS, 'again'));
+    }
+
+    public function testAQuantityRuleOfACustomerOrOfTheirCompanyKeepsThatCustomerOutOfThePriceCache(): void
+    {
+        $group = $this->factory->customerGroup();
+        $plain = $this->member($group);
+        $alone = $this->member($group);
+        $buyer = $this->member($group);
+        $this->assignQuantityRule(customer: $alone);
+        $this->assignQuantityRule(company: $this->companyOf($buyer));
+
+        self::assertSame('plain', $this->read($plain, self::PRODUCTS, 'plain'));
+        self::assertSame('alone', $this->read($alone, self::PRODUCTS, 'alone'));
+        self::assertSame('alone again', $this->read($alone, self::PRODUCTS, 'alone again'));
+        self::assertSame('buyer', $this->read($buyer, self::PRODUCTS, 'buyer'));
+        self::assertSame('plain', $this->read($plain, self::PRODUCTS, 'again'));
+    }
+
+    public function testAWriteToAQuantityRuleItsLinesOrItsAssignmentsIsHeard(): void
+    {
+        $group = $this->factory->customerGroup();
+        $this->warm();
+
+        $rule = $this->assignQuantityRule(group: $group);
+        $this->assertComputedAgain('a rule assigned');
+
+        $this->warm();
+        $line = (new QuantityRuleItem())->setQuantityRuleId($rule->getId())->setProductId($this->product->getId())->setMinQuantity('6');
+        $line->save($this->getPropelConnection());
+        $this->assertComputedAgain('a line written');
+
+        $this->warm();
+        $line->delete($this->getPropelConnection());
+        $this->assertComputedAgain('a line deleted');
+
+        $this->warm();
+        $rule->setActive(0)->save($this->getPropelConnection());
+        $this->assertComputedAgain('a rule turned off');
+
+        $this->warm();
+        $rule->delete($this->getPropelConnection());
+        $this->assertComputedAgain('a rule deleted');
+    }
+
+    private function assignQuantityRule(?CustomerGroup $group = null, ?Customer $customer = null, ?Company $company = null): QuantityRule
+    {
+        $rule = (new QuantityRule())->setCode('rule-'.uniqid())->setPriority(10)->setActive(1);
+        $rule->save($this->getPropelConnection());
+        (new QuantityRuleAssignment())
+            ->setQuantityRuleId($rule->getId())
+            ->setCustomerGroupId($group?->getId())
+            ->setCustomerId($customer?->getId())
+            ->setCompanyId($company?->getId())
+            ->save($this->getPropelConnection());
+
+        return $rule;
+    }
+
+    private function companyOf(Customer $customer): Company
+    {
+        $company = (new Company())->setName('Acme '.$customer->getId());
+        $company->save($this->getPropelConnection());
+        $role = (new CompanyRole())->setCode('buyer-'.$customer->getId())->setCompanyId($company->getId())->setPermissions('[]');
+        $role->setLocale('en_US')->setTitle('Buyer');
+        $role->save($this->getPropelConnection());
+        (new CompanyCustomer())->setCompanyId($company->getId())->setCustomerId($customer->getId())->setCompanyRoleId($role->getId())->save($this->getPropelConnection());
+
+        return $company;
     }
 
     private function read(?Customer $customer, string $path, string $value): string

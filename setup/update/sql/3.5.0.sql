@@ -776,6 +776,255 @@ EXECUTE add_column_statement;
 DEALLOCATE PREPARE add_column_statement;
 
 -- ---------------------------------------------------------------------
+-- Quantity rules per customer: catalog limits, packaging, rules
+--
+-- A product and a combination (`product_sale_elements`) carry the smallest
+-- quantity, the step, the largest quantity and the package of a cart line.
+-- `product_sale_elements.min_quantity` and `quantity_step` become nullable:
+-- empty, a combination takes the value of its product, then 1. The value 1 they
+-- held as a default is emptied once, when the column is made nullable, so every
+-- combination inherits from its product without changing behaviour (no product
+-- has a value yet). `quantity_rule`, `quantity_rule_item` and
+-- `quantity_rule_assignment` let a customer, a company or a customer group be
+-- given other limits than the catalog's.
+--
+-- Replayable: each column is added or changed only when needed, each table is
+-- created through PREPARE/EXECUTE only when missing, and the values emptied are
+-- only those of the run that made the column nullable.
+-- ---------------------------------------------------------------------
+
+SET @pse_min_quantity_not_null := (SELECT COUNT(*) = 1 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'product_sale_elements' AND `COLUMN_NAME` = 'min_quantity' AND `IS_NULLABLE` = 'NO');
+
+SET @statement := IF(@pse_min_quantity_not_null, 'ALTER TABLE `product_sale_elements` MODIFY `min_quantity` DECIMAL(16,6) NULL COMMENT \'the smallest quantity a cart line of this combination may hold; NULL takes the one of the product, then 1\'', 'DO 0');
+PREPARE modify_column_statement FROM @statement;
+EXECUTE modify_column_statement;
+DEALLOCATE PREPARE modify_column_statement;
+
+SET @statement := IF(@pse_min_quantity_not_null, 'UPDATE `product_sale_elements` SET `min_quantity` = NULL WHERE `min_quantity` = 1', 'DO 0');
+PREPARE empty_value_statement FROM @statement;
+EXECUTE empty_value_statement;
+DEALLOCATE PREPARE empty_value_statement;
+
+SET @pse_quantity_step_not_null := (SELECT COUNT(*) = 1 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'product_sale_elements' AND `COLUMN_NAME` = 'quantity_step' AND `IS_NULLABLE` = 'NO');
+
+SET @statement := IF(@pse_quantity_step_not_null, 'ALTER TABLE `product_sale_elements` MODIFY `quantity_step` DECIMAL(16,6) NULL COMMENT \'the quantity of a cart line is a multiple of this step; NULL takes the one of the product, then 1\'', 'DO 0');
+PREPARE modify_column_statement FROM @statement;
+EXECUTE modify_column_statement;
+DEALLOCATE PREPARE modify_column_statement;
+
+SET @statement := IF(@pse_quantity_step_not_null, 'UPDATE `product_sale_elements` SET `quantity_step` = NULL WHERE `quantity_step` = 1', 'DO 0');
+PREPARE empty_value_statement FROM @statement;
+EXECUTE empty_value_statement;
+DEALLOCATE PREPARE empty_value_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'product_sale_elements' AND `COLUMN_NAME` = 'max_quantity');
+SET @statement := IF(@add_column, 'ALTER TABLE `product_sale_elements` ADD `max_quantity` DECIMAL(16,6) COMMENT \'the largest quantity a cart line of this combination may hold; NULL takes the one of the product, then no limit\' AFTER `unit_code`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'product_sale_elements' AND `COLUMN_NAME` = 'packaging_quantity');
+SET @statement := IF(@add_column, 'ALTER TABLE `product_sale_elements` ADD `packaging_quantity` DECIMAL(16,6) COMMENT \'how many units sold one package holds (12 for a carton of twelve), for display and entry; NULL takes the one of the product, then no package\' AFTER `max_quantity`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'product_sale_elements' AND `COLUMN_NAME` = 'packaging_code');
+SET @statement := IF(@add_column, 'ALTER TABLE `product_sale_elements` ADD `packaging_code` VARCHAR(16) COMMENT \'the kind of package (box, carton, pallet...); NULL takes the one of the product\' AFTER `packaging_quantity`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'product' AND `COLUMN_NAME` = 'min_quantity');
+SET @statement := IF(@add_column, 'ALTER TABLE `product` ADD `min_quantity` DECIMAL(16,6) COMMENT \'default smallest quantity of a cart line, for the combinations of this product that leave theirs empty\' AFTER `price_display_mode`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'product' AND `COLUMN_NAME` = 'quantity_step');
+SET @statement := IF(@add_column, 'ALTER TABLE `product` ADD `quantity_step` DECIMAL(16,6) COMMENT \'default quantity step of a cart line, for the combinations of this product that leave theirs empty\' AFTER `min_quantity`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'product' AND `COLUMN_NAME` = 'max_quantity');
+SET @statement := IF(@add_column, 'ALTER TABLE `product` ADD `max_quantity` DECIMAL(16,6) COMMENT \'default largest quantity of a cart line, for the combinations of this product that leave theirs empty\' AFTER `quantity_step`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'product' AND `COLUMN_NAME` = 'packaging_quantity');
+SET @statement := IF(@add_column, 'ALTER TABLE `product` ADD `packaging_quantity` DECIMAL(16,6) COMMENT \'default number of units one package holds, for the combinations of this product that leave theirs empty\' AFTER `max_quantity`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'product' AND `COLUMN_NAME` = 'packaging_code');
+SET @statement := IF(@add_column, 'ALTER TABLE `product` ADD `packaging_code` VARCHAR(16) COMMENT \'default kind of package, for the combinations of this product that leave theirs empty\' AFTER `packaging_quantity`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'product_version' AND `COLUMN_NAME` = 'min_quantity');
+SET @statement := IF(@add_column, 'ALTER TABLE `product_version` ADD `min_quantity` DECIMAL(16,6) COMMENT \'default smallest quantity of a cart line, for the combinations of this product that leave theirs empty\' AFTER `price_display_mode`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'product_version' AND `COLUMN_NAME` = 'quantity_step');
+SET @statement := IF(@add_column, 'ALTER TABLE `product_version` ADD `quantity_step` DECIMAL(16,6) COMMENT \'default quantity step of a cart line, for the combinations of this product that leave theirs empty\' AFTER `min_quantity`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'product_version' AND `COLUMN_NAME` = 'max_quantity');
+SET @statement := IF(@add_column, 'ALTER TABLE `product_version` ADD `max_quantity` DECIMAL(16,6) COMMENT \'default largest quantity of a cart line, for the combinations of this product that leave theirs empty\' AFTER `quantity_step`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'product_version' AND `COLUMN_NAME` = 'packaging_quantity');
+SET @statement := IF(@add_column, 'ALTER TABLE `product_version` ADD `packaging_quantity` DECIMAL(16,6) COMMENT \'default number of units one package holds, for the combinations of this product that leave theirs empty\' AFTER `max_quantity`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'product_version' AND `COLUMN_NAME` = 'packaging_code');
+SET @statement := IF(@add_column, 'ALTER TABLE `product_version` ADD `packaging_code` VARCHAR(16) COMMENT \'default kind of package, for the combinations of this product that leave theirs empty\' AFTER `packaging_quantity`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'quantity_rule');
+SET @statement := IF(@create_table, 'CREATE TABLE `quantity_rule`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `code` VARCHAR(64) NOT NULL COMMENT \'stable machine name a deployment references a quantity rule by, not meant as a label\',
+    `priority` INTEGER DEFAULT 100 NOT NULL COMMENT \'the order in which the quantity rules are looked up for a customer, lowest first, a tie goes to the rule assigned to the customer, then to the company, then to the group, then to the oldest rule\',
+    `active` TINYINT DEFAULT 1 NOT NULL COMMENT \'a rule turned off applies to nobody, and is kept with its lines and assignments\',
+    `created_at` TIMESTAMP NULL,
+    `updated_at` TIMESTAMP NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE INDEX `quantity_rule_code_unique` (`code`),
+    INDEX `idx_quantity_rule_priority` (`priority`)
+) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC', 'DO 0');
+PREPARE create_table_statement FROM @statement;
+EXECUTE create_table_statement;
+DEALLOCATE PREPARE create_table_statement;
+
+SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'quantity_rule_i18n');
+SET @statement := IF(@create_table, 'CREATE TABLE `quantity_rule_i18n`
+(
+    `id` INTEGER NOT NULL,
+    `locale` VARCHAR(5) DEFAULT \'en_US\' NOT NULL,
+    `title` VARCHAR(255),
+    PRIMARY KEY (`id`,`locale`),
+    CONSTRAINT `quantity_rule_i18n_fk_9a3c71`
+        FOREIGN KEY (`id`)
+        REFERENCES `quantity_rule` (`id`)
+        ON DELETE CASCADE
+) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC', 'DO 0');
+PREPARE create_table_statement FROM @statement;
+EXECUTE create_table_statement;
+DEALLOCATE PREPARE create_table_statement;
+
+SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'quantity_rule_item');
+SET @statement := IF(@create_table, 'CREATE TABLE `quantity_rule_item`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `quantity_rule_id` INTEGER NOT NULL,
+    `product_id` INTEGER COMMENT \'the product the line targets; exactly one of product_id and product_sale_elements_id is set, a line on a combination wins over a line on its product in the same rule\',
+    `product_sale_elements_id` INTEGER COMMENT \'the combination the line targets; exactly one of product_id and product_sale_elements_id is set, a line on a combination wins over a line on its product in the same rule\',
+    `min_quantity` DECIMAL(16,6) COMMENT \'NULL keeps the value of the catalog\',
+    `quantity_step` DECIMAL(16,6) COMMENT \'NULL keeps the value of the catalog\',
+    `max_quantity` DECIMAL(16,6) COMMENT \'NULL keeps the value of the catalog\',
+    `packaging_quantity` DECIMAL(16,6) COMMENT \'NULL keeps the value of the catalog\',
+    `packaging_code` VARCHAR(16) COMMENT \'NULL keeps the value of the catalog\',
+    `created_at` TIMESTAMP NULL,
+    `updated_at` TIMESTAMP NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE INDEX `quantity_rule_item_product_unique` (`quantity_rule_id`, `product_id`),
+    UNIQUE INDEX `quantity_rule_item_pse_unique` (`quantity_rule_id`, `product_sale_elements_id`),
+    INDEX `idx_quantity_rule_item_product_id` (`product_id`),
+    INDEX `idx_quantity_rule_item_product_sale_elements_id` (`product_sale_elements_id`),
+    CONSTRAINT `fk_quantity_rule_item_quantity_rule_id`
+        FOREIGN KEY (`quantity_rule_id`)
+        REFERENCES `quantity_rule` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_quantity_rule_item_product_id`
+        FOREIGN KEY (`product_id`)
+        REFERENCES `product` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_quantity_rule_item_product_sale_elements_id`
+        FOREIGN KEY (`product_sale_elements_id`)
+        REFERENCES `product_sale_elements` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE
+) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC', 'DO 0');
+PREPARE create_table_statement FROM @statement;
+EXECUTE create_table_statement;
+DEALLOCATE PREPARE create_table_statement;
+
+SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'quantity_rule_assignment');
+SET @statement := IF(@create_table, 'CREATE TABLE `quantity_rule_assignment`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `quantity_rule_id` INTEGER NOT NULL,
+    `customer_group_id` INTEGER COMMENT \'the customer group the rule is assigned to; exactly one of customer_group_id, customer_id and company_id is set\',
+    `customer_id` INTEGER COMMENT \'the customer the rule is assigned to; exactly one of customer_group_id, customer_id and company_id is set\',
+    `company_id` INTEGER COMMENT \'the company the rule is assigned to; exactly one of customer_group_id, customer_id and company_id is set\',
+    PRIMARY KEY (`id`),
+    UNIQUE INDEX `quantity_rule_assignment_group_unique` (`quantity_rule_id`, `customer_group_id`),
+    UNIQUE INDEX `quantity_rule_assignment_customer_unique` (`quantity_rule_id`, `customer_id`),
+    UNIQUE INDEX `quantity_rule_assignment_company_unique` (`quantity_rule_id`, `company_id`),
+    INDEX `idx_quantity_rule_assignment_customer_group_id` (`customer_group_id`),
+    INDEX `idx_quantity_rule_assignment_customer_id` (`customer_id`),
+    INDEX `idx_quantity_rule_assignment_company_id` (`company_id`),
+    CONSTRAINT `fk_quantity_rule_assignment_quantity_rule_id`
+        FOREIGN KEY (`quantity_rule_id`)
+        REFERENCES `quantity_rule` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_quantity_rule_assignment_customer_group_id`
+        FOREIGN KEY (`customer_group_id`)
+        REFERENCES `customer_group` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_quantity_rule_assignment_customer_id`
+        FOREIGN KEY (`customer_id`)
+        REFERENCES `customer` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_quantity_rule_assignment_company_id`
+        FOREIGN KEY (`company_id`)
+        REFERENCES `company` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE
+) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC', 'DO 0');
+PREPARE create_table_statement FROM @statement;
+EXECUTE create_table_statement;
+DEALLOCATE PREPARE create_table_statement;
+
+-- ---------------------------------------------------------------------
+-- Shop behaviour on a quantity the rules do not sell
+-- ---------------------------------------------------------------------
+-- `quantity_rule_mode` is refuse (the default) or round_up. INSERT IGNORE leaves a value
+-- a shop already wrote. Replaying the script changes nothing.
+-- ---------------------------------------------------------------------
+
+INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`, `updated_at`) VALUES
+    ('quantity_rule_mode', 'refuse', 0, 0, NOW(), NOW());
+
+INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`)
+SELECT `config`.`id`, 'en_US', 'What the shop does with a quantity the rules of a product do not sell: refuse (tell the buyer) or round_up (raise it to the next quantity sold and tell the buyer)', NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'quantity_rule_mode'
+UNION ALL
+SELECT `config`.`id`, 'fr_FR', 'Ce que fait la boutique d''une quantité que les règles d''un produit ne vendent pas : refuse (le signaler à l''acheteur) ou round_up (la porter à la quantité vendue suivante et le signaler)', NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'quantity_rule_mode';
+
+-- ---------------------------------------------------------------------
 -- Search log
 -- ---------------------------------------------------------------------
 

@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Core\Event\ProductSaleElement;
 
+use Thelia\Domain\Catalog\Quantity\QuantityConstraints;
 use Thelia\Domain\Catalog\Quantity\QuantityRule;
 use Thelia\Model\Product;
 
@@ -42,6 +43,7 @@ class ProductSaleElementUpdateEvent extends ProductSaleElementEvent
 
     /** Null leaves the stored quantity rules and unit alone, so a caller that does not know them never resets them. */
     protected ?QuantityRule $quantity_rule = null;
+    protected ?QuantityConstraints $quantityConstraints = null;
     protected int $tax_rule_id;
     protected int $from_default_currency;
 
@@ -218,6 +220,18 @@ class ProductSaleElementUpdateEvent extends ProductSaleElementEvent
     public function setManufacturerBrandId(?int $manufacturerBrandId): self
     {
         $this->manufacturer_brand_id = $manufacturerBrandId;
+
+        return $this;
+    }
+
+    public function getQuantityConstraints(): ?QuantityConstraints
+    {
+        return $this->quantityConstraints;
+    }
+
+    public function setQuantityConstraints(?QuantityConstraints $quantityConstraints): static
+    {
+        $this->quantityConstraints = $quantityConstraints;
 
         return $this;
     }
