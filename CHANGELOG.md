@@ -109,6 +109,11 @@ Not released yet.
 - `Thelia\Core\Translation\Layer\TranslationLayerReader::read()` lists the messages of a `TranslationSurface` (a catalogue domain, the directories of its Twig sources and its catalogue layers, the package first) in one locale: for each message, the reference wording (`en_US`), what each layer and the overlay say, whether a template translates it, and whether it is missing. Messages the templates translate and no catalogue defines are listed too. PHP sources are not extracted: their `trans()` calls mostly go through the Thelia translator, which the overlay does not reach. Reading Flexy takes about 0.9 s, the back office 1.3 s.
 - The translations screen of the `default-twig` back-office theme edits these translations for the Twig themes. For a front office, back office, e-mail or PDF theme, each message shows the wording of every theme of its chain and the shop's own, with a search and a filter on the missing messages. Only the changed messages are sent, so the size of a theme no longer meets `max_input_vars`, and a translation that drops a variable or the plural forms of its reference is refused before anything is written. In debug, the screen writes into the project's own theme instead of `local/`, when Composer did not install it and the translator reads YAML there. Reading needs `admin.configuration.translations` VIEW, saving UPDATE. The map of the feature is `docs/shop-translations.md`.
 
+## PHP versions
+
+- Thelia 3.5 is the last minor version that supports PHP 8.3: the next one will require PHP 8.4 or later.
+- PHP 8.6 is tested on `main` as a signal: a failure there does not block a merge yet.
+
 ## Behaviour changes
 
 - The account API answers 404, no longer 403, for an order or an address of another customer (`/api/front/account/orders/{id}`, `/api/front/account/addresses/{id}`): what the caller cannot reach reads as missing. These two resources are scoped by `Thelia\Api\Bridge\Propel\Extension\CompanyAccountOwnershipExtension` instead of the generic customer filter, also for the reads a theme makes in-process.
