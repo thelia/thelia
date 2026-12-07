@@ -113,6 +113,13 @@ enum CheckoutViolationCode: string
     case CartPricesChanged = 'cart-prices-changed';
 
     /**
+     * The delivery of the cart was free and no longer is: the coupon that offered it expired
+     * before the payment. The postage was quoted again and the placement stopped, so that the
+     * buyer reads what the delivery costs; the same request, posted again, goes through.
+     */
+    case CartPostageChanged = 'cart-postage-changed';
+
+    /**
      * A line of the cart holds a product the buyer may no longer see (a customer group
      * restricted to some categories, a rule of a module). The line has to come out of the
      * cart before the order can be placed.
