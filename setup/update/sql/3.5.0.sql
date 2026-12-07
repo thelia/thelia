@@ -840,4 +840,19 @@ FROM `profile_resource`
 INNER JOIN `resource` ON `resource`.`id` = `profile_resource`.`resource_id`
 WHERE `resource`.`code` = 'admin.product' AND (`profile_resource`.`access` & 8) = 8;
 
+-- ---------------------------------------------------------------------
+-- Encrypted secrets
+--
+-- The TOTP secret of the administrators and the signing secret of the webhook
+-- subscriptions are stored encrypted with THELIA_ENCRYPTION_KEY: the encrypted
+-- value is longer than the columns allowed. Widening a column keeps its values,
+-- and the statements can be replayed. The values written in clear by a previous
+-- version are encrypted by the command thelia:secrets:encrypt, or the next time
+-- they are saved.
+-- ---------------------------------------------------------------------
+
+ALTER TABLE `admin_two_factor` MODIFY `secret` VARCHAR(255) NOT NULL COMMENT 'the shared TOTP secret, base32 encoded, encrypted with THELIA_ENCRYPTION_KEY';
+
+ALTER TABLE `webhook_subscription` MODIFY `secret` VARCHAR(255) NOT NULL COMMENT 'the shared secret that signs every request, shown once at creation, encrypted with THELIA_ENCRYPTION_KEY';
+
 SET FOREIGN_KEY_CHECKS = 1;

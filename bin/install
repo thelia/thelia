@@ -204,6 +204,21 @@ if (!preg_match('/^APP_SECRET=.+$/m', $baseEnv)) {
     putenv('APP_SECRET='.$appSecret);
 }
 
+// The stored secrets (API keys of modules, SMTP password) are encrypted with their own
+// key, distinct from APP_SECRET. A key already given by the environment, an env file or
+// the Symfony secrets vault is kept; otherwise one is generated, so a fresh install
+// encrypts from its first secret.
+$encryptionKeyVariable = \Thelia\Core\Security\Encryption\SecretCipher::ENVIRONMENT_VARIABLE;
+$hasEncryptionKey = preg_match('/^'.$encryptionKeyVariable.'=.+$/m', $baseEnv)
+    || '' !== trim((string) ($_SERVER[$encryptionKeyVariable] ?? $_ENV[$encryptionKeyVariable] ?? getenv($encryptionKeyVariable)))
+    || [] !== glob(THELIA_ROOT.'config/secrets/'.$appEnv.'/*.'.$encryptionKeyVariable.'.*.php');
+if (!$hasEncryptionKey) {
+    $encryptionKey = \Thelia\Core\Security\Encryption\SecretCipher::generateKey();
+    $envContent .= sprintf("\n###> thelia/encryption ###\n%s=%s\n###< thelia/encryption ###\n", $encryptionKeyVariable, $encryptionKey);
+    $_SERVER[$encryptionKeyVariable] = $_ENV[$encryptionKeyVariable] = $encryptionKey;
+    putenv($encryptionKeyVariable.'='.$encryptionKey);
+}
+
 if (file_exists($envFilePath)) {
     $existing = file_get_contents($envFilePath);
     $existing = preg_replace('/\n?###> thelia\/database-configuration ###.*?###< thelia\/database-configuration ###\n?/s', '', $existing);

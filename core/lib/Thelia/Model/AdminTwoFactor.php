@@ -14,8 +14,37 @@ declare(strict_types=1);
 
 namespace Thelia\Model;
 
+use Propel\Runtime\Connection\ConnectionInterface;
+use Thelia\Core\Security\Encryption\StoredSecret;
 use Thelia\Model\Base\AdminTwoFactor as BaseAdminTwoFactor;
+use Thelia\Model\Map\AdminTwoFactorTableMap;
 
 class AdminTwoFactor extends BaseAdminTwoFactor
 {
+    /**
+     * The secret in clear: the column holds it encrypted with THELIA_ENCRYPTION_KEY.
+     *
+     * @throws \Thelia\Core\Security\Encryption\SecretDecryptionException
+     */
+    public function getSecret(): ?string
+    {
+        return StoredSecret::open(parent::getSecret());
+    }
+
+    /**
+     * The secret as stored, encrypted or in clear when written by a previous version.
+     */
+    public function getStoredSecret(): ?string
+    {
+        return parent::getSecret();
+    }
+
+    public function preSave(?ConnectionInterface $con = null): bool
+    {
+        if ($this->isColumnModified(AdminTwoFactorTableMap::COL_SECRET)) {
+            $this->secret = StoredSecret::seal($this->secret);
+        }
+
+        return parent::preSave($con);
+    }
 }

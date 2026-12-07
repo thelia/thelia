@@ -2063,7 +2063,7 @@ DROP TABLE IF EXISTS `admin_two_factor`;
 CREATE TABLE `admin_two_factor`
 (
     `admin_id` INTEGER NOT NULL,
-    `secret` VARCHAR(64) NOT NULL COMMENT 'the shared TOTP secret, base32 encoded',
+    `secret` VARCHAR(255) NOT NULL COMMENT 'the shared TOTP secret, base32 encoded, encrypted with THELIA_ENCRYPTION_KEY',
     `enabled_at` DATETIME COMMENT 'when the administrator proved the secret with a first code',
     `last_used_step` INTEGER COMMENT 'the last 30-second TOTP step accepted, so that a code cannot be used twice',
     `created_at` DATETIME,
@@ -2110,7 +2110,7 @@ CREATE TABLE `webhook_subscription`
     `id` INTEGER NOT NULL AUTO_INCREMENT,
     `title` VARCHAR(255) NOT NULL COMMENT 'what the administrator calls this subscription',
     `url` VARCHAR(2048) NOT NULL COMMENT 'the address that receives the signed requests',
-    `secret` VARCHAR(128) NOT NULL COMMENT 'the shared secret that signs every request, shown once at creation',
+    `secret` VARCHAR(255) NOT NULL COMMENT 'the shared secret that signs every request, shown once at creation, encrypted with THELIA_ENCRYPTION_KEY',
     `events` TEXT NOT NULL COMMENT 'JSON list of the published event names this subscription asks for',
     `payload_mode` VARCHAR(16) DEFAULT 'full' NOT NULL COMMENT 'full: the object as the admin API shows it; identifiers: its identifiers only',
     `status` VARCHAR(16) DEFAULT 'active' NOT NULL COMMENT 'active, inactive, or error once the retries of a delivery ran out',
