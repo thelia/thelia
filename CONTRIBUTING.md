@@ -37,7 +37,13 @@ ddev exec composer phpstan    # static analysis
 ddev exec composer test       # PHPUnit suites: unit, integration, api, http-flexy, http-backoffice
 ```
 
-`composer ci` runs the three in order. The continuous integration workflow runs them again on your pull request.
+`composer ci` runs the three in order. The continuous integration workflow runs them again on your pull request, on PHP 8.3, 8.4 and 8.5.
+
+There, the integration tests run in three parallel jobs. To replay one part locally, for example the second:
+
+```bash
+ddev exec 'composer test:integration -- $(php bin/test-shard tests/Integration 2 3)'
+```
 
 Write commit messages in English, in the imperative, with a type prefix, for example `fix: prevent double tax on free shipping`. Keep one concern per commit.
 
