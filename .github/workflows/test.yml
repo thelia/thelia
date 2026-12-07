@@ -241,6 +241,7 @@ jobs:
           php bin/console cache:warmup --env=test --no-debug
 
       - name: Run the ${{ matrix.group }} tests
+        id: tests
         if: matrix.group != 'static'
         # Every suite of the group runs even when an earlier one fails, so a single
         # run reports all of them.
@@ -273,6 +274,13 @@ jobs:
           path: ${{ runner.temp }}/junit/*.xml
           retention-days: 30
           if-no-files-found: warn
+
+      - name: Write an empty test log when the tests logged nothing
+        # One part of a split suite may log nothing. Its log is kept all the same, empty,
+        # so that a reader tells "nothing was logged" from "the log is missing". Not when
+        # the tests did not run: no log then, as before.
+        if: ${{ !cancelled() && matrix.group != 'static' && steps.tests.outcome != 'skipped' }}
+        run: mkdir -p var/log && touch var/log/test.log
 
       - name: Keep the test log
         # The warnings and deprecations the suites wrote: a run on a copy of the same tree
