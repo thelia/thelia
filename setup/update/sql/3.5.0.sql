@@ -2240,4 +2240,20 @@ PREPARE add_column_statement FROM @statement;
 EXECUTE add_column_statement;
 DEALLOCATE PREPARE add_column_statement;
 
+-- ---------------------------------------------------------------------
+-- Reference of the combination on an order line
+--
+-- The stock rotation and dormant stock reports match the sales of a period to
+-- the combinations by `order_product.product_sale_elements_ref`. Without an index
+-- that join compares every line to every combination: over 100,000 combinations
+-- and as many lines the rotation took 108 s. The index is added only when
+-- missing, so the script can be replayed.
+-- ---------------------------------------------------------------------
+
+SET @add_index := (SELECT COUNT(*) = 0 FROM `information_schema`.`STATISTICS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_product' AND `INDEX_NAME` = 'idx_order_product_sale_elements_ref');
+SET @statement := IF(@add_index, 'ALTER TABLE `order_product` ADD INDEX `idx_order_product_sale_elements_ref` (`product_sale_elements_ref`)', 'DO 0');
+PREPARE add_index_statement FROM @statement;
+EXECUTE add_index_statement;
+DEALLOCATE PREPARE add_index_statement;
+
 SET FOREIGN_KEY_CHECKS = 1;
