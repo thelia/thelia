@@ -20,17 +20,20 @@ use Symfony\Component\HttpFoundation\RequestStack;
 use Thelia\Core\Translation\Translator;
 use Thelia\Domain\Cart\Exception\CartPostageChangedException;
 use Thelia\Domain\Cart\Service\CartPostageGuard;
+use Thelia\Domain\Cart\Service\FreeDeliverySurcharge;
 use Thelia\Domain\Checkout\Enum\CheckoutViolationCode;
 use Thelia\Domain\Promotion\Coupon\Service\CouponManager;
 use Thelia\Domain\Quote\Cart\QuoteCartGuard;
 use Thelia\Domain\Quote\Cart\QuoteCartInspector;
 use Thelia\Domain\Shipping\Service\PostageHandler;
 use Thelia\Model\Cart;
+use Thelia\Model\OrderPostage;
 
 final class CartPostageGuardTest extends TestCase
 {
     private CouponManager&MockObject $couponManager;
     private PostageHandler&MockObject $postageHandler;
+    private FreeDeliverySurcharge&MockObject $freeDeliverySurcharge;
     private CartPostageGuard $guard;
 
     protected function setUp(): void
@@ -39,7 +42,8 @@ final class CartPostageGuardTest extends TestCase
         new Translator(new RequestStack());
         $this->couponManager = $this->createMock(CouponManager::class);
         $this->postageHandler = $this->createMock(PostageHandler::class);
-        $this->guard = new CartPostageGuard($this->couponManager, $this->postageHandler, new QuoteCartGuard(new QuoteCartInspector()));
+        $this->freeDeliverySurcharge = $this->createMock(FreeDeliverySurcharge::class);
+        $this->guard = new CartPostageGuard($this->couponManager, $this->postageHandler, new QuoteCartGuard(new QuoteCartInspector()), $this->freeDeliverySurcharge);
     }
 
     public function testACartWithAPostageIsLeftAlone(): void
@@ -125,10 +129,68 @@ final class CartPostageGuardTest extends TestCase
         $this->guard->settleOrRefuse($this->cart());
     }
 
-    private function cart(?string $postage = null, ?int $deliveryModuleId = 3, ?int $addressDeliveryId = 4, ?int $quoteId = null): Cart
+    public function testACartCarryingTheSurchargesAloneGetsTheDeliveryBackAndIsRefused(): void
+    {
+        $cart = $this->cart(postage: '10.000000', postageTax: '2.000000');
+        $this->couponManager->method('isCouponRemovingPostage')->willReturn(false);
+        $this->freeDeliverySurcharge->method('of')->willReturn(new OrderPostage(10.0, 2.0));
+        $this->postageHandler->expects(self::once())->method('handlePostageOnCart')
+            ->willReturnCallback(static function (Cart $cart): void {
+                $cart->setPostage('22.000000')->setPostageTax('4.000000');
+            });
+
+        $this->expectException(CartPostageChangedException::class);
+
+        $this->guard->settleOrRefuse($cart);
+    }
+
+    public function testACartWhosePostageIsNotTheSurchargesIsLeftAlone(): void
+    {
+        $this->couponManager->method('isCouponRemovingPostage')->willReturn(false);
+        $this->freeDeliverySurcharge->method('of')->willReturn(new OrderPostage(10.0, 2.0));
+        $this->postageHandler->expects(self::never())->method('handlePostageOnCart');
+
+        $this->guard->settleOrRefuse($this->cart(postage: '22.000000', postageTax: '4.000000'));
+    }
+
+    public function testACartWithAPostageAndNoSurchargeIsLeftAlone(): void
+    {
+        $this->couponManager->method('isCouponRemovingPostage')->willReturn(false);
+        $this->freeDeliverySurcharge->method('of')->willReturn(null);
+        $this->postageHandler->expects(self::never())->method('handlePostageOnCart');
+
+        $this->guard->settleOrRefuse($this->cart(postage: '10.000000', postageTax: '2.000000'));
+    }
+
+    public function testACarrierWhoseOwnPriceIsNothingGivesTheSurchargesBackAndTheCartIsLeftThrough(): void
+    {
+        $cart = $this->cart(postage: '10.000000', postageTax: '2.000000');
+        $this->couponManager->method('isCouponRemovingPostage')->willReturn(false);
+        $this->freeDeliverySurcharge->method('of')->willReturn(new OrderPostage(10.0, 2.0));
+        $this->postageHandler->expects(self::once())->method('handlePostageOnCart')
+            ->willReturnCallback(static function (Cart $cart): void {
+                $cart->setPostage('10.000000')->setPostageTax('2.000000');
+            });
+
+        $this->guard->settleOrRefuse($cart);
+
+        $this->addToAssertionCount(1);
+    }
+
+    public function testACartCarryingTheSurchargesAloneWhoseCouponStillOffersTheDeliveryIsLeftAlone(): void
+    {
+        $this->couponManager->method('isCouponRemovingPostage')->willReturn(true);
+        $this->freeDeliverySurcharge->method('of')->willReturn(new OrderPostage(10.0, 2.0));
+        $this->postageHandler->expects(self::never())->method('handlePostageOnCart');
+
+        $this->guard->settleOrRefuse($this->cart(postage: '10.000000', postageTax: '2.000000'));
+    }
+
+    private function cart(?string $postage = null, ?int $deliveryModuleId = 3, ?int $addressDeliveryId = 4, ?int $quoteId = null, ?string $postageTax = null): Cart
     {
         return (new Cart())
             ->setPostage($postage)
+            ->setPostageTax($postageTax)
             ->setDeliveryModuleId($deliveryModuleId)
             ->setAddressDeliveryId($addressDeliveryId)
             ->setQuoteId($quoteId);

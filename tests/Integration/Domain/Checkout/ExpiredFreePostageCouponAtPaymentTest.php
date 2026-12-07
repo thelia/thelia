@@ -28,6 +28,7 @@ use Thelia\Domain\Cart\Service\CartPostageGuard;
 use Thelia\Domain\Checkout\DTO\OrderPaymentRequest;
 use Thelia\Domain\Checkout\Service\CheckoutPaymentService;
 use Thelia\Domain\Promotion\Coupon\Service\CouponManager;
+use Thelia\Domain\Shipping\ProductRule\ShippingSurchargeMode;
 use Thelia\Model\Cart;
 use Thelia\Model\CartQuery;
 use Thelia\Model\Coupon;
@@ -48,6 +49,9 @@ use Thelia\Tests\Integration\Domain\Promotion\ActionIntegrationPromotionTestCase
 final class ExpiredFreePostageCouponAtPaymentTest extends ActionIntegrationPromotionTestCase
 {
     private const QUOTED_POSTAGE = 12.0;
+
+    /** 10.00 of surcharge, taxed at the rate of the carrier's quote (2.00 on 10.00) once the carrier quotes. */
+    private const TAXED_SURCHARGE = 12.0;
 
     private Customer $customer;
 
@@ -122,6 +126,49 @@ final class ExpiredFreePostageCouponAtPaymentTest extends ActionIntegrationPromo
     }
 
     /**
+     * A product with a shipping surcharge: the coupon offers the carrier, not the surcharge, so the cart
+     * carries the surcharge alone (not null). Once the coupon expired, the carrier is owed as well.
+     */
+    public function testAnExpiredFreeDeliveryCouponOnACartWithASurchargeGetsTheCarrierPriceBack(): void
+    {
+        $coupon = $this->freeDeliveryCoupon();
+        $cart = $this->cartWithTheCouponApplied($coupon, surcharge: '10');
+        $surchargeAlone = (float) $cart->getPostage();
+        self::assertGreaterThan(0.0, $surchargeAlone, 'the coupon leaves the surcharge due');
+
+        $this->expire($coupon);
+
+        try {
+            $this->pay($cart);
+            self::fail('The payment went through with the carrier given away by a coupon that expired.');
+        } catch (CartPostageChangedException $refusal) {
+            self::assertNotSame('', $refusal->getMessage());
+        }
+
+        $postage = (float) CartQuery::create()->findPk($cart->getId())?->getPostage();
+        self::assertEqualsWithDelta(self::QUOTED_POSTAGE + self::TAXED_SURCHARGE, $postage, 0.0001, 'the carrier and the surcharge are due');
+        self::assertSame([], $this->ordersOf($cart));
+
+        $order = $this->pay($cart);
+
+        self::assertEqualsWithDelta(self::QUOTED_POSTAGE + self::TAXED_SURCHARGE, (float) $order->getPostage(), 0.0001);
+        self::assertSame(0, OrderCouponQuery::create()->filterByOrderId($order->getId())->count());
+    }
+
+    public function testAStillValidFreeDeliveryCouponOnACartWithASurchargeLeavesTheSurchargeAloneAndIsRecorded(): void
+    {
+        $coupon = $this->freeDeliveryCoupon();
+        $cart = $this->cartWithTheCouponApplied($coupon, surcharge: '10');
+        $surchargeAlone = (float) $cart->getPostage();
+
+        $order = $this->pay($cart);
+
+        self::assertGreaterThan(0.0, $surchargeAlone);
+        self::assertEqualsWithDelta($surchargeAlone, (float) $order->getPostage(), 0.0001);
+        self::assertSame(1, OrderCouponQuery::create()->filterByOrderId($order->getId())->count());
+    }
+
+    /**
      * An order cannot be written without a delivery address at all: only the verdict on the postage is asked here.
      */
     public function testACartWithNoPostageAndNoDeliveryAddressIsNotRefusedForItsPostage(): void
@@ -147,12 +194,14 @@ final class ExpiredFreePostageCouponAtPaymentTest extends ActionIntegrationPromo
         ]);
     }
 
-    private function cartReadyToPay(): Cart
+    private function cartReadyToPay(string $surcharge = '0'): Cart
     {
         $cart = $this->newEmptyCart();
         $cart->setCustomerId($this->customer->getId())->save();
         $this->session()->set(Session::SESSION_CART_ID_NAME, $cart->getId());
-        $this->addItem($cart, $this->product(['basePrice' => 100.0]));
+        $product = $this->product(['basePrice' => 100.0]);
+        $product->setShippingSurcharge($surcharge)->setShippingSurchargeMode(ShippingSurchargeMode::PerLine->value)->save();
+        $this->addItem($cart, $product);
 
         $cartAddress = $this->factory->cartAddress($this->factory->address($this->customer));
         $cart
@@ -167,9 +216,9 @@ final class ExpiredFreePostageCouponAtPaymentTest extends ActionIntegrationPromo
         return $cart;
     }
 
-    private function cartWithTheCouponApplied(Coupon $coupon): Cart
+    private function cartWithTheCouponApplied(Coupon $coupon, string $surcharge = '0'): Cart
     {
-        $cart = $this->cartReadyToPay();
+        $cart = $this->cartReadyToPay($surcharge);
 
         $couponManager = $this->getService(CouponManager::class);
         $couponManager->pushCouponInSession((string) $coupon->getCode());
