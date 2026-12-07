@@ -26,8 +26,10 @@ use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Core\Security\SecurityContext;
 use Thelia\Core\Translation\Translator;
 use Thelia\Domain\Cart\Exception\CartLineUnavailableException;
+use Thelia\Domain\Cart\Exception\CartPostageChangedException;
 use Thelia\Domain\Cart\Exception\CartPricesChangedException;
 use Thelia\Domain\Cart\Service\CartGuard;
+use Thelia\Domain\Cart\Service\CartPostageGuard;
 use Thelia\Domain\Cart\Service\CartPriceGuard;
 use Thelia\Domain\Checkout\DTO\OrderPaymentOutcome;
 use Thelia\Domain\Checkout\DTO\OrderPaymentRequest;
@@ -85,10 +87,12 @@ readonly class CheckoutPaymentService
         private ?QuoteCartGuard $quoteCartGuard = null,
         private ?QuoteOrderSlot $quoteOrderSlot = null,
         private ?QuoteCartDeliveryGuard $quoteDeliveryGuard = null,
+        private ?CartPostageGuard $cartPostageGuard = null,
     ) {
     }
 
     /**
+     * @throws CartPostageChangedException             when the free delivery a coupon offered is gone: the postage is quoted again, nothing else is written, and the same call goes through next
      * @throws GuestCheckoutNotAllowedException        when the shop stopped allowing this cart to be ordered without an account
      * @throws StoredMethodPaymentRateLimitedException when the customer already paid with a stored method too often this hour
      * @throws \Exception
@@ -121,6 +125,7 @@ readonly class CheckoutPaymentService
      *
      * @throws GuestCheckoutNotAllowedException        when the shop stopped allowing this cart to be ordered without an account, or the cart holds a subscription
      * @throws CartLineUnavailableException            when the cart holds a product the buyer no longer sees (a restriction written since, a sign-in as a customer of another group)
+     * @throws CartPostageChangedException             when the free delivery a coupon offered is gone: the postage is quoted again, nothing else is written, and the same call goes through next
      * @throws CartPricesChangedException              when a line of the cart is no longer at the price its buyer is owed: the lines are priced again, nothing else is written, and the same call goes through next
      * @throws InvalidPaymentException                 when an unpaid order is presented again to a payment module its customer's group is now shut out of, or a subscription is paid with a module that cannot charge its installments
      * @throws StoredMethodPaymentRateLimitedException when the customer already paid with a stored method too often this hour
@@ -166,6 +171,10 @@ readonly class CheckoutPaymentService
             $this->currencyOf($request),
             $this->cartPriceGuard->buyerOf($cart, $this->securityContext->getCustomerUser()),
         );
+
+        // The delivery a coupon offered and that expired since is not free any more: the postage is
+        // quoted again and the buyer told, before the fingerprint and the order read it.
+        $this->cartPostageGuard?->settleOrRefuse($cart);
 
         // Read once, here, because the fingerprint says what the order is paid with, and
         // refused here, before the unpaid order of the cart is looked at, let alone cancelled:

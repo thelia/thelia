@@ -213,7 +213,7 @@ use Thelia\Api\State\Provider\CheckoutValidationProvider;
                     '403' => new OpenApiResponse(description: 'The shop no longer allows this cart to be ordered without an account.'),
                     '404' => new OpenApiResponse(description: 'No such cart — the same answer for a cart of another account.'),
                     '409' => new OpenApiResponse(
-                        description: 'Another request is placing this very cart, or the shop no longer holds what the cart asks for — the message names the product. Or the price of lines moved since the cart was filled: the lines are priced again and the body is the one GET .../validation answers with, a `cart-prices-changed` violation whose `details.cartItemIds` lists the lines. All are worth retrying; nothing else that goes wrong while placing is answered with a 409.',
+                        description: 'Another request is placing this very cart, or the shop no longer holds what the cart asks for — the message names the product. Or the price of lines moved since the cart was filled: the lines are priced again and the body is the one GET .../validation answers with, a `cart-prices-changed` violation whose `details.cartItemIds` lists the lines. Or the delivery a coupon offered is no longer free (the coupon expired): the postage is quoted again and the body holds a `cart-postage-changed` violation. All are worth retrying; nothing else that goes wrong while placing is answered with a 409.',
                         content: new \ArrayObject(['application/json' => ['example' => self::PRICES_CHANGED_EXAMPLE]]),
                     ),
                     '422' => new OpenApiResponse(
