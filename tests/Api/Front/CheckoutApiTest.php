@@ -364,6 +364,45 @@ final class CheckoutApiTest extends ApiTestCase
     }
 
     /**
+     * A coupon offering the delivery leaves the cart with no postage; when it expired before the
+     * placement nothing takes that absence back, and the order would be written with the
+     * delivery given away. The postage is quoted again and the placement stops: a conflict
+     * with the state of the cart, the same request posted again is placed on the postage.
+     */
+    public function testPlacingACartWhoseFreeDeliveryCouponExpiredIsAConflictThenPlacedWithThePostage(): void
+    {
+        $checkout = $this->readyCheckout();
+        $token = $this->authenticateAsCustomer($checkout['customer']);
+        $cartId = $checkout['cart']->getId();
+        $this->walkTheSelections($cartId, $checkout, $token);
+        // What the coupon left on the cart, once the session dropped it.
+        $checkout['cart']->setPostage(null)->setPostageTax(null)->save($this->getPropelConnection());
+
+        $refused = $this->jsonRequest('POST', $this->url($cartId, 'place'), token: $token);
+
+        self::assertSame(409, $refused->getStatusCode(), (string) $refused->getContent());
+        $verdict = $this->decode($refused);
+        self::assertFalse($verdict['ready']);
+        $violation = $this->theViolation($verdict['violations'], CheckoutViolationCode::CartPostageChanged->value);
+        self::assertSame('cart-postage-changed', $violation['code']);
+        self::assertSame('cart', $violation['stepCode']);
+        self::assertNotSame('', $violation['message']);
+        self::assertCount(0, OrderQuery::create()->filterByCartId($cartId)->find($this->getPropelConnection()));
+        self::assertSame(
+            self::POSTAGE_AMOUNT,
+            (float) CartQuery::create()->findPk($cartId, $this->getPropelConnection())?->getPostage(),
+            'the cart reads the postage again',
+        );
+
+        $placed = $this->jsonRequest('POST', $this->url($cartId, 'place'), token: $token);
+
+        self::assertJsonResponseSuccessful($placed);
+        $orders = OrderQuery::create()->filterByCartId($cartId)->find($this->getPropelConnection());
+        self::assertCount(1, $orders);
+        self::assertSame(self::POSTAGE_AMOUNT, (float) $orders->getFirst()->getPostage());
+    }
+
+    /**
      * A line the buyer may no longer see between the filling of the cart and its placement:
      * refused as a 422 in the shape of the verdict, naming the line, and no order is written.
      */
