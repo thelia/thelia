@@ -1765,6 +1765,9 @@
     <index name="idx_order_product_product_sale_elements_id">
       <index-column name="product_sale_elements_id" />
     </index>
+    <index name="idx_order_product_sale_elements_ref">
+      <index-column name="product_sale_elements_ref" />
+    </index>
     <behavior name="timestampable" />
   </table>
   <table name="order_status" namespace="Thelia\Model">
