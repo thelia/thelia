@@ -50,6 +50,9 @@ final readonly class CompanySpendingJudge
      * company, a company without a billing address or a role without the permission say everything there is to say, and the limits
      * are only read for a buyer who may order.
      *
+     * Asked where the order is written, for an order no approver accepted: going over a limit
+     * there means the checkout did not ask for the approval it should have.
+     *
      * @param string|null        $total         what the order costs in the default currency, null while
      *                                          the cart is not priced yet (no carrier, no address): only
      *                                          what does not depend on the amount is judged
@@ -59,6 +62,23 @@ final readonly class CompanySpendingJudge
      * @return list<CompanyOrderRefusedException>
      */
     public function refusalsFor(CompanyMembership $membership, ?string $total, callable $spentInPeriod): array
+    {
+        $refusals = $this->blockingRefusalsFor($membership);
+
+        if ([] !== $refusals) {
+            return $refusals;
+        }
+
+        return $this->limitsExceededBy($membership, $total, $spentInPeriod);
+    }
+
+    /**
+     * What no approver can lift: a suspended company, a company without a billing address, a role
+     * without the permission to order.
+     *
+     * @return list<CompanyOrderRefusedException>
+     */
+    public function blockingRefusalsFor(CompanyMembership $membership): array
     {
         if (!$membership->companyActive) {
             return [new CompanySuspendedException()];
@@ -72,42 +92,76 @@ final readonly class CompanySpendingJudge
             return [new CompanyOrderNotPermittedException()];
         }
 
-        if (null === $total) {
-            return [];
+        return [];
+    }
+
+    /**
+     * The limits of the buyer this order goes over: the limit of one order, then the limit over
+     * the period. In the checkout they no longer refuse the order, they send it to an approver
+     * ({@see \Thelia\Domain\OrderApproval\Rule\OrderLimitRule}).
+     *
+     * @param string|null        $total         what the order costs in the default currency, null while
+     *                                          the cart is not priced yet: nothing is over
+     * @param callable(): string $spentInPeriod what the buyer's orders of the current period already cost,
+     *                                          in the default currency, asked only when a limit over a period is set
+     *
+     * @return list<CompanyOrderLimitExceededException|CompanyPeriodLimitExceededException>
+     */
+    public function limitsExceededBy(CompanyMembership $membership, ?string $total, callable $spentInPeriod): array
+    {
+        return array_values(array_filter([
+            $this->orderLimitExceededBy($membership, $total),
+            $this->periodLimitExceededBy($membership, $total, $spentInPeriod),
+        ]));
+    }
+
+    /**
+     * The limit of a single order, when the order goes over it.
+     */
+    public function orderLimitExceededBy(CompanyMembership $membership, ?string $total): ?CompanyOrderLimitExceededException
+    {
+        if (null === $total || null === $membership->orderLimit || CompanyAmount::compare($total, $membership->orderLimit) <= 0) {
+            return null;
         }
 
-        $refusals = [];
+        return new CompanyOrderLimitExceededException(
+            SpendingAmount::display($membership->orderLimit),
+            SpendingAmount::display($total),
+            shown: [
+                'limit' => $this->shown($membership->orderLimit),
+                'total' => $this->shown($total),
+            ],
+        );
+    }
 
-        if (null !== $membership->orderLimit && CompanyAmount::compare($total, $membership->orderLimit) > 0) {
-            $refusals[] = new CompanyOrderLimitExceededException(
-                SpendingAmount::display($membership->orderLimit),
-                SpendingAmount::display($total),
-                shown: [
-                    'limit' => $this->shown($membership->orderLimit),
-                    'total' => $this->shown($total),
-                ],
-            );
+    /**
+     * The limit over the period, when the order and what the buyer already spent in it go over it.
+     *
+     * @param callable(): string $spentInPeriod asked only when the buyer has a limit over a period
+     */
+    public function periodLimitExceededBy(CompanyMembership $membership, ?string $total, callable $spentInPeriod): ?CompanyPeriodLimitExceededException
+    {
+        if (null === $total || null === $membership->periodLimit || null === $membership->period) {
+            return null;
         }
 
-        if (null !== $membership->periodLimit && null !== $membership->period) {
-            $spent = $spentInPeriod();
+        $spent = $spentInPeriod();
 
-            if (CompanyAmount::compare(SpendingAmount::add($spent, $total), $membership->periodLimit) > 0) {
-                $refusals[] = new CompanyPeriodLimitExceededException(
-                    SpendingAmount::display($membership->periodLimit),
-                    $membership->period,
-                    SpendingAmount::display($spent),
-                    SpendingAmount::display($total),
-                    shown: [
-                        'limit' => $this->shown($membership->periodLimit),
-                        'spent' => $this->shown($spent),
-                        'total' => $this->shown($total),
-                    ],
-                );
-            }
+        if (CompanyAmount::compare(SpendingAmount::add($spent, $total), $membership->periodLimit) <= 0) {
+            return null;
         }
 
-        return $refusals;
+        return new CompanyPeriodLimitExceededException(
+            SpendingAmount::display($membership->periodLimit),
+            $membership->period,
+            SpendingAmount::display($spent),
+            SpendingAmount::display($total),
+            shown: [
+                'limit' => $this->shown($membership->periodLimit),
+                'spent' => $this->shown($spent),
+                'total' => $this->shown($total),
+            ],
+        );
     }
 
     private function shown(string $amount): string
