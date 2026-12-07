@@ -29,6 +29,7 @@ use Thelia\Api\Resource\CheckoutPlacementInput;
 use Thelia\Api\Resource\CheckoutPlacementOutput;
 use Thelia\Api\Resource\CheckoutValidationOutput;
 use Thelia\Api\Security\CheckoutCartLocator;
+use Thelia\Domain\Cart\Exception\CartPostageChangedException;
 use Thelia\Domain\Cart\Exception\CartPricesChangedException;
 use Thelia\Domain\Catalog\Stock\Exception\StockReservationRateLimitedException;
 use Thelia\Domain\Checkout\DTO\CheckoutPlacementRequest;
@@ -125,6 +126,13 @@ final readonly class CheckoutPlacementProcessor implements ProcessorInterface
             // code and the lines that moved rather than a sentence.
             return $this->refusalResponse(
                 new CheckoutRefusedException([CheckoutViolation::fromRefusal(CheckoutStep::CODE_CART, $pricesChanged)], previous: $pricesChanged),
+                Response::HTTP_CONFLICT,
+            );
+        } catch (CartPostageChangedException $postageChanged) {
+            // The delivery a coupon offered is gone and its postage was quoted again: the same
+            // conflict with the state of the cart as the prices, in the same shape.
+            return $this->refusalResponse(
+                new CheckoutRefusedException([CheckoutViolation::fromRefusal(CheckoutStep::CODE_CART, $postageChanged)], previous: $postageChanged),
                 Response::HTTP_CONFLICT,
             );
         } catch (StockReservationRateLimitedException $tooOften) {
