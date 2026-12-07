@@ -747,7 +747,7 @@ final class OrderReturnConcurrencyTest extends ApiTestCase
 
     /**
      * Runs $work with Propel's instance pool on, as in production, from an
-     * empty pool; IntegrationTestCase turns it off for every other test.
+     * empty pool, and leaves the pool as it found it.
      *
      * @template T
      *
@@ -757,6 +757,7 @@ final class OrderReturnConcurrencyTest extends ApiTestCase
      */
     private function withInstancePooling(callable $work): mixed
     {
+        $wasEnabled = Propel::isInstancePoolingEnabled();
         Propel::enableInstancePooling();
         self::forgetPooledModels();
 
@@ -764,7 +765,10 @@ final class OrderReturnConcurrencyTest extends ApiTestCase
             return $work();
         } finally {
             self::forgetPooledModels();
-            Propel::disableInstancePooling();
+
+            if (!$wasEnabled) {
+                Propel::disableInstancePooling();
+            }
         }
     }
 
