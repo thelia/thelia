@@ -24,7 +24,7 @@ on:
         required: false
         default: all
         type: choice
-        options: [ all, '8.3', '8.4', '8.5' ]
+        options: [ all, '8.3', '8.4', '8.5', '8.6' ]
 
 # A new push to a pull request makes its previous run pointless: cancel it and
 # give the runners back (the organisation shares a pool of concurrent jobs).
@@ -45,12 +45,18 @@ jobs:
     # job): it is split into INTEGRATION_SHARDS jobs, each running the test
     # files that bin/test-shard assigns to it, so the run lasts as long as the
     # slowest group instead of the whole suite.
+    #
+    # PHP 8.6 is a signal for now: its jobs run on main and on a run by hand,
+    # not on a pull request nor in the merge queue, and a failure there leaves
+    # the run green (continue-on-error below). The three required checks of the
+    # `ci` job stay 8.3, 8.4 and 8.5.
     name: ${{ matrix.group }}${{ matrix.group == 'integration' && format(' {0}/3', matrix.shard) || '' }} (PHP ${{ matrix.php }})
     runs-on: ubuntu-latest
+    continue-on-error: ${{ matrix.php == '8.6' }}
     strategy:
       fail-fast: false
       matrix:
-        php: ${{ fromJSON((inputs.php == '8.3' || inputs.php == '8.4' || inputs.php == '8.5') && format('["{0}"]', inputs.php) || '["8.3", "8.4", "8.5"]') }}
+        php: ${{ fromJSON((inputs.php == '8.3' || inputs.php == '8.4' || inputs.php == '8.5' || inputs.php == '8.6') && format('["{0}"]', inputs.php) || (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && '["8.3", "8.4", "8.5", "8.6"]' || '["8.3", "8.4", "8.5"]') }}
         group: [ static, integration, api, http ]
         # Only the integration group is split: the shards are 1 to
         # INTEGRATION_SHARDS. The job name cannot read the environment, so the
@@ -59,6 +65,7 @@ jobs:
         exclude:
           - { php: '8.4', group: static }
           - { php: '8.5', group: static }
+          - { php: '8.6', group: static }
           - { group: static, shard: 2 }
           - { group: static, shard: 3 }
           - { group: api, shard: 2 }
