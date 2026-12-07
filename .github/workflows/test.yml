@@ -38,6 +38,45 @@ permissions:
   contents: read
 
 jobs:
+  plan:
+    # A pull request reaches main through the merge queue, which runs this
+    # workflow on the very commit main then points to: the push run that follows
+    # would only replay it. When that commit already carries the three required
+    # checks, all green, the push run plays PHP 8.6 alone. A commit that reached
+    # main any other way, or whose checks cannot be read, is replayed in full.
+    name: Plan the run of main
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    # A failure here must not turn the run of main red: the run then replays
+    # everything, as `tested` is not 'true'.
+    continue-on-error: true
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tested: ${{ steps.tested.outputs.tested }}
+    steps:
+      - name: Checkout the script
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Was this commit tested by the merge queue?
+        id: tested
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=0
+          .github/scripts/commit-is-tested.sh "$GITHUB_REPOSITORY" "$GITHUB_SHA" || status=$?
+          if [ "$status" -eq 0 ]; then
+            echo 'tested=true' >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Full run::This commit is not known as tested (exit code $status): every PHP version runs."
+            echo 'tested=false' >> "$GITHUB_OUTPUT"
+          fi
+
   checks:
     # Each group runs in its own job, in parallel; the static checks do not
     # depend on the runtime, so they run once, on the lowest supported version.
@@ -52,13 +91,20 @@ jobs:
     # does not look broken; any other failure of such a job leaves the run
     # green (continue-on-error below). The three required checks of the `ci`
     # job stay 8.3, 8.4 and 8.5.
+    #
+    # On a push to main, 8.3, 8.4 and 8.5 run again only when the `plan` job did
+    # not find them green on the commit (see there).
     name: ${{ matrix.group }}${{ matrix.group == 'integration' && format(' {0}/3', matrix.shard) || '' }} (PHP ${{ matrix.php }})
+    needs: plan
+    # `plan` only runs on a push: without this condition, its being skipped
+    # would skip this job too.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     continue-on-error: ${{ matrix.php == '8.6' }}
     strategy:
       fail-fast: false
       matrix:
-        php: ${{ fromJSON((inputs.php == '8.3' || inputs.php == '8.4' || inputs.php == '8.5' || inputs.php == '8.6') && format('["{0}"]', inputs.php) || (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && '["8.3", "8.4", "8.5", "8.6"]' || '["8.3", "8.4", "8.5"]') }}
+        php: ${{ fromJSON((inputs.php == '8.3' || inputs.php == '8.4' || inputs.php == '8.5' || inputs.php == '8.6') && format('["{0}"]', inputs.php) || (github.event_name == 'push' && needs.plan.outputs.tested == 'true') && '["8.6"]' || (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && '["8.3", "8.4", "8.5", "8.6"]' || '["8.3", "8.4", "8.5"]') }}
         group: [ static, integration, api, http ]
         # Only the integration group is split: the shards are 1 to
         # INTEGRATION_SHARDS. The job name cannot read the environment, so the
@@ -347,11 +393,16 @@ jobs:
     # The branch protection of main requires these three check names. Each one
     # passes only when every job above succeeded: a failure on one PHP version
     # turns the three of them red, the failing job names which one it is.
+    #
+    # .github/scripts/commit-is-tested.sh reads these three names to tell a
+    # tested commit: keep both lists in step.
     name: CI (coding standard, static analysis, tests) (${{ matrix.php }})
-    needs: checks
-    # A run by hand on one PHP version did not test the other ones: it reports
-    # none of the three required checks, so it can never turn them green.
-    if: ${{ always() && (github.event_name != 'workflow_dispatch' || inputs.php == 'all') }}
+    needs: [ plan, checks ]
+    # A run that did not test every version reports none of the three required
+    # checks, so it can never turn them green: a run by hand on one PHP version,
+    # and a push to main that only played 8.6 (the checks of the merge queue
+    # stay on the commit).
+    if: ${{ always() && (github.event_name != 'workflow_dispatch' || inputs.php == 'all') && !(github.event_name == 'push' && needs.plan.outputs.tested == 'true') }}
     runs-on: ubuntu-latest
     strategy:
       matrix:
