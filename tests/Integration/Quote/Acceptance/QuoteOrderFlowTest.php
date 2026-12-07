@@ -20,8 +20,8 @@ use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Checkout\DTO\CheckoutPlacementRequest;
 use Thelia\Domain\Checkout\Enum\CheckoutViolationCode;
 use Thelia\Domain\Checkout\Exception\CheckoutRefusedException;
+use Thelia\Domain\Checkout\Exception\OrderApprovalRequestedException;
 use Thelia\Domain\Checkout\Service\CheckoutPlacementService;
-use Thelia\Domain\Company\Checkout\Exception\CompanyOrderRefusedException;
 use Thelia\Domain\Quote\Acceptance\QuotePlacement;
 use Thelia\Domain\Quote\Enum\QuoteState;
 use Thelia\Domain\Quote\Event\QuoteOrderedEvent;
@@ -92,7 +92,7 @@ final class QuoteOrderFlowTest extends QuoteAcceptanceTestCase
         self::assertSame(self::TEST_TRANSACTION_LEVELS, $this->quoteEvents[TheliaEvents::QUOTE_ORDERED][0]['transactionLevel']);
     }
 
-    public function testAnOrderThatIsRefusedLeavesTheQuoteAcceptedAndTellsNothing(): void
+    public function testAnOrderSentToAnApproverLeavesTheQuoteAcceptedAndTellsNothing(): void
     {
         $company = $this->company();
         $buyer = $this->buyerOf($company, 'buyer', null, '100');
@@ -102,11 +102,11 @@ final class QuoteOrderFlowTest extends QuoteAcceptanceTestCase
 
         try {
             $this->pay($cart);
-            self::fail('An order over the limit of the buyer was placed.');
-        } catch (CompanyOrderRefusedException) {
+            self::fail('An order over the limit of the buyer was placed without an approval.');
+        } catch (OrderApprovalRequestedException) {
         }
 
-        // The order rows of the refused attempt are not undone here: the rollback of a transaction
+        // The order rows of the stopped attempt are not undone here: the rollback of a transaction
         // nested in the one of the test only marks it. What is read is the quote, which is written last.
         self::assertSame(QuoteState::Accepted->value, $this->reread($scenario['quote'])->getState());
         self::assertSame([], $this->eventsOf(TheliaEvents::QUOTE_ORDERED));
