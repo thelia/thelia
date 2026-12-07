@@ -348,7 +348,7 @@ jobs:
   skipped-tests:
     # Signal only, never a gate: a test that skips itself keeps its suite green
     # while proving nothing. This compares the skipped tests of the pull request
-    # with those of the last green run of main and says what changed, in the job
+    # with those of the last green run of main (in the merge queue) and says what changed, in the job
     # summary and in an annotation. It is a separate job so that the required
     # checks do not wait for it, and it cannot fail.
     name: Skipped tests against main (signal)
@@ -375,16 +375,25 @@ jobs:
         run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern 'junit-*' --dir "$RUNNER_TEMP/head" || echo "::warning title=Skipped tests::No JUnit report was uploaded by this run."
 
       - name: Fetch the JUnit reports of the reference run
-        # The last green run that kept its reports: runs older than the upload
-        # step, or whose artifacts expired, are skipped over.
+        # The last green run of the merge queue into the reference branch: it
+        # plays the versions a pull request plays, while the run of a push to
+        # main may only play PHP 8.6. The green runs of a push to the branch
+        # come after, as a fallback. Runs whose reports expired, or that hold
+        # none for PHP 8.3, the version every pull request plays, are skipped.
         run: |
-          for id in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow test.yml --branch "$REFERENCE_BRANCH" --status success --limit 10 --json databaseId --jq '.[].databaseId'); do
+          queue=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow test.yml --event merge_group --status success --limit 20 --json databaseId,headBranch \
+            | jq -r --arg prefix "gh-readonly-queue/$REFERENCE_BRANCH/" '.[] | select(.headBranch | startswith($prefix)) | .databaseId') || queue=
+          pushed=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow test.yml --event push --branch "$REFERENCE_BRANCH" --status success --limit 10 --json databaseId --jq '.[].databaseId') || pushed=
+          for id in $queue $pushed; do
             [ "$id" = "$GITHUB_RUN_ID" ] && continue
-            if gh run download "$id" --repo "$GITHUB_REPOSITORY" --pattern 'junit-*' --dir "$RUNNER_TEMP/base" 2>/dev/null; then
-              echo "REFERENCE_RUN_URL=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id" >> "$GITHUB_ENV"
-              break
-            fi
+            rm -rf "$RUNNER_TEMP/base"
+            gh run download "$id" --repo "$GITHUB_REPOSITORY" --pattern 'junit-*' --dir "$RUNNER_TEMP/base" 2>/dev/null || continue
+            compgen -G "$RUNNER_TEMP/base/junit-php8.3-*" > /dev/null || continue
+            echo "REFERENCE_RUN_URL=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id" >> "$GITHUB_ENV"
+            exit 0
           done
+          rm -rf "$RUNNER_TEMP/base"
+          echo "::warning title=Skipped tests::No green run of $REFERENCE_BRANCH kept its PHP 8.3 reports."
 
       - name: Compare the skipped tests
         run: python3 .github/scripts/skipped-tests-gate.py "$RUNNER_TEMP/base" "$RUNNER_TEMP/head" "$REFERENCE_BRANCH"
