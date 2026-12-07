@@ -19,10 +19,12 @@ use Thelia\Api\Resource\DeliveryModuleOption;
 use Thelia\Domain\Pricing\CurrencyConverter;
 use Thelia\Domain\TradeTerms\TradeTermsFreeShipping;
 use Thelia\Model\Cart;
+use Thelia\Model\CartAddressQuery;
 use Thelia\Model\Country;
 use Thelia\Model\Currency;
 use Thelia\Model\Lang;
 use Thelia\Model\Module;
+use Thelia\Model\ModuleQuery;
 use Thelia\Model\OrderPostage;
 use Thelia\Model\State;
 
@@ -174,6 +176,27 @@ final readonly class ProductShippingRuleQuoter
         $this->addSurcharge($postage, $surcharge);
 
         return $postage;
+    }
+
+    /**
+     * The surcharges a free-shipping coupon leaves due on the cart, for the carrier and the delivery
+     * country the cart carries. Null when there are none, or when the cart has no carrier or no
+     * delivery address to read them for.
+     */
+    public function surchargeLeftOnTheCart(Cart $cart): ?OrderPostage
+    {
+        if (!$cart->getDeliveryModuleId() || !$cart->getAddressDeliveryId()) {
+            return null;
+        }
+
+        $module = ModuleQuery::create()->findPk($cart->getDeliveryModuleId());
+        $country = CartAddressQuery::create()->findPk($cart->getAddressDeliveryId())?->getCountry();
+
+        if (null === $module || null === $country) {
+            return null;
+        }
+
+        return $this->surchargeLeftByAFreeShippingCoupon($module, $cart, $country);
     }
 
     /**

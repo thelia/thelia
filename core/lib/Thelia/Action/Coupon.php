@@ -45,7 +45,6 @@ use Thelia\Domain\Quote\Cart\QuoteCartLockedException;
 use Thelia\Domain\Shipping\ProductRule\ProductShippingRuleQuoter;
 use Thelia\Log\Tlog;
 use Thelia\Model\Cart;
-use Thelia\Model\CartAddressQuery;
 use Thelia\Model\CartItemQuery;
 use Thelia\Model\CartQuery;
 use Thelia\Model\Coupon as CouponModel;
@@ -57,7 +56,6 @@ use Thelia\Model\CouponQuery;
 use Thelia\Model\Event\AddressEvent;
 use Thelia\Model\Map\CouponTableMap;
 use Thelia\Model\Map\OrderCouponTableMap;
-use Thelia\Model\ModuleQuery;
 use Thelia\Model\OrderCoupon;
 use Thelia\Model\OrderCouponCountry;
 use Thelia\Model\OrderCouponModule;
@@ -96,18 +94,7 @@ class Coupon extends BaseAction implements EventSubscriberInterface
 
     private function surchargeLeftByTheCoupon(Cart $cart): ?OrderPostage
     {
-        if (null === $this->productShippingRuleQuoter || !$cart->getDeliveryModuleId() || !$cart->getAddressDeliveryId()) {
-            return null;
-        }
-
-        $module = ModuleQuery::create()->findPk($cart->getDeliveryModuleId());
-        $country = CartAddressQuery::create()->findPk($cart->getAddressDeliveryId())?->getCountry();
-
-        if (null === $module || null === $country) {
-            return null;
-        }
-
-        return $this->productShippingRuleQuoter->surchargeLeftByAFreeShippingCoupon($module, $cart, $country);
+        return $this->productShippingRuleQuoter?->surchargeLeftOnTheCart($cart);
     }
 
     /**
