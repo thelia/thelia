@@ -47,9 +47,11 @@ jobs:
     # slowest group instead of the whole suite.
     #
     # PHP 8.6 is a signal for now: its jobs run on main and on a run by hand,
-    # not on a pull request nor in the merge queue, and a failure there leaves
-    # the run green (continue-on-error below). The three required checks of the
-    # `ci` job stay 8.3, 8.4 and 8.5.
+    # not on a pull request nor in the merge queue. Tests that fail there are
+    # reported as a warning and leave the job green, so that the commit of main
+    # does not look broken; any other failure of such a job leaves the run
+    # green (continue-on-error below). The three required checks of the `ci`
+    # job stay 8.3, 8.4 and 8.5.
     name: ${{ matrix.group }}${{ matrix.group == 'integration' && format(' {0}/3', matrix.shard) || '' }} (PHP ${{ matrix.php }})
     runs-on: ubuntu-latest
     continue-on-error: ${{ matrix.php == '8.6' }}
@@ -264,6 +266,10 @@ jobs:
             composer "test:$suite" -- $files --log-junit "$RUNNER_TEMP/junit/$suite.xml" || status=1
             echo "::endgroup::"
           done
+          if [ "$status" -ne 0 ] && [ "${{ matrix.php }}" = '8.6' ]; then
+            echo "::warning title=PHP 8.6 (signal)::The ${{ matrix.group }} tests fail on PHP 8.6, which is not supported yet: the job stays green."
+            exit 0
+          fi
           exit $status
 
       - name: Keep the JUnit reports
