@@ -63,6 +63,7 @@ function details(string $title, string $body): string
 $evidence = [
     'classification' => part($parts, 'classify'),
     'prove_red' => part($parts, 'prove-red'),
+    'test_counts' => part($parts, 'test-counts'),
     'surface' => part($parts, 'surface'),
     'openapi' => part($parts, 'openapi'),
     'php_api' => part($parts, 'roave'),
@@ -118,6 +119,28 @@ if (null === $proveRed) {
         $body .= "\n**$status**\n\n".bullets($tests)."\n";
     }
     $sections[] = details('Tests seen red', $body);
+}
+
+// Test methods added and removed, per level.
+$testCounts = $evidence['test_counts'];
+if (null === $testCounts) {
+    $rows[] = ['Test methods per level', $missing];
+} else {
+    $perLevel = [];
+    foreach ($testCounts['levels'] as $level => $count) {
+        if (0 === $count['added'] && 0 === $count['removed']) {
+            continue;
+        }
+        $changes = [];
+        if (0 < $count['added']) {
+            $changes[] = '+'.$count['added'];
+        }
+        if (0 < $count['removed']) {
+            $changes[] = '-'.$count['removed'];
+        }
+        $perLevel[] = $level.' '.implode(' / ', $changes);
+    }
+    $rows[] = ['Test methods per level', [] === $perLevel ? 'none added or removed' : implode(', ', $perLevel)];
 }
 
 // What the tests lose.

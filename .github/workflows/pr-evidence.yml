@@ -43,12 +43,15 @@ jobs:
         run: |
           mkdir -p var/evidence
           php .github/scripts/evidence/classify.php HEAD~1 HEAD var/evidence/classify.json
+          php .github/scripts/evidence/test-counts.php HEAD~1 HEAD var/evidence/test-counts.json
 
       - name: Upload the result
         uses: actions/upload-artifact@v7
         with:
           name: evidence-part-classify
-          path: var/evidence/classify.json
+          path: |
+            var/evidence/classify.json
+            var/evidence/test-counts.json
 
   runtime:
     # One installed application, inspected twice: on the pull request, then with
