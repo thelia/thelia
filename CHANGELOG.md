@@ -118,7 +118,6 @@ Not released yet.
 
 - The account API answers 404, no longer 403, for an order or an address of another customer (`/api/front/account/orders/{id}`, `/api/front/account/addresses/{id}`): what the caller cannot reach reads as missing. These two resources are scoped by `Thelia\Api\Bridge\Propel\Extension\CompanyAccountOwnershipExtension` instead of the generic customer filter, also for the reads a theme makes in-process.
 - The reads of an address by the checkout, the delivery, the cart and the account (`ShippingFacade`, the `OrderDelivery` and `OrderPayment` forms, the `Address` and `Delivery` loops, `BaseFrontController`) go through `Thelia\Domain\Addressing\Service\AddressAccess`: with a customer in context, an address of another customer is not found.
-- `bin/install` writes the address of the shop (`url_site`), which a fresh install used to leave empty: the new `--url` option gives it (an address that is not absolute http or https stops the install before anything is created), else `DEFAULT_URI` when it names more than the machine itself. The install command without `--url` and with the `http://localhost` shipped in `.env` leaves it empty, as before.
 - Placing an order through the checkout API (`POST /api/front/account/checkout/{cartId}/place`) when the price of lines moved still answers 409, now with the body of `GET .../validation`: a `cart-prices-changed` violation whose `details.cartItemIds` names the lines, instead of a bare error message.
 
 ## Breaking changes
@@ -144,7 +143,6 @@ Not released yet.
 - Symfony Flex reads the index of the Thelia recipes from `raw.githubusercontent.com/thelia/thelia-recipes/main/index.json` instead of the GitHub contents API (`extra.symfony.endpoint` of `composer.json` and `core/composer.json`). Every recipe of a `composer update` was one more API call: with the `GITHUB_TOKEN` of GitHub Actions (1,000 calls an hour per repository) a busy CI ran out and every job stopped on "Could not authenticate against github.com".
 - `TheliaTemplateHelper::getList()` leaves out a theme whose `template.xml` is invalid, and only that theme: the themes of the same type read after it are listed again (they used to drop out with it, from the translations screen and from the translation folders registered for a module).
 - A theme whose `<parent>` names a theme with an invalid descriptor is refused with "The parent template … could not be found", as intended, instead of an error that stopped the listing of every theme of its type.
-- The links of the e-mails (choosing a new password, for a customer or an administrator, confirming an account, leaving the newsletter) are built on the address of the shop, `url_site`, or the domain of the language of the mail when `one_domain_foreach_lang` is on, whenever the page that sent the mail was reached on a host the shop does not declare: its address, the domain of a language or of an active sale unit, or any host once `framework.trusted_hosts` is set. A shop with no `url_site` builds them on `DEFAULT_URI` unless it names the machine itself (localhost, a loopback IP); a shop with neither keeps building them on the host of the request, and logs a warning that names `url_site` (`Thelia\Mailer\MailLinkBaseUrl`).
 - `AiGuardrailAvailabilityInterface` and `GuardrailAvailability` are no longer `@internal`: a guardrail of a module implements them to tell the back office it cannot run, and the debug class loader no longer logs a deprecation for it (TheliaCMS `ReferenceFileGuardrail`).
 - `template:set` (so `bin/install`) writes every PSR-4 namespace of the theme `composer.json` into the project `composer.json`, `FlexyBundle\\Components\\` included, so the autoloader dump no longer drops it when Composer runs as root without `COMPOSER_ALLOW_SUPERUSER` (plugins disabled) and `admin:create` no longer fails with "Expected to find class FlexyBundle\\Components\\…" (#4263).
 - Deleting a module in the back office no longer removes its files when Composer installed it (under `vendor/`): the module's data and its row go, its code stays until `composer remove <package>`, which a notice in the log names. Removing the files left `composer.json` requiring a package that was gone, and the next `composer install` brought the module back. `ModuleDeleteEvent::areFilesKeptForComposer()` tells a listener the files were kept, `getComposerPackage()` names their package (read from what Composer recorded, null when it cannot be read). A module Composer linked from a `path` repository counts as installed by Composer. A module of `local/modules/` is deleted with its files, as before (#4393).
@@ -163,7 +161,15 @@ Not released yet.
 
 # 3.4.1
 
-Not released yet.
+Patch release of the 3.4 line. It stops the e-mails from building their links on a host the shop does not declare, which let a forged request send a password reset link pointing elsewhere, lets `bin/install` write the address of the shop, and seeds two back-office hooks that the combinations tab offers to modules. It ships `setup/update/sql/3.4.1.sql`, which seeds those hooks and records the version.
+
+## Security
+
+- [GHSA-2gqc-8grg-8ff4](https://github.com/thelia/thelia/security/advisories/GHSA-2gqc-8grg-8ff4): the links of the e-mails (choosing a new password, for a customer or an administrator, confirming an account, leaving the newsletter) are built on the address of the shop, `url_site`, or the domain of the language of the mail when `one_domain_foreach_lang` is on, whenever the page that sent the mail was reached on a host the shop does not declare: its address, the domain of a language or of an active sale unit, or any host once `framework.trusted_hosts` is set. A shop with no `url_site` builds them on `DEFAULT_URI` unless it names the machine itself (localhost, a loopback IP); a shop with neither keeps building them on the host of the request, and logs a warning that names `url_site` (`Thelia\Mailer\MailLinkBaseUrl`). Every shop should set `url_site`.
+
+## Install
+
+- `bin/install` writes the address of the shop (`url_site`), which a fresh install used to leave empty: the new `--url` option gives it (an address that is not absolute http or https stops the install before anything is created), else `DEFAULT_URI` when it names more than the machine itself. The install command without `--url` and with the `http://localhost` shipped in `.env` leaves it empty, as before.
 
 ## Back-office hooks
 
