@@ -106,6 +106,72 @@ final class CartGuardTest extends IntegrationTestCase
         $this->addToAssertionCount(1);
     }
 
+    public function testACartWithoutACarrierIsRefusedWithoutPostage(): void
+    {
+        $country = $this->factory->country();
+        $cart = $this->cartShippedWith($this->deliveryModule(), $country);
+        $cart->setDeliveryModuleId(null);
+
+        $this->expectExceptionObject(new InvalidDeliveryException('Delivery module is required'));
+        $this->guard->checkValidDeliveryWithoutPostage($cart);
+    }
+
+    public function testACarrierThatNoLongerExistsIsRefusedWithoutPostage(): void
+    {
+        $cart = $this->cartShippedWith($this->deliveryModule(), $this->factory->country());
+        // Left unsaved: the foreign key would not take an id no module row has.
+        $cart->setDeliveryModuleId((int) ModuleQuery::create()->orderById('desc')->findOne()?->getId() + 1000);
+
+        $this->expectExceptionObject(new InvalidDeliveryException('Delivery module not found'));
+        $this->guard->checkValidDeliveryWithoutPostage($cart);
+    }
+
+    public function testAnInactiveCarrierIsRefusedWithoutPostage(): void
+    {
+        $module = $this->deliveryModule();
+        $country = $this->factory->country();
+        $this->serveCountryWith($module, $country);
+        $module->setActivate(0)->save();
+        $cart = $this->cartShippedWith($module, $country);
+
+        $this->expectExceptionObject(new InvalidDeliveryException('Delivery module is not available'));
+        $this->guard->checkValidDeliveryWithoutPostage($cart);
+    }
+
+    public function testAModuleThatIsNotACarrierIsRefusedWithoutPostage(): void
+    {
+        $cart = $this->cartShippedWith($this->paymentModule(), $this->factory->country());
+
+        $this->expectExceptionObject(new InvalidDeliveryException('Delivery module is not available'));
+        $this->guard->checkValidDeliveryWithoutPostage($cart);
+    }
+
+    public function testACarrierThatDoesNotServeTheAddressIsRefusedWithoutPostage(): void
+    {
+        $cart = $this->cartShippedWith($this->deliveryModule(), $this->factory->country(['isoalpha2' => 'ZZ', 'isoalpha3' => 'ZZZ', 'isocode' => '999']));
+
+        $this->expectExceptionObject(new InvalidDeliveryException('Delivery module does not deliver to this address'));
+        $this->guard->checkValidDeliveryWithoutPostage($cart);
+    }
+
+    public function testAnEligibleCarrierIsAcceptedWithoutAskingForAQuote(): void
+    {
+        $module = $this->deliveryModule();
+        $country = $this->factory->country();
+        $this->serveCountryWith($module, $country);
+        $quotes = 0;
+        // A carrier that would decline the cart once asked for a price: never asked here.
+        $this->listen(TheliaEvents::MODULE_DELIVERY_GET_POSTAGE, static function (DeliveryPostageEvent $event) use (&$quotes): void {
+            ++$quotes;
+            $event->setValidModule(false);
+            $event->stopPropagation();
+        });
+        $cart = $this->cartShippedWith($module, $country);
+
+        self::assertSame((int) $module->getId(), (int) $this->guard->checkValidDeliveryWithoutPostage($cart)->getId());
+        self::assertSame(0, $quotes);
+    }
+
     public function testAnInactivePaymentModuleIsRefused(): void
     {
         $module = $this->paymentModule();

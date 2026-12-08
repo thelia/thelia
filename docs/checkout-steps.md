@@ -118,9 +118,14 @@ A locked section is an unrendered section, and unlocking is display only: the
 refusal at placement stays on the server.
 
 Two deliberate trade-offs in the theme. The next-step button re-renders on
-every live event, so it settles for cheap column reads over the active step
-list instead of running the guards — a full `firstIncompleteStep()` would ask
-the carrier for a postage quote on every ticked box. And the confirmation
+every live event, so it does not run `firstIncompleteStep()`: that would ask
+the carrier for a postage quote on every ticked box. For the delivery step it
+asks `CartGuard::checkValidDeliveryWithoutPostage()` instead, the part of
+`checkValidDelivery()` that reads rows only (address, carrier that exists, is
+active, is a delivery module and serves this cart and this address);
+`checkValidDelivery()` runs that same method before the quote, so the rule is
+written once. Only a carrier that declines the cart when asked for a price
+still gets past the button, to be refused at placement. And the confirmation
 page draws its trail from the step codes snapshotted at placement, because
 the cart it would otherwise read has just been emptied and would put the
 skipped delivery step back on screen.
