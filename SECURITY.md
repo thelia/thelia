@@ -98,4 +98,5 @@ back-office themes 1.2.2 and 1.1.2 also fix GHSA-gcgv-f8rf-w2wc in the newslette
 The 3.2.3 and 3.1.4 releases fix GHSA-q679-2j8v-rh79, the 3.2.4 and 3.1.5 releases fix
 GHSA-pq5m-7g9w-ppg8, and the 3.2.5 and 3.1.6 releases fix GHSA-g996-jgxj-cgh4. The 3.3.0
 release carries all three. The 3.3.1 release fixes GHSA-g445-rq89-gwjx, which the 3.4.0
+release carries too. The 3.4.1 release fixes GHSA-2gqc-8grg-8ff4, which the 3.5.0
 release carries too.
