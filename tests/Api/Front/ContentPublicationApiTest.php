@@ -116,15 +116,17 @@ final class ContentPublicationApiTest extends ApiTestCase
         $data = json_decode((string) $this->jsonRequest('GET', '/api/admin/contents/'.$draft->getId(), token: $token)->getContent(), true);
         self::assertSame('draft', $data['publicationState']);
 
+        // Relative to now: a withdrawal date in the past makes the row unpublished, not scheduled.
+        $publishAt = (new \DateTimeImmutable('-7 days', new \DateTimeZone('UTC')))->setTime(9, 0)->format(\DATE_ATOM);
         $response = $this->jsonRequest('PATCH', '/api/admin/contents/'.$draft->getId(), [
-            'publishAt' => '2026-12-01T09:00:00+00:00',
-            'unpublishAt' => '2026-12-08T09:00:00+00:00',
+            'publishAt' => $publishAt,
+            'unpublishAt' => (new \DateTimeImmutable('+7 days', new \DateTimeZone('UTC')))->setTime(9, 0)->format(\DATE_ATOM),
         ], $token, 'merge-patch+json');
 
         self::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
         $data = json_decode((string) $response->getContent(), true);
         self::assertSame('scheduled', $data['publicationState']);
-        self::assertSame(self::inTheTimezoneOfPhp('2026-12-01T09:00:00+00:00'), ContentQuery::create()->findPk($draft->getId())->getPublishAt('Y-m-d H:i:s'));
+        self::assertSame(self::inTheTimezoneOfPhp($publishAt), ContentQuery::create()->findPk($draft->getId())->getPublishAt('Y-m-d H:i:s'));
         self::assertNotNull($data['publishAt']);
     }
 
