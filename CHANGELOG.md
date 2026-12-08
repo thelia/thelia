@@ -1,3 +1,19 @@
+# 3.4.1
+
+Patch release of the 3.4 line. It stops the e-mails from building their links on a host the shop does not declare, which let a forged request send a password reset link pointing elsewhere, lets `bin/install` write the address of the shop, and seeds two back-office hooks that the combinations tab offers to modules. It ships `setup/update/sql/3.4.1.sql`, which seeds those hooks and records the version.
+
+## Security
+
+- [GHSA-2gqc-8grg-8ff4](https://github.com/thelia/thelia/security/advisories/GHSA-2gqc-8grg-8ff4): the links of the e-mails (choosing a new password, for a customer or an administrator, confirming an account, leaving the newsletter) are built on the address of the shop, `url_site`, or the domain of the language of the mail when `one_domain_foreach_lang` is on, whenever the page that sent the mail was reached on a host the shop does not declare: its address, the domain of a language or of an active sale unit, or any host once `framework.trusted_hosts` is set. A shop with no `url_site` builds them on `DEFAULT_URI` unless it names the machine itself (localhost, a loopback IP); a shop with neither keeps building them on the host of the request, and logs a warning that names `url_site` (`Thelia\Mailer\MailLinkBaseUrl`). Every shop should set `url_site`.
+
+## Install
+
+- `bin/install` writes the address of the shop (`url_site`), which a fresh install used to leave empty: the new `--url` option gives it (an address that is not absolute http or https stops the install before anything is created), else `DEFAULT_URI` when it names more than the machine itself. The install command without `--url` and with the `http://localhost` shipped in `.env` leaves it empty, as before.
+
+## Back-office hooks
+
+- The install and the 3.4.1 update seed `product.combinations-table-header` and `product.combinations-table-row`, the two hooks through which the combinations tab of a product (default-twig theme) offers a column to modules. A module listens to a hook only if the hook has a row in the `hook` table: without these two, the listener was dropped when the container was built ("Hook ... is unknown.") and the column never showed.
+
 # 3.4.0
 
 Fourth minor of the 3.x line. 435 commits since 3.3.0. The version number follows the update script this release ships, `setup/update/sql/3.4.0.sql`, which creates the tables of the customer groups, the price lists and assortments, the subscriptions, the payment transactions, the product bundles, the promotion exclusions and the report mailings, and moves the quantities of the catalog, the carts, the orders, the returns and the shipments to double precision.
