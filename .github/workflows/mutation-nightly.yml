@@ -66,6 +66,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          # A scheduled run can wait hours before its jobs start, while the themes
+          # below are resolved from their main branch when the job starts: take the
+          # core from main at that moment too, or a theme can call core code the
+          # commit of the schedule does not have yet (2026-12-07).
+          ref: ${{ github.event_name == 'schedule' && 'main' || '' }}
 
       - name: Start MySQL
         run: sudo systemctl start mysql.service
