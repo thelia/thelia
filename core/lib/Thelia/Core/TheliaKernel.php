@@ -62,6 +62,7 @@ use Thelia\Controller\ControllerInterface;
 use Thelia\Core\Archiver\ArchiverInterface;
 use Thelia\Core\Bundle\TheliaBundle;
 use Thelia\Core\Cache\ConfigCacheService;
+use Thelia\Core\DependencyInjection\ApiPlatformDefaults;
 use Thelia\Core\DependencyInjection\Compiler\RegisterAiToolPass;
 use Thelia\Core\DependencyInjection\Compiler\RegisterAiUsagePass;
 use Thelia\Core\DependencyInjection\Loader\XmlFileLoader;
@@ -548,6 +549,10 @@ class TheliaKernel extends Kernel
         $activatedModules = \defined('THELIA_INSTALL_MODE') ? [] : ModuleQuery::getActivated();
 
         $this->loadModulesConfiguration($container, $activatedModules);
+
+        // Once every file and module has written its api_platform configuration, so that a
+        // project changing one extra property of the core keeps the others.
+        ApiPlatformDefaults::mergeFreeFormDefaults($container);
 
         // Last, so that nothing a module wrote about the `mcp` extension can place a server of its own in front
         // of the one the core serves behind its token firewall (McpServerPass refuses the other HTTP servers).
