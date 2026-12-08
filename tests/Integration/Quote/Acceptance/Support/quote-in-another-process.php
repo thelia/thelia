@@ -98,7 +98,12 @@ try {
 } catch (QuoteException $refusal) {
     $outcome += ['refused' => $refusal->reason()];
 } catch (Throwable $failure) {
-    $outcome += ['failed' => $failure::class.': '.$failure->getMessage()];
+    // The whole chain: Propel only says which statement failed, the PDO cause says why.
+    $causes = [];
+    for ($cause = $failure; null !== $cause; $cause = $cause->getPrevious()) {
+        $causes[] = $cause::class.': '.$cause->getMessage();
+    }
+    $outcome += ['failed' => implode(' <- ', $causes)];
 }
 
 echo json_encode($outcome, \JSON_THROW_ON_ERROR);
