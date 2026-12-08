@@ -125,6 +125,17 @@ return static function (ContainerConfigurator $container): void {
             // and an operation that needs its own says so on its metadata.
             'pagination_maximum_items_per_page' => 100,
             'stateless' => false,
+            'cache_headers' => [
+                'vary' => ['Content-Type', 'Authorization', 'Origin'],
+            ],
+            // Free-form for API Platform: a project's file that sets one of these keys would
+            // replace the whole list, so the kernel lays the project's keys over these ones
+            // (ApiPlatformDefaults) and a project only writes the key it changes.
+            'extra_properties' => [
+                'standard_put' => true,
+                'rfc_7807_compliant_errors' => true,
+                'deduplicate_resource_short_names' => true,
+            ],
         ],
         'mapping' => [
             'paths' => [],
@@ -139,6 +150,11 @@ return static function (ContainerConfigurator $container): void {
             'html' => [
                 'mime_types' => ['text/html'],
             ],
+        ],
+        'docs_formats' => [
+            'jsonld' => ['mime_types' => ['application/ld+json']],
+            'jsonopenapi' => ['mime_types' => ['application/vnd.openapi+json']],
+            'html' => ['mime_types' => ['text/html']],
         ],
         'swagger' => [
             'versions' => [3],
