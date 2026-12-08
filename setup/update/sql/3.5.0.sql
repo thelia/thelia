@@ -1336,4 +1336,37 @@ INSERT IGNORE INTO `message_i18n` (`id`, `locale`, `title`, `subject`) VALUES
     (@quote_rejected_message_id, 'nl_NL', 'Bericht aan de winkelbeheerders wanneer een koper een offerte afwijst', 'Offerte {{ quote_ref }} afgewezen bij {{ config("store_name") }}'),
     (@quote_rejected_message_id, 'ru_RU', 'Сообщение, отправляемое менеджерам магазина, когда покупатель отклоняет коммерческое предложение', 'Коммерческое предложение {{ quote_ref }} отклонено в {{ config("store_name") }}');
 
+-- ---------------------------------------------------------------------
+-- Translations: saving the texts of Thelia is ruled by the translations resource
+--
+-- The translations screen of the back office saved the Thelia catalogues under
+-- `admin.configuration.language` UPDATE, and the framework editor under
+-- `admin.configuration.translations` UPDATE. Both now ask for the translations
+-- resource. A profile that could save under the language resource (UPDATE = 2)
+-- keeps that ability: the bit is added to its translations row, or the row is
+-- created. The bits already there stay; replaying the section changes nothing.
+-- ---------------------------------------------------------------------
+
+UPDATE `profile_resource` AS `translations_access`
+INNER JOIN `resource` AS `translations_resource`
+    ON `translations_resource`.`id` = `translations_access`.`resource_id`
+    AND `translations_resource`.`code` = 'admin.configuration.translations'
+INNER JOIN `profile_resource` AS `language_access`
+    ON `language_access`.`profile_id` = `translations_access`.`profile_id`
+INNER JOIN `resource` AS `language_resource`
+    ON `language_resource`.`id` = `language_access`.`resource_id`
+    AND `language_resource`.`code` = 'admin.configuration.language'
+SET `translations_access`.`access` = `translations_access`.`access` | 2, `translations_access`.`updated_at` = NOW()
+WHERE (`language_access`.`access` & 2) = 2 AND (`translations_access`.`access` & 2) = 0;
+
+INSERT IGNORE INTO `profile_resource` (`profile_id`, `resource_id`, `access`, `created_at`, `updated_at`)
+SELECT `language_access`.`profile_id`, `translations_resource`.`id`, 2, NOW(), NOW()
+FROM `profile_resource` AS `language_access`
+INNER JOIN `resource` AS `language_resource`
+    ON `language_resource`.`id` = `language_access`.`resource_id`
+    AND `language_resource`.`code` = 'admin.configuration.language'
+INNER JOIN `resource` AS `translations_resource`
+    ON `translations_resource`.`code` = 'admin.configuration.translations'
+WHERE (`language_access`.`access` & 2) = 2;
+
 SET FOREIGN_KEY_CHECKS = 1;
