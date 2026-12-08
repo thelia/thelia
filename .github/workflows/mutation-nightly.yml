@@ -57,7 +57,9 @@ jobs:
       max-parallel: 8
       matrix:
         domain: ${{ fromJSON(needs.domains.outputs.domains) }}
-    timeout-minutes: 120
+    # Domain/Order takes up to 107 minutes on a normal runner, and a slow one pushed
+    # Domain/Payment past two hours on 2026-12-05.
+    timeout-minutes: 180
     env:
       COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
       DOMAIN_PATH: core/lib/Thelia/Domain/${{ matrix.domain }}
