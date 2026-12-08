@@ -2,4 +2,8 @@
 # core/lib/Thelia/Config/Resources/packages/api_platform.php. A key written here wins over
 # the core's; under defaults.extra_properties and defaults.cache_headers, only the keys
 # written here change, the others keep the core's value.
-api_platform: ~
+api_platform:
+    docs_formats:
+        jsonld: ['application/ld+json']
+        jsonopenapi: ['application/vnd.openapi+json']
+        html: ['text/html']
