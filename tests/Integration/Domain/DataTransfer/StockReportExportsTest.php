@@ -121,6 +121,34 @@ final class StockReportExportsTest extends IntegrationTestCase
         ], $this->mine($rows), 'The slowest first; a reference without a sale turns over zero times, one without stock or sale is not listed.');
     }
 
+    public function testTheRotationLeavesOutVirtualProductsAndKeepsASoldOutReferenceThatSold(): void
+    {
+        $this->product('FAST', price: 10.0, quantity: 2);
+        $this->product('SOLDOUT', price: 10.0, quantity: 0);
+        $this->product('VIRTUAL', price: 10.0, quantity: 5, virtual: true);
+        $this->sell(self::PREFIX.'FAST', 4, '2001-02-10 10:00:00');
+        $this->sell(self::PREFIX.'SOLDOUT', 4, '2001-02-10 10:00:00');
+        $this->sell(self::PREFIX.'VIRTUAL', 4, '2001-02-10 10:00:00');
+
+        [, $rows] = $this->csv(StockRotationExport::class, $this->firstQuarter());
+
+        // FAST: 4 / (2 + 4 / 2) = 1; SOLDOUT: 4 / (0 + 4 / 2) = 2; the virtual product is not listed.
+        self::assertSame([
+            [self::PREFIX.'FAST', 'Product FAST', '2', '4', '1'],
+            [self::PREFIX.'SOLDOUT', 'Product SOLDOUT', '0', '4', '2'],
+        ], $this->mine($rows));
+    }
+
+    public function testTheValuationLeavesOutANegativeStock(): void
+    {
+        $this->product('NEGATIVE', price: 10.0, quantity: -2);
+        $this->product('KEPT', price: 10.0, quantity: 1);
+
+        [, $rows] = $this->csv(StockValuationExport::class, null);
+
+        self::assertSame([self::PREFIX.'KEPT'], array_column($this->mine($rows), 0));
+    }
+
     public function testTheDormantStockListsTheCombinationsWithoutSaleEvenWithAnEmptyStock(): void
     {
         $this->product('SOLD', price: 10.0, quantity: 3);
@@ -135,6 +163,79 @@ final class StockReportExportsTest extends IntegrationTestCase
             [self::PREFIX.'DORMANT', 'Product DORMANT', '5', '2.5', '10', '12.5', '50'],
             [self::PREFIX.'EMPTY', 'Product EMPTY', '0', '', '10', '0', '0'],
         ], $this->mine($rows));
+    }
+
+    public function testTheDormantStockWithoutPeriodNorFilterLooksBackTheDefaultDays(): void
+    {
+        $this->product('OLD', price: 10.0, quantity: 1);
+        $this->product('RECENT', price: 10.0, quantity: 1);
+        $this->sell(self::PREFIX.'OLD', 1, '-200 days');
+        $this->sell(self::PREFIX.'RECENT', 1, '-10 days');
+
+        [, $rows] = $this->csv(DormantStockExport::class, null);
+
+        self::assertSame([self::PREFIX.'OLD'], array_column($this->mine($rows), 0));
+    }
+
+    public function testTheDaysFilterReplacesThePeriodOfTheJob(): void
+    {
+        $this->product('D45', price: 10.0, quantity: 1);
+        $this->product('D10', price: 10.0, quantity: 1);
+        $this->sell(self::PREFIX.'D45', 1, '-45 days');
+        $this->sell(self::PREFIX.'D10', 1, '-10 days');
+        $this->product('D100', price: 10.0, quantity: 1);
+        $this->sell(self::PREFIX.'D100', 1, '-100 days');
+
+        [, $rows] = $this->csv(DormantStockExport::class, $this->firstQuarter(), ['days' => '30']);
+        self::assertSame([self::PREFIX.'D100', self::PREFIX.'D45'], array_column($this->mine($rows), 0), 'Thirty days win over the period of the job.');
+
+        [, $rows] = $this->csv(DormantStockExport::class, null, ['days' => '60']);
+        self::assertSame([self::PREFIX.'D100'], array_column($this->mine($rows), 0), 'Only the sale of 100 days ago is out of the last 60 days.');
+    }
+
+    #[DataProvider('theIgnoredDays')]
+    public function testADaysFilterOutOfRangeIsLeftOutAndThePeriodOfTheJobStays(string $days): void
+    {
+        $this->product('D45', price: 10.0, quantity: 1);
+        $this->sell(self::PREFIX.'D45', 1, '-45 days');
+        $this->product('IN2001', price: 10.0, quantity: 1);
+        $this->sell(self::PREFIX.'IN2001', 1, '2001-02-10 10:00:00');
+
+        // Period of the job kept: D45 is dormant, IN2001 sold in it is not. An applied invalid days would make IN2001 dormant.
+        [, $rows] = $this->csv(DormantStockExport::class, $this->firstQuarter(), ['days' => $days]);
+
+        self::assertSame([self::PREFIX.'D45'], array_column($this->mine($rows), 0));
+    }
+
+    #[DataProvider('theAcceptedDaysBounds')]
+    public function testADaysFilterAtTheBoundsOfTheRangeIsApplied(string $days): void
+    {
+        $this->product('IN2001', price: 10.0, quantity: 1);
+        $this->sell(self::PREFIX.'IN2001', 1, '2001-02-10 10:00:00');
+
+        // Applied, the window is now minus N days and the 2001 sale falls out of it: dormant. Left out, the period of the job holds the sale.
+        [, $rows] = $this->csv(DormantStockExport::class, $this->firstQuarter(), ['days' => $days]);
+
+        self::assertSame([self::PREFIX.'IN2001'], array_column($this->mine($rows), 0));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function theAcceptedDaysBounds(): iterable
+    {
+        yield 'minimum' => ['1'];
+        yield 'maximum' => ['3650'];
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function theIgnoredDays(): iterable
+    {
+        yield 'zero' => ['0'];
+        yield 'above the maximum' => ['3651'];
+        yield 'not a number' => ['abc'];
     }
 
     /**
@@ -183,10 +284,11 @@ final class StockReportExportsTest extends IntegrationTestCase
 
     /**
      * @param array{start: \DateTime|null, end: \DateTime|null}|null $range
+     * @param array<string, scalar>|null                             $filters
      *
      * @return array{list<string>, list<list<string>>} the header and the rows of the CSV file
      */
-    private function csv(string $handleClass, ?array $range): array
+    private function csv(string $handleClass, ?array $range, ?array $filters = null): array
     {
         $export = (new Export())->setRef('stock-report-test')->setHandleClass($handleClass);
 
@@ -198,6 +300,9 @@ final class StockReportExportsTest extends IntegrationTestCase
             false,
             false,
             $range,
+            null,
+            null,
+            $filters,
         );
         $this->files[] = $event->getFilePath();
 

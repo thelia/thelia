@@ -2256,4 +2256,34 @@ PREPARE add_index_statement FROM @statement;
 EXECUTE add_index_statement;
 DEALLOCATE PREPARE add_index_statement;
 
+-- ---------------------------------------------------------------------
+-- Dashboard low stock limit
+--
+-- `dashboard_low_stock_limit` caps the number of products the dashboard lists
+-- as running low on stock. INSERT IGNORE leaves a value a shop already wrote.
+-- Replaying the script changes nothing.
+-- ---------------------------------------------------------------------
+
+INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`, `updated_at`) VALUES
+    ('dashboard_low_stock_limit', '5', 0, 0, NOW(), NOW());
+
+INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`)
+SELECT `config`.`id`, 'de_DE', 'Anzahl der Produkte, die das Dashboard als knapp im Bestand auflistet, von 0 bis 100 (5 bei ungültigem Wert)', NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'dashboard_low_stock_limit'
+UNION ALL
+SELECT `config`.`id`, 'en_US', 'Number of products the dashboard lists as running low on stock, from 0 to 100 (5 when invalid)', NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'dashboard_low_stock_limit'
+UNION ALL
+SELECT `config`.`id`, 'es_ES', 'Número de productos que el panel lista con stock bajo, de 0 a 100 (5 si no es válido)', NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'dashboard_low_stock_limit'
+UNION ALL
+SELECT `config`.`id`, 'fr_FR', 'Nombre de produits que le tableau de bord liste comme en stock bas, de 0 à 100 (5 si invalide)', NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'dashboard_low_stock_limit'
+UNION ALL
+SELECT `config`.`id`, 'nl_NL', 'Aantal producten dat het dashboard toont als bijna uitverkocht, van 0 tot 100 (5 bij een ongeldige waarde)', NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'dashboard_low_stock_limit'
+UNION ALL
+SELECT `config`.`id`, 'ru_RU', 'Количество товаров с низким запасом, которое показывает панель управления, от 0 до 100 (5 при неверном значении)', NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'dashboard_low_stock_limit';
+
 SET FOREIGN_KEY_CHECKS = 1;

@@ -332,13 +332,13 @@
             <export_descriptive locale="en_US">
                 <title>Dormant stock</title>
                 <description>
-                    The combinations without a sale in the period, biggest stock first, with the quantity, the purchase price when it is entered, the selling price excl. tax and the value at the purchase price when it is entered and at the selling price otherwise. Without a period, from the first order until today.
+                    The combinations without a sale in the period, biggest stock first, with the quantity, the purchase price when it is entered, the selling price excl. tax and the value at the purchase price when it is entered and at the selling price otherwise. Without a period, the last 180 days; the "days" filter (1 to 3650) takes precedence over the period.
                 </description>
             </export_descriptive>
             <export_descriptive locale="fr_FR">
                 <title>Stock dormant</title>
                 <description>
-                    Les déclinaisons sans vente dans la période, plus gros stock en tête, avec la quantité, le prix d'achat quand il est renseigné, le prix de vente hors taxes et la valeur au prix d'achat quand il est renseigné, au prix de vente sinon. Sans période, depuis la première commande jusqu'à aujourd'hui.
+                    Les déclinaisons sans vente dans la période, plus gros stock en tête, avec la quantité, le prix d'achat quand il est renseigné, le prix de vente hors taxes et la valeur au prix d'achat quand il est renseigné, au prix de vente sinon. Sans période, les 180 derniers jours ; le filtre « days » (1 à 3650) l'emporte sur la période.
                 </description>
             </export_descriptive>
         </export>

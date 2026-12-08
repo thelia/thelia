@@ -1633,4 +1633,5 @@ return [
     'Days of forecast sales a stock may cover before the overstock report lists it (180 when invalid)' => 'Число дней прогнозных продаж, которое может покрывать запас, прежде чем его укажет отчёт об избытке запасов (180, если значение недопустимо)',
     'Purchase order sent to a supplier' => 'Заказ, отправленный поставщику',
     'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}' => 'Заказ {{ supplier_order_ref }} от {{ config("store_name") }}',
+    'Number of products the dashboard lists as running low on stock, from 0 to 100 (5 when invalid)' => 'Количество товаров с низким запасом, которое показывает панель управления, от 0 до 100 (5 при неверном значении)',
 ];

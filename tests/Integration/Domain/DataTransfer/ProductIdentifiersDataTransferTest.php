@@ -105,12 +105,17 @@ final class ProductIdentifiersDataTransferTest extends IntegrationTestCase
     {
         $costed = $this->combination();
         $costed->setPurchasePrice('7.5')->save($this->getPropelConnection());
+        $free = $this->combination();
+        $free->setPurchasePrice('0')->save($this->getPropelConnection());
         $uncosted = $this->combination();
 
         foreach ([new ProductPricesExport(), new ProductTaxedPricesExport()] as $export) {
             $rows = $this->exportedRows($export);
 
             self::assertEquals(7.5, $this->rowOfCombination($costed, $rows)['purchase_price'], $export::class);
+            $zero = $this->rowOfCombination($free, $rows)['purchase_price'];
+            self::assertNotNull($zero, $export::class);
+            self::assertEquals(0, $zero, $export::class);
             self::assertNull($this->rowOfCombination($uncosted, $rows)['purchase_price'], $export::class);
         }
     }
