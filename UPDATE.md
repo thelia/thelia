@@ -320,8 +320,8 @@ adds `thelia/backoffice-default-template` itself; that package is no longer main
 
 #### Back-office CSRF token
 
-The back-office still accepts the CSRF token in the URL, but this is deprecated and 3.3 will
-refuse it. A module that builds back-office requests sends the token in the POST body
+The back-office still accepts the CSRF token in the URL, but this is deprecated and 3.5
+refuses it. A module that builds back-office requests sends the token in the POST body
 instead. Toggles, position changes and deletions require the token: a request without a valid
 one answers 403.
 

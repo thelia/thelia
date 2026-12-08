@@ -67,7 +67,18 @@ final class TokenProviderTest extends TestCase
         self::assertSame([], $this->deprecations);
     }
 
-    public function testATokenInTheUrlIsStillAcceptedButDeprecated(): void
+    public function testATokenInTheUrlIsRefusedByDefault(): void
+    {
+        $request = $this->requestWithSession(query: ['_token' => self::TOKEN]);
+        $stack = new RequestStack();
+        $stack->push($request);
+
+        $this->expectException(TokenAuthenticationException::class);
+
+        (new TokenProvider($stack, $this->createStub(TranslatorInterface::class), self::SESSION_KEY))->checkRequestToken($request);
+    }
+
+    public function testATokenInTheUrlIsAcceptedButDeprecatedWhenTheShopStillAllowsIt(): void
     {
         $request = $this->requestWithSession(query: ['_token' => self::TOKEN]);
 
@@ -76,7 +87,7 @@ final class TokenProviderTest extends TestCase
         self::assertStringContainsString('query string', $this->deprecations[0]);
     }
 
-    public function testAValueACallerReadFromTheUrlIsDeprecatedToo(): void
+    public function testAValueACallerReadFromTheUrlIsDeprecatedTooWhenTheShopStillAllowsIt(): void
     {
         // The Twig back office and many modules read `_token` themselves and pass the string.
         $request = $this->requestWithSession(query: ['_token' => self::TOKEN]);

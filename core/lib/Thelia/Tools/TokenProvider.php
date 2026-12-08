@@ -40,10 +40,9 @@ class TokenProvider
 
     /**
      * @param bool $acceptTokenInQueryString a token read from the URL leaks through access logs, browser
-     *                                       history and Referer headers; it is still accepted, with a
-     *                                       deprecation, until the back offices and modules send it in
-     *                                       the body or the header. Set the `thelia.token.accept_query_string`
-     *                                       parameter to false to refuse it.
+     *                                       history and Referer headers, so it is refused. Set the
+     *                                       `thelia.token.accept_query_string` parameter to true to accept
+     *                                       it again, with a deprecation, while modules are updated.
      */
     public function __construct(
         protected RequestStack $requestStack,
@@ -51,7 +50,7 @@ class TokenProvider
         #[Autowire(param: 'thelia.token_id')]
         protected string $tokenName,
         #[Autowire(param: 'thelia.token.accept_query_string')]
-        protected bool $acceptTokenInQueryString = true,
+        protected bool $acceptTokenInQueryString = false,
     ) {
         $this->assignTokenFromSession();
     }
