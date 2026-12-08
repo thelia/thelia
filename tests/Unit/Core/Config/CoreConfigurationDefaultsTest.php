@@ -50,6 +50,14 @@ final class CoreConfigurationDefaultsTest extends TestCase
                 'pagination_client_items_per_page' => true,
                 'pagination_maximum_items_per_page' => 100,
                 'stateless' => true,
+                'cache_headers' => [
+                    'vary' => ['Content-Type', 'Authorization', 'Origin'],
+                ],
+                'extra_properties' => [
+                    'standard_put' => true,
+                    'rfc_7807_compliant_errors' => true,
+                    'deduplicate_resource_short_names' => true,
+                ],
             ],
         ];
 
