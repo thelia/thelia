@@ -204,8 +204,43 @@ class CartGuard
 
     /**
      * @throws InvalidDeliveryException
+     * @throws MissingAddressException
      */
     public function checkValidDelivery(?Cart $cart): void
+    {
+        $module = $this->checkValidDeliveryWithoutPostage($cart);
+
+        $address = CartAddressQuery::create()->findPk($cart?->getAddressDeliveryId());
+        $country = $address?->getCountry();
+
+        if (null === $cart || null === $address || null === $country) {
+            throw new MissingAddressException('Delivery address has no country');
+        }
+
+        $quote = $this->deliveryPostageQuerier->query($module, $cart, $address->getAddress(), $country, $address->getState());
+
+        if (!$quote['valid']) {
+            throw new InvalidDeliveryException('Delivery module does not accept this cart');
+        }
+
+        // Last, once the carrier itself is settled: the day only means something for a
+        // carrier that will ship this cart to this address.
+        $this->deliveryDateGuard->check($cart, $module);
+    }
+
+    /**
+     * Every rule of checkValidDelivery() short of the postage quote: an address the cart
+     * may still ship to, and a carrier that exists, is active, is a delivery module and
+     * is one the shop offers for this cart and this address. Returns that carrier.
+     *
+     * It reads rows and asks no carrier for a price, so a screen that is drawn again on
+     * every change of the checkout can ask it each time. The quote, a call into the
+     * carrier's own code, is left to checkValidDelivery() at the placement.
+     *
+     * @throws InvalidDeliveryException
+     * @throws MissingAddressException
+     */
+    public function checkValidDeliveryWithoutPostage(?Cart $cart): Module
     {
         $this->checkDeliveryAddress($cart);
         $this->refuseADeliveryAddressMovedSinceItWasChosen($cart);
@@ -246,15 +281,7 @@ class CartGuard
             throw new InvalidDeliveryException('Delivery module does not deliver to this address');
         }
 
-        $quote = $this->deliveryPostageQuerier->query($module, $cart, $address->getAddress(), $country, $address->getState());
-
-        if (!$quote['valid']) {
-            throw new InvalidDeliveryException('Delivery module does not accept this cart');
-        }
-
-        // Last, once the carrier itself is settled: the day only means something for a
-        // carrier that will ship this cart to this address.
-        $this->deliveryDateGuard->check($cart, $module);
+        return $module;
     }
 
     /**
