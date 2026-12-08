@@ -22,7 +22,7 @@
             "url": "core/",
             "options": {
                 "versions": {
-                    "thelia/core": "3.4.0"
+                    "thelia/core": "3.4.1"
                 }
             }
         }
