@@ -151,11 +151,6 @@ return static function (ContainerConfigurator $container): void {
                 'mime_types' => ['text/html'],
             ],
         ],
-        'docs_formats' => [
-            'jsonld' => ['mime_types' => ['application/ld+json']],
-            'jsonopenapi' => ['mime_types' => ['application/vnd.openapi+json']],
-            'html' => ['mime_types' => ['text/html']],
-        ],
         'swagger' => [
             'versions' => [3],
             'swagger_ui_extra_configuration' => [

@@ -36,7 +36,6 @@ final class ApiPlatformDefaultsTest extends TestCase
         $configuration = $this->apiPlatformConfigurationOf();
 
         self::assertSame(['json', 'jsonld', 'html'], array_keys($configuration['formats']));
-        self::assertSame(['jsonld', 'jsonopenapi', 'html'], array_keys($configuration['docs_formats']));
         self::assertTrue($configuration['use_symfony_listeners']);
         self::assertSame(['Content-Type', 'Authorization', 'Origin'], $configuration['defaults']['cache_headers']['vary']);
         self::assertSame([
@@ -104,6 +103,16 @@ final class ApiPlatformDefaultsTest extends TestCase
 
         self::assertSame(['json', 'jsonld', 'html', 'csv'], array_keys($configuration['formats']));
         self::assertFalse($configuration['use_symfony_listeners']);
+    }
+
+    #[Test]
+    public function aShopListingItsDocumentationFormatsGetsOnlyThose(): void
+    {
+        $configuration = $this->apiPlatformConfigurationOf([
+            'docs_formats' => ['jsonld' => ['application/ld+json']],
+        ]);
+
+        self::assertSame(['jsonld'], array_keys($configuration['docs_formats']));
     }
 
     /**
