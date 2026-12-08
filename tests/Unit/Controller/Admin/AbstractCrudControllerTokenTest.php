@@ -165,6 +165,15 @@ final class AbstractCrudControllerTokenTest extends TestCase
         self::assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
     }
 
+    public function testADeletionWithTheTokenInTheUrlIsRefused(): void
+    {
+        $request = $this->request(query: ['_token' => self::TOKEN]);
+
+        $response = $this->controller($request)->deleteAction($request, $this->tokenProvider($request), $this->dispatcherExpecting(0), $this->createStub(ParserContext::class));
+
+        self::assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
+    }
+
     private function dispatcherExpecting(int $dispatches): EventDispatcherInterface
     {
         $dispatcher = $this->createMock(EventDispatcherInterface::class);
