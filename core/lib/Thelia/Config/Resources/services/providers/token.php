@@ -32,8 +32,9 @@ return static function (ContainerConfigurator $configurator): void {
     $services->alias('thelia.token_provider', TokenProvider::class);
 
     $parameters->set('thelia.token_id', 'thelia.token_provider');
-    // A token read from the URL leaks through access logs, history and Referer headers. It is
-    // still accepted, with a deprecation, until the back offices send it in the body or a header.
-    $parameters->set('thelia.token.accept_query_string', true);
+    // A token read from the URL leaks through access logs, history and Referer headers: it is
+    // refused. A shop whose modules still put it there sets this to true for the time it updates
+    // them, and the token is then accepted with a deprecation.
+    $parameters->set('thelia.token.accept_query_string', false);
     $parameters->set('thelia.validator.translation_domain', 'validators');
 };
