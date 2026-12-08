@@ -1807,4 +1807,5 @@ return [
     'Days of forecast sales a stock may cover before the overstock report lists it (180 when invalid)' => 'Days of forecast sales a stock may cover before the overstock report lists it (180 when invalid)',
     'Purchase order sent to a supplier' => 'Purchase order sent to a supplier',
     'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}' => 'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}',
+    'Number of products the dashboard lists as running low on stock, from 0 to 100 (5 when invalid)' => 'Number of products the dashboard lists as running low on stock, from 0 to 100 (5 when invalid)',
 ];

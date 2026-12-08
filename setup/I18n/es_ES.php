@@ -1258,4 +1258,5 @@ return [
     'Days of forecast sales a stock may cover before the overstock report lists it (180 when invalid)' => 'Días de ventas previstas que un stock puede cubrir antes de que el informe de sobrestock lo incluya (180 si no es válido)',
     'Purchase order sent to a supplier' => 'Pedido enviado a un proveedor',
     'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}' => 'Pedido {{ supplier_order_ref }} de {{ config("store_name") }}',
+    'Number of products the dashboard lists as running low on stock, from 0 to 100 (5 when invalid)' => 'Número de productos que el panel lista con stock bajo, de 0 a 100 (5 si no es válido)',
 ];

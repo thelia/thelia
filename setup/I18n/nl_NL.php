@@ -521,4 +521,5 @@ return [
     'Days of forecast sales a stock may cover before the overstock report lists it (180 when invalid)' => 'Aantal dagen verwachte verkoop dat een voorraad mag dekken voordat het overvoorraadrapport hem vermeldt (180 indien ongeldig)',
     'Purchase order sent to a supplier' => 'Inkooporder verstuurd naar een leverancier',
     'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}' => 'Inkooporder {{ supplier_order_ref }} van {{ config("store_name") }}',
+    'Number of products the dashboard lists as running low on stock, from 0 to 100 (5 when invalid)' => 'Aantal producten dat het dashboard toont als bijna uitverkocht, van 0 tot 100 (5 bij een ongeldige waarde)',
 ];

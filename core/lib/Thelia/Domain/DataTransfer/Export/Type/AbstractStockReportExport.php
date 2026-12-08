@@ -48,7 +48,7 @@ abstract class AbstractStockReportExport extends ArrayAbstractExport
         $statement->bindValue(':locale', $this->language->getLocale());
 
         if ($withPeriod) {
-            $statement->bindValue(':from', $this->bound('start', '1970-01-01 00:00:00'));
+            $statement->bindValue(':from', $this->bound('start', $this->defaultStart()));
             $statement->bindValue(':to', $this->bound('end', date('Y-m-d').' 23:59:59'));
 
             foreach (array_values(self::SALE_STATUS_CODES) as $index => $code) {
@@ -94,6 +94,14 @@ abstract class AbstractStockReportExport extends ArrayAbstractExport
 
         return 'JOIN `order` o ON o.id = op.order_id AND o.created_at BETWEEN :from AND :to
             JOIN order_status os ON os.id = o.status_id AND os.code IN ('.$placeholders.')';
+    }
+
+    /**
+     * The start of the period of a job that has none.
+     */
+    protected function defaultStart(): string
+    {
+        return '1970-01-01 00:00:00';
     }
 
     private function bound(string $bound, string $default): string

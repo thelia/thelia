@@ -1,0 +1,362 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * This file is part of the Thelia package.
+ * http://www.thelia.net
+ *
+ * (c) OpenStudio <info@thelia.net>
+ *
+ * For the full copyright and license information, please view the LICENSE
+ * file that was distributed with this source code.
+ */
+
+namespace Thelia\Tests\Unit\Domain\DataTransfer\Export;
+
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use Propel\Runtime\Adapter\AdapterInterface;
+use Propel\Runtime\Connection\ConnectionInterface;
+use Propel\Runtime\Connection\ConnectionManagerSingle;
+use Propel\Runtime\Connection\StatementInterface;
+use Propel\Runtime\Propel;
+use Thelia\Core\Translation\Translator;
+use Thelia\Domain\DataTransfer\Exception\DataTransferNoDataFoundException;
+use Thelia\Domain\DataTransfer\Export\AbstractExport;
+use Thelia\Domain\DataTransfer\Export\Type\AbstractStockReportExport;
+use Thelia\Domain\DataTransfer\Export\Type\DormantStockExport;
+use Thelia\Domain\DataTransfer\Export\Type\StockRotationExport;
+use Thelia\Domain\DataTransfer\Export\Type\StockValuationExport;
+use Thelia\Model\Currency;
+use Thelia\Model\Lang;
+use Thelia\Model\OrderStatus;
+
+/**
+ * The stock exports without a database: the connection answers from a fake statement that records
+ * the SQL and the values bound to it.
+ */
+final class StockReportExportsTest extends TestCase
+{
+    private const DATASOURCE = 'unit_stock_reports';
+
+    private const PRICE = 'IF(pse.promo = 1 AND pp.promo_price IS NOT NULL, pp.promo_price, pp.price)';
+
+    private const SALES_JOIN = 'JOIN `order` o ON o.id = op.order_id AND o.created_at BETWEEN :from AND :to
+        JOIN order_status os ON os.id = o.status_id AND os.code IN (:status0, :status1, :status2)';
+
+    private string $previousDatasource;
+
+    private ?Translator $previousTranslator;
+
+    private string $preparedSql = '';
+
+    /** @var list<array{string, mixed}> */
+    private array $bound = [];
+
+    private int $executions = 0;
+
+    protected function setUp(): void
+    {
+        $container = Propel::getServiceContainer();
+        $this->previousDatasource = $container->getDefaultDatasource();
+        $this->previousTranslator = (new \ReflectionProperty(Translator::class, 'instance'))->getValue();
+
+        $container->setAdapter(self::DATASOURCE, $this->createStub(AdapterInterface::class));
+        $container->setDefaultDatasource(self::DATASOURCE);
+        $this->answerWith([['reference' => 'A']]);
+
+        $currency = new Currency();
+        $currency->setId(7);
+        (new \ReflectionProperty(Currency::class, 'defaultCurrency'))->setValue(null, $currency);
+    }
+
+    protected function tearDown(): void
+    {
+        Propel::getServiceContainer()->setDefaultDatasource($this->previousDatasource);
+        (new \ReflectionProperty(Translator::class, 'instance'))->setValue(null, $this->previousTranslator);
+        Currency::resetDefaultCurrencyCache();
+    }
+
+    public function testTheDormantCombinationsAreReadWithTheirSales(): void
+    {
+        $this->read(DormantStockExport::class);
+
+        $price = self::PRICE;
+        $this->assertSql(
+            "SELECT pse.ref AS reference, pi.title AS title, pse.quantity AS quantity, pse.purchase_price AS purchase_price,
+                ROUND($price, 2) AS selling_price,
+                ROUND(pse.quantity * COALESCE(pse.purchase_price, $price, 0), 2) AS value,
+                ROUND(pse.quantity * COALESCE($price, 0), 2) AS selling_value
+            FROM product_sale_elements pse
+            JOIN product p ON p.id = pse.product_id
+            LEFT JOIN product_i18n pi ON pi.id = p.id AND pi.locale = :locale
+            LEFT JOIN product_price pp ON pp.product_sale_elements_id = pse.id AND pp.currency_id = 7
+            WHERE p.virtual = 0 AND NOT EXISTS (
+                SELECT 1 FROM order_product op ".self::SALES_JOIN.'
+                WHERE op.product_sale_elements_ref = pse.ref
+            )
+            ORDER BY pse.quantity DESC, pse.ref',
+        );
+        self::assertSame(1, $this->executions);
+    }
+
+    public function testTheRotationReadsTheSalesOfEveryCombination(): void
+    {
+        $this->read(StockRotationExport::class);
+
+        $this->assertSql(
+            'SELECT pse.ref AS reference, pi.title AS title, pse.quantity AS quantity, COALESCE(s.sold, 0) AS sold,
+                ROUND(COALESCE(s.sold, 0) / NULLIF(pse.quantity + COALESCE(s.sold, 0) / 2, 0), 2) AS rotation
+            FROM product_sale_elements pse
+            JOIN product p ON p.id = pse.product_id
+            LEFT JOIN product_i18n pi ON pi.id = p.id AND pi.locale = :locale
+            LEFT JOIN (
+                SELECT op.product_sale_elements_ref AS ref, SUM(op.quantity) AS sold
+                FROM order_product op '.self::SALES_JOIN.'
+                GROUP BY op.product_sale_elements_ref
+            ) s ON s.ref = pse.ref
+            WHERE p.virtual = 0 AND (s.sold IS NOT NULL OR pse.quantity > 0)
+            ORDER BY rotation ASC, sold DESC, pse.ref',
+        );
+    }
+
+    public function testTheValuationReadsTheStockInHandWithoutAPeriod(): void
+    {
+        $this->read(StockValuationExport::class);
+
+        $price = self::PRICE;
+        $this->assertSql(
+            "SELECT pse.ref AS reference, pi.title AS title, pse.quantity AS quantity, pse.purchase_price AS purchase_price,
+                ROUND($price, 2) AS selling_price,
+                ROUND(pse.quantity * COALESCE(pse.purchase_price, $price, 0), 2) AS value,
+                ROUND(pse.quantity * COALESCE($price, 0), 2) AS selling_value
+            FROM product_sale_elements pse
+            JOIN product p ON p.id = pse.product_id
+            LEFT JOIN product_i18n pi ON pi.id = p.id AND pi.locale = :locale
+            LEFT JOIN product_price pp ON pp.product_sale_elements_id = pse.id AND pp.currency_id = 7
+            WHERE p.virtual = 0 AND pse.quantity > 0
+            ORDER BY pse.quantity * COALESCE(pse.purchase_price, $price, 0) DESC, pse.ref",
+        );
+        self::assertSame([[':locale', 'fr_FR']], $this->bound, 'A period is bound only for a period report.');
+    }
+
+    public function testAPeriodReportBindsTheLocaleThePeriodAndTheSaleStatuses(): void
+    {
+        $this->read(StockRotationExport::class, ['start' => new \DateTime('2024-01-02 03:04:05'), 'end' => new \DateTimeImmutable('2024-02-03 04:05:06')]);
+
+        self::assertSame([
+            [':locale', 'fr_FR'],
+            [':from', '2024-01-02 03:04:05'],
+            [':to', '2024-02-03 04:05:06'],
+            [':status0', OrderStatus::CODE_PAID],
+            [':status1', OrderStatus::CODE_PROCESSING],
+            [':status2', OrderStatus::CODE_SENT],
+        ], $this->bound);
+    }
+
+    public function testAJobWithoutAPeriodGoesFromTheFirstOrderUntilTheEndOfToday(): void
+    {
+        $this->read(StockRotationExport::class);
+
+        self::assertSame('1970-01-01 00:00:00', $this->bound[1][1]);
+        self::assertSame(date('Y-m-d').' 23:59:59', $this->bound[2][1]);
+    }
+
+    public function testABoundThatIsNotADateKeepsItsDefault(): void
+    {
+        $this->read(StockRotationExport::class, ['start' => '2024-01-02', 'end' => null]);
+        self::assertSame('1970-01-01 00:00:00', $this->bound[1][1]);
+        self::assertSame(date('Y-m-d').' 23:59:59', $this->bound[2][1]);
+
+        $this->read(StockRotationExport::class, ['end' => new \DateTime('2024-02-03 04:05:06')]);
+        self::assertSame('1970-01-01 00:00:00', $this->bound[1][1]);
+        self::assertSame('2024-02-03 04:05:06', $this->bound[2][1]);
+
+        $this->read(StockRotationExport::class, ['start' => new \DateTime('2024-01-02 03:04:05')]);
+        self::assertSame('2024-01-02 03:04:05', $this->bound[1][1]);
+        self::assertSame(date('Y-m-d').' 23:59:59', $this->bound[2][1]);
+    }
+
+    public function testTheDormantPeriodDefaultsToTheLastHundredAndEightyDays(): void
+    {
+        $before = (new \DateTimeImmutable('-180 days'))->getTimestamp();
+        $this->read(DormantStockExport::class);
+        $after = (new \DateTimeImmutable('-180 days'))->getTimestamp();
+
+        self::assertMatchesRegularExpression('/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/', $this->bound[1][1]);
+        self::assertGreaterThanOrEqual($before, strtotime($this->bound[1][1]));
+        self::assertLessThanOrEqual($after, strtotime($this->bound[1][1]));
+    }
+
+    public function testTheDaysOfTheScreenReplaceThePeriodOfTheJob(): void
+    {
+        foreach ([1, 30, DormantStockExport::DAYS_MAX] as $days) {
+            $export = new DormantStockExport();
+            $before = new \DateTimeImmutable();
+            $export->filterWith([DormantStockExport::FILTER_DAYS => (string) $days]);
+            $after = new \DateTimeImmutable();
+
+            $range = $export->getRangeDate();
+            self::assertIsArray($range);
+            self::assertSame(['start', 'end'], array_keys($range));
+            self::assertGreaterThanOrEqual($before, $range['end']);
+            self::assertLessThanOrEqual($after, $range['end']);
+            self::assertEquals($range['end']->modify('-'.$days.' days'), $range['start']);
+        }
+    }
+
+    public function testTheDaysOfTheScreenAreReadAsAnInteger(): void
+    {
+        $export = new DormantStockExport();
+        $export->filterWith([DormantStockExport::FILTER_DAYS => '30 days']);
+
+        $range = $export->getRangeDate();
+        self::assertIsArray($range);
+        self::assertEquals($range['end']->modify('-30 days'), $range['start']);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function filtersThatLeaveThePeriodAlone(): iterable
+    {
+        yield 'no filter' => [[]];
+        yield 'zero' => [[DormantStockExport::FILTER_DAYS => '0']];
+        yield 'negative' => [[DormantStockExport::FILTER_DAYS => '-5']];
+        yield 'over the maximum' => [[DormantStockExport::FILTER_DAYS => (string) (DormantStockExport::DAYS_MAX + 1)]];
+        yield 'not a number' => [[DormantStockExport::FILTER_DAYS => 'abc']];
+    }
+
+    /**
+     * @param array<string, mixed> $filters
+     */
+    #[DataProvider('filtersThatLeaveThePeriodAlone')]
+    public function testAFilterOutOfRangeLeavesThePeriodOfTheJob(array $filters): void
+    {
+        $export = new DormantStockExport();
+        $export->filterWith($filters);
+
+        self::assertNull($export->getRangeDate());
+
+        $kept = ['start' => new \DateTime('2024-01-02')];
+        $export->setRangeDate($kept);
+        $export->filterWith($filters);
+        self::assertSame($kept, $export->getRangeDate());
+    }
+
+    public function testAmountsAreWrittenAsNumbersWithTwoDecimalsAtMost(): void
+    {
+        $this->answerWith([[
+            'reference' => 'SKU',
+            'quantity' => '3',
+            'purchase_price' => '12.3456',
+            'selling_price' => '1.239',
+            'value' => '-0.001',
+            'selling_value' => '7',
+            'rotation' => '0.5',
+            'sold' => '4',
+        ]]);
+
+        $rows = $this->read(StockRotationExport::class);
+
+        self::assertSame(12.35, $rows[0]['purchase_price']);
+        self::assertSame(1.24, $rows[0]['selling_price']);
+        self::assertSame('0', (string) $rows[0]['value'], 'A negative zero is written as zero.');
+        self::assertSame(7.0, $rows[0]['selling_value']);
+        self::assertSame(0.5, $rows[0]['rotation']);
+        self::assertSame('SKU', $rows[0]['reference']);
+        self::assertSame('3', $rows[0]['quantity']);
+        self::assertSame('4', $rows[0]['sold']);
+    }
+
+    public function testAnEmptyAmountStaysEmpty(): void
+    {
+        $this->answerWith([['reference' => 'SKU', 'purchase_price' => null]]);
+
+        self::assertNull($this->read(StockValuationExport::class)[0]['purchase_price']);
+    }
+
+    public function testNoRowIsNoExport(): void
+    {
+        $this->answerWith([]);
+        $translator = $this->createMock(Translator::class);
+        $translator->expects(self::once())->method('trans')->with('No data found for your export.')->willReturn('Rien à exporter.');
+        (new \ReflectionProperty(Translator::class, 'instance'))->setValue(null, $translator);
+
+        $this->expectException(DataTransferNoDataFoundException::class);
+        $this->expectExceptionMessage('Rien à exporter.');
+
+        $this->read(StockValuationExport::class);
+    }
+
+    public function testAFormulaInTheReferenceOrTheTitleIsNeutralizedAndNothingElse(): void
+    {
+        $row = (new StockValuationExport())->beforeSerialize([
+            'reference' => '=CMD()',
+            'title' => '+SUM(A1)',
+            'quantity' => '=1+1',
+            'created' => new \DateTime('2024-01-02 03:04:05'),
+        ]);
+
+        self::assertSame("'=CMD()", $row['reference']);
+        self::assertSame("'+SUM(A1)", $row['title']);
+        self::assertSame('=1+1', $row['quantity']);
+        self::assertSame('2024-01-02 03:04:05', $row['created'], 'The parent still formats the dates.');
+    }
+
+    /**
+     * @param array{start?: mixed, end?: mixed}|null $period
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function read(string $exportClass, ?array $period = null): array
+    {
+        $this->bound = [];
+        $export = new $exportClass();
+        \assert($export instanceof AbstractStockReportExport);
+        $language = new Lang();
+        $language->setLocale('fr_FR');
+        (new \ReflectionProperty(AbstractExport::class, 'language'))->setValue($export, $language);
+        $export->setRangeDate($period);
+
+        return (new \ReflectionMethod($export, 'getData'))->invoke($export);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows
+     */
+    private function answerWith(array $rows): void
+    {
+        $statement = $this->createMock(StatementInterface::class);
+        $statement->method('bindValue')->willReturnCallback(function (mixed $name, mixed $value): bool {
+            $this->bound[] = [$name, $value];
+
+            return true;
+        });
+        $statement->method('execute')->willReturnCallback(function (): bool {
+            ++$this->executions;
+
+            return true;
+        });
+        $statement->method('fetchAll')->with(\PDO::FETCH_ASSOC)->willReturn($rows);
+
+        $connection = $this->createStub(ConnectionInterface::class);
+        $connection->method('prepare')->willReturnCallback(function (string $sql) use ($statement): StatementInterface {
+            $this->preparedSql = $sql;
+
+            return $statement;
+        });
+
+        $manager = new ConnectionManagerSingle(self::DATASOURCE);
+        $manager->setConnection($connection);
+        Propel::getServiceContainer()->setConnectionManager($manager);
+    }
+
+    private function assertSql(string $expected): void
+    {
+        $collapse = static fn (string $sql): string => trim((string) preg_replace('/\s+/', ' ', $sql));
+
+        self::assertSame($collapse($expected), $collapse($this->preparedSql));
+    }
+}
