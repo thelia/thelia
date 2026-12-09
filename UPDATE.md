@@ -144,6 +144,17 @@ One task is new: `order:unpaid-followup`, every hour. It does nothing until the 
 
 Before setting a schedule, list the payment modules paid days later as a matter of course (bank transfer, cheque) in `unpaid_order_followup_excluded_payment_modules`, then run `php Thelia order:unpaid-followup --dry-run`: the old unpaid orders of a shop are due their last step at once, a cancellation included.
 
+One task is new: `order-return:expire-unanswered`, once a day. It expires the return requests the merchant left unanswered longer than the `order_return_unanswered_request_days` setting (30 days by default, counted from the last change of the request; 0 turns the rule off), so their quantity can be returned again. Each expired request sends the status e-mail to the customer.
+
+- If a worker consumes the Thelia scheduler (`messenger:consume scheduler_thelia`), there is nothing to do: it runs at 3:45 (`THELIA_SCHEDULE_ORDER_RETURN_EXPIRY`).
+- If the shop runs its tasks from a crontab, add one line. Use one mode or the other, never both.
+
+```
+45 3 * * * php /path/to/shop/Thelia order-return:expire-unanswered
+```
+
+Before the first run, `php Thelia order-return:expire-unanswered --dry-run` lists the requests it would expire: a shop with old requests nobody answered sends that many e-mails at once.
+
 ### Moving from 3.3.x to 3.4.0
 
 Follow the steps above: `composer update`, `php local/setup/update.php`, then `php Thelia module:refresh`. The sections below cover what an operator has to plan or do; the other changes are in `CHANGELOG.md`, and developers read `UPGRADE-3.4.md` for the breaking changes.

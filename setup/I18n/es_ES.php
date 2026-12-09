@@ -1232,6 +1232,7 @@ return [
     'How buyers ask for quotes: disabled (no quote), alongside (a quote or an immediate order) or only (an order only through a quote)' => 'Cómo piden presupuesto los compradores: disabled (sin presupuesto), alongside (un presupuesto o un pedido inmediato) o only (pedido solo mediante un presupuesto)',
     'Days a quote stays valid after it is sent (30 when invalid)' => 'Días de validez de un presupuesto tras su envío (30 si no es válido)',
     'Format of the reference of a quote, a printf pattern for its sequence number (QUO%08d when invalid)' => 'Formato de la referencia de un presupuesto, un patrón printf para su número de secuencia (QUO%08d si no es válido)',
+    'Days a return request waits for an answer of the merchant before it expires by itself, counted from its last change (0 = never)' => 'Días que una solicitud de devolución espera la respuesta del comerciante antes de caducar por sí sola, contados desde su último cambio (0 = nunca)',
     'Message sent to the shop managers when a buyer asks for a quote' => 'Mensaje enviado a los gestores de la tienda cuando un comprador pide un presupuesto',
     'New quote request {{ quote_ref }} on {{ config("store_name") }}' => 'Nueva solicitud de presupuesto {{ quote_ref }} en {{ config("store_name") }}',
     'Message sent to the customer when the shop sends a quote' => 'Mensaje enviado al cliente cuando la tienda le envía un presupuesto',

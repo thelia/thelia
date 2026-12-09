@@ -47,6 +47,7 @@ return static function (ContainerConfigurator $container): void {
         // The installments of the subscriptions are billed every fifteen minutes.
         // The unpaid orders are followed up every hour, their steps being counted in
         // hours; nothing is sent while the follow-up schedule of the shop is empty.
+        // The return requests left unanswered expire once a day, after the purge.
         ->set('env(THELIA_SCHEDULE_SALE_CHECK)', '* * * * *')
         ->set('env(THELIA_SCHEDULE_MAINTENANCE_PURGE)', '30 3 * * *')
         ->set('env(THELIA_SCHEDULE_FAILED_JOBS_PURGE)', '0 4 * * *')
@@ -55,5 +56,6 @@ return static function (ContainerConfigurator $container): void {
         ->set('env(THELIA_SCHEDULE_STOCK_RESERVATION_PURGE)', '*/10 * * * *')
         ->set('env(THELIA_SCHEDULE_REPORT_MAILS)', '*/15 * * * *')
         ->set('env(THELIA_SCHEDULE_SUBSCRIPTION_BILLING)', '*/15 * * * *')
-        ->set('env(THELIA_SCHEDULE_ORDER_UNPAID_FOLLOWUP)', '20 * * * *');
+        ->set('env(THELIA_SCHEDULE_ORDER_UNPAID_FOLLOWUP)', '20 * * * *')
+        ->set('env(THELIA_SCHEDULE_ORDER_RETURN_EXPIRY)', '45 3 * * *');
 };
