@@ -325,6 +325,22 @@ final class OrderReturnActionTest extends ActionIntegrationTestCase
     }
 
     /**
+     * A request that expires unanswered and a parcel that never came both end expired: the
+     * mail tells them apart by the status the return left.
+     */
+    public function testTheExpiryMailOfAnUnansweredRequestCarriesTheStatusItLeft(): void
+    {
+        [$return] = $this->returnInStatus(OrderReturnStatus::CODE_REQUESTED);
+
+        $this->recordedTransition($return, OrderReturnStatus::CODE_EXPIRED);
+
+        $sent = $this->mailer->parametersOfMessagesSent('order_return_status_changed');
+        self::assertCount(1, $sent);
+        self::assertSame(OrderReturnStatus::CODE_EXPIRED, $sent[0]['status_code']);
+        self::assertSame(OrderReturnStatus::CODE_REQUESTED, $sent[0]['previous_status_code']);
+    }
+
+    /**
      * Opening and receiving go through their own events, and each owes the customer one
      * mail, no more: the mail is sent by a listener of its own, behind the one that does
      * the work, on the same event.

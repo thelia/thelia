@@ -495,6 +495,7 @@ return [
     'How buyers ask for quotes: disabled (no quote), alongside (a quote or an immediate order) or only (an order only through a quote)' => 'Hoe kopers een offerte aanvragen: disabled (geen offertes), alongside (een offerte of een directe bestelling) of only (bestellen alleen via een offerte)',
     'Days a quote stays valid after it is sent (30 when invalid)' => 'Dagen dat een offerte geldig blijft na verzending (30 indien ongeldig)',
     'Format of the reference of a quote, a printf pattern for its sequence number (QUO%08d when invalid)' => 'Formaat van de referentie van een offerte, een printf-patroon voor het volgnummer (QUO%08d indien ongeldig)',
+    'Days a return request waits for an answer of the merchant before it expires by itself, counted from its last change (0 = never)' => 'Dagen dat een retourverzoek op het antwoord van de handelaar wacht voordat het vanzelf verloopt, geteld vanaf de laatste wijziging (0 = nooit)',
     'Message sent to the shop managers when a buyer asks for a quote' => 'Bericht aan de winkelbeheerders wanneer een koper een offerte aanvraagt',
     'New quote request {{ quote_ref }} on {{ config("store_name") }}' => 'Nieuwe offerteaanvraag {{ quote_ref }} bij {{ config("store_name") }}',
     'Message sent to the customer when the shop sends a quote' => 'Bericht aan de klant wanneer de winkel een offerte verstuurt',
