@@ -36,6 +36,7 @@ final class OrderReturnStateMachineTest extends TestCase
         yield 'requested to accepted' => [OrderReturnStatus::CODE_REQUESTED, OrderReturnStatus::CODE_ACCEPTED];
         yield 'requested to refused' => [OrderReturnStatus::CODE_REQUESTED, OrderReturnStatus::CODE_REFUSED];
         yield 'requested to info awaited' => [OrderReturnStatus::CODE_REQUESTED, OrderReturnStatus::CODE_INFO_AWAITED];
+        yield 'requested to expired, never answered' => [OrderReturnStatus::CODE_REQUESTED, OrderReturnStatus::CODE_EXPIRED];
         yield 'info awaited back to requested' => [OrderReturnStatus::CODE_INFO_AWAITED, OrderReturnStatus::CODE_REQUESTED];
         yield 'accepted to received' => [OrderReturnStatus::CODE_ACCEPTED, OrderReturnStatus::CODE_RECEIVED];
         yield 'accepted to expired' => [OrderReturnStatus::CODE_ACCEPTED, OrderReturnStatus::CODE_EXPIRED];

@@ -69,6 +69,8 @@ final readonly class TheliaSchedule implements ScheduleProviderInterface
         private string $reportMails,
         #[Autowire(env: 'THELIA_SCHEDULE_SUBSCRIPTION_BILLING')]
         private string $subscriptionBilling = '',
+        #[Autowire(env: 'THELIA_SCHEDULE_ORDER_RETURN_EXPIRY')]
+        private string $orderReturnExpiry = '',
     ) {
     }
 
@@ -102,6 +104,7 @@ final readonly class TheliaSchedule implements ScheduleProviderInterface
             [$this->stockReservationPurge, 'stock:reservation:purge'],
             [$this->reportMails, 'report:send-due'],
             [$this->subscriptionBilling, 'subscription:bill-due'],
+            [$this->orderReturnExpiry, 'order-return:expire-unanswered'],
         ];
     }
 }

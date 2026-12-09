@@ -1649,6 +1649,7 @@ return [
     'How buyers ask for quotes: disabled (no quote), alongside (a quote or an immediate order) or only (an order only through a quote)' => 'Comment les acheteurs demandent un devis : disabled (aucun devis), alongside (un devis ou une commande immédiate) ou only (commande uniquement par un devis)',
     'Days a quote stays valid after it is sent (30 when invalid)' => 'Jours de validité d\'un devis après son envoi (30 si invalide)',
     'Format of the reference of a quote, a printf pattern for its sequence number (QUO%08d when invalid)' => 'Format de la référence d\'un devis, un motif printf pour son numéro de séquence (QUO%08d si invalide)',
+    'Days a return request waits for an answer of the merchant before it expires by itself, counted from its last change (0 = never)' => 'Jours pendant lesquels une demande de retour attend la réponse du marchand avant d\'expirer d\'elle-même, comptés depuis sa dernière modification (0 = jamais)',
     'Message sent to the shop managers when a buyer asks for a quote' => 'Message envoyé aux gestionnaires de la boutique quand un acheteur demande un devis',
     'New quote request {{ quote_ref }} on {{ config("store_name") }}' => 'Nouvelle demande de devis {{ quote_ref }} sur {{ config("store_name") }}',
     'Message sent to the customer when the shop sends a quote' => 'Message envoyé au client quand la boutique lui envoie un devis',

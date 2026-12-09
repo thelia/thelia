@@ -1607,6 +1607,7 @@ return [
     'How buyers ask for quotes: disabled (no quote), alongside (a quote or an immediate order) or only (an order only through a quote)' => 'Как покупатели запрашивают коммерческое предложение: disabled (без предложений), alongside (предложение или немедленный заказ) или only (заказ только через предложение)',
     'Days a quote stays valid after it is sent (30 when invalid)' => 'Срок действия коммерческого предложения после отправки в днях (30, если значение недопустимо)',
     'Format of the reference of a quote, a printf pattern for its sequence number (QUO%08d when invalid)' => 'Формат номера коммерческого предложения, шаблон printf для порядкового номера (QUO%08d, если значение недопустимо)',
+    'Days a return request waits for an answer of the merchant before it expires by itself, counted from its last change (0 = never)' => 'Сколько дней запрос на возврат ждёт ответа продавца, прежде чем истечь сам, считая с последнего изменения (0 = никогда)',
     'Message sent to the shop managers when a buyer asks for a quote' => 'Сообщение, отправляемое менеджерам магазина, когда покупатель запрашивает коммерческое предложение',
     'New quote request {{ quote_ref }} on {{ config("store_name") }}' => 'Новый запрос коммерческого предложения {{ quote_ref }} в {{ config("store_name") }}',
     'Message sent to the customer when the shop sends a quote' => 'Сообщение, отправляемое клиенту, когда магазин присылает коммерческое предложение',

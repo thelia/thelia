@@ -1369,4 +1369,27 @@ INNER JOIN `resource` AS `translations_resource`
     ON `translations_resource`.`code` = 'admin.configuration.translations'
 WHERE (`language_access`.`access` & 2) = 2;
 
+-- ---------------------------------------------------------------------
+-- Unanswered return requests
+--
+-- A return request the merchant never answers expires by itself after this
+-- many days, counted from its last change, and frees its quantity
+-- (order-return:expire-unanswered). 0 leaves every request open.
+-- ---------------------------------------------------------------------
+
+INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`, `updated_at`) VALUES
+    ('order_return_unanswered_request_days', '30', 0, 0, NOW(), NOW());
+
+SET @unanswered_request_days_config_id := (SELECT `id` FROM `config` WHERE `name` = 'order_return_unanswered_request_days');
+
+INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`) VALUES
+    (@unanswered_request_days_config_id, 'cs_CZ', NULL, NULL, NULL, NULL),
+    (@unanswered_request_days_config_id, 'de_DE', 'Tage, die eine Rücksendeanfrage auf die Antwort des Händlers wartet, bevor sie von selbst abläuft, gezählt ab ihrer letzten Änderung (0 = nie)', NULL, NULL, NULL),
+    (@unanswered_request_days_config_id, 'en_US', 'Days a return request waits for an answer of the merchant before it expires by itself, counted from its last change (0 = never)', NULL, NULL, NULL),
+    (@unanswered_request_days_config_id, 'es_ES', 'Días que una solicitud de devolución espera la respuesta del comerciante antes de caducar por sí sola, contados desde su último cambio (0 = nunca)', NULL, NULL, NULL),
+    (@unanswered_request_days_config_id, 'fr_FR', 'Jours pendant lesquels une demande de retour attend la réponse du marchand avant d''expirer d''elle-même, comptés depuis sa dernière modification (0 = jamais)', NULL, NULL, NULL),
+    (@unanswered_request_days_config_id, 'it_IT', 'Giorni in cui una richiesta di reso attende la risposta del commerciante prima di scadere da sola, contati dalla sua ultima modifica (0 = mai)', NULL, NULL, NULL),
+    (@unanswered_request_days_config_id, 'nl_NL', 'Dagen dat een retourverzoek op het antwoord van de handelaar wacht voordat het vanzelf verloopt, geteld vanaf de laatste wijziging (0 = nooit)', NULL, NULL, NULL),
+    (@unanswered_request_days_config_id, 'ru_RU', 'Сколько дней запрос на возврат ждёт ответа продавца, прежде чем истечь сам, считая с последнего изменения (0 = никогда)', NULL, NULL, NULL);
+
 SET FOREIGN_KEY_CHECKS = 1;

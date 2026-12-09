@@ -45,6 +45,7 @@ return static function (ContainerConfigurator $container): void {
         // a date is honoured within the minute. The expired stock reservations are
         // cleared every ten minutes: housekeeping, an expired one is never counted.
         // The installments of the subscriptions are billed every fifteen minutes.
+        // The return requests left unanswered expire once a day, after the purge.
         ->set('env(THELIA_SCHEDULE_SALE_CHECK)', '* * * * *')
         ->set('env(THELIA_SCHEDULE_MAINTENANCE_PURGE)', '30 3 * * *')
         ->set('env(THELIA_SCHEDULE_FAILED_JOBS_PURGE)', '0 4 * * *')
@@ -52,5 +53,6 @@ return static function (ContainerConfigurator $container): void {
         ->set('env(THELIA_SCHEDULE_CONTENT_PUBLICATION)', '* * * * *')
         ->set('env(THELIA_SCHEDULE_STOCK_RESERVATION_PURGE)', '*/10 * * * *')
         ->set('env(THELIA_SCHEDULE_REPORT_MAILS)', '*/15 * * * *')
-        ->set('env(THELIA_SCHEDULE_SUBSCRIPTION_BILLING)', '*/15 * * * *');
+        ->set('env(THELIA_SCHEDULE_SUBSCRIPTION_BILLING)', '*/15 * * * *')
+        ->set('env(THELIA_SCHEDULE_ORDER_RETURN_EXPIRY)', '45 3 * * *');
 };

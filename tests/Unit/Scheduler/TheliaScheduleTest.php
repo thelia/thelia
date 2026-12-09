@@ -59,6 +59,13 @@ final class TheliaScheduleTest extends TestCase
         self::assertSame(['subscription:bill-due' => '*/15 * * * *'], self::commands($schedule->getRecurringMessages()));
     }
 
+    public function testTheUnansweredReturnRequestsExpireWhenTheirExpressionSays(): void
+    {
+        $schedule = $this->schedule(saleCheck: '', maintenancePurge: '', failedJobsPurge: '', currencyRates: '', contentPublication: '', orderReturnExpiry: '45 3 * * *');
+
+        self::assertSame(['order-return:expire-unanswered' => '45 3 * * *'], self::commands($schedule->getRecurringMessages()));
+    }
+
     public function testAnEmptyExpressionLeavesTheTaskOut(): void
     {
         $schedule = $this->schedule(saleCheck: '  ', maintenancePurge: '', failedJobsPurge: '', currencyRates: '', contentPublication: '');
@@ -95,9 +102,9 @@ final class TheliaScheduleTest extends TestCase
         self::assertTrue($schedule->shouldProcessOnlyLastMissedRun());
     }
 
-    private function schedule(string $saleCheck, string $maintenancePurge, string $failedJobsPurge, string $currencyRates, string $contentPublication, string $stockReservationPurge = '', string $reportMails = '', string $subscriptionBilling = ''): \Symfony\Component\Scheduler\Schedule
+    private function schedule(string $saleCheck, string $maintenancePurge, string $failedJobsPurge, string $currencyRates, string $contentPublication, string $stockReservationPurge = '', string $reportMails = '', string $subscriptionBilling = '', string $orderReturnExpiry = ''): \Symfony\Component\Scheduler\Schedule
     {
-        return (new TheliaSchedule(new ArrayAdapter(), new LockFactory(new InMemoryStore()), $saleCheck, $maintenancePurge, $failedJobsPurge, $currencyRates, $contentPublication, $stockReservationPurge, $reportMails, $subscriptionBilling))->getSchedule();
+        return (new TheliaSchedule(new ArrayAdapter(), new LockFactory(new InMemoryStore()), $saleCheck, $maintenancePurge, $failedJobsPurge, $currencyRates, $contentPublication, $stockReservationPurge, $reportMails, $subscriptionBilling, $orderReturnExpiry))->getSchedule();
     }
 
     /**
