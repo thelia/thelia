@@ -1,0 +1,273 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * This file is part of the Thelia package.
+ * http://www.thelia.net
+ *
+ * (c) OpenStudio <info@thelia.net>
+ *
+ * For the full copyright and license information, please view the LICENSE
+ * file that was distributed with this source code.
+ */
+
+namespace Thelia\Domain\Order\UnpaidFollowup;
+
+use Propel\Runtime\ActiveQuery\Criteria;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Thelia\Domain\Order\Enum\OrderHistoryEventType;
+use Thelia\Domain\Order\Service\OrderHistoryRecorder;
+use Thelia\Log\Tlog;
+use Thelia\Mailer\Exception\EmailNotSentException;
+use Thelia\Mailer\MailerFactory;
+use Thelia\Model\Order;
+use Thelia\Model\OrderHistoryQuery;
+use Thelia\Model\OrderQuery;
+use Thelia\Model\OrderStatus;
+use Thelia\Model\OrderStatusQuery;
+
+/**
+ * Applies the follow-up schedule to the unpaid orders: reminds their customer, then cancels
+ * them if the merchant asked for it.
+ *
+ * An order is unpaid when its status stands for `not_paid`, custom equivalents included.
+ * Each step applied is written in the order history (`unpaid_followup`, with the delay of
+ * the step), and that line is what keeps a step from being applied twice, however often the
+ * follow-up runs. A reminder is written only once the e-mail has left, so one that failed is
+ * tried again on the next run.
+ *
+ * The logic of a step lives here, callable on its own, so that a message handler can take
+ * over from the command the day the work goes through a queue.
+ */
+final readonly class UnpaidOrderFollowup
+{
+    private const int CANDIDATES_PER_READ = 500;
+
+    public function __construct(
+        private UnpaidFollowupSettings $settings,
+        private UnpaidOrderPaymentLinkGenerator $paymentLinkGenerator,
+        private OrderHistoryRecorder $orderHistoryRecorder,
+        private MailerFactory $mailer,
+        private EventDispatcherInterface $dispatcher,
+    ) {
+    }
+
+    /**
+     * The orders that are due a step now, oldest id first, at most $limit of them.
+     *
+     * @return list<DueUnpaidFollowup>
+     */
+    public function dueFollowups(\DateTimeImmutable $now, int $limit): array
+    {
+        $schedule = $this->settings->schedule();
+        $notPaidStatusIds = $this->notPaidStatusIds();
+        $firstDelay = $schedule->firstDelayHours();
+
+        if (null === $firstDelay || [] === $notPaidStatusIds || $limit <= 0) {
+            return [];
+        }
+
+        $excludedModuleIds = $this->settings->excludedPaymentModuleIds();
+        $due = [];
+        $afterId = 0;
+
+        // Read in slices: the orders already followed up to their last step stay unpaid and
+        // keep matching, and they must not hide the ones further down that are due.
+        do {
+            $candidates = $this->candidates($now->modify(\sprintf('-%d hours', $firstDelay)), $notPaidStatusIds, $excludedModuleIds, $afterId);
+            $lastApplied = $this->lastAppliedDelays(array_keys($candidates));
+
+            foreach ($candidates as $orderId => $createdAt) {
+                $afterId = $orderId;
+                $step = $schedule->stepDue($this->ageInHours($createdAt, $now), $lastApplied[$orderId] ?? null);
+
+                if (null !== $step) {
+                    $due[] = new DueUnpaidFollowup($orderId, $step);
+                }
+
+                if (\count($due) >= $limit) {
+                    return $due;
+                }
+            }
+        } while (\count($candidates) === self::CANDIDATES_PER_READ);
+
+        return $due;
+    }
+
+    /**
+     * Applies one step to one order, read again first: an order paid or cancelled since it
+     * was found due is left alone.
+     */
+    public function apply(DueUnpaidFollowup $followup): UnpaidFollowupOutcome
+    {
+        $order = OrderQuery::create()->findPk($followup->orderId);
+
+        if (null === $order || !$this->isUnpaid($order) || $this->wasApplied($followup)) {
+            return UnpaidFollowupOutcome::SKIPPED;
+        }
+
+        return $followup->step->isCancellation()
+            ? $this->cancel($order, $followup->step)
+            : $this->remind($order, $followup->step);
+    }
+
+    private function remind(Order $order, UnpaidFollowupStep $step): UnpaidFollowupOutcome
+    {
+        try {
+            $this->mailer->sendEmailToCustomerOrFail((string) $step->messageCode, $order->getCustomer(), [
+                'order_id' => (int) $order->getId(),
+                'order_ref' => $order->getRef(),
+                'payment_url' => $this->paymentLinkGenerator->generate($order),
+                'followup_delay_hours' => $step->delayHours,
+            ]);
+        } catch (EmailNotSentException) {
+            // Logged where it was raised; nothing is written, so the next run tries again.
+            return UnpaidFollowupOutcome::FAILED;
+        }
+
+        $this->record($order, $step);
+
+        return UnpaidFollowupOutcome::REMINDED;
+    }
+
+    private function cancel(Order $order, UnpaidFollowupStep $step): UnpaidFollowupOutcome
+    {
+        try {
+            // Through the status flow, like a cancellation made by hand: the stock and the
+            // coupons are given back by its listeners. A refused transition, or a listener
+            // that throws, undoes the change of this order only: the run goes on.
+            $order->setCancelled($this->dispatcher);
+        } catch (\Throwable $exception) {
+            Tlog::getInstance()->error(\sprintf('The unpaid order %s could not be cancelled: %s', $order->getRef(), $exception->getMessage()));
+
+            return UnpaidFollowupOutcome::FAILED;
+        }
+
+        $order->reload();
+
+        if (!$order->getOrderStatus()->hasStatusHelper(OrderStatus::CODE_CANCELED)) {
+            return UnpaidFollowupOutcome::FAILED;
+        }
+
+        $this->record($order, $step);
+
+        return UnpaidFollowupOutcome::CANCELLED;
+    }
+
+    private function record(Order $order, UnpaidFollowupStep $step): void
+    {
+        $this->orderHistoryRecorder->record(
+            (int) $order->getId(),
+            OrderHistoryEventType::UNPAID_FOLLOWUP->value,
+            array_filter([
+                'step' => $step->kind->value,
+                'delay_hours' => $step->delayHours,
+                'message_code' => $step->messageCode,
+            ], static fn (mixed $value): bool => null !== $value),
+        );
+    }
+
+    private function isUnpaid(Order $order): bool
+    {
+        return $order->getOrderStatus()->hasStatusHelper(OrderStatus::CODE_NOT_PAID);
+    }
+
+    private function wasApplied(DueUnpaidFollowup $followup): bool
+    {
+        $lastApplied = $this->lastAppliedDelays([$followup->orderId])[$followup->orderId] ?? null;
+
+        return null !== $lastApplied && $lastApplied >= $followup->step->delayHours;
+    }
+
+    /**
+     * @param list<int> $notPaidStatusIds
+     * @param list<int> $excludedModuleIds
+     *
+     * @return array<int, string> creation date by order id
+     */
+    private function candidates(\DateTimeImmutable $createdBefore, array $notPaidStatusIds, array $excludedModuleIds, int $afterId): array
+    {
+        $query = OrderQuery::create()
+            ->filterByStatusId($notPaidStatusIds, Criteria::IN)
+            ->filterByCreatedAt($createdBefore, Criteria::LESS_EQUAL)
+            ->filterById($afterId, Criteria::GREATER_THAN);
+
+        if ([] !== $excludedModuleIds) {
+            $query->filterByPaymentModuleId($excludedModuleIds, Criteria::NOT_IN);
+        }
+
+        /** @var list<array{Id: int|string, CreatedAt: string}> $rows */
+        $rows = $query
+            ->orderById()
+            ->limit(self::CANDIDATES_PER_READ)
+            ->select(['Id', 'CreatedAt'])
+            ->find()
+            ->getData();
+
+        $candidates = [];
+
+        foreach ($rows as $row) {
+            $candidates[(int) $row['Id']] = $row['CreatedAt'];
+        }
+
+        return $candidates;
+    }
+
+    /**
+     * The delay of the last step applied to each order, in one read.
+     *
+     * @param list<int> $orderIds
+     *
+     * @return array<int, int>
+     */
+    private function lastAppliedDelays(array $orderIds): array
+    {
+        if ([] === $orderIds) {
+            return [];
+        }
+
+        /** @var list<array{OrderId: int|string, Payload: ?string}> $rows */
+        $rows = OrderHistoryQuery::create()
+            ->filterByOrderId($orderIds, Criteria::IN)
+            ->filterByEventType(OrderHistoryEventType::UNPAID_FOLLOWUP->value)
+            ->select(['OrderId', 'Payload'])
+            ->find()
+            ->getData();
+
+        $delays = [];
+
+        foreach ($rows as $row) {
+            $payload = json_decode((string) $row['Payload'], true);
+            $delay = \is_array($payload) && \is_int($payload['delay_hours'] ?? null) ? $payload['delay_hours'] : null;
+            $orderId = (int) $row['OrderId'];
+
+            if (null !== $delay && $delay > ($delays[$orderId] ?? 0)) {
+                $delays[$orderId] = $delay;
+            }
+        }
+
+        return $delays;
+    }
+
+    /**
+     * @return list<int> the statuses that stand for an unpaid order, custom equivalents included
+     */
+    private function notPaidStatusIds(): array
+    {
+        $ids = [];
+
+        foreach (OrderStatusQuery::create()->find() as $status) {
+            if ($status->hasStatusHelper(OrderStatus::CODE_NOT_PAID)) {
+                $ids[] = (int) $status->getId();
+            }
+        }
+
+        return $ids;
+    }
+
+    private function ageInHours(string $createdAt, \DateTimeImmutable $now): int
+    {
+        return intdiv($now->getTimestamp() - (new \DateTimeImmutable($createdAt))->getTimestamp(), 3600);
+    }
+}

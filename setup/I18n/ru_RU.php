@@ -1617,4 +1617,8 @@ return [
     'Quote {{ quote_ref }} accepted on {{ config("store_name") }}' => 'Коммерческое предложение {{ quote_ref }} принято в {{ config("store_name") }}',
     'Message sent to the shop managers when a buyer turns a quote down' => 'Сообщение, отправляемое менеджерам магазина, когда покупатель отклоняет коммерческое предложение',
     'Quote {{ quote_ref }} rejected on {{ config("store_name") }}' => 'Коммерческое предложение {{ quote_ref }} отклонено в {{ config("store_name") }}',
+    'Unpaid order follow-up: its steps as JSON, in hours from the creation of the order (empty = no reminder and no cancellation)' => 'Напоминания о неоплаченных заказах: шаги в формате JSON, в часах с момента создания заказа (пусто = ни напоминаний, ни отмены)',
+    'Payment modules whose unpaid orders are never followed up, as codes separated by commas (bank transfer, cheque)' => 'Платёжные модули, по неоплаченным заказам которых напоминания не отправляются, коды через запятую (банковский перевод, чек)',
+    'Reminder sent to the customer of an unpaid order' => 'Напоминание покупателю о неоплаченном заказе',
+    'Your order {{ order_ref }} on {{ config("store_name") }} is waiting for its payment' => 'Ваш заказ {{ order_ref }} в {{ config("store_name") }} ожидает оплаты',
 ];

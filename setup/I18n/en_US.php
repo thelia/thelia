@@ -1787,4 +1787,8 @@ return [
     'Quote {{ quote_ref }} accepted on {{ config("store_name") }}' => 'Quote {{ quote_ref }} accepted on {{ config("store_name") }}',
     'Message sent to the shop managers when a buyer turns a quote down' => 'Message sent to the shop managers when a buyer turns a quote down',
     'Quote {{ quote_ref }} rejected on {{ config("store_name") }}' => 'Quote {{ quote_ref }} rejected on {{ config("store_name") }}',
+    'Unpaid order follow-up: its steps as JSON, in hours from the creation of the order (empty = no reminder and no cancellation)' => 'Unpaid order follow-up: its steps as JSON, in hours from the creation of the order (empty = no reminder and no cancellation)',
+    'Payment modules whose unpaid orders are never followed up, as codes separated by commas (bank transfer, cheque)' => 'Payment modules whose unpaid orders are never followed up, as codes separated by commas (bank transfer, cheque)',
+    'Reminder sent to the customer of an unpaid order' => 'Reminder sent to the customer of an unpaid order',
+    'Your order {{ order_ref }} on {{ config("store_name") }} is waiting for its payment' => 'Your order {{ order_ref }} on {{ config("store_name") }} is waiting for its payment',
 ];
