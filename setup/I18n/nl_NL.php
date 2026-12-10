@@ -529,4 +529,8 @@ return [
     'Log of the actions on behalf of customers' => 'Logboek van de acties namens klanten',
     'Message sent to the customer when an administrator places an order on their behalf' => 'Bericht aan de klant wanneer een beheerder namens hem een bestelling plaatst',
     'Order {{ order_ref }} placed on your behalf on {{ config("store_name") }}' => 'Bestelling {{ order_ref }} namens u geplaatst bij {{ config("store_name") }}',
+    'Unpaid order follow-up: its steps as JSON, in hours from the creation of the order (empty = no reminder and no cancellation)' => 'Opvolging van onbetaalde bestellingen: de stappen als JSON, in uren vanaf het aanmaken van de bestelling (leeg = geen herinnering en geen annulering)',
+    'Payment modules whose unpaid orders are never followed up, as codes separated by commas (bank transfer, cheque)' => 'Betaalmodules waarvan onbetaalde bestellingen nooit worden opgevolgd, als codes gescheiden door komma\'s (overschrijving, cheque)',
+    'Reminder sent to the customer of an unpaid order' => 'Herinnering aan de klant van een onbetaalde bestelling',
+    'Your order {{ order_ref }} on {{ config("store_name") }} is waiting for its payment' => 'Uw bestelling {{ order_ref }} bij {{ config("store_name") }} wacht op betaling',
 ];

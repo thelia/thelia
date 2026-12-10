@@ -503,4 +503,8 @@ return [
     'Log of the actions on behalf of customers' => 'Registro delle azioni per conto dei clienti',
     'Message sent to the customer when an administrator places an order on their behalf' => 'Messaggio inviato al cliente quando un amministratore effettua un ordine per suo conto',
     'Order {{ order_ref }} placed on your behalf on {{ config("store_name") }}' => 'Ordine {{ order_ref }} effettuato per tuo conto su {{ config("store_name") }}',
+    'Unpaid order follow-up: its steps as JSON, in hours from the creation of the order (empty = no reminder and no cancellation)' => 'Sollecito degli ordini non pagati: i suoi passaggi in JSON, in ore dalla creazione dell\'ordine (vuoto = né sollecito né annullamento)',
+    'Payment modules whose unpaid orders are never followed up, as codes separated by commas (bank transfer, cheque)' => 'Moduli di pagamento i cui ordini non pagati non vengono mai sollecitati, come codici separati da virgole (bonifico, assegno)',
+    'Reminder sent to the customer of an unpaid order' => 'Sollecito inviato al cliente di un ordine non pagato',
+    'Your order {{ order_ref }} on {{ config("store_name") }} is waiting for its payment' => 'Il suo ordine {{ order_ref }} su {{ config("store_name") }} è in attesa di pagamento',
 ];

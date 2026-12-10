@@ -1641,4 +1641,8 @@ return [
     'Log of the actions on behalf of customers' => 'Журнал действий от имени клиентов',
     'Message sent to the customer when an administrator places an order on their behalf' => 'Сообщение клиенту, когда администратор оформляет заказ от его имени',
     'Order {{ order_ref }} placed on your behalf on {{ config("store_name") }}' => 'Заказ {{ order_ref }} оформлен от вашего имени в {{ config("store_name") }}',
+    'Unpaid order follow-up: its steps as JSON, in hours from the creation of the order (empty = no reminder and no cancellation)' => 'Напоминания о неоплаченных заказах: шаги в формате JSON, в часах с момента создания заказа (пусто = ни напоминаний, ни отмены)',
+    'Payment modules whose unpaid orders are never followed up, as codes separated by commas (bank transfer, cheque)' => 'Платёжные модули, по неоплаченным заказам которых напоминания не отправляются, коды через запятую (банковский перевод, чек)',
+    'Reminder sent to the customer of an unpaid order' => 'Напоминание покупателю о неоплаченном заказе',
+    'Your order {{ order_ref }} on {{ config("store_name") }} is waiting for its payment' => 'Ваш заказ {{ order_ref }} в {{ config("store_name") }} ожидает оплаты',
 ];
