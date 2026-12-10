@@ -162,7 +162,9 @@ INSERT INTO `config` (`id`, `name`, `value`, `secured`, `hidden`, `created_at`, 
 (151, 'vat_regime', 'per_country_rules', 0, 0, NOW(), NOW()),
 (152, 'oss_threshold', '10000', 0, 0, NOW(), NOW()),
 (153, 'impersonation_payment_mode', 'forbidden', 0, 0, NOW(), NOW()),
-(154, 'impersonation_notify_customer', '1', 0, 0, NOW(), NOW())
+(154, 'impersonation_notify_customer', '1', 0, 0, NOW(), NOW()),
+(155, 'unpaid_order_followup_schedule', '', 0, 0, NOW(), NOW()),
+(156, 'unpaid_order_followup_excluded_payment_modules', '', 0, 0, NOW(), NOW())
 
 ;
 
@@ -2357,7 +2359,8 @@ INSERT INTO `message` (`id`, `name`, `secured`, `text_layout_file_name`, `text_t
 (24, 'order_approval_decided', NULL, NULL, 'order_approval_decided.txt', NULL, 'order_approval_decided.html', NOW(), NOW()),
 (25, 'order_approval_reminder', NULL, NULL, 'order_approval_reminder.txt', NULL, 'order_approval_reminder.html', NOW(), NOW()),
 (26, 'supplier_order', NULL, NULL, 'supplier_order.txt', NULL, 'supplier_order.html', NOW(), NOW()),
-(27, 'order_placed_by_sales_rep', NULL, NULL, 'order_placed_by_sales_rep.txt', NULL, 'order_placed_by_sales_rep.html', NOW(), NOW())
+(27, 'order_placed_by_sales_rep', NULL, NULL, 'order_placed_by_sales_rep.txt', NULL, 'order_placed_by_sales_rep.html', NOW(), NOW()),
+(28, 'order_unpaid_reminder', NULL, NULL, 'order_unpaid_reminder.txt', NULL, 'order_unpaid_reminder.html', NOW(), NOW())
 ;
 
 /**
@@ -2495,7 +2498,9 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (151, '{{ locale }}', {{ intl('VAT a consumer of another member state pays: per_country_rules (the tax rules of the delivery country), national (the VAT of the shop country) or one_stop_shop (the VAT of the consumer country), per_country_rules when invalid', locale) }}, NULL, NULL, NULL),
     (152, '{{ locale }}', {{ intl('Yearly amount excluding VAT of the sales to consumers of other member states above which the one-stop shop is due (10000 when invalid)', locale) }}, NULL, NULL, NULL),
     (153, '{{ locale }}', {{ intl('What an administrator acting on behalf of a customer may pay with: allowed (any payment module), forbidden (no payment, also when invalid) or deferred (only the payment modules that settle later)', locale) }}, NULL, NULL, NULL),
-    (154, '{{ locale }}', {{ intl('Send the customer an e-mail when an administrator acting on their behalf places an order (1) or not (0)', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
+    (154, '{{ locale }}', {{ intl('Send the customer an e-mail when an administrator acting on their behalf places an order (1) or not (0)', locale) }}, NULL, NULL, NULL),
+    (155, '{{ locale }}', {{ intl('Unpaid order follow-up: its steps as JSON, in hours from the creation of the order (empty = no reminder and no cancellation)', locale) }}, NULL, NULL, NULL),
+    (156, '{{ locale }}', {{ intl('Payment modules whose unpaid orders are never followed up, as codes separated by commas (bank transfer, cheque)', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
 
 {% endfor %}
 ;
@@ -4295,7 +4300,8 @@ INSERT INTO `message_i18n` (`id`, `locale`, `title`, `subject`, `text_message`, 
     (24, '{{ locale }}', {{ intl('Decision on an order approval request, sent to the buyer who asked', locale) }}, {{ intl('{% if status == "accepted" %}Your order on {{ config("store_name") }} is approved{% elseif status == "rejected" %}Your order on {{ config("store_name") }} is declined{% else %}Your order approval request on {{ config("store_name") }} is closed{% endif %}', locale) }}, NULL, NULL),
     (25, '{{ locale }}', {{ intl('Reminder sent to the approvers of a company before an order approval request expires', locale) }}, {{ intl('An order approval request expires soon on {{ config("store_name") }}', locale) }}, NULL, NULL),
     (26, '{{ locale }}', {{ intl('Purchase order sent to a supplier', locale) }}, {{ intl('Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}', locale) }}, NULL, NULL),
-    (27, '{{ locale }}', {{ intl('Message sent to the customer when an administrator places an order on their behalf', locale) }}, {{ intl('Order {{ order_ref }} placed on your behalf on {{ config("store_name") }}', locale) }}, NULL, NULL){% if not loop.last %},{% endif %}
+    (27, '{{ locale }}', {{ intl('Message sent to the customer when an administrator places an order on their behalf', locale) }}, {{ intl('Order {{ order_ref }} placed on your behalf on {{ config("store_name") }}', locale) }}, NULL, NULL),
+    (28, '{{ locale }}', {{ intl('Reminder sent to the customer of an unpaid order', locale) }}, {{ intl('Your order {{ order_ref }} on {{ config("store_name") }} is waiting for its payment', locale) }}, NULL, NULL){% if not loop.last %},{% endif %}
 
 {% endfor %}
 ;

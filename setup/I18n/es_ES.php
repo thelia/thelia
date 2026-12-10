@@ -1266,4 +1266,8 @@ return [
     'Log of the actions on behalf of customers' => 'Registro de las acciones en nombre de clientes',
     'Message sent to the customer when an administrator places an order on their behalf' => 'Mensaje enviado al cliente cuando un administrador realiza un pedido en su nombre',
     'Order {{ order_ref }} placed on your behalf on {{ config("store_name") }}' => 'Pedido {{ order_ref }} realizado en su nombre en {{ config("store_name") }}',
+    'Unpaid order follow-up: its steps as JSON, in hours from the creation of the order (empty = no reminder and no cancellation)' => 'Seguimiento de los pedidos impagados: sus pasos en JSON, en horas desde la creación del pedido (vacío = ni recordatorio ni cancelación)',
+    'Payment modules whose unpaid orders are never followed up, as codes separated by commas (bank transfer, cheque)' => 'Módulos de pago cuyos pedidos impagados nunca se reclaman, como códigos separados por comas (transferencia, cheque)',
+    'Reminder sent to the customer of an unpaid order' => 'Recordatorio enviado al cliente de un pedido impagado',
+    'Your order {{ order_ref }} on {{ config("store_name") }} is waiting for its payment' => 'Su pedido {{ order_ref }} en {{ config("store_name") }} está pendiente de pago',
 ];
