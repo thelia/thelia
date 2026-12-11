@@ -35,7 +35,6 @@ use Thelia\Model\Supplier;
 use Thelia\Model\SupplierOrder;
 use Thelia\Model\SupplierOrderLine;
 use Thelia\Model\SupplierOrderLineQuery;
-use Thelia\Model\SupplierOrderQuery;
 use Thelia\Model\SupplierQuery;
 
 /**
@@ -149,7 +148,7 @@ final readonly class SupplierOrderService
         return $this->write(function (ConnectionInterface $connection) use ($lineId, $quantity, $unitPrice): array {
             $line = SupplierOrderLineQuery::create()->findPk($lineId, $connection) ?? throw SupplierOrderRefusedException::lineNotFound($lineId);
             $order = $this->lockOpenOrder((int) $line->getSupplierOrderId(), $connection);
-            $line = SupplierOrderLineQuery::create()->findPk($lineId, $connection) ?? throw SupplierOrderRefusedException::lineNotFound($lineId);
+            $line = SupplierOrderLock::line($lineId, $connection) ?? throw SupplierOrderRefusedException::lineNotFound($lineId);
 
             if ($quantity < (float) $line->getReceivedQuantity() - ExpectedQuantityReader::NOTHING) {
                 throw SupplierOrderRefusedException::lineReceived($lineId);
@@ -171,6 +170,7 @@ final readonly class SupplierOrderService
         $this->write(function (ConnectionInterface $connection) use ($lineId): array {
             $line = SupplierOrderLineQuery::create()->findPk($lineId, $connection) ?? throw SupplierOrderRefusedException::lineNotFound($lineId);
             $order = $this->lockOpenOrder((int) $line->getSupplierOrderId(), $connection);
+            $line = SupplierOrderLock::line($lineId, $connection) ?? throw SupplierOrderRefusedException::lineNotFound($lineId);
 
             if ((float) $line->getReceivedQuantity() > ExpectedQuantityReader::NOTHING) {
                 throw SupplierOrderRefusedException::lineReceived($lineId);
@@ -409,6 +409,16 @@ final readonly class SupplierOrderService
             }
         }
 
+        self::expectTheLatest($order, $lines);
+    }
+
+    /**
+     * The order expects its latest line: the date the supplier confirmed, or the computed one.
+     *
+     * @param array<int, SupplierOrderLine> $lines
+     */
+    private static function expectTheLatest(SupplierOrder $order, array $lines): void
+    {
         $latest = null;
 
         foreach ($lines as $line) {
@@ -448,16 +458,7 @@ final readonly class SupplierOrderService
 
     private function lockOrder(int $id, ConnectionInterface $connection): SupplierOrder
     {
-        $statement = $connection->prepare('SELECT `id` FROM `supplier_order` WHERE `id` = :id FOR UPDATE');
-        $statement->bindValue(':id', $id, \PDO::PARAM_INT);
-        $statement->execute();
-
-        if (false === $statement->fetchColumn()) {
-            throw SupplierOrderRefusedException::notFound($id);
-        }
-
-        // Read after the lock: what another request wrote before it let go is seen.
-        return SupplierOrderQuery::create()->findPk($id, $connection) ?? throw SupplierOrderRefusedException::notFound($id);
+        return SupplierOrderLock::order($id, $connection);
     }
 
     private function lockOpenOrder(int $id, ConnectionInterface $connection): SupplierOrder
@@ -477,13 +478,7 @@ final readonly class SupplierOrderService
      */
     private function linesOf(SupplierOrder $order, ConnectionInterface $connection): array
     {
-        $lines = [];
-
-        foreach (SupplierOrderLineQuery::create()->filterBySupplierOrderId($order->getId())->orderByPosition()->orderById()->find($connection) as $line) {
-            $lines[(int) $line->getId()] = $line;
-        }
-
-        return $lines;
+        return SupplierOrderLock::lines((int) $order->getId(), $connection);
     }
 
     /**

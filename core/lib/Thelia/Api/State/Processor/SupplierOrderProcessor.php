@@ -33,6 +33,8 @@ use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderSender;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
 use Thelia\Model\Admin;
 use Thelia\Model\Lang;
+use Thelia\Model\Map\SupplierOrderLineTableMap;
+use Thelia\Model\Map\SupplierOrderTableMap;
 use Thelia\Model\SupplierOrderLineQuery;
 use Thelia\Model\SupplierOrderQuery;
 
@@ -112,6 +114,8 @@ final readonly class SupplierOrderProcessor implements ProcessorInterface
     private function update(int $id): \Thelia\Model\SupplierOrder
     {
         $body = $this->body(['expectedOn', 'updatesRestockDate']);
+        // Out of the memory of Propel: what another request wrote since is what is answered.
+        SupplierOrderTableMap::removeInstanceFromPool($id);
         $order = SupplierOrderQuery::create()->findPk($id) ?? throw SupplierOrderRefusedException::notFound($id);
 
         if (\array_key_exists('expectedOn', $body)) {
@@ -201,6 +205,8 @@ final readonly class SupplierOrderProcessor implements ProcessorInterface
     private function updateLine(int $id): \Thelia\Model\SupplierOrderLine
     {
         $body = $this->body(['quantity', 'unitPrice']);
+        // What the request leaves out keeps its value as the database has it, not as Propel remembers it.
+        SupplierOrderLineTableMap::removeInstanceFromPool($id);
         $line = SupplierOrderLineQuery::create()->findPk($id) ?? throw SupplierOrderRefusedException::lineNotFound($id);
         $unitPrice = \array_key_exists('unitPrice', $body) ? $body['unitPrice'] : $line->getUnitPrice();
 
