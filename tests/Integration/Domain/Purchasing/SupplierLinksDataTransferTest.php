@@ -21,6 +21,7 @@ use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Core\Security\SecurityContext;
 use Thelia\Core\Serializer\Serializer\CSVSerializer;
+use Thelia\Domain\DataTransfer\Exception\JobRefusedException;
 use Thelia\Domain\DataTransfer\Export\Type\SupplierLinksExport;
 use Thelia\Domain\DataTransfer\Import\Type\SupplierLinksImport;
 use Thelia\Domain\DataTransfer\ImportHandler;
@@ -189,6 +190,29 @@ final class SupplierLinksDataTransferTest extends IntegrationTestCase
         self::assertSame('HANDLED', $after[$sizes[0]->getRef()]['supplier_ref']);
         self::assertSame($before[$sizes[0]->getRef()]['price'], $after[$sizes[0]->getRef()]['price']);
         self::assertCount(1, $event->getErrors());
+    }
+
+    public function testWithoutTheRightToUpdateTheSuppliersTheImportIsRefusedBeforeItsFirstRow(): void
+    {
+        [$supplier, $sizes] = $this->tShirt();
+        $before = $this->linkValues($supplier);
+        $file = sys_get_temp_dir().'/supplier_links_'.uniqid('', false).'.csv';
+        file_put_contents($file, "ref,supplier_id,supplier_ref\n".$sizes[0]->getRef().','.$supplier->getId().",REFUSED\n");
+        $admin = $this->createFixtureFactory()->restrictedAdmin([AdminResources::IMPORT => [AccessManager::VIEW, AccessManager::UPDATE], AdminResources::SUPPLIER => [AccessManager::VIEW]]);
+
+        try {
+            /** @var ImportHandler $handler */
+            $handler = $this->getService('thelia.import.handler');
+            $handler->import(ImportQuery::create()->findOneByRef('thelia.import.supplier_links') ?? throw new \LogicException('The import is not declared.'), new File($file), null, null, $admin);
+            self::fail('The import should be refused.');
+        } catch (JobRefusedException $refusal) {
+            self::assertStringContainsString(AdminResources::SUPPLIER, $refusal->getMessage());
+        } finally {
+            @unlink($file);
+        }
+
+        self::assertSame($before, $this->linkValues($supplier));
+        self::assertSame(AdminResources::SUPPLIER, (new SupplierLinksImport())->requiredResource());
     }
 
     public function testAFileWithoutPricesSaysNothingAboutThem(): void
