@@ -26,6 +26,7 @@ use ApiPlatform\OpenApi\Model\RequestBody as OpenApiRequestBody;
 use ApiPlatform\OpenApi\Model\Response as OpenApiResponse;
 use Propel\Runtime\Map\TableMap;
 use Symfony\Component\Serializer\Annotation\Groups;
+use Thelia\Api\Bridge\Propel\Extension\SupplierOrderSummaryExtension;
 use Thelia\Api\Bridge\Propel\Filter\OrderFilter;
 use Thelia\Api\Bridge\Propel\Filter\SearchFilter;
 use Thelia\Api\State\Processor\SupplierOrderProcessor;
@@ -486,10 +487,22 @@ class SupplierOrder implements PropelResourceInterface
             return;
         }
 
-        $this->currencyCode = $model->getCurrency()?->getCode();
         $this->updatesRestockDate = 1 === (int) $model->getUpdatesRestockDate();
         $this->resendNeeded = 1 === (int) $model->getResendNeeded();
+        $groups = (array) ($context['groups'] ?? []);
 
+        // A list read its total, its delay and its currency with the orders (SupplierOrderSummaryExtension).
+        if (!\in_array(self::GROUP_ADMIN_READ_SINGLE, $groups, true) && $model->hasVirtualColumn(SupplierOrderSummaryExtension::TOTAL_IN_MILLIONTHS)) {
+            $totalInMillionths = (int) $model->getVirtualColumn(SupplierOrderSummaryExtension::TOTAL_IN_MILLIONTHS);
+            $this->currencyCode = $model->getVirtualColumn(SupplierOrderSummaryExtension::CURRENCY_CODE);
+            $this->totalExcludingTaxes = \sprintf('%d.%06d', intdiv($totalInMillionths, 1_000_000), $totalInMillionths % 1_000_000);
+            $this->late = 1 === (int) $model->getVirtualColumn(SupplierOrderSummaryExtension::LATE);
+            $this->lines = [];
+
+            return;
+        }
+
+        $this->currencyCode = $model->getCurrency()?->getCode();
         $today = (new \DateTimeImmutable('today'))->format('Y-m-d');
         $totalInMillionths = 0;
         $late = false;
@@ -525,7 +538,6 @@ class SupplierOrder implements PropelResourceInterface
 
         $this->totalExcludingTaxes = \sprintf('%d.%06d', intdiv($totalInMillionths, 1_000_000), $totalInMillionths % 1_000_000);
         $this->late = $late;
-        $groups = (array) ($context['groups'] ?? []);
         $this->lines = \in_array(self::GROUP_ADMIN_READ_SINGLE, $groups, true) ? $lines : [];
     }
 
