@@ -59,10 +59,17 @@ class GetStockUpdateOperationOnOrderStatusChangeEvent extends ActionEvent
     }
 
     /**
+     * A listener that changes the operation after a stock action chose it decides in its place:
+     * that action no longer names what the change applies.
+     *
      * @return $this
      */
     public function setOperation(int $operation): self
     {
+        if ($operation !== $this->operation) {
+            $this->decidingActionId = null;
+        }
+
         $this->operation = $operation;
 
         return $this;
