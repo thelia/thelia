@@ -2310,7 +2310,10 @@ INSERT INTO resource (`id`, `code`, `created_at`, `updated_at`) VALUES
 (73, 'admin.order.payment-refund', NOW(), NOW()),
 (74, 'admin.customer.credit', NOW(), NOW()),
 (75, 'admin.search.log', NOW(), NOW()),
-(76, 'admin.quote', NOW(), NOW())
+(76, 'admin.quote', NOW(), NOW()),
+(77, 'admin.supplier', NOW(), NOW()),
+(78, 'admin.supplier-order', NOW(), NOW()),
+(79, 'admin.purchase-price', NOW(), NOW())
 ;
 
 INSERT INTO `message` (`id`, `name`, `secured`, `text_layout_file_name`, `text_template_file_name`, `html_layout_file_name`, `html_template_file_name`, `created_at`, `updated_at`) VALUES
@@ -16098,6 +16101,9 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (74, 'cs_CZ', NULL, NULL, NULL, NULL),
     (75, 'cs_CZ', NULL, NULL, NULL, NULL),
     (76, 'cs_CZ', NULL, NULL, NULL, NULL),
+    (77, 'cs_CZ', NULL, NULL, NULL, NULL),
+    (78, 'cs_CZ', NULL, NULL, NULL, NULL),
+    (79, 'cs_CZ', NULL, NULL, NULL, NULL),
     (1, 'de_DE', 'Adresse', NULL, NULL, NULL),
     (2, 'de_DE', 'Konfiguration / Administrator', NULL, NULL, NULL),
     (3, 'de_DE', 'Konfiguration / Zone', NULL, NULL, NULL),
@@ -16173,6 +16179,9 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (74, 'de_DE', NULL, NULL, NULL, NULL),
     (75, 'de_DE', NULL, NULL, NULL, NULL),
     (76, 'de_DE', 'Angebote', NULL, NULL, NULL),
+    (77, 'de_DE', 'Lieferanten', NULL, NULL, NULL),
+    (78, 'de_DE', 'Lieferantenbestellungen', NULL, NULL, NULL),
+    (79, 'de_DE', 'Einkaufspreise und Margen', NULL, NULL, NULL),
     (1, 'en_US', 'Address', NULL, NULL, NULL),
     (2, 'en_US', 'Configuration / Administrator', NULL, NULL, NULL),
     (3, 'en_US', 'Configuration / Area', NULL, NULL, NULL),
@@ -16248,6 +16257,9 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (74, 'en_US', 'Customer credit', NULL, NULL, NULL),
     (75, 'en_US', 'Search log', NULL, NULL, NULL),
     (76, 'en_US', 'Quotes', NULL, NULL, NULL),
+    (77, 'en_US', 'Suppliers', NULL, NULL, NULL),
+    (78, 'en_US', 'Supplier orders', NULL, NULL, NULL),
+    (79, 'en_US', 'Purchase prices and margins', NULL, NULL, NULL),
     (1, 'es_ES', 'Dirección', NULL, NULL, NULL),
     (2, 'es_ES', 'Configuración / administrador', NULL, NULL, NULL),
     (3, 'es_ES', 'Configuración / área', NULL, NULL, NULL),
@@ -16323,6 +16335,9 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (74, 'es_ES', NULL, NULL, NULL, NULL),
     (75, 'es_ES', NULL, NULL, NULL, NULL),
     (76, 'es_ES', 'Presupuestos', NULL, NULL, NULL),
+    (77, 'es_ES', 'Proveedores', NULL, NULL, NULL),
+    (78, 'es_ES', 'Pedidos a proveedores', NULL, NULL, NULL),
+    (79, 'es_ES', 'Precios de compra y márgenes', NULL, NULL, NULL),
     (1, 'fr_FR', 'Adresse', NULL, NULL, NULL),
     (2, 'fr_FR', 'Configuration / Administrateur', NULL, NULL, NULL),
     (3, 'fr_FR', 'Configuration / Zone', NULL, NULL, NULL),
@@ -16398,6 +16413,9 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (74, 'fr_FR', 'Crédit client', NULL, NULL, NULL),
     (75, 'fr_FR', 'Journal de recherche', NULL, NULL, NULL),
     (76, 'fr_FR', 'Devis', NULL, NULL, NULL),
+    (77, 'fr_FR', 'Fournisseurs', NULL, NULL, NULL),
+    (78, 'fr_FR', 'Commandes fournisseur', NULL, NULL, NULL),
+    (79, 'fr_FR', 'Prix d\'achat et marges', NULL, NULL, NULL),
     (1, 'it_IT', 'Indirizzo', NULL, NULL, NULL),
     (2, 'it_IT', NULL, NULL, NULL, NULL),
     (3, 'it_IT', NULL, NULL, NULL, NULL),
@@ -16473,6 +16491,9 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (74, 'it_IT', NULL, NULL, NULL, NULL),
     (75, 'it_IT', NULL, NULL, NULL, NULL),
     (76, 'it_IT', 'Preventivi', NULL, NULL, NULL),
+    (77, 'it_IT', 'Fornitori', NULL, NULL, NULL),
+    (78, 'it_IT', 'Ordini ai fornitori', NULL, NULL, NULL),
+    (79, 'it_IT', 'Prezzi d\'acquisto e margini', NULL, NULL, NULL),
     (1, 'nl_NL', 'Adres', NULL, NULL, NULL),
     (2, 'nl_NL', 'Configuratie / Beheerder', NULL, NULL, NULL),
     (3, 'nl_NL', 'Configuratie / Zone', NULL, NULL, NULL),
@@ -16548,6 +16569,9 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (74, 'nl_NL', NULL, NULL, NULL, NULL),
     (75, 'nl_NL', NULL, NULL, NULL, NULL),
     (76, 'nl_NL', 'Offertes', NULL, NULL, NULL),
+    (77, 'nl_NL', 'Leveranciers', NULL, NULL, NULL),
+    (78, 'nl_NL', 'Leveranciersbestellingen', NULL, NULL, NULL),
+    (79, 'nl_NL', 'Inkoopprijzen en marges', NULL, NULL, NULL),
     (1, 'ru_RU', 'Адрес', NULL, NULL, NULL),
     (2, 'ru_RU', 'Конфигурация / Администратор', NULL, NULL, NULL),
     (3, 'ru_RU', 'Конфигурация / Зона', NULL, NULL, NULL),
@@ -16622,7 +16646,10 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (73, 'ru_RU', 'Возврат оплаты заказа', NULL, NULL, NULL),
     (74, 'ru_RU', NULL, NULL, NULL, NULL),
     (75, 'ru_RU', NULL, NULL, NULL, NULL),
-    (76, 'ru_RU', 'Коммерческие предложения', NULL, NULL, NULL)
+    (76, 'ru_RU', 'Коммерческие предложения', NULL, NULL, NULL),
+    (77, 'ru_RU', 'Поставщики', NULL, NULL, NULL),
+    (78, 'ru_RU', 'Заказы поставщикам', NULL, NULL, NULL),
+    (79, 'ru_RU', 'Закупочные цены и маржа', NULL, NULL, NULL)
 ;
 
 

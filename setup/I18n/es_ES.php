@@ -1248,4 +1248,7 @@ return [
     '{% if status == "accepted" %}Your order on {{ config("store_name") }} is approved{% elseif status == "rejected" %}Your order on {{ config("store_name") }} is declined{% else %}Your order approval request on {{ config("store_name") }} is closed{% endif %}' => '{% if status == "accepted" %}Su pedido en {{ config("store_name") }} ha sido aprobado{% elseif status == "rejected" %}Su pedido en {{ config("store_name") }} ha sido rechazado{% else %}Su solicitud de aprobación de pedido en {{ config("store_name") }} está cerrada{% endif %}',
     'Reminder sent to the approvers of a company before an order approval request expires' => 'Recordatorio enviado a los aprobadores de una empresa antes de que caduque una solicitud de aprobación de pedido',
     'An order approval request expires soon on {{ config("store_name") }}' => 'Una solicitud de aprobación de pedido caduca pronto en {{ config("store_name") }}',
+    'Suppliers' => 'Proveedores',
+    'Supplier orders' => 'Pedidos a proveedores',
+    'Purchase prices and margins' => 'Precios de compra y márgenes',
 ];

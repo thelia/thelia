@@ -1744,4 +1744,184 @@ JOIN `hook` ON `hook`.`code` = `missing`.`code` AND `hook`.`type` = 2
 JOIN (SELECT DISTINCT `locale` FROM `lang`) AS `lang`
 WHERE NOT EXISTS (SELECT 1 FROM `hook_i18n` WHERE `hook_i18n`.`id` = `hook`.`id` AND `hook_i18n`.`locale` = `lang`.`locale`);
 
+-- ---------------------------------------------------------------------
+-- Suppliers
+--
+-- A supplier (`supplier`), its contacts (`supplier_contact`) and its closures
+-- (`supplier_closure`), and the link of a product sale element to the suppliers
+-- it is bought from (`product_sale_elements_supplier`): reference, price in the
+-- currency of the supplier, pack, minimum, own lead time, main supplier. Three
+-- rights come with them; the profiles that manage the products receive them.
+-- Replaying the script changes nothing.
+-- ---------------------------------------------------------------------
+
+SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'supplier');
+SET @statement := IF(@create_table, 'CREATE TABLE `supplier`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `name` VARCHAR(255) NOT NULL,
+    `active` TINYINT DEFAULT 1 NOT NULL COMMENT \'an inactive supplier (0) keeps its links and its orders but is offered nowhere\',
+    `order_email` VARCHAR(255) COMMENT \'the address purchase orders are sent to\',
+    `address1` VARCHAR(255),
+    `address2` VARCHAR(255),
+    `zipcode` VARCHAR(20),
+    `city` VARCHAR(255),
+    `country_id` INTEGER,
+    `phone` VARCHAR(20),
+    `currency_id` INTEGER NOT NULL COMMENT \'the currency the prices of the supplier are in, the default currency of the shop when created\',
+    `lead_time_days` INTEGER COMMENT \'calendar days from sending an order to its delivery, closures not counted; NULL: unknown\',
+    `minimum_order_amount` DECIMAL(16,6) COMMENT \'minimum amount of an order excluding taxes, in the currency of the supplier; NULL: none\',
+    `free_shipping_amount` DECIMAL(16,6) COMMENT \'amount excluding taxes from which delivery is free, in the currency of the supplier; NULL: none\',
+    `payment_terms` VARCHAR(255),
+    `note` TEXT COMMENT \'a note for the shop administrators, never sent to the supplier\',
+    `sending_mode` VARCHAR(16) DEFAULT \'manual\' NOT NULL COMMENT \'orders created at a sale: manual (left as drafts) or automatic (sent at once)\',
+    `created_at` TIMESTAMP NULL,
+    `updated_at` TIMESTAMP NULL,
+    PRIMARY KEY (`id`),
+    INDEX `idx_supplier_country_id` (`country_id`),
+    INDEX `idx_supplier_currency_id` (`currency_id`),
+    CONSTRAINT `fk_supplier_country_id`
+        FOREIGN KEY (`country_id`)
+        REFERENCES `country` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE SET NULL,
+    CONSTRAINT `fk_supplier_currency_id`
+        FOREIGN KEY (`currency_id`)
+        REFERENCES `currency` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE RESTRICT
+) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC;', 'DO 0');
+PREPARE create_table_statement FROM @statement;
+EXECUTE create_table_statement;
+DEALLOCATE PREPARE create_table_statement;
+
+SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'supplier_contact');
+SET @statement := IF(@create_table, 'CREATE TABLE `supplier_contact`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `supplier_id` INTEGER NOT NULL,
+    `name` VARCHAR(255) NOT NULL,
+    `role` VARCHAR(255),
+    `email` VARCHAR(255),
+    `phone` VARCHAR(20),
+    `position` INTEGER DEFAULT 0 NOT NULL,
+    `created_at` TIMESTAMP NULL,
+    `updated_at` TIMESTAMP NULL,
+    PRIMARY KEY (`id`),
+    INDEX `idx_supplier_contact_supplier_id` (`supplier_id`),
+    CONSTRAINT `fk_supplier_contact_supplier_id`
+        FOREIGN KEY (`supplier_id`)
+        REFERENCES `supplier` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE
+) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC;', 'DO 0');
+PREPARE create_table_statement FROM @statement;
+EXECUTE create_table_statement;
+DEALLOCATE PREPARE create_table_statement;
+
+SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'supplier_closure');
+SET @statement := IF(@create_table, 'CREATE TABLE `supplier_closure`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `supplier_id` INTEGER NOT NULL,
+    `starts_on` DATE NOT NULL COMMENT \'first day of the closure\',
+    `ends_on` DATE NOT NULL COMMENT \'last day of the closure, included\',
+    `label` VARCHAR(255),
+    `created_at` TIMESTAMP NULL,
+    `updated_at` TIMESTAMP NULL,
+    PRIMARY KEY (`id`),
+    INDEX `idx_supplier_closure_supplier_id_ends_on` (`supplier_id`, `ends_on`),
+    CONSTRAINT `fk_supplier_closure_supplier_id`
+        FOREIGN KEY (`supplier_id`)
+        REFERENCES `supplier` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE
+) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC;', 'DO 0');
+PREPARE create_table_statement FROM @statement;
+EXECUTE create_table_statement;
+DEALLOCATE PREPARE create_table_statement;
+
+SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'product_sale_elements_supplier');
+SET @statement := IF(@create_table, 'CREATE TABLE `product_sale_elements_supplier`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `product_sale_elements_id` INTEGER NOT NULL,
+    `supplier_id` INTEGER NOT NULL,
+    `supplier_ref` VARCHAR(255) COMMENT \'the reference of the combination at the supplier\',
+    `price` DECIMAL(16,6) COMMENT \'unit price excluding taxes, in the currency of the supplier; NULL: not entered\',
+    `pack_quantity` DOUBLE COMMENT \'the supplier sells by this many units (6, 12); NULL: by the unit\',
+    `minimum_quantity` DOUBLE COMMENT \'the smallest quantity the supplier takes; NULL: none\',
+    `lead_time_days` INTEGER COMMENT \'own lead time in days, before the one of the supplier; NULL: the supplier one\',
+    `is_main` TINYINT DEFAULT 0 NOT NULL COMMENT \'1 for the main supplier of the combination, one at most, kept by the service\',
+    `do_not_reorder` TINYINT DEFAULT 0 NOT NULL COMMENT \'1: never ordered from this supplier any more\',
+    `position` INTEGER DEFAULT 0 NOT NULL COMMENT \'order of the links, the next one replaces an unavailable main supplier\',
+    `created_at` TIMESTAMP NULL,
+    `updated_at` TIMESTAMP NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE INDEX `uk_pse_supplier_pse_id_supplier_id` (`product_sale_elements_id`, `supplier_id`),
+    INDEX `idx_pse_supplier_supplier_id` (`supplier_id`),
+    CONSTRAINT `fk_pse_supplier_product_sale_elements_id`
+        FOREIGN KEY (`product_sale_elements_id`)
+        REFERENCES `product_sale_elements` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_pse_supplier_supplier_id`
+        FOREIGN KEY (`supplier_id`)
+        REFERENCES `supplier` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE
+) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC;', 'DO 0');
+PREPARE create_table_statement FROM @statement;
+EXECUTE create_table_statement;
+DEALLOCATE PREPARE create_table_statement;
+
+-- The back office needs the resources to exist before a profile can be granted them.
+INSERT IGNORE INTO `resource` (`code`, `created_at`, `updated_at`) VALUES
+    ('admin.supplier', NOW(), NOW()),
+    ('admin.supplier-order', NOW(), NOW()),
+    ('admin.purchase-price', NOW(), NOW());
+
+SET @supplier_resource_id := (SELECT `id` FROM `resource` WHERE `code` = 'admin.supplier');
+
+INSERT IGNORE INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`) VALUES
+    (@supplier_resource_id, 'cs_CZ', NULL, NULL, NULL, NULL),
+    (@supplier_resource_id, 'de_DE', 'Lieferanten', NULL, NULL, NULL),
+    (@supplier_resource_id, 'en_US', 'Suppliers', NULL, NULL, NULL),
+    (@supplier_resource_id, 'es_ES', 'Proveedores', NULL, NULL, NULL),
+    (@supplier_resource_id, 'fr_FR', 'Fournisseurs', NULL, NULL, NULL),
+    (@supplier_resource_id, 'it_IT', 'Fornitori', NULL, NULL, NULL),
+    (@supplier_resource_id, 'nl_NL', 'Leveranciers', NULL, NULL, NULL),
+    (@supplier_resource_id, 'ru_RU', 'Поставщики', NULL, NULL, NULL);
+
+SET @supplier_order_resource_id := (SELECT `id` FROM `resource` WHERE `code` = 'admin.supplier-order');
+
+INSERT IGNORE INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`) VALUES
+    (@supplier_order_resource_id, 'cs_CZ', NULL, NULL, NULL, NULL),
+    (@supplier_order_resource_id, 'de_DE', 'Lieferantenbestellungen', NULL, NULL, NULL),
+    (@supplier_order_resource_id, 'en_US', 'Supplier orders', NULL, NULL, NULL),
+    (@supplier_order_resource_id, 'es_ES', 'Pedidos a proveedores', NULL, NULL, NULL),
+    (@supplier_order_resource_id, 'fr_FR', 'Commandes fournisseur', NULL, NULL, NULL),
+    (@supplier_order_resource_id, 'it_IT', 'Ordini ai fornitori', NULL, NULL, NULL),
+    (@supplier_order_resource_id, 'nl_NL', 'Leveranciersbestellingen', NULL, NULL, NULL),
+    (@supplier_order_resource_id, 'ru_RU', 'Заказы поставщикам', NULL, NULL, NULL);
+
+SET @purchase_price_resource_id := (SELECT `id` FROM `resource` WHERE `code` = 'admin.purchase-price');
+
+INSERT IGNORE INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`) VALUES
+    (@purchase_price_resource_id, 'cs_CZ', NULL, NULL, NULL, NULL),
+    (@purchase_price_resource_id, 'de_DE', 'Einkaufspreise und Margen', NULL, NULL, NULL),
+    (@purchase_price_resource_id, 'en_US', 'Purchase prices and margins', NULL, NULL, NULL),
+    (@purchase_price_resource_id, 'es_ES', 'Precios de compra y márgenes', NULL, NULL, NULL),
+    (@purchase_price_resource_id, 'fr_FR', 'Prix d''achat et marges', NULL, NULL, NULL),
+    (@purchase_price_resource_id, 'it_IT', 'Prezzi d''acquisto e margini', NULL, NULL, NULL),
+    (@purchase_price_resource_id, 'nl_NL', 'Inkoopprijzen en marges', NULL, NULL, NULL),
+    (@purchase_price_resource_id, 'ru_RU', 'Закупочные цены и маржа', NULL, NULL, NULL);
+
+-- The profiles that manage the products receive the three rights with the same access.
+INSERT IGNORE INTO `profile_resource` (`profile_id`, `resource_id`, `access`, `created_at`, `updated_at`)
+SELECT `profile_resource`.`profile_id`, `new_resource`.`id`, `profile_resource`.`access`, NOW(), NOW()
+FROM `profile_resource`
+INNER JOIN `resource` `product_resource` ON `product_resource`.`id` = `profile_resource`.`resource_id` AND `product_resource`.`code` = 'admin.product'
+INNER JOIN `resource` `new_resource` ON `new_resource`.`code` IN ('admin.supplier', 'admin.supplier-order', 'admin.purchase-price');
+
 SET FOREIGN_KEY_CHECKS = 1;

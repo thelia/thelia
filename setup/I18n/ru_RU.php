@@ -1623,4 +1623,7 @@ return [
     '{% if status == "accepted" %}Your order on {{ config("store_name") }} is approved{% elseif status == "rejected" %}Your order on {{ config("store_name") }} is declined{% else %}Your order approval request on {{ config("store_name") }} is closed{% endif %}' => '{% if status == "accepted" %}Ваш заказ в {{ config("store_name") }} утверждён{% elseif status == "rejected" %}Ваш заказ в {{ config("store_name") }} отклонён{% else %}Ваш запрос на утверждение заказа в {{ config("store_name") }} закрыт{% endif %}',
     'Reminder sent to the approvers of a company before an order approval request expires' => 'Напоминание утверждающим компании перед истечением срока запроса на утверждение заказа',
     'An order approval request expires soon on {{ config("store_name") }}' => 'Срок запроса на утверждение заказа в {{ config("store_name") }} скоро истекает',
+    'Suppliers' => 'Поставщики',
+    'Supplier orders' => 'Заказы поставщикам',
+    'Purchase prices and margins' => 'Закупочные цены и маржа',
 ];

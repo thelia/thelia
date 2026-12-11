@@ -486,4 +486,7 @@ return [
     '{% if status == "accepted" %}Your order on {{ config("store_name") }} is approved{% elseif status == "rejected" %}Your order on {{ config("store_name") }} is declined{% else %}Your order approval request on {{ config("store_name") }} is closed{% endif %}' => '{% if status == "accepted" %}Il tuo ordine su {{ config("store_name") }} è approvato{% elseif status == "rejected" %}Il tuo ordine su {{ config("store_name") }} è rifiutato{% else %}La tua richiesta di approvazione su {{ config("store_name") }} è chiusa{% endif %}',
     'Reminder sent to the approvers of a company before an order approval request expires' => 'Promemoria inviato agli approvatori di un\'azienda prima della scadenza di una richiesta di approvazione dell\'ordine',
     'An order approval request expires soon on {{ config("store_name") }}' => 'Una richiesta di approvazione dell\'ordine su {{ config("store_name") }} scade a breve',
+    'Suppliers' => 'Fornitori',
+    'Supplier orders' => 'Ordini ai fornitori',
+    'Purchase prices and margins' => 'Prezzi d\'acquisto e margini',
 ];

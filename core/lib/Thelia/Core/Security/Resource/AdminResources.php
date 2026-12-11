@@ -129,6 +129,9 @@ class AdminResources
     public const CUSTOMER_CREDIT = 'admin.customer.credit';
     public const SEARCH_LOG = 'admin.search.log';
     public const QUOTE = 'admin.quote';
+    public const SUPPLIER = 'admin.supplier';
+    public const SUPPLIER_ORDER = 'admin.supplier-order';
+    public const PURCHASE_PRICE = 'admin.purchase-price';
 
     /**
      * Create a new AdminRessources instance.

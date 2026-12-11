@@ -4254,6 +4254,84 @@
     <behavior name="timestampable" />
   </table>
 
+  <!-- Purchasing: suppliers and their links to the product sale elements -->
+  <table name="supplier" namespace="Thelia\Model">
+    <column autoIncrement="true" name="id" primaryKey="true" required="true" type="INTEGER" />
+    <column name="name" required="true" size="255" type="VARCHAR" />
+    <column defaultValue="1" description="an inactive supplier (0) keeps its links and its orders but is offered nowhere" name="active" required="true" type="TINYINT" />
+    <column defaultValue="NULL" description="the address purchase orders are sent to" name="order_email" size="255" type="VARCHAR" />
+    <column defaultValue="NULL" name="address1" size="255" type="VARCHAR" />
+    <column defaultValue="NULL" name="address2" size="255" type="VARCHAR" />
+    <column defaultValue="NULL" name="zipcode" size="20" type="VARCHAR" />
+    <column defaultValue="NULL" name="city" size="255" type="VARCHAR" />
+    <column defaultValue="NULL" name="country_id" type="INTEGER" />
+    <column defaultValue="NULL" name="phone" size="20" type="VARCHAR" />
+    <column description="the currency the prices of the supplier are in, the default currency of the shop when created" name="currency_id" required="true" type="INTEGER" />
+    <column defaultValue="NULL" description="calendar days from sending an order to its delivery, closures not counted; NULL: unknown" name="lead_time_days" type="INTEGER" />
+    <column defaultValue="NULL" description="minimum amount of an order excluding taxes, in the currency of the supplier; NULL: none" name="minimum_order_amount" scale="6" size="16" type="DECIMAL" />
+    <column defaultValue="NULL" description="amount excluding taxes from which delivery is free, in the currency of the supplier; NULL: none" name="free_shipping_amount" scale="6" size="16" type="DECIMAL" />
+    <column defaultValue="NULL" name="payment_terms" size="255" type="VARCHAR" />
+    <column defaultValue="NULL" description="a note for the shop administrators, never sent to the supplier" name="note" type="LONGVARCHAR" />
+    <column defaultValue="manual" description="orders created at a sale: manual (left as drafts) or automatic (sent at once)" name="sending_mode" required="true" size="16" type="VARCHAR" />
+    <foreign-key foreignTable="country" name="fk_supplier_country_id" onDelete="SET NULL" onUpdate="RESTRICT">
+      <reference foreign="id" local="country_id" />
+    </foreign-key>
+    <foreign-key foreignTable="currency" name="fk_supplier_currency_id" onDelete="RESTRICT" onUpdate="RESTRICT">
+      <reference foreign="id" local="currency_id" />
+    </foreign-key>
+    <index name="idx_supplier_country_id"><index-column name="country_id" /></index>
+    <index name="idx_supplier_currency_id"><index-column name="currency_id" /></index>
+    <behavior name="timestampable" />
+  </table>
+  <table name="supplier_contact" namespace="Thelia\Model">
+    <column autoIncrement="true" name="id" primaryKey="true" required="true" type="INTEGER" />
+    <column name="supplier_id" required="true" type="INTEGER" />
+    <column name="name" required="true" size="255" type="VARCHAR" />
+    <column defaultValue="NULL" name="role" size="255" type="VARCHAR" />
+    <column defaultValue="NULL" name="email" size="255" type="VARCHAR" />
+    <column defaultValue="NULL" name="phone" size="20" type="VARCHAR" />
+    <column defaultValue="0" name="position" required="true" type="INTEGER" />
+    <foreign-key foreignTable="supplier" name="fk_supplier_contact_supplier_id" onDelete="CASCADE" onUpdate="RESTRICT">
+      <reference foreign="id" local="supplier_id" />
+    </foreign-key>
+    <index name="idx_supplier_contact_supplier_id"><index-column name="supplier_id" /></index>
+    <behavior name="timestampable" />
+  </table>
+  <table name="supplier_closure" namespace="Thelia\Model">
+    <column autoIncrement="true" name="id" primaryKey="true" required="true" type="INTEGER" />
+    <column name="supplier_id" required="true" type="INTEGER" />
+    <column description="first day of the closure" name="starts_on" required="true" type="DATE" />
+    <column description="last day of the closure, included" name="ends_on" required="true" type="DATE" />
+    <column defaultValue="NULL" name="label" size="255" type="VARCHAR" />
+    <foreign-key foreignTable="supplier" name="fk_supplier_closure_supplier_id" onDelete="CASCADE" onUpdate="RESTRICT">
+      <reference foreign="id" local="supplier_id" />
+    </foreign-key>
+    <index name="idx_supplier_closure_supplier_id_ends_on"><index-column name="supplier_id" /><index-column name="ends_on" /></index>
+    <behavior name="timestampable" />
+  </table>
+  <table name="product_sale_elements_supplier" namespace="Thelia\Model">
+    <column autoIncrement="true" name="id" primaryKey="true" required="true" type="INTEGER" />
+    <column name="product_sale_elements_id" required="true" type="INTEGER" />
+    <column name="supplier_id" required="true" type="INTEGER" />
+    <column defaultValue="NULL" description="the reference of the combination at the supplier" name="supplier_ref" size="255" type="VARCHAR" />
+    <column defaultValue="NULL" description="unit price excluding taxes, in the currency of the supplier; NULL: not entered" name="price" scale="6" size="16" type="DECIMAL" />
+    <column defaultValue="NULL" description="the supplier sells by this many units (6, 12); NULL: by the unit" name="pack_quantity" type="DOUBLE" />
+    <column defaultValue="NULL" description="the smallest quantity the supplier takes; NULL: none" name="minimum_quantity" type="DOUBLE" />
+    <column defaultValue="NULL" description="own lead time in days, before the one of the supplier; NULL: the supplier one" name="lead_time_days" type="INTEGER" />
+    <column defaultValue="0" description="1 for the main supplier of the combination, one at most, kept by the service" name="is_main" required="true" type="TINYINT" />
+    <column defaultValue="0" description="1: never ordered from this supplier any more" name="do_not_reorder" required="true" type="TINYINT" />
+    <column defaultValue="0" description="order of the links, the next one replaces an unavailable main supplier" name="position" required="true" type="INTEGER" />
+    <foreign-key foreignTable="product_sale_elements" name="fk_pse_supplier_product_sale_elements_id" onDelete="CASCADE" onUpdate="RESTRICT">
+      <reference foreign="id" local="product_sale_elements_id" />
+    </foreign-key>
+    <foreign-key foreignTable="supplier" name="fk_pse_supplier_supplier_id" onDelete="CASCADE" onUpdate="RESTRICT">
+      <reference foreign="id" local="supplier_id" />
+    </foreign-key>
+    <unique name="uk_pse_supplier_pse_id_supplier_id"><unique-column name="product_sale_elements_id" /><unique-column name="supplier_id" /></unique>
+    <index name="idx_pse_supplier_supplier_id"><index-column name="supplier_id" /></index>
+    <behavior name="timestampable" />
+  </table>
+
   <table name="admin_sale_unit" namespace="Thelia\Model">
     <column name="admin_id" primaryKey="true" required="true" type="INTEGER" />
     <column name="sale_unit_id" primaryKey="true" required="true" type="INTEGER" />
