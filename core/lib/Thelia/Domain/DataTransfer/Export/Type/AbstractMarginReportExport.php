@@ -24,7 +24,7 @@ use Thelia\Domain\Purchasing\Margin\MarginReportRow;
 
 /**
  * The margin of the orders created in the period, excluding taxes, in the default currency,
- * cancelled orders and postage left out, with the share of the revenue sold without a known
+ * only the paid orders counted and postage left out, with the share of the revenue sold without a known
  * cost. It shows what the shop pays for its goods: listing it, running it and scheduling it
  * need the right on the purchase prices and margins, on top of the right on the exports.
  */
