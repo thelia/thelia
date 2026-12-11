@@ -55,7 +55,7 @@ final readonly class SellableStock
     {
         return match ($policy) {
             OutOfStockPolicy::Refuse => $physicalQuantity,
-            OutOfStockPolicy::Unlimited => null,
+            OutOfStockPolicy::Unlimited, OutOfStockPolicy::OrderFromSupplier => null,
             OutOfStockPolicy::Limited => self::onTheMillionth($physicalQuantity + max(0.0, $preorderLimit ?? 0.0)),
         };
     }

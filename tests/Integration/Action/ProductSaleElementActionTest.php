@@ -23,6 +23,8 @@ use Thelia\Core\Event\ProductSaleElement\ProductSaleElementToggleVisibilityEvent
 use Thelia\Core\Event\ProductSaleElement\ProductSaleElementUpdateEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\Event\UpdatePositionEvent;
+use Thelia\Domain\Catalog\Stock\OutOfStockPolicy;
+use Thelia\Domain\Purchasing\Exception\NoSupplierToOrderFromException;
 use Thelia\Model\AttributeCombinationQuery;
 use Thelia\Model\Currency;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
@@ -30,6 +32,8 @@ use Thelia\Model\Product;
 use Thelia\Model\ProductDocument;
 use Thelia\Model\ProductPriceQuery;
 use Thelia\Model\ProductSaleElementsQuery;
+use Thelia\Model\ProductSaleElementsSupplier;
+use Thelia\Model\Supplier;
 use Thelia\Test\ActionIntegrationTestCase;
 use Thelia\Tests\Support\Stock\TestCallerTransaction;
 
@@ -510,6 +514,53 @@ final class ProductSaleElementActionTest extends ActionIntegrationTestCase
         $reloaded = ProductSaleElementsQuery::create()->findPk($pse->getId());
         self::assertSame(4.0, $reloaded->getPreorderLimit());
         self::assertSame(3.0, $reloaded->getLowStockThreshold());
+    }
+
+    public function testOrderingFromTheSupplierIsRefusedOnASaleElementWithoutSupplier(): void
+    {
+        [$product, $pse, $currency] = $this->productWithASaleElement();
+        $pse->setOutOfStockPolicy(OutOfStockPolicy::Unlimited->value)->save();
+
+        try {
+            $this->dispatch($this->updateEventOf($product, $pse, $currency)->setOutOfStockPolicy(OutOfStockPolicy::OrderFromSupplier->value), TheliaEvents::PRODUCT_UPDATE_PRODUCT_SALE_ELEMENT);
+            self::fail('A sale element without supplier cannot be ordered from its supplier.');
+        } catch (NoSupplierToOrderFromException) {
+        }
+
+        self::assertSame(OutOfStockPolicy::Unlimited->value, ProductSaleElementsQuery::create()->findPk($pse->getId())->getOutOfStockPolicy());
+    }
+
+    public function testOrderingFromTheSupplierIsRefusedOnASaleElementBeingCreated(): void
+    {
+        $currency = $this->factory->currency();
+        $product = $this->factory->product($this->factory->category(), $this->factory->taxRule(), $currency);
+
+        $this->expectException(NoSupplierToOrderFromException::class);
+        $this->dispatch((new ProductSaleElementCreateEvent($product, [], $currency->getId()))->setOutOfStockPolicy(OutOfStockPolicy::OrderFromSupplier->value), TheliaEvents::PRODUCT_ADD_PRODUCT_SALE_ELEMENT);
+    }
+
+    public function testOrderingFromTheSupplierIsWrittenOnASaleElementWithASupplier(): void
+    {
+        [$product, $pse, $currency] = $this->productWithASaleElement();
+        $supplier = (new Supplier())->setName('Ordered at each sale')->setCurrencyId(Currency::getDefaultCurrency()->getId());
+        $supplier->save();
+        (new ProductSaleElementsSupplier())->setSupplierId($supplier->getId())->setProductSaleElementsId($pse->getId())->setIsMain(1)->save();
+
+        $this->dispatch($this->updateEventOf($product, $pse, $currency)->setOutOfStockPolicy(OutOfStockPolicy::OrderFromSupplier->value), TheliaEvents::PRODUCT_UPDATE_PRODUCT_SALE_ELEMENT);
+
+        self::assertSame(OutOfStockPolicy::OrderFromSupplier->value, ProductSaleElementsQuery::create()->findPk($pse->getId())->getOutOfStockPolicy());
+    }
+
+    public function testASaleElementOrderedFromItsSupplierKeepsItsModeWhenItLosesItsSupplier(): void
+    {
+        [$product, $pse, $currency] = $this->productWithASaleElement();
+        $pse->setOutOfStockPolicy(OutOfStockPolicy::OrderFromSupplier->value)->save();
+
+        $this->dispatch($this->updateEventOf($product, $pse, $currency)->setOutOfStockPolicy(OutOfStockPolicy::OrderFromSupplier->value)->setLowStockThreshold(2.0), TheliaEvents::PRODUCT_UPDATE_PRODUCT_SALE_ELEMENT);
+
+        $reloaded = ProductSaleElementsQuery::create()->findPk($pse->getId());
+        self::assertSame(OutOfStockPolicy::OrderFromSupplier->value, $reloaded->getOutOfStockPolicy(), 'Nothing is changed behind the merchant.');
+        self::assertSame(2.0, $reloaded->getLowStockThreshold());
     }
 
     public function testUpdateTellsTheListenersWhenTheStockChanges(): void

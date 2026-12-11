@@ -109,6 +109,15 @@ final class SellableCartStockTest extends ActionIntegrationTestCase
         self::assertSame(5000.0, $this->quantityOfTheLine());
     }
 
+    public function testTheModeThatOrdersFromTheSupplierTakesWhateverIsAsked(): void
+    {
+        $product = $this->product(0, OutOfStockPolicy::OrderFromSupplier, null);
+
+        $this->add($product, 5000);
+
+        self::assertSame(5000.0, $this->quantityOfTheLine());
+    }
+
     public function testAnAdditionToALineIsCappedInSilenceAtWhatMayBeSoldAndNotAtTheStock(): void
     {
         $product = $this->product(3, OutOfStockPolicy::Limited, 10.0);

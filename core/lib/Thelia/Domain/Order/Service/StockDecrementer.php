@@ -280,7 +280,7 @@ readonly class StockDecrementer
         if ($guarded) {
             // What other carts hold is theirs: only a reservation that is there changes the statement.
             $reserved = $take->reservedByOtherCarts > 0 ? ' - :reserved' : '';
-            $where .= ' AND (`pse`.`out_of_stock_policy` = '.OutOfStockPolicy::Unlimited->value
+            $where .= ' AND (`pse`.`out_of_stock_policy` IN ('.OutOfStockPolicy::WITHOUT_LIMIT_SQL.')'
                 .' OR '.self::onTheFinestDecimal("$stock + ".SellableStock::allowedBelowZeroSql('`pse`').$reserved).' >= :quantity)';
         }
 

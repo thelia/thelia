@@ -62,6 +62,7 @@ final class PreorderAvailabilityFacetTest extends IntegrationTestCase
             'OPEN' => [0, OutOfStockPolicy::Limited, 10.0],
             'USED-UP' => [-10, OutOfStockPolicy::Limited, 10.0],
             'UNLIMITED' => [0, OutOfStockPolicy::Unlimited, null],
+            'TO-ORDER' => [0, OutOfStockPolicy::OrderFromSupplier, null],
             'REFUSE' => [0, OutOfStockPolicy::Refuse, null],
             'REFUSE-LIM' => [0, OutOfStockPolicy::Refuse, 10.0],
         ] as $ref => [$quantity, $policy, $limit]) {
@@ -80,7 +81,15 @@ final class PreorderAvailabilityFacetTest extends IntegrationTestCase
 
     public function testInStockKeepsWhatCanStillBePreordered(): void
     {
-        self::assertSame(['OPEN', 'UNLIMITED'], $this->matching([AvailabilityFilter::IN_STOCK]));
+        self::assertSame(['OPEN', 'UNLIMITED', 'TO-ORDER'], $this->matching([AvailabilityFilter::IN_STOCK]));
+    }
+
+    public function testASaleElementOrderedFromItsSupplierIsForSaleWhenTheShopReservesItsStock(): void
+    {
+        ConfigQuery::write(StockSettings::RESERVATION_ENABLED, '1');
+        ConfigQuery::resetCache();
+
+        self::assertSame(['OPEN', 'UNLIMITED', 'TO-ORDER'], $this->matching([AvailabilityFilter::IN_STOCK]));
     }
 
     public function testOutOfStockKeepsWhatCannotBeBoughtAnymore(): void
@@ -157,7 +166,7 @@ final class PreorderAvailabilityFacetTest extends IntegrationTestCase
             $counts[$value->getTitle()] = $value->getCount();
         }
 
-        self::assertSame(['In stock' => 2, 'On order or out of stock' => 3], $counts);
+        self::assertSame(['In stock' => 3, 'On order or out of stock' => 3], $counts);
     }
 
     /**

@@ -14,7 +14,10 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Api\Admin;
 
+use Thelia\Model\Currency;
 use Thelia\Model\ProductSaleElementsQuery;
+use Thelia\Model\ProductSaleElementsSupplier;
+use Thelia\Model\Supplier;
 use Thelia\Test\ApiTestCase;
 
 /**
@@ -56,6 +59,28 @@ final class ProductStockSettingsApiTest extends ApiTestCase
         ], $this->authenticateAsAdmin(), 'merge-patch+json');
 
         self::assertSame(422, $response->getStatusCode(), (string) $response->getContent());
+    }
+
+    public function testOrderingFromTheSupplierIsRefusedWithoutASupplierAndWrittenWithOne(): void
+    {
+        $token = $this->authenticateAsAdmin();
+        $combination = $this->combination();
+
+        $refused = $this->jsonRequest('PATCH', '/api/admin/product_sale_elements/'.$combination->getId(), ['outOfStockPolicy' => 3], $token, 'merge-patch+json');
+
+        self::assertSame(422, $refused->getStatusCode(), (string) $refused->getContent());
+        self::assertStringContainsString('outOfStockPolicy', (string) $refused->getContent());
+        self::assertSame(0, ProductSaleElementsQuery::create()->findPk($combination->getId())->getOutOfStockPolicy());
+
+        $supplier = (new Supplier())->setName('Ordered at each sale')->setCurrencyId(Currency::getDefaultCurrency()->getId());
+        $supplier->save();
+        (new ProductSaleElementsSupplier())->setSupplierId($supplier->getId())->setProductSaleElementsId($combination->getId())->setIsMain(1)->save();
+
+        $accepted = $this->jsonRequest('PATCH', '/api/admin/product_sale_elements/'.$combination->getId(), ['outOfStockPolicy' => 3], $token, 'merge-patch+json');
+
+        self::assertJsonResponseSuccessful($accepted);
+        self::assertSame(3, ProductSaleElementsQuery::create()->findPk($combination->getId())->getOutOfStockPolicy());
+        self::assertSame(3, self::decodeJson($this->jsonRequest('GET', '/api/front/product_sale_elements/'.$combination->getId()))['outOfStockPolicy']);
     }
 
     public function testANegativeLimitOrThresholdIsRefused(): void
