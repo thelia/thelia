@@ -48,7 +48,9 @@ final class ResourceMetadataDeprecationTest extends IntegrationTestCase
 
         set_error_handler(
             static function (int $level, string $message) use (&$deprecations): bool {
-                if (str_starts_with($message, 'Since api-platform/')) {
+                // The core still declares its filters with #[ApiFilter]: moving them to
+                // parameters is https://github.com/thelia/thelia/issues/4451.
+                if (str_starts_with($message, 'Since api-platform/') && !str_contains($message, 'through "Operation::$filters" is deprecated')) {
                     $deprecations[$message] = true;
                 }
 
