@@ -514,4 +514,7 @@ return [
     'Suppliers' => 'Leveranciers',
     'Supplier orders' => 'Leveranciersbestellingen',
     'Purchase prices and margins' => 'Inkoopprijzen en marges',
+    'Format of the reference of a supplier order, a printf pattern for its sequence number (PO%08d when invalid)' => 'Formaat van de referentie van een leveranciersbestelling, een printf-patroon voor het volgnummer (PO%08d indien ongeldig)',
+    'Purchase order sent to a supplier' => 'Inkooporder verstuurd naar een leverancier',
+    'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}' => 'Inkooporder {{ supplier_order_ref }} van {{ config("store_name") }}',
 ];

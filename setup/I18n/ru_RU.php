@@ -1626,4 +1626,7 @@ return [
     'Suppliers' => 'Поставщики',
     'Supplier orders' => 'Заказы поставщикам',
     'Purchase prices and margins' => 'Закупочные цены и маржа',
+    'Format of the reference of a supplier order, a printf pattern for its sequence number (PO%08d when invalid)' => 'Формат номера заказа поставщику, шаблон printf для порядкового номера (PO%08d, если значение недопустимо)',
+    'Purchase order sent to a supplier' => 'Заказ, отправленный поставщику',
+    'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}' => 'Заказ {{ supplier_order_ref }} от {{ config("store_name") }}',
 ];

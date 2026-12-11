@@ -1800,4 +1800,7 @@ return [
     'Suppliers' => 'Suppliers',
     'Supplier orders' => 'Supplier orders',
     'Purchase prices and margins' => 'Purchase prices and margins',
+    'Format of the reference of a supplier order, a printf pattern for its sequence number (PO%08d when invalid)' => 'Format of the reference of a supplier order, a printf pattern for its sequence number (PO%08d when invalid)',
+    'Purchase order sent to a supplier' => 'Purchase order sent to a supplier',
+    'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}' => 'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}',
 ];
