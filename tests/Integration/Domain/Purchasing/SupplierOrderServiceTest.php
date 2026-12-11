@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Domain\Purchasing;
 
+use Propel\Runtime\Propel;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Domain\Purchasing\Enum\SupplierOrderState;
 use Thelia\Domain\Purchasing\Event\SupplierOrderCreatedEvent;
@@ -25,6 +26,9 @@ use Thelia\Domain\Purchasing\SupplierOrder\SupplierAcknowledgement;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Currency;
+use Thelia\Model\Map\SupplierOrderLineTableMap;
+use Thelia\Model\Map\SupplierOrderTableMap;
+use Thelia\Model\SupplierOrder;
 use Thelia\Model\SupplierOrderLineQuery;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\IntegrationTestCase;
@@ -436,7 +440,43 @@ final class SupplierOrderServiceTest extends IntegrationTestCase
         $this->service->removeLine($line->getId());
     }
 
-    private function sentOrder(int $supplierId, int $productSaleElementsId, float $quantity = 1.0, string $sentOn = '2026-12-01'): \Thelia\Model\SupplierOrder
+    public function testAWriteHeldOnTheOrderReadsWhatAnotherRequestChanged(): void
+    {
+        [$saleElements] = $this->saleElements($this->factory);
+        // The tests read without the memory of Propel; a request has it, as here.
+        Propel::enableInstancePooling();
+
+        try {
+            $order = $this->sentOrder($this->supplier()->getId(), $saleElements->getId(), 4.0, '2026-12-01');
+            $line = SupplierOrderLineQuery::create()->findOneBySupplierOrderId($order->getId());
+            self::assertNotNull($line);
+
+            // Another request received a unit, behind the objects this one already has in memory.
+            $this->getPropelConnection()->exec('UPDATE `supplier_order_line` SET `received_quantity` = 1 WHERE `id` = '.(int) $line->getId());
+
+            try {
+                $this->service->removeLine($line->getId());
+                self::fail('The line was received meanwhile.');
+            } catch (SupplierOrderRefusedException $refused) {
+                self::assertSame(SupplierOrderRefusedException::LINE_RECEIVED, $refused->getReason());
+            }
+
+            $this->getPropelConnection()->exec("UPDATE `supplier_order` SET `state` = 'cancelled' WHERE `id` = ".(int) $order->getId());
+
+            try {
+                $this->service->updateLine($line->getId(), 5.0, null);
+                self::fail('The order was cancelled meanwhile.');
+            } catch (SupplierOrderRefusedException $refused) {
+                self::assertSame(SupplierOrderRefusedException::NOT_EDITABLE, $refused->getReason());
+            }
+        } finally {
+            SupplierOrderTableMap::clearInstancePool();
+            SupplierOrderLineTableMap::clearInstancePool();
+            Propel::disableInstancePooling();
+        }
+    }
+
+    private function sentOrder(int $supplierId, int $productSaleElementsId, float $quantity = 1.0, string $sentOn = '2026-12-01'): SupplierOrder
     {
         $order = $this->service->createDraft($supplierId);
         $this->service->addLine($order->getId(), $productSaleElementsId, $quantity, 'en_US');

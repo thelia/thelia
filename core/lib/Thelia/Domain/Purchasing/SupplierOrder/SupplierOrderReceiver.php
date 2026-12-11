@@ -34,8 +34,6 @@ use Thelia\Model\Map\SupplierOrderLineTableMap;
 use Thelia\Model\Map\SupplierOrderTableMap;
 use Thelia\Model\SupplierOrder;
 use Thelia\Model\SupplierOrderLine;
-use Thelia\Model\SupplierOrderLineQuery;
-use Thelia\Model\SupplierOrderQuery;
 use Thelia\Model\SupplierOrderReception;
 use Thelia\Model\SupplierOrderReceptionLineQuery;
 use Thelia\Model\SupplierOrderReceptionQuery;
@@ -424,16 +422,7 @@ final readonly class SupplierOrderReceiver
 
     private function lockOrder(int $id, ConnectionInterface $connection): SupplierOrder
     {
-        $statement = $connection->prepare('SELECT `id` FROM `supplier_order` WHERE `id` = :id FOR UPDATE');
-        $statement->bindValue(':id', $id, \PDO::PARAM_INT);
-        $statement->execute();
-
-        if (false === $statement->fetchColumn()) {
-            throw SupplierOrderRefusedException::notFound($id);
-        }
-
-        // Read once the order is held: a reception that ran meanwhile is seen.
-        return SupplierOrderQuery::create()->findPk($id, $connection) ?? throw SupplierOrderRefusedException::notFound($id);
+        return SupplierOrderLock::order($id, $connection);
     }
 
     /**
@@ -441,13 +430,7 @@ final readonly class SupplierOrderReceiver
      */
     private function linesOf(int $supplierOrderId, ConnectionInterface $connection): array
     {
-        $lines = [];
-
-        foreach (SupplierOrderLineQuery::create()->filterBySupplierOrderId($supplierOrderId)->orderByPosition()->orderById()->find($connection) as $line) {
-            $lines[(int) $line->getId()] = $line;
-        }
-
-        return $lines;
+        return SupplierOrderLock::lines($supplierOrderId, $connection);
     }
 
     /**
