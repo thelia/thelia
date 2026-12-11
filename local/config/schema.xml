@@ -1558,6 +1558,7 @@
     <column defaultValue="NULL" description="the day the invoice falls due, calculated from the invoice date and the trade terms of the customer when the order is invoiced; NULL until then, or when the customer has no terms" name="due_date" type="DATE" />
     <column defaultValue="0" description="1 when the order counts in the outstanding of its customer (a payment on account), until it is settled, cancelled or refunded" name="outstanding" required="true" type="TINYINT" />
     <column defaultValue="NULL" description="the quote the order was placed from, NULL for an ordinary order; a quote gives one order at most" name="quote_id" type="INTEGER" />
+    <column defaultValue="NULL" description="the administrator who placed the order while impersonating the customer, NULL for an order the customer placed; a plain trace with no foreign key, kept when that administrator is deleted" name="placed_by_admin_id" type="INTEGER" />
     <foreign-key foreignTable="currency" name="fk_order_currency_id" onDelete="RESTRICT" onUpdate="RESTRICT">
       <reference foreign="id" local="currency_id" />
     </foreign-key>
@@ -1648,6 +1649,9 @@
     </index>
     <index name="idx_order_placed_by_customer_id">
       <index-column name="placed_by_customer_id" />
+    </index>
+    <index name="idx_order_placed_by_admin_id">
+      <index-column name="placed_by_admin_id" />
     </index>
     <index name="idx_order_customer_id_outstanding">
       <index-column name="customer_id" />
@@ -2261,6 +2265,7 @@
     <column name="remember_me_serial" size="255" type="VARCHAR" />
     <column name="email" required="true" size="255" type="VARCHAR" />
     <column name="password_renew_token" size="255" type="VARCHAR" />
+    <column defaultValue="0" description="1 when the administrator is a sales representative: then the customers, orders, quotes and statistics they see are only those of their portfolio; 0 sees every customer" name="is_sales_rep" required="true" type="TINYINT" />
     <foreign-key foreignTable="profile" name="fk_admin_profile_id" onDelete="RESTRICT" onUpdate="RESTRICT">
       <reference foreign="id" local="profile_id" />
     </foreign-key>
@@ -2450,6 +2455,78 @@
       <index-column name="created_at" />
     </index>
     <behavior name="timestampable" />
+  </table>
+  <!-- Sales representatives. An administrator marked admin.is_sales_rep sees only the customers of
+       their portfolio: each row assigns them one customer, every customer of one group, or every
+       buyer of one company. An administrator not marked sees every customer, whatever rows they have. -->
+  <table name="sales_rep_portfolio" namespace="Thelia\Model">
+    <column autoIncrement="true" name="id" primaryKey="true" required="true" type="INTEGER" />
+    <column name="admin_id" required="true" type="INTEGER" />
+    <column defaultValue="NULL" description="the customer assigned to the representative; exactly one of customer_id, customer_group_id and company_id is set" name="customer_id" type="INTEGER" />
+    <column defaultValue="NULL" description="the customer group whose customers are assigned to the representative; exactly one of customer_id, customer_group_id and company_id is set" name="customer_group_id" type="INTEGER" />
+    <column defaultValue="NULL" description="the company whose buyers are assigned to the representative; exactly one of customer_id, customer_group_id and company_id is set" name="company_id" type="INTEGER" />
+    <foreign-key foreignTable="admin" name="fk_sales_rep_portfolio_admin_id" onDelete="CASCADE" onUpdate="RESTRICT">
+      <reference foreign="id" local="admin_id" />
+    </foreign-key>
+    <foreign-key foreignTable="customer" name="fk_sales_rep_portfolio_customer_id" onDelete="CASCADE" onUpdate="RESTRICT">
+      <reference foreign="id" local="customer_id" />
+    </foreign-key>
+    <foreign-key foreignTable="customer_group" name="fk_sales_rep_portfolio_customer_group_id" onDelete="CASCADE" onUpdate="RESTRICT">
+      <reference foreign="id" local="customer_group_id" />
+    </foreign-key>
+    <foreign-key foreignTable="company" name="fk_sales_rep_portfolio_company_id" onDelete="CASCADE" onUpdate="RESTRICT">
+      <reference foreign="id" local="company_id" />
+    </foreign-key>
+    <unique name="sales_rep_portfolio_customer_unique">
+      <unique-column name="admin_id" />
+      <unique-column name="customer_id" />
+    </unique>
+    <unique name="sales_rep_portfolio_customer_group_unique">
+      <unique-column name="admin_id" />
+      <unique-column name="customer_group_id" />
+    </unique>
+    <unique name="sales_rep_portfolio_company_unique">
+      <unique-column name="admin_id" />
+      <unique-column name="company_id" />
+    </unique>
+    <index name="idx_sales_rep_portfolio_customer_id">
+      <index-column name="customer_id" />
+    </index>
+    <index name="idx_sales_rep_portfolio_customer_group_id">
+      <index-column name="customer_group_id" />
+    </index>
+    <index name="idx_sales_rep_portfolio_company_id">
+      <index-column name="company_id" />
+    </index>
+    <behavior name="timestampable" />
+  </table>
+  <!-- One row per impersonation of a customer by an administrator, written when it starts and
+       closed when it ends. A trace: no foreign key, a row outlives the administrator and the customer. -->
+  <table name="impersonation_log" namespace="Thelia\Model">
+    <column autoIncrement="true" name="id" primaryKey="true" required="true" type="INTEGER" />
+    <column description="the administrator who impersonated the customer" name="admin_id" required="true" type="INTEGER" />
+    <column description="the login of the administrator when the impersonation started, kept readable once the administrator is deleted" name="admin_login" required="true" size="100" type="VARCHAR" />
+    <column description="the customer impersonated" name="customer_id" required="true" type="INTEGER" />
+    <column description="SHA-256 of the entry token, in hexadecimal; the key makes a token usable once" name="token_fingerprint" required="true" size="64" type="CHAR" />
+    <column name="started_at" required="true" type="DATETIME" />
+    <column description="NULL while the impersonation runs" name="ended_at" type="DATETIME" />
+    <column description="why the impersonation ended: resumed (the administrator took their identity back), out_of_portfolio, admin_logout or expired; NULL while it runs" name="end_reason" size="32" type="VARCHAR" />
+    <column description="the address the impersonation was started from" name="ip_address" size="45" type="VARCHAR" />
+    <column defaultValue="0" description="the orders placed during the impersonation" name="orders_count" required="true" type="INTEGER" />
+    <unique name="impersonation_log_token_fingerprint_unique">
+      <unique-column name="token_fingerprint" />
+    </unique>
+    <index name="idx_impersonation_log_admin_id_started_at">
+      <index-column name="admin_id" />
+      <index-column name="started_at" />
+    </index>
+    <index name="idx_impersonation_log_customer_id_started_at">
+      <index-column name="customer_id" />
+      <index-column name="started_at" />
+    </index>
+    <index name="idx_impersonation_log_started_at">
+      <index-column name="started_at" />
+    </index>
   </table>
   <table isCrossRef="true" name="content_folder" namespace="Thelia\Model">
     <column name="content_id" primaryKey="true" required="true" type="INTEGER" />

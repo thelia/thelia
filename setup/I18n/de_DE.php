@@ -1227,4 +1227,8 @@ return [
     'Number of products the dashboard lists as running low on stock, from 0 to 100 (5 when invalid)' => 'Anzahl der Produkte, die das Dashboard als knapp im Bestand auflistet, von 0 bis 100 (5 bei ungültigem Wert)',
     'VAT a consumer of another member state pays: per_country_rules (the tax rules of the delivery country), national (the VAT of the shop country) or one_stop_shop (the VAT of the consumer country), per_country_rules when invalid' => 'MwSt., die ein Verbraucher eines anderen Mitgliedstaats zahlt: per_country_rules (Steuerregeln des Lieferlandes), national (MwSt. des Shop-Landes) oder one_stop_shop (MwSt. des Verbraucherlandes), per_country_rules wenn ungültig',
     'Yearly amount excluding VAT of the sales to consumers of other member states above which the one-stop shop is due (10000 when invalid)' => 'Jährlicher Nettobetrag der Verkäufe an Verbraucher anderer Mitgliedstaaten, ab dem der One-Stop-Shop gilt (10000, wenn ungültig)',
+    'Acting on behalf of a customer' => 'Im Namen eines Kunden handeln',
+    'Log of the actions on behalf of customers' => 'Protokoll der Aktionen im Namen von Kunden',
+    'Message sent to the customer when an administrator places an order on their behalf' => 'Nachricht an den Kunden, wenn ein Administrator in seinem Namen eine Bestellung aufgibt',
+    'Order {{ order_ref }} placed on your behalf on {{ config("store_name") }}' => 'Bestellung {{ order_ref }} in Ihrem Namen bei {{ config("store_name") }} aufgegeben',
 ];

@@ -499,4 +499,8 @@ return [
     'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}' => 'Ordine d\'acquisto {{ supplier_order_ref }} da {{ config("store_name") }}',
     'VAT a consumer of another member state pays: per_country_rules (the tax rules of the delivery country), national (the VAT of the shop country) or one_stop_shop (the VAT of the consumer country), per_country_rules when invalid' => 'IVA pagata da un consumatore di un altro Stato membro: per_country_rules (regole fiscali del paese di consegna), national (IVA del paese del negozio) o one_stop_shop (IVA del paese del consumatore), per_country_rules se non valido',
     'Yearly amount excluding VAT of the sales to consumers of other member states above which the one-stop shop is due (10000 when invalid)' => 'Importo annuo al netto dell\'IVA delle vendite a consumatori di altri Stati membri oltre il quale si applica lo sportello unico (10000 se non valido)',
+    'Acting on behalf of a customer' => 'Agire per conto di un cliente',
+    'Log of the actions on behalf of customers' => 'Registro delle azioni per conto dei clienti',
+    'Message sent to the customer when an administrator places an order on their behalf' => 'Messaggio inviato al cliente quando un amministratore effettua un ordine per suo conto',
+    'Order {{ order_ref }} placed on your behalf on {{ config("store_name") }}' => 'Ordine {{ order_ref }} effettuato per tuo conto su {{ config("store_name") }}',
 ];
