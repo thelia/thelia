@@ -100,6 +100,11 @@ final class ReferenceCostProviderTest extends IntegrationTestCase
         self::assertNull($inSql[$otherSupplierOnly->getId()], 'only the main supplier gives a cost');
     }
 
+    public function testThePurchasePriceColumnIsAlwaysThere(): void
+    {
+        self::assertTrue($this->provider()->hasPurchasePriceColumn(), 'a theme still asks before offering the purchase price');
+    }
+
     public function testTheSqlExpressionRefusesWhatIsNotAnAlias(): void
     {
         $this->expectException(\InvalidArgumentException::class);
