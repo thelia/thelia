@@ -27,7 +27,9 @@ use Thelia\Model\OrderStatusQuery;
  *
  * A sale is a line of an order placed in the period whose status counts as paid. The lines of the
  * components of a bundle count for their own product sale element, as they took its stock; the
- * priced line of a bundle and the services do not.
+ * priced line of a bundle and the services do not. Nor do the sales of a sale unit that keeps a
+ * stock of its own for the sale element: they took that stock, not the general one the
+ * replenishment orders for.
  */
 final readonly class SimpleSalesForecast implements SalesForecastInterface
 {
@@ -85,6 +87,9 @@ final readonly class SimpleSalesForecast implements SalesForecastInterface
             WHERE `line`.`line_type` IN (:product, :component)%s
                 AND `order`.`created_at` >= :start AND `order`.`created_at` < :end
                 AND `order`.`status_id` IN (%s)
+                AND NOT EXISTS (SELECT 1 FROM `sale_unit_product_sale_elements` `own`
+                    WHERE `own`.`sale_unit_id` = `order`.`sale_unit_id`
+                        AND `own`.`product_sale_elements_id` = `line`.`product_sale_elements_id`)
             GROUP BY `line`.`product_sale_elements_id`',
             $only,
             implode(', ', $paidStatuses),
