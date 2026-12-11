@@ -21,6 +21,7 @@ use Thelia\Domain\Purchasing\Event\SupplierDeletedEvent;
 use Thelia\Domain\Purchasing\Event\SupplierLinksChangedEvent;
 use Thelia\Domain\Purchasing\Event\SupplierUpdatedEvent;
 use Thelia\Domain\Purchasing\Exception\InvalidSupplierDataException;
+use Thelia\Domain\Purchasing\Exception\SupplierHasOrdersException;
 use Thelia\Domain\Purchasing\Exception\SupplierNotFoundException;
 use Thelia\Model\CountryQuery;
 use Thelia\Model\Currency;
@@ -32,6 +33,7 @@ use Thelia\Model\SupplierClosure;
 use Thelia\Model\SupplierClosureQuery;
 use Thelia\Model\SupplierContact;
 use Thelia\Model\SupplierContactQuery;
+use Thelia\Model\SupplierOrderQuery;
 use Thelia\Model\SupplierQuery;
 
 /**
@@ -99,6 +101,11 @@ final readonly class SupplierService
         $connection->beginTransaction();
 
         try {
+            // Its orders keep their supplier: it is deactivated instead.
+            if (SupplierOrderQuery::create()->filterBySupplierId($id)->exists($connection)) {
+                throw SupplierHasOrdersException::withId($id);
+            }
+
             // The combinations this supplier was the main one of: the next link by position takes over, as when a link is detached.
             $orphans = array_values(array_map(intval(...), ProductSaleElementsSupplierQuery::create()
                 ->filterBySupplierId($id)
