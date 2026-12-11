@@ -30,6 +30,7 @@ use Thelia\Model\SupplierOrderQuery;
 use Thelia\Model\SupplierQuery;
 use Thelia\Model\TaxRuleQuery;
 use Thelia\Test\IntegrationTestCase;
+use Thelia\Tests\Integration\Domain\OrderReturn\CompetingRequestTrait;
 
 /**
  * Two receptions of the same order, from two sessions: the second waits for the first and reads
@@ -37,6 +38,8 @@ use Thelia\Test\IntegrationTestCase;
  */
 final class SupplierOrderReceptionConcurrencyTest extends IntegrationTestCase
 {
+    use CompetingRequestTrait;
+
     protected bool $useTransaction = false;
 
     private const int LOCK_WAIT_TIMEOUT = 1;
@@ -77,6 +80,8 @@ final class SupplierOrderReceptionConcurrencyTest extends IntegrationTestCase
     protected function tearDown(): void
     {
         try {
+            $this->stopCompetingRequest();
+
             while ($this->otherSession->inTransaction()) {
                 $this->otherSession->rollBack();
             }
@@ -128,24 +133,18 @@ final class SupplierOrderReceptionConcurrencyTest extends IntegrationTestCase
         $line = $service->addLine($order->getId(), $saleElements->getId(), 5.0, 'en_US');
         $service->markSent($order->getId(), new \DateTimeImmutable('2026-12-01'));
 
-        // Another admin clicked "Everything received" first: their reception holds the order.
-        $this->otherSession->beginTransaction();
-        $this->otherSession->query('SELECT `id` FROM `supplier_order` WHERE `id` = '.$order->getId().' FOR UPDATE')->fetchAll();
-
-        try {
-            $receiver->receiveAll($order->getId(), null);
-            self::fail('The second reception must wait for the order, held by the first.');
-        } catch (\Throwable $throwable) {
-            self::assertTrue(self::isLockWaitTimeout($throwable), 'Expected a lock wait timeout (1205), got '.$throwable::class.': '.$throwable->getMessage());
-        }
-
-        self::assertSame(3.0, $this->stockOf($saleElements->getId()), 'nothing was written while waiting');
-
-        // The first reception ends: the five units are in.
-        $this->otherSession->exec('UPDATE `product_sale_elements` SET `quantity` = `quantity` + 5 WHERE `id` = '.$saleElements->getId());
-        $this->otherSession->exec('UPDATE `supplier_order_line` SET `received_quantity` = 5 WHERE `id` = '.$line->getId());
-        $this->otherSession->exec("UPDATE `supplier_order` SET `state` = 'received' WHERE `id` = ".$order->getId());
-        $this->otherSession->commit();
+        // Another admin clicked "Everything received" first: their reception holds the order. Once
+        // this one is seen waiting for it, theirs brings the five units in and ends.
+        $this->mainConnection->exec('SET SESSION innodb_lock_wait_timeout = 20');
+        $this->startCompetingRequest(
+            (int) $this->mainConnection->query('SELECT CONNECTION_ID()')->fetchColumn(),
+            [['lock', 'supplier_order', $order->getId()]],
+            [
+                ['update', 'product_sale_elements', $saleElements->getId(), ['quantity' => 8]],
+                ['update', 'supplier_order_line', $line->getId(), ['received_quantity' => 5]],
+                ['update', 'supplier_order', $order->getId(), ['state' => 'received']],
+            ],
+        );
 
         try {
             $receiver->receiveAll($order->getId(), null);
@@ -154,6 +153,7 @@ final class SupplierOrderReceptionConcurrencyTest extends IntegrationTestCase
             self::assertSame(SupplierOrderRefusedException::NOT_EDITABLE, $refused->getReason());
         }
 
+        $this->finishCompetingRequest();
         self::assertSame(8.0, $this->stockOf($saleElements->getId()), 'three plus five, not three plus ten');
     }
 
@@ -205,14 +205,16 @@ final class SupplierOrderReceptionConcurrencyTest extends IntegrationTestCase
         return (float) $this->mainConnection->query('SELECT `quantity` FROM `product_sale_elements` WHERE `id` = '.$productSaleElementsId)->fetchColumn();
     }
 
-    private static function isLockWaitTimeout(\Throwable $throwable): bool
+    /**
+     * What CompetingRequestTrait needs: the configuration of the test database.
+     *
+     * @return array{dsn: string, user?: string, password?: string}
+     */
+    private function secondConnectionConfiguration(): array
     {
-        for ($current = $throwable; null !== $current; $current = $current->getPrevious()) {
-            if ($current instanceof \PDOException && 1205 === (int) ($current->errorInfo[1] ?? 0)) {
-                return true;
-            }
-        }
+        $connectionManager = Propel::getServiceContainer()->getConnectionManager(SupplierOrderTableMap::DATABASE_NAME);
+        self::assertInstanceOf(ConnectionManagerSingle::class, $connectionManager);
 
-        return false;
+        return $connectionManager->getConfiguration();
     }
 }
