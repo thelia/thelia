@@ -21,6 +21,10 @@ The selling price is the one in the default currency of the shop, the promotion 
 
 The first method mixes costs and selling prices as soon as one combination has no cost, so the screen says the total is a mixed figure and not an accounting value.
 
+The valuation export keeps both values in two columns, at the cost else the selling price and at the selling price, whichever method the screen shows.
+
+A combination on promotion is valued at its promotion price excl. tax when one is entered, on the screen as in the exports.
+
 The valuation uses the **current** cost: the history of purchase prices is not kept, so a past stock is not revalued at the cost it had then. The screen says it.
 
 ## Sales counted
