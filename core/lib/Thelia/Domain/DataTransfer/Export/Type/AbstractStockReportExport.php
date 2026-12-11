@@ -18,7 +18,9 @@ use Propel\Runtime\Propel;
 use Thelia\Core\Translation\Translator;
 use Thelia\Domain\DataTransfer\Exception\DataTransferNoDataFoundException;
 use Thelia\Domain\DataTransfer\Export\ArrayAbstractExport;
+use Thelia\Domain\DataTransfer\Export\PurchasePriceScopedExportInterface;
 use Thelia\Domain\DataTransfer\Export\SpreadsheetFormulaGuard;
+use Thelia\Domain\Purchasing\Cost\ReferenceCostProvider;
 use Thelia\Model\Currency;
 use Thelia\Model\OrderStatus;
 
@@ -27,12 +29,42 @@ use Thelia\Model\OrderStatus;
  * to end. A combination is a row, a virtual product has no stock and is left out. The sales are the
  * orders the shop has been paid for (paid, processing, sent), by the reference their lines kept.
  *
- * The purchase price is the cost of a unit; it stays empty when it is not entered, which is not a
- * cost of zero. The files are for an administrator allowed to export: nothing here reaches the front.
+ * The cost of a unit is its reference cost, the one of the margins: the purchase price of the
+ * combination, else the price of its main supplier. It stays empty when unknown, which is not a cost
+ * of zero, and a value that has neither a cost nor a selling price stays empty too. The files are for
+ * an administrator allowed to export: nothing here reaches the front, and the cost and the value at
+ * cost are left out for whoever may not see the purchase prices.
  */
-abstract class AbstractStockReportExport extends ArrayAbstractExport
+abstract class AbstractStockReportExport extends ArrayAbstractExport implements PurchasePriceScopedExportInterface
 {
+    private const PURCHASE_PRICE_COLUMNS = ['cost', 'value'];
+
     private const SALE_STATUS_CODES = [OrderStatus::CODE_PAID, OrderStatus::CODE_PROCESSING, OrderStatus::CODE_SENT];
+
+    protected bool $purchasePrices = false;
+
+    public function allowPurchasePrices(bool $allowed): void
+    {
+        $this->purchasePrices = $allowed;
+    }
+
+    /**
+     * The cost and the value at cost are not in the file of an administrator without the right on the purchase prices.
+     */
+    public function applyOrderAndAliases(array $data): array
+    {
+        $line = parent::applyOrderAndAliases($data);
+
+        if (!$this->purchasePrices) {
+            foreach (self::PURCHASE_PRICE_COLUMNS as $column) {
+                if (isset($this->orderAndAliases[$column])) {
+                    unset($line[$this->orderAndAliases[$column]]);
+                }
+            }
+        }
+
+        return $line;
+    }
 
     public function beforeSerialize(array $data): array
     {
@@ -65,7 +97,7 @@ abstract class AbstractStockReportExport extends ArrayAbstractExport
 
         // An amount is written as a number, two decimals at most, and an empty one stays empty.
         return array_map(static function (array $row): array {
-            foreach (['purchase_price', 'selling_price', 'value', 'selling_value', 'rotation'] as $column) {
+            foreach (['cost', 'selling_price', 'value', 'selling_value', 'rotation'] as $column) {
                 if (isset($row[$column])) {
                     $row[$column] = round((float) $row[$column], 2) + 0.0;
                 }
@@ -81,6 +113,27 @@ abstract class AbstractStockReportExport extends ArrayAbstractExport
     protected static function sellingPriceSql(): string
     {
         return 'IF(pse.promo = 1 AND pp.promo_price IS NOT NULL, pp.promo_price, pp.price)';
+    }
+
+    /**
+     * The combinations of the WHERE given, each with its stock, its cost, its selling price and
+     * the two values; the alias of product_sale_elements is pse, of the product p.
+     */
+    protected static function valuedCombinationsSql(string $where): string
+    {
+        return 'SELECT t.reference, t.title, t.quantity, t.cost, ROUND(t.selling_price, 2) AS selling_price,
+                ROUND(t.quantity * COALESCE(t.cost, t.selling_price), 2) AS value,
+                ROUND(t.quantity * t.selling_price, 2) AS selling_value
+            FROM (
+                SELECT pse.ref AS reference, pi.title AS title, pse.quantity AS quantity,
+                    '.ReferenceCostProvider::sqlExpression('pse').' AS cost,
+                    '.self::sellingPriceSql().' AS selling_price
+                FROM product_sale_elements pse
+                JOIN product p ON p.id = pse.product_id
+                LEFT JOIN product_i18n pi ON pi.id = p.id AND pi.locale = :locale
+                LEFT JOIN product_price pp ON pp.product_sale_elements_id = pse.id AND pp.currency_id = '.self::currencyId().'
+                WHERE '.$where.'
+            ) t';
     }
 
     protected static function currencyId(): int
