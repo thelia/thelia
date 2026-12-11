@@ -15,15 +15,15 @@ declare(strict_types=1);
 namespace Thelia\Domain\Purchasing\Exception;
 
 /**
- * A sale element was asked to be ordered from its supplier at each sale while no supplier is
- * linked to it: there would be nobody to order from.
+ * A sale element was asked to be ordered from its supplier at each sale while no active supplier
+ * still ordered from is linked to it: there would be nobody to order from.
  */
 final class NoSupplierToOrderFromException extends \InvalidArgumentException
 {
     public static function forSaleElement(?int $productSaleElementsId): self
     {
         return new self(\sprintf(
-            'The combination %s has no supplier: link a supplier to it before ordering from the supplier at each sale.',
+            'The combination %s has no supplier to order from: link an active supplier still ordered from to it before ordering from the supplier at each sale.',
             null === $productSaleElementsId ? '(new)' : '#'.$productSaleElementsId,
         ));
     }

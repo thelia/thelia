@@ -44,6 +44,7 @@ use Thelia\Domain\Catalog\Quantity\QuantityScale;
 use Thelia\Domain\Catalog\Stock\OutOfStockPolicy;
 use Thelia\Domain\Catalog\Stock\StockLevelAnnouncer;
 use Thelia\Domain\Purchasing\Exception\NoSupplierToOrderFromException;
+use Thelia\Domain\Purchasing\Supplier\OrderingSupplierResolver;
 use Thelia\Domain\Purchasing\SupplierOrder\RestockDateUpdater;
 use Thelia\Log\Tlog;
 use Thelia\Model\AttributeAvQuery;
@@ -185,7 +186,8 @@ class ProductSaleElement extends BaseAction implements EventSubscriberInterface
      * @throws \InvalidArgumentException
      */
     /**
-     * A sale element ordered from its supplier at each sale needs a supplier to order from. A
+     * A sale element ordered from its supplier at each sale needs a supplier to order from: active,
+     * and not set aside as no longer ordered from. A
      * sale element that already has this mode keeps it: nothing is changed behind the merchant.
      */
     private static function refuseOrderingWithoutSupplier(ProductSaleElements $salesElement, OutOfStockPolicy $policy): void
@@ -196,7 +198,7 @@ class ProductSaleElement extends BaseAction implements EventSubscriberInterface
 
         $id = $salesElement->isNew() ? null : (int) $salesElement->getId();
 
-        if (null === $id || !ProductSaleElementsSupplierQuery::create()->filterByProductSaleElementsId($id)->exists()) {
+        if (null === $id || null === (new OrderingSupplierResolver())->forSaleElement($id)) {
             throw NoSupplierToOrderFromException::forSaleElement($id);
         }
     }

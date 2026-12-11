@@ -47,9 +47,9 @@ use Thelia\Domain\Catalog\Quantity\QuantityRule;
 use Thelia\Domain\Catalog\Quantity\QuantityScale;
 use Thelia\Domain\Catalog\Quantity\UnitCode;
 use Thelia\Domain\Catalog\Stock\OutOfStockPolicy;
+use Thelia\Domain\Purchasing\Supplier\OrderingSupplierResolver;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
 use Thelia\Model\ProductSaleElementsQuery;
-use Thelia\Model\ProductSaleElementsSupplierQuery;
 
 #[ApiResource(
     operations: [
@@ -373,7 +373,7 @@ class ProductSaleElements implements PropelResourceInterface
         Product::GROUP_FRONT_READ_SINGLE,
         Product::GROUP_FRONT_READ,
     ])]
-    #[ApiProperty(description: 'What happens when the combination is asked above its stock: 0 refuse the sale (default), 1 sell without limit, 2 sell up to preorderLimit units below zero, 3 sell without limit and order the part the stock does not cover from the supplier once the order is paid (the combination needs a linked supplier).')]
+    #[ApiProperty(description: 'What happens when the combination is asked above its stock: 0 refuse the sale (default), 1 sell without limit, 2 sell up to preorderLimit units below zero, 3 sell without limit and order the part the stock does not cover from the supplier once the order is paid (the combination needs a linked supplier, active and still ordered from).')]
     #[Choice(choices: [0, 1, 2, 3], groups: [self::GROUP_ADMIN_WRITE, Product::GROUP_ADMIN_WRITE])]
     #[NotNull(groups: [self::GROUP_ADMIN_WRITE, Product::GROUP_ADMIN_WRITE])]
     public ?int $outOfStockPolicy = OutOfStockPolicy::Refuse->value;
@@ -927,12 +927,12 @@ class ProductSaleElements implements PropelResourceInterface
                 return;
             }
 
-            if (ProductSaleElementsSupplierQuery::create()->filterByProductSaleElementsId($this->id)->exists()) {
+            if (null !== (new OrderingSupplierResolver())->forSaleElement($this->id)) {
                 return;
             }
         }
 
-        $context->buildViolation('A combination ordered from its supplier at each sale needs a linked supplier.')
+        $context->buildViolation('A combination ordered from its supplier at each sale needs a linked supplier that is active and still ordered from.')
             ->atPath('outOfStockPolicy')
             ->addViolation();
     }
