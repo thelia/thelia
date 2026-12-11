@@ -165,6 +165,21 @@ final class SupplierLinkServiceTest extends IntegrationTestCase
         self::assertSame('4.000000', $siblingLink?->getPrice());
     }
 
+    public function testCopyingWithoutThePriceKeepsThePricesOfTheSiblings(): void
+    {
+        [$source, $priced, $unlinked] = $this->saleElements($this->createFixtureFactory(), 3);
+        $supplier = $this->supplier();
+        $this->service->attach($supplier->getId(), $priced->getId(), new SupplierLinkData(price: '7'));
+        $link = $this->service->attach($supplier->getId(), $source->getId(), new SupplierLinkData(supplierRef: 'REF', price: '4', packQuantity: 6.0));
+
+        $this->service->copyToSiblings($link->getId(), false);
+
+        $query = static fn (int $id) => ProductSaleElementsSupplierQuery::create()->filterBySupplierId($supplier->getId())->findOneByProductSaleElementsId($id);
+        self::assertSame('7.000000', $query($priced->getId())?->getPrice(), 'The stored price stays.');
+        self::assertNull($query($unlinked->getId())?->getPrice(), 'A new link gets no price.');
+        self::assertSame(6.0, (float) $query($unlinked->getId())?->getPackQuantity(), 'The other values are copied.');
+    }
+
     public function testDeletingASaleElementTakesItsLinks(): void
     {
         [$saleElements] = $this->saleElements($this->createFixtureFactory(), 2);

@@ -132,9 +132,12 @@ final readonly class SupplierLinkService
      * the values of the link, and keeps its own supplier reference when it has one; the
      * links of the other suppliers are never touched.
      *
+     * Without $withPrice (an administrator who may not write the purchase prices), the price
+     * stored on each sale element is kept, and a new link gets none.
+     *
      * @return int the number of sale elements the link was copied onto
      */
-    public function copyToSiblings(int $linkId): int
+    public function copyToSiblings(int $linkId, bool $withPrice = true): int
     {
         $link = $this->find($linkId);
         $supplierId = (int) $link->getSupplierId();
@@ -163,11 +166,11 @@ final readonly class SupplierLinkService
             doNotReorder: 1 === (int) $link->getDoNotReorder(),
         );
 
-        $this->transaction(function (ConnectionInterface $connection) use ($siblings, $supplierId, $data): void {
+        $this->transaction(function (ConnectionInterface $connection) use ($siblings, $supplierId, $data, $withPrice): void {
             self::lock($connection, $siblings);
 
             foreach ($siblings as $sibling) {
-                $this->write($connection, $supplierId, $sibling, $data, false);
+                $this->write($connection, $supplierId, $sibling, $data, false, !$withPrice);
             }
         });
 
@@ -179,7 +182,7 @@ final readonly class SupplierLinkService
     /**
      * Inside the transaction, with the sale element locked.
      */
-    private function write(ConnectionInterface $connection, int $supplierId, int $productSaleElementsId, SupplierLinkData $data, bool $overwriteReference): ProductSaleElementsSupplier
+    private function write(ConnectionInterface $connection, int $supplierId, int $productSaleElementsId, SupplierLinkData $data, bool $overwriteReference, bool $keepPrice = false): ProductSaleElementsSupplier
     {
         $links = ProductSaleElementsSupplierQuery::create()
             ->filterByProductSaleElementsId($productSaleElementsId)
@@ -205,6 +208,17 @@ final readonly class SupplierLinkService
                 ->setIsMain($hasMain ? 0 : 1)
                 ->setPosition([] === $links->getData() ? 0 : $lastPosition + 1);
             $overwriteReference = true;
+        }
+
+        if ($keepPrice) {
+            $data = new SupplierLinkData(
+                supplierRef: $data->supplierRef,
+                price: $link->isNew() || null === $link->getPrice() ? null : (string) $link->getPrice(),
+                packQuantity: $data->packQuantity,
+                minimumQuantity: $data->minimumQuantity,
+                leadTimeDays: $data->leadTimeDays,
+                doNotReorder: $data->doNotReorder,
+            );
         }
 
         self::fill($link, $data, $overwriteReference || null === $link->getSupplierRef());
