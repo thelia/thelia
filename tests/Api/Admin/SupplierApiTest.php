@@ -1,0 +1,182 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * This file is part of the Thelia package.
+ * http://www.thelia.net
+ *
+ * (c) OpenStudio <info@thelia.net>
+ *
+ * For the full copyright and license information, please view the LICENSE
+ * file that was distributed with this source code.
+ */
+
+namespace Thelia\Tests\Api\Admin;
+
+use Thelia\Core\Security\AccessManager;
+use Thelia\Core\Security\Resource\AdminResources;
+use Thelia\Model\Admin;
+use Thelia\Model\Currency;
+use Thelia\Model\Map\ProductSaleElementsSupplierTableMap;
+use Thelia\Model\ProductSaleElements;
+use Thelia\Model\ProductSaleElementsSupplier;
+use Thelia\Model\ProductSaleElementsSupplierQuery;
+use Thelia\Model\Supplier;
+use Thelia\Model\SupplierQuery;
+use Thelia\Test\ApiTestCase;
+
+/**
+ * The suppliers through the admin API, for an ERP: the right on the suppliers opens them,
+ * the right on the purchase prices opens the prices, and nothing reaches the storefront.
+ */
+final class SupplierApiTest extends ApiTestCase
+{
+    private const ALL_ACCESSES = [AccessManager::VIEW, AccessManager::CREATE, AccessManager::UPDATE, AccessManager::DELETE];
+
+    public function testASupplierIsCreatedWithItsNameAlone(): void
+    {
+        $response = $this->jsonRequest('POST', '/api/admin/suppliers', ['name' => 'Textiles Martin'], $this->authenticateAsAdmin());
+
+        self::assertJsonResponseSuccessful($response);
+        $data = json_decode((string) $response->getContent(), true);
+        $supplier = SupplierQuery::create()->findPk($data['id']);
+        self::assertSame('Textiles Martin', $supplier?->getName());
+        self::assertSame((int) Currency::getDefaultCurrency()->getId(), (int) $supplier?->getCurrencyId());
+    }
+
+    public function testTheFirstLinkPostedBecomesMainAndASecondOneMadeMainLeavesOne(): void
+    {
+        $token = $this->authenticateAsAdmin();
+        $saleElements = $this->saleElements();
+        $first = $this->supplier('First');
+        $second = $this->supplier('Second');
+
+        $firstResponse = $this->jsonRequest('POST', '/api/admin/product_sale_elements_suppliers', [
+            'supplier' => '/api/admin/suppliers/'.$first->getId(),
+            'productSaleElements' => '/api/admin/product_sale_elements/'.$saleElements->getId(),
+            'supplierRef' => 'TS-BLK-M',
+            'price' => '4.5',
+        ], $token);
+        self::assertJsonResponseSuccessful($firstResponse);
+        self::assertTrue(json_decode((string) $firstResponse->getContent(), true)['isMain']);
+
+        $secondResponse = $this->jsonRequest('POST', '/api/admin/product_sale_elements_suppliers', [
+            'supplier' => '/api/admin/suppliers/'.$second->getId(),
+            'productSaleElements' => '/api/admin/product_sale_elements/'.$saleElements->getId(),
+            'isMain' => true,
+        ], $token);
+        self::assertJsonResponseSuccessful($secondResponse);
+
+        $mains = ProductSaleElementsSupplierQuery::create()->filterByProductSaleElementsId($saleElements->getId())->filterByIsMain(1)->find();
+        self::assertCount(1, $mains);
+        self::assertSame((int) $second->getId(), (int) $mains->getFirst()->getSupplierId());
+    }
+
+    public function testWithoutTheSupplierRightNothingIsReachable(): void
+    {
+        $supplier = $this->supplier('Hidden');
+        $token = $this->authenticateAsAdmin($this->restrictedAdmin([AdminResources::PRODUCT => self::ALL_ACCESSES]));
+
+        self::assertSame(403, $this->jsonRequest('GET', '/api/admin/suppliers', token: $token)->getStatusCode());
+        self::assertSame(403, $this->jsonRequest('GET', '/api/admin/suppliers/'.$supplier->getId(), token: $token)->getStatusCode());
+        self::assertSame(403, $this->jsonRequest('POST', '/api/admin/suppliers', ['name' => 'Nope'], $token)->getStatusCode());
+        self::assertSame(403, $this->jsonRequest('GET', '/api/admin/product_sale_elements_suppliers', token: $token)->getStatusCode());
+        self::assertSame(403, $this->jsonRequest('GET', '/api/admin/supplier_closures', token: $token)->getStatusCode());
+        self::assertSame(403, $this->jsonRequest('GET', '/api/admin/supplier_contacts', token: $token)->getStatusCode());
+    }
+
+    public function testWithoutThePurchasePriceRightTheLinkIsReadWithoutItsPrice(): void
+    {
+        $link = $this->link($this->supplier('Priced'), $this->saleElements(), '12.340000');
+        $token = $this->authenticateAsAdmin($this->restrictedAdmin([AdminResources::SUPPLIER => self::ALL_ACCESSES]));
+
+        $response = $this->jsonRequest('GET', '/api/admin/product_sale_elements_suppliers/'.$link->getId(), token: $token);
+
+        self::assertJsonResponseSuccessful($response);
+        $data = json_decode((string) $response->getContent(), true);
+        self::assertSame('REF-'.$link->getId(), $data['supplierRef']);
+        self::assertArrayNotHasKey('price', $data);
+        self::assertStringNotContainsString('12.34', (string) $response->getContent());
+    }
+
+    public function testWithThePurchasePriceRightThePriceIsRead(): void
+    {
+        $link = $this->link($this->supplier('Priced'), $this->saleElements(), '12.340000');
+        $token = $this->authenticateAsAdmin($this->restrictedAdmin([
+            AdminResources::SUPPLIER => self::ALL_ACCESSES,
+            AdminResources::PURCHASE_PRICE => self::ALL_ACCESSES,
+        ]));
+
+        $data = json_decode((string) $this->jsonRequest('GET', '/api/admin/product_sale_elements_suppliers/'.$link->getId(), token: $token)->getContent(), true);
+
+        self::assertSame('12.340000', $data['price']);
+    }
+
+    public function testWithoutThePurchasePriceRightAPriceSentIsNotWritten(): void
+    {
+        $link = $this->link($this->supplier('Priced'), $this->saleElements(), '12.340000');
+        $token = $this->authenticateAsAdmin($this->restrictedAdmin([AdminResources::SUPPLIER => self::ALL_ACCESSES]));
+
+        $response = $this->jsonRequest('PATCH', '/api/admin/product_sale_elements_suppliers/'.$link->getId(), ['price' => '1', 'supplierRef' => 'NEW'], $token, 'merge-patch+json');
+
+        self::assertJsonResponseSuccessful($response);
+        ProductSaleElementsSupplierTableMap::clearInstancePool();
+        $stored = ProductSaleElementsSupplierQuery::create()->findPk($link->getId());
+        self::assertSame('NEW', $stored?->getSupplierRef());
+        self::assertSame('12.340000', $stored?->getPrice());
+    }
+
+    public function testTheStorefrontNeverSeesASupplierNorItsPrice(): void
+    {
+        $saleElements = $this->saleElements();
+        $this->link($this->supplier('Secret Supplier'), $saleElements, '98.765400');
+        $customerToken = $this->authenticateAsCustomer();
+
+        self::assertSame(404, $this->jsonRequest('GET', '/api/front/suppliers')->getStatusCode());
+        self::assertSame(404, $this->jsonRequest('GET', '/api/front/product_sale_elements_suppliers')->getStatusCode());
+
+        foreach ([null, $customerToken] as $token) {
+            $product = $this->jsonRequest('GET', '/api/front/products/'.$saleElements->getProductId(), token: $token);
+            self::assertJsonResponseSuccessful($product);
+            self::assertStringNotContainsString('98.7654', (string) $product->getContent());
+            self::assertStringNotContainsString('Secret Supplier', (string) $product->getContent());
+        }
+    }
+
+    /**
+     * @param array<string, list<int>> $grants
+     */
+    private function restrictedAdmin(array $grants): Admin
+    {
+        return $this->createFixtureFactory()->restrictedAdmin($grants);
+    }
+
+    private function supplier(string $name): Supplier
+    {
+        $supplier = (new Supplier())->setName($name)->setCurrencyId(Currency::getDefaultCurrency()->getId());
+        $supplier->save();
+
+        return $supplier;
+    }
+
+    private function saleElements(): ProductSaleElements
+    {
+        $factory = $this->createFixtureFactory();
+
+        return $factory->product($factory->category(), $factory->taxRule(), Currency::getDefaultCurrency())->getDefaultSaleElements();
+    }
+
+    private function link(Supplier $supplier, ProductSaleElements $saleElements, string $price): ProductSaleElementsSupplier
+    {
+        $link = (new ProductSaleElementsSupplier())
+            ->setSupplierId($supplier->getId())
+            ->setProductSaleElementsId($saleElements->getId())
+            ->setPrice($price)
+            ->setIsMain(1);
+        $link->save();
+        $link->setSupplierRef('REF-'.$link->getId())->save();
+
+        return $link;
+    }
+}
