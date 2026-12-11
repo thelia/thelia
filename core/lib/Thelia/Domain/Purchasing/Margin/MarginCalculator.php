@@ -21,6 +21,7 @@ use Thelia\Domain\Order\Sql\OrderAmountSql;
 use Thelia\Domain\Purchasing\Enum\MarginGrouping;
 use Thelia\Domain\Report\ReportQuery;
 use Thelia\Domain\Report\Sales\SalesReportCriteria;
+use Thelia\Domain\Report\Sales\StatusScope;
 use Thelia\Model\Currency;
 use Thelia\Model\OrderProduct;
 use Thelia\Model\OrderReturn;
@@ -96,9 +97,10 @@ final readonly class MarginCalculator
     }
 
     /**
-     * The margin of the orders created in the period, both bounds included, cancelled orders
-     * left out, grouped as asked, largest margin first. The sale units narrow the orders as
-     * the sales reports narrow them; null narrows nothing.
+     * The margin of the orders created in the period, both bounds included, grouped as asked,
+     * largest margin first. Only the paid orders count, as in the sales forecast: an order not
+     * paid, cancelled or refunded is no revenue. The sale units narrow the orders as the sales
+     * reports narrow them; null narrows nothing.
      *
      * @param list<int>|null $saleUnitIds
      *
@@ -106,10 +108,9 @@ final readonly class MarginCalculator
      */
     public function report(\DateTimeImmutable $from, \DateTimeImmutable $to, MarginGrouping $by, ?array $saleUnitIds = null, string $locale = 'en_US'): array
     {
-        $criteria = new SalesReportCriteria($from, $to, saleUnitIds: $saleUnitIds);
+        $criteria = new SalesReportCriteria($from, $to, StatusScope::Paid, saleUnitIds: $saleUnitIds);
         $condition = 'o.created_at >= :from AND o.created_at <= :to'
-            .ReportQuery::scopeCondition($criteria)
-            .' AND NOT '.ReportQuery::inList('o.status_id', OrderStatusQuery::getCanceledStatusIdList());
+            .ReportQuery::scopeCondition($criteria);
 
         $key = match ($by) {
             MarginGrouping::Product => '(SELECT MIN(product.id) FROM product WHERE product.ref = margin_figure.product_ref)',
