@@ -20,11 +20,13 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
+use Symfony\Component\Mime\Email;
 use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Core\Security\SecurityContext;
+use Thelia\Core\Template\TemplateHelperInterface;
 use Thelia\Domain\Customer\Service\CustomerGroupPaymentPolicy;
 use Thelia\Domain\Sales\Impersonation\EventListener\ImpersonatedOrderListener;
 use Thelia\Domain\Sales\Impersonation\EventListener\ImpersonationGuardListener;
@@ -336,6 +338,41 @@ final class ImpersonationTest extends ActionIntegrationTestCase
         (new ImpersonatedOrderListener($this->impersonation, $mailer))->onOrderPlaced(new OrderEvent($order));
 
         self::assertSame(1, ImpersonationLogQuery::create()->findPk($marker->logId)?->getOrdersCount());
+    }
+
+    public function testTheCustomerIsToldWhoPlacedTheOrderInTheirLanguageOfTheShop(): void
+    {
+        $emailTemplate = $this->getService(TemplateHelperInterface::class)->getActiveMailTemplate()->getAbsolutePath();
+
+        if (!is_file($emailTemplate.\DIRECTORY_SEPARATOR.'order_placed_by_sales_rep.html.twig')) {
+            self::markTestSkipped('The installed e-mail template has no order_placed_by_sales_rep message yet.');
+        }
+
+        ConfigQuery::write('store_email', 'shop@example.com');
+        ConfigQuery::resetCache();
+
+        [$rep, $customer] = $this->repAndCustomer();
+        $rep->setFirstname('Rita')->setLastname('Sales')->save($this->getPropelConnection());
+        $this->enter($this->impersonation->entryUrl((int) $customer->getId()));
+        $order = $this->factory->order($customer);
+        $order->setPlacedByAdminId($rep->getId())->save($this->getPropelConnection());
+
+        (new ImpersonatedOrderListener($this->impersonation, $this->getService(MailerFactory::class)))->onOrderPlaced(new OrderEvent($order));
+
+        $mails = array_values(array_filter(
+            self::getMailerMessages(),
+            static fn ($message): bool => $message instanceof Email && \in_array((string) $customer->getEmail(), array_map(static fn ($address) => $address->getAddress(), $message->getTo()), true),
+        ));
+        self::assertCount(1, $mails);
+        $mail = $mails[0];
+        self::assertInstanceOf(Email::class, $mail);
+        self::assertStringContainsString((string) $order->getRef(), (string) $mail->getSubject());
+
+        foreach (['html' => (string) $mail->getHtmlBody(), 'text' => (string) $mail->getTextBody()] as $part => $body) {
+            self::assertStringContainsString('Rita Sales', $body, $part.': the representative is named.');
+            self::assertStringContainsString((string) $order->getRef(), $body, $part.': the order is named.');
+            self::assertStringContainsString('shop@example.com', $body, $part.': the customer knows whom to ask.');
+        }
     }
 
     public function testAnOrderOfTheCustomerAloneIsNeitherCountedNorTold(): void
