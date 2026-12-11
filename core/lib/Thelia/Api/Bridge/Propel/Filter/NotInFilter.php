@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Bridge\Propel\Filter;
 
+use ApiPlatform\Metadata\Exception\InvalidArgumentException;
 use ApiPlatform\Metadata\Operation;
 use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\ActiveQuery\ModelCriteria;
@@ -45,12 +46,18 @@ class NotInFilter extends AbstractFilter
             return;
         }
 
+        // A malformed value is the client's mistake: API Platform's own exception
+        // makes it a 400, where a native one would surface as a server error.
         if (\is_string($value)) {
-            $value = json_decode($value, true, 512, \JSON_THROW_ON_ERROR);
+            try {
+                $value = json_decode($value, true, 512, \JSON_THROW_ON_ERROR);
+            } catch (\JsonException $exception) {
+                throw new InvalidArgumentException(\sprintf('The "NotIn" filter expects a JSON array for the property "%s".', $property), 0, $exception);
+            }
         }
 
         if (!\is_array($value)) {
-            throw new \InvalidArgumentException(\sprintf('The "NotIn" filter expects an array for the property "%s".', $property));
+            throw new InvalidArgumentException(\sprintf('The "NotIn" filter expects an array for the property "%s".', $property));
         }
 
         $fieldPath = $this->getPropertyQueryPath($query, $property, $context);
