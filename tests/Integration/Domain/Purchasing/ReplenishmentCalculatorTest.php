@@ -21,12 +21,14 @@ use Thelia\Domain\Purchasing\Replenishment\ReplenishmentDraftCreator;
 use Thelia\Domain\Purchasing\Replenishment\ReplenishmentItem;
 use Thelia\Domain\Purchasing\Replenishment\ReplenishmentPlan;
 use Thelia\Domain\Purchasing\Supplier\OrderingSupplierResolver;
+use Thelia\Domain\Purchasing\SupplierOrder\Exception\SupplierOrderRefusedException;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\OrderProduct;
 use Thelia\Model\OrderStatus;
 use Thelia\Model\ProductSaleElements;
 use Thelia\Model\SupplierOrderLineQuery;
+use Thelia\Model\SupplierOrderQuery;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\IntegrationTestCase;
 
@@ -166,6 +168,39 @@ final class ReplenishmentCalculatorTest extends IntegrationTestCase
         self::assertSame(3.0, $plan->item($first->getId())?->expected->inDraft, 'still listed, its draft shown');
         self::assertSame(0.0, $plan->item($first->getId())?->proposedQuantity, 'the draft holds what is to order');
         self::assertSame(4.0, $plan->item($second->getId())?->expected->inDraft);
+    }
+
+    public function testAnArticleIsOnlyOrderedFromASupplierTheScreenOffers(): void
+    {
+        $item = $this->stocked(0.0);
+        $offered = $this->supplier();
+        $this->link($offered, $item, ['isMain' => 1]);
+        $inactive = $this->supplier(['active' => 0]);
+        $this->link($inactive, $item, ['position' => 1]);
+        $notAgain = $this->supplier();
+        $this->link($notAgain, $item, ['position' => 2, 'doNotReorder' => 1]);
+        $virtual = $this->stocked(0.0);
+        $virtual->getProduct()?->setVirtual(1)->save($this->getPropelConnection());
+        $this->link($offered, $virtual, ['isMain' => 1]);
+        $creator = $this->getService(ReplenishmentDraftCreator::class);
+        $before = SupplierOrderQuery::create()->count();
+
+        foreach ([
+            'not linked' => [$this->supplier()->getId(), $item->getId()],
+            'inactive' => [$inactive->getId(), $item->getId()],
+            'not ordered from again' => [$notAgain->getId(), $item->getId()],
+            'a virtual article' => [$offered->getId(), $virtual->getId()],
+        ] as $case => [$supplierId, $itemId]) {
+            try {
+                // The valid supplier comes first: a refusal further down writes nothing either.
+                $creator->createDrafts([$offered->getId() => [$item->getId() => 1.0], $supplierId => [$itemId => 1.0]], 'en_US');
+                self::fail($case.': refused');
+            } catch (SupplierOrderRefusedException $refusal) {
+                self::assertSame(SupplierOrderRefusedException::NOT_ORDERED_FROM, $refusal->getReason(), $case);
+            }
+        }
+
+        self::assertSame($before, SupplierOrderQuery::create()->count(), 'no draft written');
     }
 
     public function testCancelledAndUnpaidOrdersAreNotSales(): void

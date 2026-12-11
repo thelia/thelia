@@ -72,6 +72,9 @@ final class ReplenishmentApiTest extends ApiTestCase
         self::assertSame(6.0, (float) $after['expectedInDraft'], 'still listed, its draft shown');
 
         self::assertSame(422, $this->jsonRequest('POST', '/api/admin/replenishment_lines/create-orders', ['orders' => [['supplierId' => $firstSupplier->getId(), 'lines' => [['productSaleElementsId' => $first->getId(), 'quantity' => 0]]]]], $token, 'json')->getStatusCode());
+        $refused = $this->jsonRequest('POST', '/api/admin/replenishment_lines/create-orders', ['orders' => [['supplierId' => $secondSupplier->getId(), 'lines' => [['productSaleElementsId' => $first->getId(), 'quantity' => 1]]]]], $token, 'json');
+        self::assertSame(422, $refused->getStatusCode(), 'a supplier the article is not ordered from');
+        self::assertStringContainsString('not replenished from supplier', (string) $refused->getContent());
         self::assertSame(422, $this->jsonRequest('POST', '/api/admin/replenishment_lines/create-orders', ['orders' => [['supplierId' => 999999, 'lines' => [['productSaleElementsId' => $first->getId(), 'quantity' => 1]]]]], $token, 'json')->getStatusCode());
     }
 
