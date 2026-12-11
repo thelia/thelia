@@ -46,7 +46,11 @@ use Thelia\Model\OrderStatusQuery;
  *   provider included): its amount, taxes included, is brought back to an amount excluding taxes
  *   at the rates of the lines. Settling a return writes nothing in that journal, so the two never
  *   count the same money; a refund of a return's amount that an administrator records by hand in
- *   the journal as well is counted by both, the journal having no link to the return;
+ *   the journal as well is counted by both, the journal having no link to the return. A refund of
+ *   the journal does not say what it gives back: it is shared between the goods and the postage in
+ *   proportion to their part of the total of the order taxes included (goods after discount,
+ *   postage), only the part of the goods lowers the revenue, and what it takes off the goods never
+ *   exceeds their revenue taxes included, so the revenue of the goods is never negative;
  * - a returned article received as resellable is back in stock: its cost is taken off;
  * - a line without cost is left out of the margin and counted apart, never as a cost of zero;
  * - the cost of a pack is on the pack line, its components carry none.
@@ -236,6 +240,7 @@ final readonly class MarginCalculator
                     o.status_id,
                     CAST('.OrderAmountSql::itemsTaxedTotal('o').' AS DECIMAL(30,6)) AS items_total,
                     CAST(COALESCE(o.discount, 0) AS DECIMAL(30,6)) AS discount,
+                    CAST(COALESCE(o.postage, 0) AS DECIMAL(30,6)) AS postage,
                     CAST(CASE
                         WHEN '.ReportQuery::inList('o.status_id', OrderStatusQuery::getRefundedStatusIdList()).' THEN 0
                         ELSE COALESCE((
@@ -261,7 +266,16 @@ final readonly class MarginCalculator
                     CAST('.OrderAmountSql::lineTotal('op', 'op.order_id', false).' AS DECIMAL(30,6)) AS line_total,
                     margin_order.items_total,
                     LEAST(margin_order.discount, margin_order.items_total) AS discount,
-                    margin_order.payment_refund,
+                    LEAST(
+                        margin_order.items_total - LEAST(margin_order.discount, margin_order.items_total),
+                        CASE
+                            WHEN margin_order.items_total - LEAST(margin_order.discount, margin_order.items_total) + margin_order.postage > 0
+                                THEN margin_order.payment_refund
+                                    * (margin_order.items_total - LEAST(margin_order.discount, margin_order.items_total))
+                                    / (margin_order.items_total - LEAST(margin_order.discount, margin_order.items_total) + margin_order.postage)
+                            ELSE 0
+                        END
+                    ) AS payment_refund,
                     CASE
                         WHEN '.$refundedStatuses.' THEN '.$quantity.'
                         ELSE LEAST('.$quantity.', '.self::returnedQuantitySql([OrderReturnStatus::CODE_SETTLED], 'AND COALESCE(order_return.expected_resolution, \'\') <> \''.OrderReturn::RESOLUTION_EXCHANGE.'\'').')
