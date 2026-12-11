@@ -322,6 +322,36 @@ final class ReportMailerTest extends ReportMailingTestCase
         self::assertSame('1', $taxes[2]['value']);
     }
 
+    public function testAScheduledDormantStockLooksBackTheDefaultDaysWhateverItsPeriod(): void
+    {
+        $recent = $this->combination('MAILDORM-RECENT');
+        $old = $this->combination('MAILDORM-OLD');
+        $this->soldAt($recent, '-10 days');
+        $this->soldAt($old, '-200 days');
+
+        $this->mailer()->send($this->mailing(exportRef: 'thelia.export.dormant_stock', period: 'yesterday'), $this->yesterday());
+
+        $file = $this->mailerFactory()->attachedBodies[0];
+        self::assertStringContainsString('MAILDORM-OLD', $file, 'no sale for 200 days: dormant at 180');
+        self::assertStringNotContainsString('MAILDORM-RECENT', $file, 'sold 10 days ago: not dormant, though not sold yesterday');
+        self::assertStringNotContainsString('Cost', $file, 'a mail leaves the cost out');
+    }
+
+    private function combination(string $reference): string
+    {
+        $product = $this->factory->product($this->factory->category(), $this->factory->taxRule(), CurrencyQuery::create()->findOneByByDefault(1), ['ref' => $reference, 'baseQuantity' => 3]);
+        $product->getDefaultSaleElements()->setRef($reference)->save($this->getPropelConnection());
+
+        return $reference;
+    }
+
+    private function soldAt(string $combinationRef, string $at): void
+    {
+        $order = $this->factory->order(null, ['statusCode' => OrderStatus::CODE_PAID]);
+        $order->setCreatedAt(new \DateTime($at))->save($this->getPropelConnection());
+        $this->factory->orderProduct($order, ['productSaleElementsRef' => $combinationRef, 'quantity' => 1]);
+    }
+
     private function headerLineOfAttachment(int $index): string
     {
         return strtok($this->mailerFactory()->attachedBodies[$index], "\n");

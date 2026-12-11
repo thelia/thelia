@@ -73,7 +73,7 @@ final class StockReportExportsTest extends IntegrationTestCase
     {
         yield 'valuation' => ['thelia.export.stock_valuation', StockValuationExport::class, false];
         yield 'rotation' => ['thelia.export.stock_rotation', StockRotationExport::class, true];
-        yield 'dormant stock' => ['thelia.export.dormant_stock', DormantStockExport::class, true];
+        yield 'dormant stock' => ['thelia.export.dormant_stock', DormantStockExport::class, false];
     }
 
     #[DataProvider('theExports')]
@@ -198,9 +198,9 @@ final class StockReportExportsTest extends IntegrationTestCase
         $this->product('DORMANT', price: 10.0, quantity: 5, purchase: '2.500000');
         $this->product('EMPTY', price: 10.0, quantity: 0);
         $this->product('VIRTUAL', price: 10.0, quantity: 5, virtual: true);
-        $this->sell(self::PREFIX.'SOLD', 1, '2001-02-10 10:00:00');
+        $this->sell(self::PREFIX.'SOLD', 1, '-10 days');
 
-        [, $rows] = $this->csv(DormantStockExport::class, $this->firstQuarter());
+        [, $rows] = $this->csv(DormantStockExport::class, null);
 
         self::assertSame([
             [self::PREFIX.'DORMANT', 'Product DORMANT', '5', '2.5', '10', '12.5', '50'],
@@ -216,8 +216,11 @@ final class StockReportExportsTest extends IntegrationTestCase
         $this->sell(self::PREFIX.'RECENT', 1, '-10 days');
 
         [, $rows] = $this->csv(DormantStockExport::class, null);
-
         self::assertSame([self::PREFIX.'OLD'], array_column($this->mine($rows), 0));
+
+        // A scheduled report or a job carries a period: the dormant stock does not take it, N stays 180.
+        [, $rows] = $this->csv(DormantStockExport::class, $this->firstQuarter());
+        self::assertSame([self::PREFIX.'OLD'], array_column($this->mine($rows), 0), 'the period of a job is not N');
     }
 
     public function testTheDaysFilterReplacesThePeriodOfTheJob(): void
@@ -237,38 +240,40 @@ final class StockReportExportsTest extends IntegrationTestCase
     }
 
     #[DataProvider('theIgnoredDays')]
-    public function testADaysFilterOutOfRangeIsLeftOutAndThePeriodOfTheJobStays(string $days): void
+    public function testADaysFilterOutOfRangeFallsBackToTheDefaultDays(string $days): void
     {
         $this->product('D45', price: 10.0, quantity: 1);
         $this->sell(self::PREFIX.'D45', 1, '-45 days');
-        $this->product('IN2001', price: 10.0, quantity: 1);
-        $this->sell(self::PREFIX.'IN2001', 1, '2001-02-10 10:00:00');
+        $this->product('D200', price: 10.0, quantity: 1);
+        $this->sell(self::PREFIX.'D200', 1, '-200 days');
 
-        // Period of the job kept: D45 is dormant, IN2001 sold in it is not. An applied invalid days would make IN2001 dormant.
         [, $rows] = $this->csv(DormantStockExport::class, $this->firstQuarter(), ['days' => $days]);
 
-        self::assertSame([self::PREFIX.'D45'], array_column($this->mine($rows), 0));
+        self::assertSame([self::PREFIX.'D200'], array_column($this->mine($rows), 0), 'the last 180 days');
     }
 
     #[DataProvider('theAcceptedDaysBounds')]
-    public function testADaysFilterAtTheBoundsOfTheRangeIsApplied(string $days): void
+    public function testADaysFilterAtTheBoundsOfTheRangeIsApplied(string $days, bool $dormant): void
     {
-        $this->product('IN2001', price: 10.0, quantity: 1);
-        $this->sell(self::PREFIX.'IN2001', 1, '2001-02-10 10:00:00');
+        $this->product('D2', price: 10.0, quantity: 1);
+        $this->sell(self::PREFIX.'D2', 1, '-2 days');
+        $this->product('D400', price: 10.0, quantity: 1);
+        $this->sell(self::PREFIX.'D400', 1, '-400 days');
+        $this->product('NEVER', price: 10.0, quantity: 1);
 
-        // Applied, the window is now minus N days and the 2001 sale falls out of it: dormant. Left out, the period of the job holds the sale.
-        [, $rows] = $this->csv(DormantStockExport::class, $this->firstQuarter(), ['days' => $days]);
+        [, $rows] = $this->csv(DormantStockExport::class, null, ['days' => $days]);
 
-        self::assertSame([self::PREFIX.'IN2001'], array_column($this->mine($rows), 0));
+        // One day: both sold before it, both dormant. 3650 days: both sold within, none dormant (180 would keep D400).
+        self::assertSame($dormant ? [self::PREFIX.'D2', self::PREFIX.'D400', self::PREFIX.'NEVER'] : [self::PREFIX.'NEVER'], array_column($this->mine($rows), 0));
     }
 
     /**
-     * @return iterable<string, array{string}>
+     * @return iterable<string, array{string, bool}>
      */
     public static function theAcceptedDaysBounds(): iterable
     {
-        yield 'minimum' => ['1'];
-        yield 'maximum' => ['3650'];
+        yield 'minimum' => ['1', true];
+        yield 'maximum' => ['3650', false];
     }
 
     /**

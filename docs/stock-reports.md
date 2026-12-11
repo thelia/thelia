@@ -35,4 +35,4 @@ A combination without a sale in the period turns over zero times and is listed, 
 
 ## Dormant stock
 
-The combinations with no sale (as counted above) in the last N days, the biggest stock first. N is the `days` parameter of the screen, from 1 to 3650, 180 by default; any other value falls back to 180. A combination with an empty stock is listed too. The same method switch as the valuation prices the stock left. The export takes the same `days` and gives the quantity, the cost, the selling price excl. tax, the value (cost else selling price) and the value at the selling price.
+The combinations with no sale (as counted above) in the last N days, the biggest stock first. N is the `days` parameter of the screen, from 1 to 3650, 180 by default; any other value falls back to 180. A combination with an empty stock is listed too. The same method switch as the valuation prices the stock left. The export takes no period: it reads the same `days` filter, and without it (a scheduled report, a job, the console) the last 180 days. It gives the quantity, the cost, the selling price excl. tax, the value (cost else selling price) and the value at the selling price.
