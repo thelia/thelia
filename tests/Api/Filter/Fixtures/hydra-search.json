@@ -3719,6 +3719,10 @@
             ]
         }
     },
+    "/api/admin/replenishment_lines": {
+        "status": 200,
+        "search": null
+    },
     "/api/admin/sale_unit_configs": {
         "status": 200,
         "search": {

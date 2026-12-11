@@ -9319,6 +9319,42 @@
             "explode": false
         }
     ],
+    "/api/admin/replenishment_lines": [
+        {
+            "name": "itemsPerPage",
+            "in": "query",
+            "required": false,
+            "schema": {
+                "default": 30,
+                "maximum": 100,
+                "minimum": 0,
+                "type": "integer"
+            },
+            "style": "form",
+            "explode": true
+        },
+        {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+                "default": 1,
+                "type": "integer"
+            },
+            "style": "form",
+            "explode": true
+        },
+        {
+            "name": "supplierId",
+            "in": "query",
+            "required": false,
+            "schema": {
+                "type": "integer"
+            },
+            "style": "form",
+            "explode": true
+        }
+    ],
     "/api/admin/sale_unit_configs": [
         {
             "name": "id",
