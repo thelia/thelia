@@ -18,11 +18,13 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Propel\Runtime\Connection\StatementInterface;
 use Propel\Runtime\Propel;
 use Thelia\Core\Translation\Translator;
+use Thelia\Domain\DataTransfer\Export\CustomerPortfolioScopedExportInterface;
 use Thelia\Domain\DataTransfer\Export\JsonFileAbstractExport;
 use Thelia\Domain\DataTransfer\Export\MailableReportInterface;
 use Thelia\Domain\DataTransfer\Export\ReportSummaryLine;
 use Thelia\Domain\DataTransfer\Export\SaleUnitScopedExportInterface;
 use Thelia\Domain\Order\Sql\OrderAmountSql;
+use Thelia\Domain\Report\ReportQuery;
 use Thelia\Model\OrderStatusQuery;
 
 /**
@@ -31,7 +33,7 @@ use Thelia\Model\OrderStatusQuery;
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
  * @author Florian Bernard <fbernard@openstudio.fr>
  */
-class OrderExport extends JsonFileAbstractExport implements MailableReportInterface, SaleUnitScopedExportInterface
+class OrderExport extends JsonFileAbstractExport implements MailableReportInterface, SaleUnitScopedExportInterface, CustomerPortfolioScopedExportInterface
 {
     public const FILE_NAME = 'order';
     public const USE_RANGE_DATE = true;
@@ -86,6 +88,14 @@ class OrderExport extends JsonFileAbstractExport implements MailableReportInterf
     public function restrictToSaleUnits(?array $saleUnitIds): void
     {
         $this->saleUnitIds = null === $saleUnitIds ? null : array_values(array_unique(array_map('intval', $saleUnitIds)));
+    }
+
+    /** The administrator whose customer portfolio bounds the file (none: every order). */
+    private ?int $portfolioOfAdminId = null;
+
+    public function restrictToPortfolioOf(?int $adminId): void
+    {
+        $this->portfolioOfAdminId = $adminId;
     }
 
     protected function getData(): array|string|ModelCriteria
@@ -292,6 +302,11 @@ class OrderExport extends JsonFileAbstractExport implements MailableReportInterf
         // The orders of the sale units the administrator is restricted to: a national order is left out.
         if (null !== $this->saleUnitIds) {
             $conditions[] = [] === $this->saleUnitIds ? '1 = 0' : '`order`.sale_unit_id IN ('.implode(', ', $this->saleUnitIds).')';
+        }
+
+        // The orders of the customers of the administrator's portfolio, when they are a sales representative.
+        if (null !== $this->portfolioOfAdminId) {
+            $conditions[] = ReportQuery::portfolioCondition('`order`.customer_id', $this->portfolioOfAdminId);
         }
 
         if ($conditions === []) {

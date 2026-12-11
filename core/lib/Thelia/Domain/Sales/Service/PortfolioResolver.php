@@ -21,6 +21,7 @@ use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Contracts\Service\ResetInterface;
 use Thelia\Core\Security\SecurityContext;
 use Thelia\Model\Admin;
+use Thelia\Model\AdminQuery;
 
 /**
  * The customers an administrator may see: the one judge of the back office lists, the exports,
@@ -91,6 +92,17 @@ class PortfolioResolver implements ResetInterface
             .' UNION SELECT `portfolio_buyer`.`customer_id` FROM `company_customer` `portfolio_buyer` INNER JOIN `sales_rep_portfolio` ON `sales_rep_portfolio`.`company_id` = `portfolio_buyer`.`company_id` WHERE `sales_rep_portfolio`.`admin_id` = %1$d',
             $adminId,
         );
+    }
+
+    /**
+     * The same SELECT for an administrator known by id only: what a report, an export job or a
+     * scheduled run carries, outside any request. Null when the administrator is absent or not marked.
+     */
+    public function customerIdsSubqueryForAdminId(int $adminId): ?string
+    {
+        $admin = AdminQuery::create()->findPk($adminId);
+
+        return null === $admin ? null : $this->customerIdsSubquery($admin);
     }
 
     /**

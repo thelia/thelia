@@ -20,11 +20,12 @@ use Propel\Runtime\Propel;
 use Thelia\Domain\Order\Sql\OrderAmountSql;
 use Thelia\Domain\Report\Sales\SalesReportCriteria;
 use Thelia\Domain\Report\Sales\StatusScope;
+use Thelia\Domain\Sales\Service\PortfolioResolver;
 use Thelia\Model\OrderStatusQuery;
 
 /**
- * Runs the raw SQL of the reports: the orders of a report criteria (their status scope and sale
- * units), its dates bound as `:from` and `:to`, and the rounding pivots of the order totals.
+ * Runs the raw SQL of the reports: the orders of a report criteria (their status scope, sale
+ * units and portfolio), its dates bound as `:from` and `:to`, and the rounding pivots of the order totals.
  */
 final readonly class ReportQuery
 {
@@ -85,7 +86,22 @@ final readonly class ReportQuery
             $condition .= ' AND '.self::inList('o.sale_unit_id', $criteria->saleUnitIds);
         }
 
+        if (null !== $criteria->portfolioOfAdminId) {
+            $condition .= ' AND '.self::portfolioCondition('o.customer_id', $criteria->portfolioOfAdminId);
+        }
+
         return $condition;
+    }
+
+    /**
+     * The orders of the customers in the portfolio of an administrator: `1 = 1` when none is
+     * asked for or when the administrator is not a sales representative.
+     */
+    public static function portfolioCondition(string $customerIdColumn, ?int $adminId): string
+    {
+        $subquery = null === $adminId ? null : (new PortfolioResolver())->customerIdsSubqueryForAdminId($adminId);
+
+        return null === $subquery ? '1 = 1' : \sprintf('%s IN (%s)', $customerIdColumn, $subquery);
     }
 
     /**

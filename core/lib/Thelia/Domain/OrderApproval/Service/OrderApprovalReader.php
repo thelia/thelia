@@ -26,7 +26,9 @@ use Thelia\Domain\OrderApproval\DTO\OrderApprovalView;
 use Thelia\Domain\OrderApproval\Exception\OrderApprovalNotFoundException;
 use Thelia\Domain\OrderApproval\OrderApprovalStatus;
 use Thelia\Domain\OrderApproval\Rule\OrderApprovalTrigger;
+use Thelia\Domain\Sales\Service\PortfolioResolver;
 use Thelia\Model\Customer;
+use Thelia\Model\Map\OrderApprovalRequestTableMap;
 use Thelia\Model\OrderApprovalRequest;
 use Thelia\Model\OrderApprovalRequestEventQuery;
 use Thelia\Model\OrderApprovalRequestQuery;
@@ -121,11 +123,13 @@ final readonly class OrderApprovalReader
     }
 
     /**
-     * Every request, for the back office: by company, by status, by buyer.
+     * Every request, for the back office: by company, by status, by buyer. Given the administrator of a
+     * sales representative, only the requests of the customers of their portfolio (a request without
+     * requester is then left out).
      */
-    public function list(OrderApprovalListFilter $filter): OrderApprovalPage
+    public function list(OrderApprovalListFilter $filter, ?int $portfolioOfAdminId = null): OrderApprovalPage
     {
-        return $this->page($this->filtered($filter), $filter);
+        return $this->page($this->inPortfolio($this->filtered($filter), $portfolioOfAdminId), $filter);
     }
 
     /**
@@ -156,7 +160,7 @@ final readonly class OrderApprovalReader
     /**
      * How many requests of the company wait for a decision now: one aggregate, for a counter.
      */
-    public function pendingCount(?int $companyId = null): int
+    public function pendingCount(?int $companyId = null, ?int $portfolioOfAdminId = null): int
     {
         $query = OrderApprovalRequestQuery::create()
             ->filterByStatus(OrderApprovalStatus::Pending->value)
@@ -166,7 +170,7 @@ final readonly class OrderApprovalReader
             $query->filterByCompanyId($companyId);
         }
 
-        return $query->count();
+        return $this->inPortfolio($query, $portfolioOfAdminId)->count();
     }
 
     /**
@@ -184,6 +188,21 @@ final readonly class OrderApprovalReader
             static fn (mixed $row): OrderApprovalTrigger => OrderApprovalTrigger::fromArray(\is_array($row) ? $row : []),
             $decoded,
         ));
+    }
+
+    /**
+     * The requests of the customers of the portfolio of the administrator: left alone when none is asked
+     * for or when the administrator is not a sales representative.
+     */
+    private function inPortfolio(OrderApprovalRequestQuery $query, ?int $adminId): OrderApprovalRequestQuery
+    {
+        $subquery = null === $adminId ? null : (new PortfolioResolver())->customerIdsSubqueryForAdminId($adminId);
+
+        if (null !== $subquery) {
+            $query->addAnd(OrderApprovalRequestTableMap::COL_CUSTOMER_ID, \sprintf('%s IN (%s)', OrderApprovalRequestTableMap::COL_CUSTOMER_ID, $subquery), Criteria::CUSTOM);
+        }
+
+        return $query;
     }
 
     private function filtered(OrderApprovalListFilter $filter): OrderApprovalRequestQuery

@@ -25,6 +25,7 @@ use Thelia\Core\Serializer\SerializerManager;
 use Thelia\Core\Translation\Translator;
 use Thelia\Domain\DataTransfer\Exception\HandlerUnavailableException;
 use Thelia\Domain\DataTransfer\Export\AbstractExport;
+use Thelia\Domain\DataTransfer\Export\CustomerPortfolioScopedExportInterface;
 use Thelia\Domain\DataTransfer\Export\ExportPeriod;
 use Thelia\Domain\DataTransfer\Export\ExportStorage;
 use Thelia\Domain\DataTransfer\Export\FilterableExportInterface;
@@ -106,12 +107,13 @@ class ExportHandler
         ?array $saleUnitIds = null,
         ?array $filters = null,
         bool $purchasePrices = false,
+        ?int $portfolioOfAdminId = null,
     ): ExportEvent {
         if (!$export->isHandlerAvailable()) {
             throw new HandlerUnavailableException(Translator::getInstance()->trans('The export "%ref" cannot be run: its handler class "%class" is not available. The module that provided it has probably been removed.', ['%ref' => $export->getRef(), '%class' => $export->getHandleClass()]));
         }
 
-        $instance = $this->configuredInstance($export, $archiver, $language, $includeImages, $includeDocuments, $rangeDate, $saleUnitIds, $filters, $purchasePrices);
+        $instance = $this->configuredInstance($export, $archiver, $language, $includeImages, $includeDocuments, $rangeDate, $saleUnitIds, $filters, $purchasePrices, $portfolioOfAdminId);
         $event = new ExportEvent($instance, $serializer, $archiver);
 
         $this->eventDispatcher->dispatch($event, TheliaEvents::EXPORT_BEGIN);
@@ -166,8 +168,9 @@ class ExportHandler
     /**
      * @param array{start?: mixed, end?: mixed}|null $rangeDate
      * @param list<int>|null                         $saleUnitIds
-     * @param array<string, scalar>|null             $filters        the filters of the screen the export was launched from
-     * @param bool                                   $purchasePrices whether the administrator who asked for it may read the purchase prices: the cost columns of an export that has some are left out otherwise
+     * @param array<string, scalar>|null             $filters            the filters of the screen the export was launched from
+     * @param bool                                   $purchasePrices     whether the administrator who asked for it may read the purchase prices: the cost columns of an export that has some are left out otherwise
+     * @param int|null                               $portfolioOfAdminId the administrator whose customer portfolio bounds the export (none: unrestricted)
      */
     private function configuredInstance(
         Export $export,
@@ -179,6 +182,7 @@ class ExportHandler
         ?array $saleUnitIds,
         ?array $filters,
         bool $purchasePrices,
+        ?int $portfolioOfAdminId,
     ): AbstractExport {
         $instance = $export->getHandleClassInstance();
         $instance->setLang($language);
@@ -201,6 +205,10 @@ class ExportHandler
 
         if ($instance instanceof SaleUnitScopedExportInterface) {
             $instance->restrictToSaleUnits($saleUnitIds);
+        }
+
+        if ($instance instanceof CustomerPortfolioScopedExportInterface) {
+            $instance->restrictToPortfolioOf($portfolioOfAdminId);
         }
 
         if ($instance instanceof FilterableExportInterface && null !== $filters) {

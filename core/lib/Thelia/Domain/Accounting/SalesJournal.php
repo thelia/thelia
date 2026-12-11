@@ -17,6 +17,7 @@ namespace Thelia\Domain\Accounting;
 use Propel\Runtime\ActiveQuery\Criteria;
 use Thelia\Core\Translation\Translator;
 use Thelia\Domain\DataTransfer\Export\ExportReport;
+use Thelia\Domain\Sales\Service\PortfolioResolver;
 use Thelia\Model\Currency;
 use Thelia\Model\CurrencyQuery;
 use Thelia\Model\Map\CurrencyTableMap;
@@ -34,10 +35,17 @@ use Thelia\Model\OrderQuery;
  * it is invoiced, not when it was placed. An order without invoice reference or without
  * invoice date has no piece; an order the chart of accounts cannot book is left out; the
  * report says how many and why.
+ *
+ * Given the administrator of a sales representative, the journal holds the pieces of the customers of
+ * their portfolio only: the credit notes and the counts of the report included.
  */
 final class SalesJournal
 {
     private const BATCH_SIZE = 200;
+
+    public function __construct(private readonly ?int $portfolioOfAdminId = null)
+    {
+    }
 
     /**
      * The pieces one by one, read by batches: a year of invoices is never held at once.
@@ -215,7 +223,7 @@ final class SalesJournal
     {
         $builder = new CreditPieceBuilder();
 
-        foreach ($reader->invoiced($from, $to) as $creditNote) {
+        foreach ($reader->invoiced($from, $to, $this->portfolioOfAdminId) as $creditNote) {
             try {
                 yield $builder->build($creditNote, $chart, $shopCurrency, $locale);
             } catch (OrderNotExportableException $exception) {
@@ -305,7 +313,7 @@ final class SalesJournal
 
     private function placedIn(?\DateTimeInterface $from, ?\DateTimeInterface $to): OrderQuery
     {
-        $query = OrderQuery::create()->filterByInvoiceDate(null, Criteria::ISNULL);
+        $query = $this->inPortfolio(OrderQuery::create()->filterByInvoiceDate(null, Criteria::ISNULL));
         $range = array_filter(['min' => $from, 'max' => $to]);
 
         return [] === $range ? $query : $query->filterByCreatedAt($range);
@@ -313,11 +321,25 @@ final class SalesJournal
 
     private function period(OrderQuery $query, ?\DateTimeInterface $from, ?\DateTimeInterface $to): OrderQuery
     {
-        $query->filterByInvoiceDate(null, Criteria::ISNOTNULL);
+        $this->inPortfolio($query)->filterByInvoiceDate(null, Criteria::ISNOTNULL);
 
         $range = array_filter(['min' => $from, 'max' => $to]);
 
         return [] === $range ? $query : $query->filterByInvoiceDate($range);
+    }
+
+    /**
+     * The orders of the customers of the portfolio, when the journal is scoped to one.
+     */
+    private function inPortfolio(OrderQuery $query): OrderQuery
+    {
+        $subquery = null === $this->portfolioOfAdminId ? null : (new PortfolioResolver())->customerIdsSubqueryForAdminId($this->portfolioOfAdminId);
+
+        if (null !== $subquery) {
+            $query->addAnd(OrderTableMap::COL_CUSTOMER_ID, \sprintf('%s IN (%s)', OrderTableMap::COL_CUSTOMER_ID, $subquery), Criteria::CUSTOM);
+        }
+
+        return $query;
     }
 
     public static function amount(int $cents): string
