@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Api\Admin;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Thelia\Test\ApiTestCase;
 
 /**
@@ -106,5 +107,44 @@ final class FiltersApiTest extends ApiTestCase
 
         $data = json_decode($response->getContent(), true);
         self::assertGreaterThanOrEqual(2, $data['hydra:totalItems']);
+    }
+
+    public function testNotInFilterExcludesTheListedRefs(): void
+    {
+        $token = $this->authenticateAsAdmin();
+        $factory = $this->createFixtureFactory();
+        $category = $factory->category();
+        $taxRule = $factory->taxRule();
+        $currency = $factory->currency();
+
+        $kept = $factory->product($category, $taxRule, $currency, ['ref' => 'NOT-IN-KEPT']);
+        $excluded = $factory->product($category, $taxRule, $currency, ['ref' => 'NOT-IN-EXCLUDED']);
+
+        $response = $this->jsonRequest(
+            'GET',
+            \sprintf('/api/admin/products?id[]=%d&id[]=%d&not_in[ref]=%s', $kept->getId(), $excluded->getId(), urlencode('["NOT-IN-EXCLUDED"]')),
+            token: $token,
+        );
+        self::assertJsonResponseSuccessful($response);
+        self::assertHydraTotalItems(1, $response);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function malformedNotInValues(): iterable
+    {
+        yield 'not JSON' => ['notjson'];
+        yield 'JSON that is not an array' => ['5'];
+    }
+
+    #[DataProvider('malformedNotInValues')]
+    public function testAMalformedNotInValueIsAClientError(string $value): void
+    {
+        $token = $this->authenticateAsAdmin();
+
+        $response = $this->jsonRequest('GET', '/api/admin/products?not_in[ref]='.urlencode($value), token: $token);
+
+        self::assertSame(400, $response->getStatusCode());
     }
 }
