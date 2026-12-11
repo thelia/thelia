@@ -21,6 +21,7 @@ use Thelia\Domain\DataTransfer\Import\AbstractImport;
 use Thelia\Domain\DataTransfer\Import\AdminScopedImportInterface;
 use Thelia\Domain\DataTransfer\Import\ResourceRestrictedImportInterface;
 use Thelia\Domain\Purchasing\Exception\InvalidSupplierDataException;
+use Thelia\Domain\Purchasing\Supplier\SupplierAmount;
 use Thelia\Domain\Purchasing\Supplier\SupplierLinkData;
 use Thelia\Domain\Purchasing\Supplier\SupplierLinkService;
 use Thelia\Model\Admin;
@@ -152,7 +153,14 @@ class SupplierLinksImport extends AbstractImport implements AdminScopedImportInt
             ->findOne();
 
         try {
-            (new SupplierLinkService(new EventDispatcher()))->attachOrUpdate($supplierId, $saleElementsId, self::merged($link, $data));
+            $linkData = self::merged($link, $data);
+
+            // A row that says what the link already holds changes nothing: it is not counted as imported.
+            if (null !== $link && self::holds($link, $linkData)) {
+                return null;
+            }
+
+            (new SupplierLinkService(new EventDispatcher()))->attachOrUpdate($supplierId, $saleElementsId, $linkData);
         } catch (InvalidSupplierDataException $refusal) {
             return $translator->trans('The row of the reference "%ref" is refused: %reason', ['%ref' => $reference, '%reason' => $refusal->getMessage()]);
         }
@@ -193,6 +201,24 @@ class SupplierLinksImport extends AbstractImport implements AdminScopedImportInt
             leadTimeDays: null === $leadTimeDays ? null : (int) $leadTimeDays,
             doNotReorder: $doNotReorder,
         );
+    }
+
+    private static function holds(ProductSaleElementsSupplier $link, SupplierLinkData $data): bool
+    {
+        $reference = null === $data->supplierRef ? null : trim($data->supplierRef);
+        $price = SupplierAmount::normalize($data->price, 'price');
+
+        return ('' === $reference ? null : $reference) === $link->getSupplierRef()
+            && (null === $price ? null === $link->getPrice() : null !== $link->getPrice() && $price === number_format((float) $link->getPrice(), 6, '.', ''))
+            && self::sameNumber($data->packQuantity, $link->getPackQuantity())
+            && self::sameNumber($data->minimumQuantity, $link->getMinimumQuantity())
+            && self::sameNumber(null === $data->leadTimeDays ? null : (float) $data->leadTimeDays, null === $link->getLeadTimeDays() ? null : (float) $link->getLeadTimeDays())
+            && $data->doNotReorder === (1 === (int) $link->getDoNotReorder());
+    }
+
+    private static function sameNumber(?float $wanted, mixed $stored): bool
+    {
+        return null === $wanted ? null === $stored : null !== $stored && abs($wanted - (float) $stored) < 0.0000005;
     }
 
     private static function isEmpty(mixed $value): bool
