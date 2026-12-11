@@ -1219,6 +1219,7 @@ return [
     'Format of the reference of a supplier order, a printf pattern for its sequence number (PO%08d when invalid)' => 'Format der Referenz einer Lieferantenbestellung, ein printf-Muster für die Folgenummer (PO%08d, wenn ungültig)',
     'Days of past sales the replenishment forecast averages (90 when invalid)' => 'Tage vergangener Verkäufe, deren Durchschnitt die Nachbestellprognose bildet (90, wenn ungültig)',
     'Days of sales a replenishment order covers after its delivery (30 when invalid)' => 'Tage an Verkäufen, die eine Nachbestellung nach ihrer Lieferung abdeckt (30, wenn ungültig)',
+    'How the replenishment forecasts the sales: simple (the average of the last days) or seasonal (the same period a year earlier, scaled by the trend); simple when invalid' => 'Methode der Verkaufsprognose für die Nachbestellung: simple (Durchschnitt der letzten Tage) oder seasonal (gleicher Zeitraum im Vorjahr, um den Trend korrigiert); simple, wenn ungültig',
     'Purchase order sent to a supplier' => 'An einen Lieferanten gesendete Bestellung',
     'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}' => 'Bestellung {{ supplier_order_ref }} von {{ config("store_name") }}',
 ];

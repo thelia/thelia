@@ -153,7 +153,8 @@ INSERT INTO `config` (`id`, `name`, `value`, `secured`, `hidden`, `created_at`, 
 (142, 'order_approval_self_approval', '0', 0, 0, NOW(), NOW()),
 (144, 'supplier_order_ref_format', 'PO%08d', 0, 0, NOW(), NOW()),
 (145, 'replenishment_forecast_days', '90', 0, 0, NOW(), NOW()),
-(146, 'replenishment_coverage_days', '30', 0, 0, NOW(), NOW())
+(146, 'replenishment_coverage_days', '30', 0, 0, NOW(), NOW()),
+(147, 'sales_forecast_mode', 'simple', 0, 0, NOW(), NOW())
 
 ;
 
@@ -2474,7 +2475,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (142, '{{ locale }}', {{ intl('Let a buyer who may approve orders approve their own requests (1) or not (0)', locale) }}, NULL, NULL, NULL),
     (144, '{{ locale }}', {{ intl('Format of the reference of a supplier order, a printf pattern for its sequence number (PO%08d when invalid)', locale) }}, NULL, NULL, NULL),
     (145, '{{ locale }}', {{ intl('Days of past sales the replenishment forecast averages (90 when invalid)', locale) }}, NULL, NULL, NULL),
-    (146, '{{ locale }}', {{ intl('Days of sales a replenishment order covers after its delivery (30 when invalid)', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
+    (146, '{{ locale }}', {{ intl('Days of sales a replenishment order covers after its delivery (30 when invalid)', locale) }}, NULL, NULL, NULL),
+    (147, '{{ locale }}', {{ intl('How the replenishment forecasts the sales: simple (the average of the last days) or seasonal (the same period a year earlier, scaled by the trend); simple when invalid', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
 
 {% endfor %}
 ;
