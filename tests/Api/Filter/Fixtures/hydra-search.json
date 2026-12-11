@@ -2213,16 +2213,182 @@
         }
     },
     "/api/admin/order_return_lines": {
-        "status": 404
+        "status": 200,
+        "search": null
     },
     "/api/admin/order_return_reasons": {
-        "status": 404
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "code",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "code[]",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                },
+                {
+                    "variable": "visible[]",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
     },
     "/api/admin/order_return_statutes": {
-        "status": 404
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "code",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "code[]",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                }
+            ]
+        }
     },
     "/api/admin/order_returns": {
-        "status": 404
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "createdAt[after]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[before]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[strictly_after]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[strictly_before]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "customer.id",
+                    "property": "customer.id",
+                    "required": false
+                },
+                {
+                    "variable": "customer.id[]",
+                    "property": "customer.id",
+                    "required": false
+                },
+                {
+                    "variable": "expectedResolution",
+                    "property": "expectedResolution",
+                    "required": false
+                },
+                {
+                    "variable": "expectedResolution[]",
+                    "property": "expectedResolution",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order.id",
+                    "property": "order.id",
+                    "required": false
+                },
+                {
+                    "variable": "order.id[]",
+                    "property": "order.id",
+                    "required": false
+                },
+                {
+                    "variable": "order.ref",
+                    "property": "order.ref",
+                    "required": false
+                },
+                {
+                    "variable": "orderReturnStatus.code",
+                    "property": "orderReturnStatus.code",
+                    "required": false
+                },
+                {
+                    "variable": "orderReturnStatus.code[]",
+                    "property": "orderReturnStatus.code",
+                    "required": false
+                },
+                {
+                    "variable": "order[createdAt]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "order[updatedAt]",
+                    "property": "updatedAt",
+                    "required": false
+                },
+                {
+                    "variable": "ref",
+                    "property": "ref",
+                    "required": false
+                }
+            ]
+        }
     },
     "/api/admin/order_shipment_items": {
         "status": 200,
@@ -4073,43 +4239,824 @@
         "status": 404
     },
     "/api/front/account/addresses": {
-        "status": 401
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "createdAt[after]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[before]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[strictly_after]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[strictly_before]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "customer.id",
+                    "property": "customer.id",
+                    "required": false
+                },
+                {
+                    "variable": "customer.id[]",
+                    "property": "customer.id",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "isDefault",
+                    "property": "isDefault",
+                    "required": false
+                },
+                {
+                    "variable": "label",
+                    "property": "label",
+                    "required": false
+                },
+                {
+                    "variable": "label[]",
+                    "property": "label",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "updatedAt[after]",
+                    "property": "updatedAt",
+                    "required": false
+                },
+                {
+                    "variable": "updatedAt[before]",
+                    "property": "updatedAt",
+                    "required": false
+                },
+                {
+                    "variable": "updatedAt[strictly_after]",
+                    "property": "updatedAt",
+                    "required": false
+                },
+                {
+                    "variable": "updatedAt[strictly_before]",
+                    "property": "updatedAt",
+                    "required": false
+                }
+            ]
+        }
     },
     "/api/front/account/company/customers": {
-        "status": 401
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "companyId",
+                    "property": "companyId",
+                    "required": false
+                },
+                {
+                    "variable": "companyId[]",
+                    "property": "companyId",
+                    "required": false
+                },
+                {
+                    "variable": "customerId",
+                    "property": "customerId",
+                    "required": false
+                },
+                {
+                    "variable": "customerId[]",
+                    "property": "customerId",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[createdAt]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "order[id]",
+                    "property": "id",
+                    "required": false
+                }
+            ]
+        }
     },
     "/api/front/account/company/roles": {
-        "status": 401
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "code",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "code[]",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "companyId",
+                    "property": "companyId",
+                    "required": false
+                },
+                {
+                    "variable": "companyId[]",
+                    "property": "companyId",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                }
+            ]
+        }
     },
     "/api/front/account/order_products": {
-        "status": 401
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order.id",
+                    "property": "order.id",
+                    "required": false
+                },
+                {
+                    "variable": "productRef",
+                    "property": "productRef",
+                    "required": false
+                },
+                {
+                    "variable": "productRef[]",
+                    "property": "productRef",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElementsId",
+                    "property": "productSaleElementsId",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElementsId[]",
+                    "property": "productSaleElementsId",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElementsRef",
+                    "property": "productSaleElementsRef",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElementsRef[]",
+                    "property": "productSaleElementsRef",
+                    "required": false
+                },
+                {
+                    "variable": "virtual",
+                    "property": "virtual",
+                    "required": false
+                }
+            ]
+        }
     },
     "/api/front/account/order_return_reasons": {
-        "status": 401
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "code",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "code[]",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                },
+                {
+                    "variable": "visible[]",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
     },
     "/api/front/account/order_return_statutes": {
-        "status": 401
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "code",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "code[]",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                }
+            ]
+        }
     },
     "/api/front/account/order_returns": {
-        "status": 401
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "createdAt[after]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[before]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[strictly_after]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[strictly_before]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "customer.id",
+                    "property": "customer.id",
+                    "required": false
+                },
+                {
+                    "variable": "customer.id[]",
+                    "property": "customer.id",
+                    "required": false
+                },
+                {
+                    "variable": "expectedResolution",
+                    "property": "expectedResolution",
+                    "required": false
+                },
+                {
+                    "variable": "expectedResolution[]",
+                    "property": "expectedResolution",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order.id",
+                    "property": "order.id",
+                    "required": false
+                },
+                {
+                    "variable": "order.id[]",
+                    "property": "order.id",
+                    "required": false
+                },
+                {
+                    "variable": "order.ref",
+                    "property": "order.ref",
+                    "required": false
+                },
+                {
+                    "variable": "orderReturnStatus.code",
+                    "property": "orderReturnStatus.code",
+                    "required": false
+                },
+                {
+                    "variable": "orderReturnStatus.code[]",
+                    "property": "orderReturnStatus.code",
+                    "required": false
+                },
+                {
+                    "variable": "order[createdAt]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "order[updatedAt]",
+                    "property": "updatedAt",
+                    "required": false
+                },
+                {
+                    "variable": "ref",
+                    "property": "ref",
+                    "required": false
+                }
+            ]
+        }
     },
     "/api/front/account/order_shipments": {
-        "status": 401
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "deliveryRef",
+                    "property": "deliveryRef",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order.id",
+                    "property": "order.id",
+                    "required": false
+                },
+                {
+                    "variable": "order.id[]",
+                    "property": "order.id",
+                    "required": false
+                },
+                {
+                    "variable": "order.ref",
+                    "property": "order.ref",
+                    "required": false
+                },
+                {
+                    "variable": "order[createdAt]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "order[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[shippedAt]",
+                    "property": "shippedAt",
+                    "required": false
+                },
+                {
+                    "variable": "ref",
+                    "property": "ref",
+                    "required": false
+                },
+                {
+                    "variable": "status",
+                    "property": "status",
+                    "required": false
+                },
+                {
+                    "variable": "status[]",
+                    "property": "status",
+                    "required": false
+                }
+            ]
+        }
     },
     "/api/front/account/orders": {
-        "status": 401
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "createdAt[after]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[before]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[strictly_after]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[strictly_before]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "customer.id",
+                    "property": "customer.id",
+                    "required": false
+                },
+                {
+                    "variable": "customer.id[]",
+                    "property": "customer.id",
+                    "required": false
+                },
+                {
+                    "variable": "discount[gt]",
+                    "property": "discount",
+                    "required": false
+                },
+                {
+                    "variable": "discount[gte]",
+                    "property": "discount",
+                    "required": false
+                },
+                {
+                    "variable": "discount[lt]",
+                    "property": "discount",
+                    "required": false
+                },
+                {
+                    "variable": "discount[lte]",
+                    "property": "discount",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "invoiceOrderAddress.company",
+                    "property": "invoiceOrderAddress.company",
+                    "required": false
+                },
+                {
+                    "variable": "invoiceOrderAddress.firstname",
+                    "property": "invoiceOrderAddress.firstname",
+                    "required": false
+                },
+                {
+                    "variable": "invoiceOrderAddress.lastname",
+                    "property": "invoiceOrderAddress.lastname",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[orderStatus.code]",
+                    "property": "orderStatus.code",
+                    "required": false
+                },
+                {
+                    "variable": "orderStatus.code",
+                    "property": "orderStatus.code",
+                    "required": false
+                },
+                {
+                    "variable": "orderStatus.code[]",
+                    "property": "orderStatus.code",
+                    "required": false
+                },
+                {
+                    "variable": "order[createdAt]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "order[updatedAt]",
+                    "property": "updatedAt",
+                    "required": false
+                },
+                {
+                    "variable": "paymentModule.code",
+                    "property": "paymentModule.code",
+                    "required": false
+                },
+                {
+                    "variable": "ref",
+                    "property": "ref",
+                    "required": false
+                },
+                {
+                    "variable": "totalAmount",
+                    "property": "totalAmount",
+                    "required": false
+                },
+                {
+                    "variable": "totalAmount[]",
+                    "property": "totalAmount",
+                    "required": false
+                },
+                {
+                    "variable": "updatedAt[after]",
+                    "property": "updatedAt",
+                    "required": false
+                },
+                {
+                    "variable": "updatedAt[before]",
+                    "property": "updatedAt",
+                    "required": false
+                },
+                {
+                    "variable": "updatedAt[strictly_after]",
+                    "property": "updatedAt",
+                    "required": false
+                },
+                {
+                    "variable": "updatedAt[strictly_before]",
+                    "property": "updatedAt",
+                    "required": false
+                }
+            ]
+        }
     },
     "/api/front/account/payment_methods": {
-        "status": 401
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "customer.id",
+                    "property": "customer.id",
+                    "required": false
+                },
+                {
+                    "variable": "customer.id[]",
+                    "property": "customer.id",
+                    "required": false
+                }
+            ]
+        }
     },
     "/api/front/account/purchase-lists": {
-        "status": 401
+        "status": 200,
+        "search": null
     },
     "/api/front/account/quotes": {
-        "status": 401
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "companyId",
+                    "property": "companyId",
+                    "required": false
+                },
+                {
+                    "variable": "companyId[]",
+                    "property": "companyId",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[after]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[before]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[strictly_after]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[strictly_before]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "customerId",
+                    "property": "customerId",
+                    "required": false
+                },
+                {
+                    "variable": "customerId[]",
+                    "property": "customerId",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[createdAt]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "order[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[sentAt]",
+                    "property": "sentAt",
+                    "required": false
+                },
+                {
+                    "variable": "order[validUntil]",
+                    "property": "validUntil",
+                    "required": false
+                },
+                {
+                    "variable": "ref",
+                    "property": "ref",
+                    "required": false
+                },
+                {
+                    "variable": "state",
+                    "property": "state",
+                    "required": false
+                },
+                {
+                    "variable": "state[]",
+                    "property": "state",
+                    "required": false
+                },
+                {
+                    "variable": "validUntil[after]",
+                    "property": "validUntil",
+                    "required": false
+                },
+                {
+                    "variable": "validUntil[before]",
+                    "property": "validUntil",
+                    "required": false
+                },
+                {
+                    "variable": "validUntil[strictly_after]",
+                    "property": "validUntil",
+                    "required": false
+                },
+                {
+                    "variable": "validUntil[strictly_before]",
+                    "property": "validUntil",
+                    "required": false
+                }
+            ]
+        }
     },
     "/api/front/account/subscriptions": {
-        "status": 401
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "customer.id",
+                    "property": "customer.id",
+                    "required": false
+                },
+                {
+                    "variable": "customer.id[]",
+                    "property": "customer.id",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[createdAt]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "order[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[nextBillingAt]",
+                    "property": "nextBillingAt",
+                    "required": false
+                },
+                {
+                    "variable": "ref",
+                    "property": "ref",
+                    "required": false
+                },
+                {
+                    "variable": "ref[]",
+                    "property": "ref",
+                    "required": false
+                },
+                {
+                    "variable": "status",
+                    "property": "status",
+                    "required": false
+                },
+                {
+                    "variable": "status[]",
+                    "property": "status",
+                    "required": false
+                }
+            ]
+        }
     },
     "/api/front/attribute_avs": {
         "status": 200,
@@ -5033,10 +5980,12 @@
         }
     },
     "/api/front/payment/express-buttons": {
-        "status": 400
+        "status": 200,
+        "search": null
     },
     "/api/front/payment/modules": {
-        "status": 400
+        "status": 200,
+        "search": null
     },
     "/api/front/product_association_types": {
         "status": 200,
