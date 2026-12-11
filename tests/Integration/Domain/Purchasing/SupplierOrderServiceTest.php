@@ -441,6 +441,23 @@ final class SupplierOrderServiceTest extends IntegrationTestCase
         $this->service->removeLine($line->getId());
     }
 
+    public function testTheConfirmedDatesMoveTheDateTheOrderIsExpected(): void
+    {
+        [$first, $second] = $this->saleElements($this->factory, 2);
+        $supplier = $this->supplier(['leadTimeDays' => 5]);
+        $order = $this->service->createDraft($supplier->getId());
+        $firstLine = $this->service->addLine($order->getId(), $first->getId(), 1.0, 'en_US');
+        $this->service->addLine($order->getId(), $second->getId(), 1.0, 'en_US');
+        $this->service->markSent($order->getId(), new \DateTimeImmutable('2026-12-01'));
+        self::assertSame('2026-12-06', $this->freshOrder($order)->getExpectedOn()?->format('Y-m-d'));
+
+        $this->service->confirm($order->getId(), new SupplierAcknowledgement(null, null, [$firstLine->getId() => ['date' => new \DateTimeImmutable('2026-12-20')]]));
+        self::assertSame('2026-12-20', $this->freshOrder($order)->getExpectedOn()?->format('Y-m-d'), 'the latest confirmed date');
+
+        $this->service->confirm($order->getId(), new SupplierAcknowledgement(null, null, [$firstLine->getId() => ['date' => new \DateTimeImmutable('2026-12-03')]]));
+        self::assertSame('2026-12-06', $this->freshOrder($order)->getExpectedOn()?->format('Y-m-d'), 'earlier than computed: the other line is the latest');
+    }
+
     public function testWhatTheSupplierReadsIsTheOrderSentAndDated(): void
     {
         [$first, $second] = $this->saleElements($this->factory, 2);
