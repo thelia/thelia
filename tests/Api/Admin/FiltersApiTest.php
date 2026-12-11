@@ -147,4 +147,13 @@ final class FiltersApiTest extends ApiTestCase
 
         self::assertSame(400, $response->getStatusCode());
     }
+
+    public function testADateFilterBoundThatIsNotADateIsAClientError(): void
+    {
+        $token = $this->authenticateAsAdmin();
+
+        $response = $this->jsonRequest('GET', '/api/admin/products?createdAt[after]=notadate', token: $token);
+
+        self::assertSame(400, $response->getStatusCode());
+    }
 }
