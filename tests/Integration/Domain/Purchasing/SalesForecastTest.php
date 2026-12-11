@@ -24,6 +24,7 @@ use Thelia\Model\ConfigQuery;
 use Thelia\Model\OrderProduct;
 use Thelia\Model\OrderStatus;
 use Thelia\Model\ProductSaleElements;
+use Thelia\Model\SaleUnitProductSaleElements;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\IntegrationTestCase;
 
@@ -74,6 +75,28 @@ final class SalesForecastTest extends IntegrationTestCase
         self::assertEqualsWithDelta(3.0, $this->getService(SalesForecastInterface::class)->forecast([$item->getId() => 1], $this->today)[$item->getId()]->perDay, 0.000001, 'the period follows the setting');
     }
 
+    public function testTheSalesOfASaleUnitWithItsOwnStockAreNotPartOfTheGeneralStockForecast(): void
+    {
+        [$item, $other] = $this->saleElements($this->factory, 2);
+        $ownStock = $this->factory->saleUnit();
+        $sharedStock = $this->factory->saleUnit();
+        (new SaleUnitProductSaleElements())
+            ->setSaleUnitId($ownStock->getId())
+            ->setProductSaleElementsId($item->getId())
+            ->setQuantity('10')
+            ->save($this->getPropelConnection());
+
+        $this->sold($item, 90.0, 10);
+        $this->sold($item, 900.0, 10, saleUnitId: $ownStock->getId());
+        $this->sold($item, 45.0, 10, saleUnitId: $sharedStock->getId());
+        $this->sold($other, 9.0, 10, saleUnitId: $ownStock->getId());
+
+        $forecasts = $this->getService(SalesForecastInterface::class)->forecast([$item->getId() => 30, $other->getId() => 30], $this->today);
+
+        self::assertEqualsWithDelta(1.5, $forecasts[$item->getId()]->perDay, 0.000001, '90 national and 45 from a unit selling the general stock; the 900 took the own stock of their unit');
+        self::assertEqualsWithDelta(0.1, $forecasts[$other->getId()]->perDay, 0.000001, 'a unit without a stock of its own for this element sells the general one');
+    }
+
     public function testADurationOfZeroDaysOrLessIsRefusedAndReadsAsTheDefault(): void
     {
         $settings = $this->getService(ReplenishmentSettings::class);
@@ -117,10 +140,13 @@ final class SalesForecastTest extends IntegrationTestCase
         self::assertSame($before + 1, $counter->count($this->today));
     }
 
-    private function sold(ProductSaleElements $item, float $quantity, int $daysAgo, string $status = OrderStatus::CODE_PAID, string $lineType = OrderProduct::LINE_TYPE_PRODUCT): void
+    private function sold(ProductSaleElements $item, float $quantity, int $daysAgo, string $status = OrderStatus::CODE_PAID, string $lineType = OrderProduct::LINE_TYPE_PRODUCT, ?int $saleUnitId = null): void
     {
         $order = $this->factory->order(null, ['statusCode' => $status]);
-        $order->setCreatedAt($this->today->modify(\sprintf('-%d days', $daysAgo))->setTime(12, 0))->save($this->getPropelConnection());
+        $order
+            ->setCreatedAt($this->today->modify(\sprintf('-%d days', $daysAgo))->setTime(12, 0))
+            ->setSaleUnitId($saleUnitId)
+            ->save($this->getPropelConnection());
         $this->factory->orderProduct($order, ['productSaleElementsId' => $item->getId(), 'quantity' => $quantity, 'lineType' => $lineType]);
     }
 }
