@@ -58,7 +58,9 @@ final readonly class ReplenishmentCandidateReader
         $statement = $connection->prepare(\sprintf(
             'SELECT `pse`.`id`, `pse`.`product_id`, `pse`.`ref`, `pse`.`quantity`, `pse`.`low_stock_threshold`, `pse`.`quantity_decimals`,
                 EXISTS (SELECT 1 FROM `product_sale_elements_supplier` `link`
-                    WHERE `link`.`product_sale_elements_id` = `pse`.`id` AND `link`.`do_not_reorder` = 1),
+                    WHERE `link`.`product_sale_elements_id` = `pse`.`id` AND `link`.`do_not_reorder` = 1)
+                AND NOT EXISTS (SELECT 1 FROM `product_sale_elements_supplier` `link`
+                    WHERE `link`.`product_sale_elements_id` = `pse`.`id` AND `link`.`do_not_reorder` = 0),
                 `ordering`.`supplier_id`, `ordering`.`supplier_ref`, `ordering`.`price`, `ordering`.`pack_quantity`,
                 `ordering`.`minimum_quantity`, `ordering`.`lead_time_days`
             FROM `product_sale_elements` `pse`
