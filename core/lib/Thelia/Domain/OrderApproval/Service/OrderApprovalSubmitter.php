@@ -20,6 +20,7 @@ use Propel\Runtime\Exception\PropelException;
 use Propel\Runtime\Map\TableMap;
 use Propel\Runtime\Propel;
 use Psr\Clock\ClockInterface;
+use Symfony\Contracts\EventDispatcher\Event;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Catalog\Stock\StockReservationService;
@@ -48,8 +49,8 @@ use Thelia\Model\ProductI18nQuery;
  * Freezes the cart of a buyer in an approval request and empties the cart.
  *
  * The request keeps what the order would be: the lines with their prices and their taxes, the
- * total, the currency, a copy of the addresses, the carrier, the payment module and the delivery
- * choices. Written in one transaction with the emptying of the cart, so that a cart is never both
+ * total, the currency, a copy of the addresses, the carrier, the payment module, the delivery
+ * choices and the coupons whose discount it freezes ({@see OrderApprovalCoupons}). Written in one transaction with the emptying of the cart, so that a cart is never both
  * frozen and still holding its lines, nor emptied for nothing. The lines are read in one statement
  * and written in one statement; the stock the cart held is given back, as the stock is not held
  * while the request waits.
@@ -69,6 +70,7 @@ final readonly class OrderApprovalSubmitter
         private OrderApprovalNotifier $notifier,
         private EventDispatcherInterface $dispatcher,
         private ClockInterface $clock,
+        private OrderApprovalCoupons $coupons,
         private ?StockReservationService $stockReservation = null,
     ) {
     }
@@ -91,6 +93,7 @@ final readonly class OrderApprovalSubmitter
         $total = $this->checkoutTotal->of($cart);
         $lines = $this->linesOf($cart, $taxedFor?->getCountry(), $locale);
         $giftWrapping = null === $taxedFor?->getCountry() ? null : $this->giftWrappingLineFactory->freeze($cart, $taxedFor->getCountry(), $taxedFor->getState(), $locale, $cart->isVatExempted());
+        $coupons = $this->coupons->keptForTheCart();
         $now = $this->clock->now();
 
         $request = (new OrderApprovalRequest())
@@ -123,6 +126,7 @@ final readonly class OrderApprovalSubmitter
         try {
             $request->save($connection);
             $this->insertLines((int) $request->getId(), $lines, $connection);
+            $this->coupons->freeze((int) $request->getId(), (int) $customer->getId(), (int) $cart->getId(), $coupons, $connection);
             $this->history->record((int) $request->getId(), OrderApprovalEventAction::Created, OrderApprovalActor::customer($customer), null, $connection);
             $this->emptyTheCart($cart, $connection);
 
@@ -134,6 +138,11 @@ final readonly class OrderApprovalSubmitter
         }
 
         $cart->clearCartItems();
+
+        // The coupons now belong to the request, as they would to an order: the session lets them go.
+        if ([] !== $coupons) {
+            $this->dispatcher->dispatch(new Event(), TheliaEvents::COUPON_CLEAR_ALL);
+        }
 
         $this->dispatcher->dispatch(
             new OrderApprovalRequestEvent($request, OrderApprovalEventAction::Created, OrderApprovalActor::customer($customer)),

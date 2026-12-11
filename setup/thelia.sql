@@ -1294,6 +1294,34 @@ CREATE TABLE `order_approval_request_event`
 ) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
 
 -- ---------------------------------------------------------------------
+-- order_approval_request_coupon
+-- ---------------------------------------------------------------------
+
+DROP TABLE IF EXISTS `order_approval_request_coupon`;
+
+CREATE TABLE `order_approval_request_coupon`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `order_approval_request_id` INTEGER NOT NULL,
+    `coupon_id` INTEGER COMMENT 'the coupon whose discount was frozen; NULL once the coupon is deleted',
+    `code` VARCHAR(45) COMMENT 'the code of the coupon when the cart was frozen, empty for a promotion that applies on its own',
+    `amount` DECIMAL(16,6) DEFAULT 0.000000 NOT NULL COMMENT 'what the coupon took off the cart when it was frozen, in the currency of the request',
+    PRIMARY KEY (`id`),
+    INDEX `idx_order_approval_request_coupon_request_id` (`order_approval_request_id`),
+    INDEX `idx_order_approval_request_coupon_coupon_id` (`coupon_id`),
+    CONSTRAINT `fk_order_approval_request_coupon_request_id`
+        FOREIGN KEY (`order_approval_request_id`)
+        REFERENCES `order_approval_request` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_order_approval_request_coupon_coupon_id`
+        FOREIGN KEY (`coupon_id`)
+        REFERENCES `coupon` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE SET NULL
+) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
+
+-- ---------------------------------------------------------------------
 -- price_list
 -- ---------------------------------------------------------------------
 
