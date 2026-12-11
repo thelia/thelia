@@ -22,6 +22,7 @@ use Symfony\Contracts\Service\ResetInterface;
 use Thelia\Core\Security\SecurityContext;
 use Thelia\Model\Admin;
 use Thelia\Model\AdminQuery;
+use Thelia\Model\ImpersonationLogQuery;
 
 /**
  * The customers an administrator may see: the one judge of the back office lists, the exports,
@@ -103,6 +104,32 @@ class PortfolioResolver implements ResetInterface
         $admin = AdminQuery::create()->findPk($adminId);
 
         return null === $admin ? null : $this->customerIdsSubquery($admin);
+    }
+
+    /**
+     * The impersonation log a sales representative reads: their own impersonations only, so that the
+     * log never tells one representative what another administrator did. Nothing is added for an
+     * administrator who is not marked. With no administrator given, the one of the request.
+     */
+    public function restrictImpersonationLog(ImpersonationLogQuery $query, ?Admin $admin = null): void
+    {
+        $admin ??= $this->currentAdmin();
+
+        if (null !== $admin && $this->isRestricted($admin)) {
+            $query->filterByAdminId((int) $admin->getId());
+        }
+    }
+
+    /**
+     * The same bound for an administrator known by id only: an export job read by a worker.
+     */
+    public function restrictImpersonationLogForAdminId(ImpersonationLogQuery $query, int $adminId): void
+    {
+        $admin = AdminQuery::create()->findPk($adminId);
+
+        if (null !== $admin) {
+            $this->restrictImpersonationLog($query, $admin);
+        }
     }
 
     /**

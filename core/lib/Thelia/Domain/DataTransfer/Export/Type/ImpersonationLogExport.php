@@ -18,9 +18,11 @@ use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Domain\DataTransfer\Export\AbstractExport;
+use Thelia\Domain\DataTransfer\Export\CustomerPortfolioScopedExportInterface;
 use Thelia\Domain\DataTransfer\Export\FilterableExportInterface;
 use Thelia\Domain\DataTransfer\Export\ResourceRestrictedExportInterface;
 use Thelia\Domain\DataTransfer\Export\SpreadsheetFormulaGuard;
+use Thelia\Domain\Sales\Service\PortfolioResolver;
 use Thelia\Model\CustomerQuery;
 use Thelia\Model\ImpersonationLog;
 use Thelia\Model\ImpersonationLogQuery;
@@ -35,7 +37,7 @@ use Thelia\Model\ImpersonationLogQuery;
  * the screen (administrator, customer, first and last day of the start); the period of the export
  * form bounds the start as well.
  */
-class ImpersonationLogExport extends AbstractExport implements ResourceRestrictedExportInterface, FilterableExportInterface
+class ImpersonationLogExport extends AbstractExport implements ResourceRestrictedExportInterface, FilterableExportInterface, CustomerPortfolioScopedExportInterface
 {
     public const FILE_NAME = 'impersonation_log';
 
@@ -52,6 +54,8 @@ class ImpersonationLogExport extends AbstractExport implements ResourceRestricte
     private const int BATCH_SIZE = 500;
 
     private ?int $adminId = null;
+
+    private ?int $launchedByAdminId = null;
 
     private ?int $customerId = null;
 
@@ -83,6 +87,15 @@ class ImpersonationLogExport extends AbstractExport implements ResourceRestricte
         'ip_address' => 'IP address',
         'orders_count' => 'Orders placed',
     ];
+
+    /**
+     * The administrator who launched the export: a sales representative gets their own
+     * impersonations only, as on the screen ({@see PortfolioResolver::restrictImpersonationLog()}).
+     */
+    public function restrictToPortfolioOf(?int $adminId): void
+    {
+        $this->launchedByAdminId = $adminId;
+    }
 
     public function requiredResource(): string
     {
@@ -186,6 +199,10 @@ class ImpersonationLogExport extends AbstractExport implements ResourceRestricte
     private function query(): ImpersonationLogQuery
     {
         $query = ImpersonationLogQuery::create();
+
+        if (null !== $this->launchedByAdminId) {
+            (new PortfolioResolver())->restrictImpersonationLogForAdminId($query, $this->launchedByAdminId);
+        }
 
         if (null !== $this->adminId) {
             $query->filterByAdminId($this->adminId);

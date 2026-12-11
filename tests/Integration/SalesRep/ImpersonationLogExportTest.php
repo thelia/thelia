@@ -131,6 +131,39 @@ final class ImpersonationLogExportTest extends ActionIntegrationTestCase
         self::assertCount(2, $unreadable, 'A date that cannot be read is left out.');
     }
 
+    public function testASalesRepExportsTheirOwnImpersonationsOnlyWhateverTheFiltersAsk(): void
+    {
+        $this->log($this->rep, $this->alice, '2026-03-10 09:00:00');
+        $this->log($this->otherRep, $this->bob, '2026-03-11 09:00:00');
+        $this->rep->setIsSalesRep(1)->save();
+
+        $export = new ImpersonationLogExport();
+        $export->setLang(Lang::getDefaultLanguage());
+        $export->restrictToPortfolioOf((int) $this->rep->getId());
+        $export->filterWith([ImpersonationLogExport::FILTER_ADMIN => (string) $this->otherRep->getId()]);
+        self::assertSame([], $this->drain($export), 'The line of another administrator is not theirs to read.');
+
+        $export = new ImpersonationLogExport();
+        $export->setLang(Lang::getDefaultLanguage());
+        $export->restrictToPortfolioOf((int) $this->rep->getId());
+        $rows = $this->drain($export);
+        self::assertSame([(string) $this->rep->getId()], array_values(array_unique(array_column($rows, 'admin_id'))));
+    }
+
+    public function testAnAdministratorWhoIsNotARepExportsEveryLine(): void
+    {
+        $this->log($this->rep, $this->alice, '2026-03-10 09:00:00');
+        $this->log($this->otherRep, $this->bob, '2026-03-11 09:00:00');
+
+        $export = new ImpersonationLogExport();
+        $export->setLang(Lang::getDefaultLanguage());
+        $export->restrictToPortfolioOf((int) $this->rep->getId());
+
+        $adminIds = array_column($this->drain($export), 'admin_id');
+        self::assertContains((string) $this->rep->getId(), $adminIds);
+        self::assertContains((string) $this->otherRep->getId(), $adminIds);
+    }
+
     public function testThePeriodOfTheExportFormBoundsTheStart(): void
     {
         $this->log($this->rep, $this->alice, '2026-02-28 23:59:59');

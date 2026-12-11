@@ -155,7 +155,8 @@ The default e-mail theme ships `order_placed_by_sales_rep.html.twig` and
 kept if the administrator is deleted), the customer, the start, the end and its reason,
 the IP address and the number of orders placed. An impersonation that cannot be logged
 does not start. The resource `admin.customer.impersonation.log` gives access to it in the
-back office.
+back office. A sales representative reads their own lines only, on the screen as in the
+export, whatever the filters ask: `PortfolioResolver::restrictImpersonationLog()`.
 
 ## Events
 
