@@ -369,6 +369,9 @@ readonly class OrderFacade
                 $this->stockReservation?->releaseCart((int) $cart->getId(), $connection);
             }
 
+            // The costs frozen on the lines, read once for the whole order rather than once a line.
+            $knownCosts = $this->orderProductFactory->costsOf(self::costedSaleElementsOf($plannedLines));
+
             foreach ($plannedLines as [$cartItem, $product, $productSaleElements, $virtualContext, $components]) {
                 $productI18n = $this->translationProvider->getProductTranslation($lang->getLocale(), $product->getId());
 
@@ -406,6 +409,7 @@ readonly class OrderFacade
                         ...$lineArguments,
                         isPreorder: $movementOfLine[self::lineKey($cartItem)]->preorder ?? false,
                         restockDate: $movementOfLine[self::lineKey($cartItem)]?->restockDate,
+                        knownCosts: $knownCosts,
                     );
                 } else {
                     $packPreorder = PackPreorder::of(array_map(static fn (array $plannedComponent): ?StockMovement => $movementOfLine[$plannedComponent[2]] ?? null, $components));
@@ -414,6 +418,7 @@ readonly class OrderFacade
                         isPreorder: $packPreorder['isPreorder'],
                         restockDate: $packPreorder['restockDate'],
                         componentQuantities: self::componentQuantitiesOf($components),
+                        knownCosts: $knownCosts,
                     );
                 }
 
@@ -584,6 +589,33 @@ readonly class OrderFacade
      * The key a line of the order, or one component of a pack line, is known by between the
      * moment its stock is taken and the moment it is written.
      */
+    /**
+     * The sale elements whose cost the lines of the order freeze: the product of a line, or the
+     * components of a pack.
+     *
+     * @param list<array{0: mixed, 1: mixed, 2: ProductSaleElements, 3: mixed, 4: list<array{0: BundleOrderComponent, 1: VirtualProductContext, 2: string}>|null}> $plannedLines
+     *
+     * @return list<int>
+     */
+    private static function costedSaleElementsOf(array $plannedLines): array
+    {
+        $ids = [];
+
+        foreach ($plannedLines as [, , $productSaleElements, , $components]) {
+            if (null === $components) {
+                $ids[] = (int) $productSaleElements->getId();
+
+                continue;
+            }
+
+            foreach ($components as [$component]) {
+                $ids[] = (int) $component->productSaleElements->getId();
+            }
+        }
+
+        return array_values(array_unique($ids));
+    }
+
     /**
      * The quantity of each component sale element in the whole line of a pack, for the cost
      * frozen on that line: a sale element chosen twice in the pack is counted twice.

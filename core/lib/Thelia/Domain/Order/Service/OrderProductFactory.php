@@ -39,6 +39,9 @@ readonly class OrderProductFactory
         $this->costProvider = $costProvider ?? new ReferenceCostProvider(new CurrencyConverter());
     }
 
+    /**
+     * @param array<int, string|null>|null $knownCosts the costs the caller read beforehand for the whole order (costsOf()); null reads the cost of this line
+     */
     public function createOrderProduct(
         ModelOrder $placedOrder,
         Product $product,
@@ -50,10 +53,11 @@ readonly class OrderProductFactory
         ConnectionInterface $connection,
         bool $isPreorder = false,
         ?string $restockDate = null,
+        ?array $knownCosts = null,
     ): OrderProduct {
         return $this->saveLineOf(
             self::markedAsPreorder($this->lineOfCartItem($placedOrder, $product, $productSaleElements, $productI18n, $cartItem, $virtualContext, $taxRuleI18n), $isPreorder, $restockDate)
-                ->setUnitCost($this->costProvider->forSaleElement((int) $productSaleElements->getId())),
+                ->setUnitCost($this->costOf((int) $productSaleElements->getId(), $knownCosts)),
             $connection,
         );
     }
@@ -99,7 +103,8 @@ readonly class OrderProductFactory
      * times its quantity in the whole line, divided by the quantity of packs. A component without
      * cost leaves it unknown; the component lines never carry a cost, or it would count twice.
      *
-     * @param array<int, float> $componentQuantities the quantity of each component sale element in the whole line
+     * @param array<int, float>            $componentQuantities the quantity of each component sale element in the whole line
+     * @param array<int, string|null>|null $knownCosts          the costs the caller read beforehand for the whole order
      */
     public function createBundleLine(
         ModelOrder $placedOrder,
@@ -113,13 +118,14 @@ readonly class OrderProductFactory
         bool $isPreorder = false,
         ?string $restockDate = null,
         array $componentQuantities = [],
+        ?array $knownCosts = null,
     ): OrderProduct {
         return $this->saveLineOf(
             self::markedAsPreorder(
                 $this->lineOfCartItem($placedOrder, $product, $productSaleElements, $productI18n, $cartItem, $virtualContext, $taxRuleI18n)
                     ->setLineType(OrderProduct::LINE_TYPE_BUNDLE)
                     ->setWeight(self::bundleWeightOf($productSaleElements))
-                    ->setUnitCost($this->packUnitCost($componentQuantities, (float) $cartItem->getQuantity())),
+                    ->setUnitCost($this->packUnitCost($componentQuantities, (float) $cartItem->getQuantity(), $knownCosts)),
                 $isPreorder,
                 $restockDate,
             ),
@@ -264,15 +270,43 @@ readonly class OrderProductFactory
     }
 
     /**
-     * @param array<int, float> $componentQuantities
+     * The reference costs of the sale elements of a whole order, read at once: given to the
+     * line creators as `knownCosts`, they spare a read per line.
+     *
+     * @param list<int> $saleElementsIds
+     *
+     * @return array<int, string|null>
      */
-    private function packUnitCost(array $componentQuantities, float $packQuantity): ?string
+    public function costsOf(array $saleElementsIds): array
+    {
+        return $this->costProvider->forSaleElements($saleElementsIds);
+    }
+
+    /**
+     * @param array<int, string|null>|null $knownCosts
+     */
+    private function costOf(int $saleElementsId, ?array $knownCosts): ?string
+    {
+        if (null !== $knownCosts && \array_key_exists($saleElementsId, $knownCosts)) {
+            return $knownCosts[$saleElementsId];
+        }
+
+        return $this->costProvider->forSaleElement($saleElementsId);
+    }
+
+    /**
+     * @param array<int, float>            $componentQuantities
+     * @param array<int, string|null>|null $knownCosts
+     */
+    private function packUnitCost(array $componentQuantities, float $packQuantity, ?array $knownCosts): ?string
     {
         if ($packQuantity <= 0) {
             return null;
         }
 
-        $lineCost = $this->costProvider->forComposition($componentQuantities);
+        $lineCost = null !== $knownCosts && [] === array_diff_key($componentQuantities, $knownCosts)
+            ? ReferenceCostProvider::sumOf($componentQuantities, $knownCosts)
+            : $this->costProvider->forComposition($componentQuantities);
 
         if (null === $lineCost) {
             return null;
