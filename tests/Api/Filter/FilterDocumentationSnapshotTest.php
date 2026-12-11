@@ -184,6 +184,10 @@ final class FilterDocumentationSnapshotTest extends ApiTestCase
     private function compareWithReference(string $file, array $actual): void
     {
         if ('' !== (string) getenv(self::UPDATE_VARIABLE)) {
+            if (!is_dir(\dirname($file))) {
+                mkdir(\dirname($file), 0o755, true);
+            }
+
             file_put_contents($file, json_encode($actual, \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR)."\n");
 
             self::markTestSkipped(\sprintf('Reference %s rewritten (%s is set).', basename($file), self::UPDATE_VARIABLE));
