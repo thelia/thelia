@@ -25,6 +25,7 @@ use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Thelia\Api\Bridge\Propel\Service\ApiResourcePropelTransformerService;
 use Thelia\Api\Resource\SupplierOrder as SupplierOrderResource;
 use Thelia\Api\Resource\SupplierOrderLine as SupplierOrderLineResource;
+use Thelia\Api\Security\PurchasePriceVoter;
 use Thelia\Domain\Purchasing\SupplierOrder\Exception\SupplierOrderNotSentException;
 use Thelia\Domain\Purchasing\SupplierOrder\Exception\SupplierOrderRefusedException;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierAcknowledgement;
@@ -168,7 +169,9 @@ final readonly class SupplierOrderProcessor implements ProcessorInterface
     private function receive(int $id, ?int $adminId): \Thelia\Model\SupplierOrder
     {
         $body = $this->body(['all', 'lines', 'updatePurchasePrice']);
-        $updatePurchasePrice = \array_key_exists('updatePurchasePrice', $body) ? self::boolean($body, 'updatePurchasePrice') : true;
+        $asked = \array_key_exists('updatePurchasePrice', $body) ? self::boolean($body, 'updatePurchasePrice') : true;
+        // The reception goes through either way; the purchase price is written only for who holds its right.
+        $updatePurchasePrice = $asked && $this->security->isGranted(PurchasePriceVoter::UPDATE);
 
         if (\array_key_exists('all', $body) && self::boolean($body, 'all')) {
             $this->receiver->receiveAll($id, $adminId, $updatePurchasePrice);

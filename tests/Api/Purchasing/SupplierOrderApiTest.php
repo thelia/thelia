@@ -14,11 +14,18 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Api\Purchasing;
 
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
+use Thelia\Domain\Catalog\Stock\StockLevelAnnouncer;
+use Thelia\Domain\Pricing\CurrencyConverter;
+use Thelia\Domain\Purchasing\SupplierOrder\RestockDateUpdater;
+use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderReceiver;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
 use Thelia\Model\Currency;
 use Thelia\Model\ProductSaleElementsQuery;
+use Thelia\Model\SupplierOrderLineQuery;
 use Thelia\Test\ApiTestCase;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\Trait\ForgetsPooledModels;
@@ -173,6 +180,81 @@ final class SupplierOrderApiTest extends ApiTestCase
         $reader = $this->authenticateAsAdmin($this->factory->restrictedAdmin([AdminResources::SUPPLIER_ORDER => [AccessManager::VIEW]]));
         self::assertSame(200, $this->jsonRequest('GET', '/api/admin/supplier_orders/'.$order['id'], token: $reader)->getStatusCode());
         self::assertSame(403, $this->jsonRequest('POST', '/api/admin/supplier_orders/'.$order['id'].'/cancel', token: $reader, format: 'json')->getStatusCode(), 'reading is not changing');
+    }
+
+    /**
+     * @return array{0: int, 1: list<int>} the id of a sent order, and the lines of it
+     */
+    private function sentOrderToReceive(): array
+    {
+        [$saleElements] = $this->saleElements($this->factory, 1);
+        $service = $this->getService(SupplierOrderService::class);
+        $order = $service->createDraft($this->supplier()->getId());
+        $line = $service->addLine($order->getId(), $saleElements->getId(), 2.0, 'en_US');
+        SupplierOrderLineQuery::create()->filterById($line->getId())->update(['UnitPrice' => '4.5']);
+        $service->markSent($order->getId(), new \DateTimeImmutable('2026-12-01'));
+
+        return [$order->getId(), [$line->getId()]];
+    }
+
+    /** A shop told it has a purchase price column the test database lacks: writing it fails loudly. */
+    private function receiverThatWritesThePurchasePrice(): void
+    {
+        static::getContainer()->set(SupplierOrderReceiver::class, new SupplierOrderReceiver(
+            $this->getService(StockLevelAnnouncer::class),
+            $this->getService(RestockDateUpdater::class),
+            $this->getService(CurrencyConverter::class),
+            $this->getService(EventDispatcherInterface::class),
+            true,
+        ));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function receptionAsksForThePurchasePrice(bool $explicit): array
+    {
+        return $explicit ? ['all' => true, 'updatePurchasePrice' => true] : ['all' => true];
+    }
+
+    #[DataProvider('theWaysToAskForThePurchasePrice')]
+    public function testAReceptionWithoutTheRightOnPurchasePricesNeverWritesThem(bool $explicit): void
+    {
+        $this->client->disableReboot();
+        $this->receiverThatWritesThePurchasePrice();
+        [$orderId] = $this->sentOrderToReceive();
+        $buyer = $this->authenticateAsAdmin($this->factory->restrictedAdmin([AdminResources::SUPPLIER_ORDER => [AccessManager::VIEW, AccessManager::UPDATE]]));
+
+        $received = $this->jsonRequest('POST', '/api/admin/supplier_orders/'.$orderId.'/receive', $this->receptionAsksForThePurchasePrice($explicit), $buyer, 'json');
+
+        self::assertSame(200, $received->getStatusCode(), (string) $received->getContent());
+        self::assertSame('received', json_decode((string) $received->getContent(), true, flags: \JSON_THROW_ON_ERROR)['state']);
+    }
+
+    public function testAReceptionWithTheRightOnPurchasePricesWritesThem(): void
+    {
+        $this->client->disableReboot();
+        $this->receiverThatWritesThePurchasePrice();
+        [$orderId] = $this->sentOrderToReceive();
+        $manager = $this->authenticateAsAdmin($this->factory->restrictedAdmin([
+            AdminResources::SUPPLIER_ORDER => [AccessManager::VIEW, AccessManager::UPDATE],
+            AdminResources::PURCHASE_PRICE => [AccessManager::VIEW, AccessManager::UPDATE],
+        ]));
+
+        $this->client->catchExceptions(false);
+        // The receiver reaches the purchase price column, which this database lacks.
+        $this->expectExceptionMessageMatches('/purchase_price/');
+
+        $this->jsonRequest('POST', '/api/admin/supplier_orders/'.$orderId.'/receive', ['all' => true], $manager, 'json');
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function theWaysToAskForThePurchasePrice(): iterable
+    {
+        yield 'by default' => [false];
+        yield 'explicitly' => [true];
     }
 
     private function stock(int $productSaleElementsId): float
