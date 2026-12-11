@@ -91,7 +91,8 @@ final readonly class SupplierOrderProcessor implements ProcessorInterface
                 SupplierOrderRefusedException::NOT_EDITABLE,
                 SupplierOrderRefusedException::LINE_RECEIVED,
                 SupplierOrderRefusedException::NOTHING_TO_RECEIVE,
-                SupplierOrderRefusedException::NO_RECEPTION => new ConflictHttpException($refused->getReason().': '.$refused->getMessage(), $refused),
+                SupplierOrderRefusedException::NO_RECEPTION,
+                SupplierOrderRefusedException::ALREADY_SENT => new ConflictHttpException($refused->getReason().': '.$refused->getMessage(), $refused),
                 default => new UnprocessableEntityHttpException($refused->getReason().': '.$refused->getMessage(), $refused),
             };
         } catch (SupplierOrderNotSentException $notSent) {

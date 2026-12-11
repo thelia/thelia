@@ -35,6 +35,7 @@ final class SupplierOrderRefusedException extends \DomainException
     public const string SALE_ELEMENT_DELETED = 'sale_element_deleted';
     public const string NO_RECEPTION = 'no_reception';
     public const string EMPTY_ORDER = 'empty_order';
+    public const string ALREADY_SENT = 'already_sent';
 
     private function __construct(private readonly string $reason, string $message)
     {
@@ -104,6 +105,11 @@ final class SupplierOrderRefusedException extends \DomainException
     public static function emptyOrder(int $supplierOrderId): self
     {
         return new self(self::EMPTY_ORDER, \sprintf('Supplier order %d has no line.', $supplierOrderId));
+    }
+
+    public static function alreadySent(int $supplierOrderId): self
+    {
+        return new self(self::ALREADY_SENT, \sprintf('Supplier order %d was sent and has not changed since.', $supplierOrderId));
     }
 
     public function getReason(): string

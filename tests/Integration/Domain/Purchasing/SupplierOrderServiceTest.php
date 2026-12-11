@@ -469,6 +469,32 @@ final class SupplierOrderServiceTest extends IntegrationTestCase
         self::assertSame(['2026-12-06', '2026-12-08'], array_column($read[1]['lines'], 'expected_on'));
     }
 
+    public function testASentOrderThatDidNotChangeIsNotEmailedTwice(): void
+    {
+        [$saleElements] = $this->saleElements($this->factory);
+        $order = $this->service->createDraft($this->supplier()->getId());
+        $line = $this->service->addLine($order->getId(), $saleElements->getId(), 1.0, 'en_US');
+        $deliveries = 0;
+        $deliver = static function () use (&$deliveries): void {
+            ++$deliveries;
+        };
+
+        $this->service->markSent($order->getId(), new \DateTimeImmutable('2026-12-01'), true, null, $deliver);
+
+        try {
+            $this->service->markSent($order->getId(), new \DateTimeImmutable('2026-12-01'), true, null, $deliver);
+            self::fail('A second click sends nothing.');
+        } catch (SupplierOrderRefusedException $refused) {
+            self::assertSame(SupplierOrderRefusedException::ALREADY_SENT, $refused->getReason());
+        }
+
+        self::assertSame(1, $deliveries);
+
+        $this->service->updateLine($line->getId(), 2.0, null);
+        $this->service->markSent($order->getId(), new \DateTimeImmutable('2026-12-02'), true, null, $deliver);
+        self::assertSame(2, $deliveries, 'changed since: it is sent again');
+    }
+
     public function testAWriteHeldOnTheOrderReadsWhatAnotherRequestChanged(): void
     {
         [$saleElements] = $this->saleElements($this->factory);

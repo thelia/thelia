@@ -206,6 +206,11 @@ final readonly class SupplierOrderService
                 throw SupplierOrderRefusedException::notEditable($state);
             }
 
+            // Read under the lock: a second click, or a second admin, finds the order already sent.
+            if ($emailed && SupplierOrderState::Draft !== $state && 1 !== (int) $order->getResendNeeded()) {
+                throw SupplierOrderRefusedException::alreadySent($id);
+            }
+
             $lines = $this->linesOf($order, $connection);
 
             if ([] === $lines) {
