@@ -3175,7 +3175,7 @@ CREATE TABLE `impersonation_log`
     `token_fingerprint` CHAR(64) NOT NULL COMMENT 'SHA-256 of the entry token, in hexadecimal; the key makes a token usable once',
     `started_at` DATETIME NOT NULL,
     `ended_at` DATETIME COMMENT 'NULL while the impersonation runs',
-    `end_reason` VARCHAR(32) COMMENT 'why the impersonation ended: resumed (the administrator took their identity back), out_of_portfolio, admin_logout or expired; NULL while it runs',
+    `end_reason` VARCHAR(32) COMMENT 'why the impersonation ended: resumed (the administrator took their identity back), out_of_portfolio, revoked (the right was taken away), admin_logout or expired; NULL while it runs',
     `ip_address` VARCHAR(45) COMMENT 'the address the impersonation was started from',
     `orders_count` INTEGER DEFAULT 0 NOT NULL COMMENT 'the orders placed during the impersonation',
     PRIMARY KEY (`id`),

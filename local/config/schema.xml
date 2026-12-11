@@ -2510,7 +2510,7 @@
     <column description="SHA-256 of the entry token, in hexadecimal; the key makes a token usable once" name="token_fingerprint" required="true" size="64" type="CHAR" />
     <column name="started_at" required="true" type="DATETIME" />
     <column description="NULL while the impersonation runs" name="ended_at" type="DATETIME" />
-    <column description="why the impersonation ended: resumed (the administrator took their identity back), out_of_portfolio, admin_logout or expired; NULL while it runs" name="end_reason" size="32" type="VARCHAR" />
+    <column description="why the impersonation ended: resumed (the administrator took their identity back), out_of_portfolio, revoked (the right was taken away), admin_logout or expired; NULL while it runs" name="end_reason" size="32" type="VARCHAR" />
     <column description="the address the impersonation was started from" name="ip_address" size="45" type="VARCHAR" />
     <column defaultValue="0" description="the orders placed during the impersonation" name="orders_count" required="true" type="INTEGER" />
     <unique name="impersonation_log_token_fingerprint_unique">

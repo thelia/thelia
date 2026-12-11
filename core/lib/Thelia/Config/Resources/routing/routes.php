@@ -17,11 +17,13 @@ use Thelia\Controller\Api\RefreshTokenController;
 use Thelia\Controller\Front\ContactController;
 use Thelia\Controller\Front\DefaultController;
 use Thelia\Controller\Front\ExpressCheckoutController;
+use Thelia\Controller\Front\ImpersonationController;
 use Thelia\Controller\Front\PublicationPreviewController;
 use Thelia\Controller\Front\ReportDownloadController;
 use Thelia\Domain\CMS\Publication\Preview\PublicationPreview;
 use Thelia\Domain\Reporting\Mailing\ReportDownloadLinkGenerator;
 use Thelia\Domain\Reporting\Mailing\ReportMailStorage;
+use Thelia\Domain\Sales\Impersonation\ImpersonationService;
 
 return static function (RoutingConfigurator $routes): void {
     $routes->add('api_front_login_check', '/api/front/login');
@@ -69,6 +71,16 @@ return static function (RoutingConfigurator $routes): void {
         ->controller(ReportDownloadController::class)
         ->requirements(['file' => ReportMailStorage::FILE_PATTERN])
         ->methods(['GET']);
+
+    // An administrator acting on behalf of a customer of their portfolio: the signed entry link
+    // and the way back. Declared before the theme routes, like the preview above.
+    $routes->add(ImpersonationService::START_ROUTE, '/impersonation/start')
+        ->controller([ImpersonationController::class, 'start'])
+        ->methods(['GET']);
+
+    $routes->add(ImpersonationService::STOP_ROUTE, '/impersonation/stop')
+        ->controller([ImpersonationController::class, 'stop'])
+        ->methods(['POST']);
 
     // Owned by the core rather than by each wallet module: this is where the buyer is put
     // in the session and the cart handed to them, and doing that in the wrong order
