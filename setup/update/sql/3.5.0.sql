@@ -1379,7 +1379,8 @@ WHERE (`language_access`.`access` & 2) = 2;
 -- has every order approved (`company_customer.approval_always`), freezes the
 -- cart in an `order_approval_request` with its lines
 -- (`order_approval_request_item`) and waits for an approver; every decision
--- is kept in `order_approval_request_event`. A cart rebuilt from an accepted
+-- is kept in `order_approval_request_event`, and the coupons whose discount
+-- was frozen in `order_approval_request_coupon`. A cart rebuilt from an accepted
 -- request names it (`cart.order_approval_request_id`). Three settings and
 -- three e-mails come with them. A shop without a company is untouched.
 --
@@ -1569,6 +1570,32 @@ SET @statement := IF(@create_table, 'CREATE TABLE `order_approval_request_event`
     CONSTRAINT `fk_order_approval_request_event_admin_id`
         FOREIGN KEY (`admin_id`)
         REFERENCES `admin` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE SET NULL
+) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC;', 'DO 0');
+PREPARE create_table_statement FROM @statement;
+EXECUTE create_table_statement;
+DEALLOCATE PREPARE create_table_statement;
+
+SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_approval_request_coupon');
+SET @statement := IF(@create_table, 'CREATE TABLE `order_approval_request_coupon`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `order_approval_request_id` INTEGER NOT NULL,
+    `coupon_id` INTEGER COMMENT \'the coupon whose discount was frozen; NULL once the coupon is deleted\',
+    `code` VARCHAR(45) COMMENT \'the code of the coupon when the cart was frozen, empty for a promotion that applies on its own\',
+    `amount` DECIMAL(16,6) DEFAULT 0.000000 NOT NULL COMMENT \'what the coupon took off the cart when it was frozen, in the currency of the request\',
+    PRIMARY KEY (`id`),
+    INDEX `idx_order_approval_request_coupon_request_id` (`order_approval_request_id`),
+    INDEX `idx_order_approval_request_coupon_coupon_id` (`coupon_id`),
+    CONSTRAINT `fk_order_approval_request_coupon_request_id`
+        FOREIGN KEY (`order_approval_request_id`)
+        REFERENCES `order_approval_request` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_order_approval_request_coupon_coupon_id`
+        FOREIGN KEY (`coupon_id`)
+        REFERENCES `coupon` (`id`)
         ON UPDATE RESTRICT
         ON DELETE SET NULL
 ) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC;', 'DO 0');

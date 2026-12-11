@@ -38,6 +38,7 @@ use Thelia\Domain\Promotion\Coupon\Service\CouponExclusionWriter;
 use Thelia\Domain\Promotion\Coupon\Service\CouponManager;
 use Thelia\Domain\Promotion\Coupon\Service\OfferedCartLineService;
 use Thelia\Domain\Promotion\Coupon\Service\OrderCouponUsageManager;
+use Thelia\Domain\Promotion\Coupon\Service\OrderCouponWriter;
 use Thelia\Domain\Promotion\Coupon\Type\CouponAbstract;
 use Thelia\Domain\Promotion\Coupon\Type\CouponInterface;
 use Thelia\Domain\Quote\Cart\QuoteCartGuard;
@@ -48,17 +49,11 @@ use Thelia\Model\Cart;
 use Thelia\Model\CartItemQuery;
 use Thelia\Model\CartQuery;
 use Thelia\Model\Coupon as CouponModel;
-use Thelia\Model\CouponCountry;
-use Thelia\Model\CouponCountryQuery;
-use Thelia\Model\CouponModule;
-use Thelia\Model\CouponModuleQuery;
 use Thelia\Model\CouponQuery;
 use Thelia\Model\Event\AddressEvent;
 use Thelia\Model\Map\CouponTableMap;
 use Thelia\Model\Map\OrderCouponTableMap;
-use Thelia\Model\OrderCoupon;
-use Thelia\Model\OrderCouponCountry;
-use Thelia\Model\OrderCouponModule;
+use Thelia\Model\OrderApprovalRequestQuery;
 use Thelia\Model\OrderPostage;
 
 /**
@@ -71,6 +66,8 @@ class Coupon extends BaseAction implements EventSubscriberInterface
     private const DISCOUNT_PRICED_FOR = 'thelia.coupon.discount_priced_for';
 
     protected readonly CouponExclusionWriter $couponExclusionWriter;
+
+    protected readonly OrderCouponWriter $orderCouponWriter;
 
     /** @var array<int, true> the carts the rules adjusted while they were being restored */
     private array $adjustedWhileRestored = [];
@@ -87,9 +84,11 @@ class Coupon extends BaseAction implements EventSubscriberInterface
         protected ?ProductShippingRuleQuoter $productShippingRuleQuoter = null,
         ?CouponExclusionWriter $couponExclusionWriter = null,
         protected ?QuoteCartGuard $quoteCartGuard = null,
+        ?OrderCouponWriter $orderCouponWriter = null,
     ) {
         // Last and optional so that a module building the action itself keeps its call.
         $this->couponExclusionWriter = $couponExclusionWriter ?? new CouponExclusionWriter();
+        $this->orderCouponWriter = $orderCouponWriter ?? new OrderCouponWriter();
     }
 
     private function surchargeLeftByTheCoupon(Cart $cart): ?OrderPostage
@@ -488,6 +487,13 @@ class Coupon extends BaseAction implements EventSubscriberInterface
         if ([] === $consumedCoupons) {
             return;
         }
+
+        // Nor is a coupon of the session played again on an order placed from an approval request:
+        // it carries the coupons frozen with the request, recorded when it was placed. Asked only
+        // when the session holds a coupon, so an order without one reads nothing more.
+        if (OrderApprovalRequestQuery::create()->filterByOrderId($event->getOrder()->getId())->exists()) {
+            return;
+        }
         $con = Propel::getWriteConnection(OrderCouponTableMap::DATABASE_NAME);
         $con->beginTransaction();
 
@@ -531,53 +537,13 @@ class Coupon extends BaseAction implements EventSubscriberInterface
             }
 
             foreach ($couponsToRecord as [$consumedCoupon, $couponModel]) {
-                $couponModel->setLocale($this->getSession()?->getLang()?->getLocale());
-
                 /* memorize coupon. Its usage is not counted yet: this is done when the order is paid. */
-                $orderCoupon = new OrderCoupon();
-                $orderCoupon->setOrder($order)
-                    ->setUsageCanceled(1)
-                    ->setCouponId($couponModel->getId())
-                    ->setCode($couponModel->getCode())
-                    ->setType($couponModel->getType())
-                    ->setAmount((string) MoneyRounding::toTheCent($consumedCoupon->exec()))
-                    ->setTitle($couponModel->getTitle())
-                    ->setShortDescription($couponModel->getShortDescription())
-                    ->setDescription($couponModel->getDescription())
-                    ->setStartDate($couponModel->getStartDate())
-                    ->setExpirationDate($couponModel->getExpirationDate())
-                    ->setIsCumulative($couponModel->getIsCumulative())
-                    ->setIsRemovingPostage($couponModel->getIsRemovingPostage())
-                    ->setIsAvailableOnSpecialOffers($couponModel->getIsAvailableOnSpecialOffers())
-                    ->setSerializedConditions($couponModel->getSerializedConditions())
-                    ->setSerializedEffects($couponModel->getSerializedEffects())
-                    ->setPerCustomerUsageCount($couponModel->getPerCustomerUsageCount());
-                $orderCoupon->save();
-
-                // Copy order coupon free shipping data for countries and modules
-                $couponCountries = CouponCountryQuery::create()->filterByCouponId($couponModel->getId())->find();
-
-                /** @var CouponCountry $couponCountry */
-                foreach ($couponCountries as $couponCountry) {
-                    $occ = new OrderCouponCountry();
-
-                    $occ
-                        ->setCouponId($orderCoupon->getId())
-                        ->setCountryId($couponCountry->getCountryId())
-                        ->save();
-                }
-
-                $couponModules = CouponModuleQuery::create()->filterByCouponId($couponModel->getId())->find();
-
-                /** @var CouponModule $couponModule */
-                foreach ($couponModules as $couponModule) {
-                    $ocm = new OrderCouponModule();
-
-                    $ocm
-                        ->setCouponId($orderCoupon->getId())
-                        ->setModuleId($couponModule->getModuleId())
-                        ->save();
-                }
+                $this->orderCouponWriter->write(
+                    $order,
+                    $couponModel,
+                    (string) MoneyRounding::toTheCent($consumedCoupon->exec()),
+                    $this->getSession()?->getLang()?->getLocale(),
+                );
             }
 
             $con->commit();

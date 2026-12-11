@@ -22,6 +22,7 @@ use Thelia\Domain\OrderApproval\Exception\OrderApprovalAlreadyDecidedException;
 use Thelia\Domain\OrderApproval\OrderApprovalActor;
 use Thelia\Domain\OrderApproval\OrderApprovalEventAction;
 use Thelia\Domain\OrderApproval\OrderApprovalStatus;
+use Thelia\Domain\Promotion\Coupon\Exception\CouponNoUsageLeftException;
 use Thelia\Model\Cart;
 use Thelia\Model\CartItem;
 use Thelia\Model\CartItemQuery;
@@ -48,8 +49,10 @@ use Thelia\Model\OrderApprovalRequestQuery;
  */
 final readonly class OrderApprovalPlacement
 {
-    public function __construct(private OrderApprovalHistory $history)
-    {
+    public function __construct(
+        private OrderApprovalHistory $history,
+        private OrderApprovalCoupons $coupons,
+    ) {
     }
 
     /**
@@ -121,6 +124,7 @@ final readonly class OrderApprovalPlacement
      * it claimed and is rolled back.
      *
      * @throws OrderApprovalAlreadyDecidedException
+     * @throws CouponNoUsageLeftException           a frozen coupon lost its last usage since, which only a change of the coupon by the shop can do
      */
     public function claim(ApprovedPlacement $placement, Order $order, ConnectionInterface $connection): void
     {
@@ -138,6 +142,10 @@ final readonly class OrderApprovalPlacement
         }
 
         $this->history->record($placement->requestId, OrderApprovalEventAction::Ordered, OrderApprovalActor::system(), (string) $order->getId(), $connection);
+
+        // The coupons frozen with the request, at their frozen amounts: the usages the request held
+        // are the order's from now on, counted when it is paid.
+        $this->coupons->recordOn($order, $placement->requestId, $order->getLang()?->getLocale(), $connection);
     }
 
     /**

@@ -15,8 +15,13 @@ declare(strict_types=1);
 namespace Thelia\Domain\OrderApproval\Service;
 
 use Propel\Runtime\Exception\PropelException;
+use Symfony\Contracts\EventDispatcher\Event;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Thelia\Action\Coupon as CouponAction;
+use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Checkout\Exception\OrderApprovalRequestedException;
 use Thelia\Model\Cart;
+use Thelia\Model\CartQuery;
 
 /**
  * Where the payment of a cart stops when the company of its buyer wants an approver to see the
@@ -33,6 +38,8 @@ final readonly class OrderApprovalGate
         private OrderApprovalRuleEvaluator $evaluator,
         private OrderApprovalSubmitter $submitter,
         private OrderApprovalPlacement $placement,
+        private ?CouponAction $couponAction = null,
+        private ?EventDispatcherInterface $dispatcher = null,
     ) {
     }
 
@@ -66,6 +73,45 @@ final readonly class OrderApprovalGate
             return;
         }
 
+        // Before the cart is frozen, the last pricing of the promotions the order would get on
+        // ORDER_PAY: a coupon used up, expired or disabled since the cart was priced gives no
+        // discount to the request, and the rules judge again the amount the order would have.
+        // Asked only once a rule triggered: any other cart is priced on ORDER_PAY as before.
+        if ($this->repriceThePromotions($cart)) {
+            $triggers = $this->evaluator->evaluate($cart);
+
+            if ([] === $triggers) {
+                return;
+            }
+        }
+
         throw new OrderApprovalRequestedException($this->submitter->submit($cart, $triggers));
+    }
+
+    /**
+     * The pricing writes the discount on the cart of the session, which may be another instance
+     * of this cart: only the discount is read back, the rest of the cart as the checkout left it.
+     *
+     * @return bool whether the discount of the cart changed
+     *
+     * @throws PropelException
+     */
+    private function repriceThePromotions(Cart $cart): bool
+    {
+        if (null === $this->couponAction || null === $this->dispatcher) {
+            return false;
+        }
+
+        $this->couponAction->reconcileBeforeOrder(new Event(), TheliaEvents::ORDER_PAY, $this->dispatcher);
+
+        $discount = CartQuery::create()->filterById((int) $cart->getId())->select(['Discount'])->findOne();
+
+        if (null === $discount || OrderApprovalAmount::normalize((string) $discount) === OrderApprovalAmount::normalize($cart->getDiscount())) {
+            return false;
+        }
+
+        $cart->setDiscount((string) $discount);
+
+        return true;
     }
 }
