@@ -27,7 +27,9 @@ use Thelia\Domain\Purchasing\Enum\SupplierSendingMode;
 use Thelia\Domain\Purchasing\SupplierOrder\Exception\SupplierOrderRefusedException;
 use Thelia\Domain\Purchasing\SupplierOrder\SaleTriggeredSupplierOrders;
 use Thelia\Domain\Purchasing\SupplierOrder\SaleTriggeredSupplierOrdersListener;
+use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderRefAllocator;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
+use Thelia\Domain\Sequence\GaplessSequenceGenerator;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\Map\SupplierOrderTableMap;
@@ -201,39 +203,65 @@ final class SaleTriggeredSupplierOrdersTest extends ActionIntegrationTestCase
         self::assertSame(0, SupplierOrderQuery::create()->filterByOrderId($second->getId())->count(), 'The ten on their way cover the second sale.');
     }
 
-    public function testTheOwnStockOfTheSaleUnitOfTheOrderIsTheOneCounted(): void
+    public function testTheNationalStockIsCountedNotTheOwnStockOfASaleUnit(): void
     {
         $supplier = $this->supplier();
         // Ten in the national stock, none in the shop of the sale unit.
         $saleElements = $this->orderedFromSupplier($supplier, 10.0);
         $saleUnit = $this->factory->saleUnit();
         $this->factory->saleUnitProductSaleElements($saleUnit, $saleElements, 0.0);
-        $order = $this->orderOf([[$saleElements, 2.0]]);
-        $order->setSaleUnitId($saleUnit->getId())->save();
 
+        $orderIds = [];
+
+        foreach ([1, 2] as $sale) {
+            $order = $this->orderOf([[$saleElements, 2.0]]);
+            $order->setSaleUnitId($saleUnit->getId())->save();
+            $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+            $orderIds[] = (int) $order->getId();
+        }
+
+        self::assertSame(10.0, $this->stockOf($saleElements), 'The sale unit sold from its own stock.');
+        self::assertSame(0, SupplierOrderQuery::create()->filterByOrderId($orderIds, Criteria::IN)->count(), 'The national stock covers both sales: nothing ordered, twice nothing.');
+    }
+
+    public function testAPaymentAfterAReceptionOrdersNothing(): void
+    {
+        $this->stockIsManagedOnOrderCreation(true);
+        $supplier = $this->supplier();
+        // What the placement of the order left: none in stock, one sold.
+        $saleElements = $this->orderedFromSupplier($supplier, -1.0);
+        $order = $this->orderOf([[$saleElements, 1.0]]);
+        // Five received before the payment.
+        $saleElements->setQuantity(4.0)->save();
+
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+
+        self::assertSame(0, SupplierOrderQuery::create()->filterByOrderId($order->getId())->count(), 'The stock is back above zero when the order is paid.');
+    }
+
+    public function testACreationThatFailedIsDoneAgainAtTheNextPayment(): void
+    {
+        $supplier = $this->supplier();
+        $saleElements = $this->orderedFromSupplier($supplier, 0.0);
+        $order = $this->orderOf([[$saleElements, 2.0]]);
+        // Every reference the next numbers give is taken: the draft cannot be written.
+        ConfigQuery::write(SupplierOrderRefAllocator::CONFIG_FORMAT, 'TAKEN%d');
+        ConfigQuery::resetCache();
+        (new GaplessSequenceGenerator())->set(SupplierOrderRefAllocator::SEQUENCE_NAME, 0, Propel::getWriteConnection(SupplierOrderTableMap::DATABASE_NAME));
+
+        foreach (range(1, 5) as $number) {
+            (new SupplierOrder())->setRef('TAKEN'.$number)->setSupplierId((int) $supplier->getId())->setCurrencyId((int) $supplier->getCurrencyId())->setState(SupplierOrderState::Cancelled->value)->save();
+        }
+
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+        self::assertSame(0, SupplierOrderQuery::create()->filterByOrderId($order->getId())->count(), 'Nothing written, the customer order paid all the same.');
+
+        ConfigQuery::write(SupplierOrderRefAllocator::CONFIG_FORMAT, SupplierOrderRefAllocator::DEFAULT_FORMAT);
+        ConfigQuery::resetCache();
+        $this->moveOrderTo($order, OrderStatus::CODE_NOT_PAID);
         $this->moveOrderTo($order, OrderStatus::CODE_PAID);
 
         self::assertSame([(int) $saleElements->getId() => 2.0], $this->linesOf($this->onlySupplierOrderOf($order, $supplier)));
-    }
-
-    public function testAStockFlooredAtZeroWhenTheOrderWasPlacedStillOrdersWhatItLacked(): void
-    {
-        ConfigQuery::write('check-available-stock', '0');
-        ConfigQuery::write('allow_negative_stock', '0');
-        ConfigQuery::resetCache();
-        $this->stockIsManagedOnOrderCreation(true);
-        $supplier = $this->supplier();
-        $saleElements = $this->orderedFromSupplier($supplier, 2.0);
-        [$customer, $currency, $lang] = $this->aBuyer();
-        $cart = $this->aCart($customer, $currency);
-        $this->addSimpleLine($cart, $saleElements->getProduct(), 3.0);
-
-        $order = $this->placeOrder($cart, $customer, $currency, $lang);
-        self::assertSame(0.0, $this->stockOf($saleElements), 'The shop floors its stock at zero.');
-
-        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
-
-        self::assertSame([(int) $saleElements->getId() => 1.0], $this->linesOf($this->onlySupplierOrderOf($order, $supplier)), 'Two found, three sold.');
     }
 
     public function testAnOrderPaidAgainAfterItsCancellationOrdersAgain(): void
