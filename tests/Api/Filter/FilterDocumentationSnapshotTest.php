@@ -41,17 +41,11 @@ final class FilterDocumentationSnapshotTest extends ApiTestCase
     /**
      * The collections the documentation lists and that no caller can read today, frozen with their 404
      * until they are fixed (their hydra:search is then written in the reference, which will differ):
-     *  - the two Country resources and /api/admin/states declare a resource-level `uriVariables` (an
-     *    `id` link) that API Platform applies to their GetCollection too: "Invalid identifier value or
-     *    configuration". Removing it from Country.php and State.php makes the three answer 200.
-     *  - FilterValue and PickupLocationAddress are bare `#[ApiResource]` classes, serialised inside
-     *    other resources, with no provider: their generated collection routes answer 404 "Not Found".
+     * FilterValue and PickupLocationAddress are bare `#[ApiResource]` classes, serialised inside other
+     * resources, with no provider: their generated collection routes answer 404 "Not Found".
      */
     private const KNOWN_REFUSALS = [
-        '/api/admin/countries',
-        '/api/admin/states',
         '/api/filter_values',
-        '/api/front/countries',
         '/api/pickup_location_addresses',
     ];
 

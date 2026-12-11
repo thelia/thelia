@@ -2551,16 +2551,6 @@
     ],
     "/api/admin/countries": [
         {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-                "type": "string"
-            },
-            "style": "simple",
-            "explode": false
-        },
-        {
             "name": "itemsPerPage",
             "in": "query",
             "required": false,
@@ -9767,16 +9757,6 @@
     ],
     "/api/admin/states": [
         {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-                "type": "string"
-            },
-            "style": "simple",
-            "explode": false
-        },
-        {
             "name": "itemsPerPage",
             "in": "query",
             "required": false,
@@ -13730,16 +13710,6 @@
         }
     ],
     "/api/front/countries": [
-        {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-                "type": "string"
-            },
-            "style": "simple",
-            "explode": false
-        },
         {
             "name": "itemsPerPage",
             "in": "query",
