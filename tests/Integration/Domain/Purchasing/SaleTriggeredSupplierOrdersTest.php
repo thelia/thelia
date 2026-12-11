@@ -253,6 +253,19 @@ final class SaleTriggeredSupplierOrdersTest extends ActionIntegrationTestCase
         self::assertSame(1, SupplierOrderQuery::create()->filterByOrderId($order->getId())->filterByState(SupplierOrderState::Draft->value)->count());
     }
 
+    public function testARefundedCustomerOrderCancelsItsDrafts(): void
+    {
+        $supplier = $this->supplier();
+        $order = $this->orderOf([[$this->orderedFromSupplier($supplier, 0.0), 1.0]]);
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+
+        $event = (new OrderEvent($order))->forceStatusTransition();
+        $event->setStatus($this->orderStatus(OrderStatus::CODE_REFUNDED)->getId());
+        $this->dispatch($event, TheliaEvents::ORDER_UPDATE_STATUS);
+
+        self::assertSame(SupplierOrderState::Cancelled->value, $this->onlySupplierOrderOf($order, $supplier)->getState());
+    }
+
     public function testASupplierSetAsideSinceTheModeWasChosenStillGetsTheDraftFlagged(): void
     {
         $supplier = $this->supplier();

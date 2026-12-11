@@ -36,7 +36,7 @@ use Thelia\Model\OrderStatusQuery;
 
 /**
  * Orders from the suppliers when a customer order is paid, by whatever path it is paid (payment
- * module, back office, API, command), and gives them up when it is cancelled.
+ * module, back office, API, command), and gives them up when it is cancelled or refunded.
  *
  * Handled after the change of status and the actions of its status (priority 0, after
  * Action\Order::updateStatus at 128 and the status actions at 5): whoever took the stock, at the
@@ -82,7 +82,7 @@ final class SaleTriggeredSupplierOrdersListener implements EventSubscriberInterf
         try {
             if ($order->isPaid(false) && !$previous->isPaid(false)) {
                 $this->onPayment($order);
-            } elseif ($order->isCancelled(false) && !$previous->isCancelled(false)) {
+            } elseif (self::isGivenUp($order->isCancelled(false), $order->isRefunded(false)) && !self::isGivenUp($previous->isCancelled(false), $previous->isRefunded(false))) {
                 $this->orders->cancelFor($order);
             }
         } catch (\Throwable $failure) {
@@ -126,6 +126,12 @@ final class SaleTriggeredSupplierOrdersListener implements EventSubscriberInterf
     public function reset(): void
     {
         $this->waiting = [];
+    }
+
+    /** A customer order cancelled or refunded gives up what was ordered for it. */
+    private static function isGivenUp(bool $cancelled, bool $refunded): bool
+    {
+        return $cancelled || $refunded;
     }
 
     private function onPayment(Order $order): void
