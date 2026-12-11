@@ -117,6 +117,8 @@ use Thelia\Api\Resource\SubscriptionPlan;
 use Thelia\Api\Resource\Supplier;
 use Thelia\Api\Resource\SupplierClosure;
 use Thelia\Api\Resource\SupplierContact;
+use Thelia\Api\Resource\SupplierOrder;
+use Thelia\Api\Resource\SupplierOrderLine;
 use Thelia\Api\Resource\Tag;
 use Thelia\Api\Resource\TagElement;
 use Thelia\Api\Resource\Tax;
@@ -170,6 +172,8 @@ final readonly class AdminApiResourcePermissions
         CustomerGroupProductPrice::class => AdminResources::CUSTOMER_GROUP,
         CustomerPaymentMethod::class => AdminResources::CUSTOMER_PAYMENT_METHOD,
         Subscription::class => AdminResources::SUBSCRIPTION,
+        SupplierOrder::class => AdminResources::SUPPLIER_ORDER,
+        SupplierOrderLine::class => AdminResources::SUPPLIER_ORDER,
         SubscriptionPlan::class => AdminResources::SUBSCRIPTION,
         // A supplier, its contacts, its closures and its links: the right on the suppliers. The price of a
         // link needs the right on the purchase prices on top of it (PurchasePriceVoter).
