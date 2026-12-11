@@ -15,9 +15,11 @@ declare(strict_types=1);
 namespace Thelia\Domain\DataTransfer\Import\Type;
 
 use Symfony\Component\EventDispatcher\EventDispatcher;
+use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Core\Translation\Translator;
 use Thelia\Domain\DataTransfer\Import\AbstractImport;
 use Thelia\Domain\DataTransfer\Import\AdminScopedImportInterface;
+use Thelia\Domain\DataTransfer\Import\ResourceRestrictedImportInterface;
 use Thelia\Domain\Purchasing\Exception\InvalidSupplierDataException;
 use Thelia\Domain\Purchasing\Supplier\SupplierLinkData;
 use Thelia\Domain\Purchasing\Supplier\SupplierLinkService;
@@ -33,7 +35,7 @@ use Thelia\Model\SupplierQuery;
  * id of the supplier, and links them when they are not yet. Only the columns of the file
  * change; a row with an unknown reference is refused with its reason, the others go through.
  */
-class SupplierLinksImport extends AbstractImport implements AdminScopedImportInterface
+class SupplierLinksImport extends AbstractImport implements AdminScopedImportInterface, ResourceRestrictedImportInterface
 {
     /** The columns that hold a purchase price: read only with the right on the purchase prices. */
     public const PRICE_COLUMNS = ['price'];
@@ -61,6 +63,14 @@ class SupplierLinksImport extends AbstractImport implements AdminScopedImportInt
     private bool $mayWritePrices = false;
 
     private bool $pricesIgnored = false;
+
+    /**
+     * Linking combinations to suppliers is updating the suppliers: the right to run imports is not enough.
+     */
+    public function requiredResource(): string
+    {
+        return AdminResources::SUPPLIER;
+    }
 
     public function setAdmin(?Admin $admin): void
     {
