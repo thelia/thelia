@@ -95,6 +95,20 @@ final class OrderPlacementQueryBudgetTest extends ActionIntegrationTestCase
         self::assertSame([], array_values(array_filter($two, static fn (string $statement): bool => str_contains($statement, 'reserved_until') && !str_starts_with($statement, 'SELECT `cart_item`.`id`'))), 'Nothing of the reservation is read.');
     }
 
+    /**
+     * A shop with no supplier price reads no supplier link to cost the lines: the question is
+     * asked once and kept, the order then costs one read of supplier links less.
+     */
+    public function testAShopWithoutSupplierPriceReadsNoSupplierLinkToCostItsOrders(): void
+    {
+        [$customer, $currency, $lang] = $this->aBuyer();
+        $this->placementOf($customer, $currency, $lang, 1)();
+
+        $statements = $this->statementsDuring($this->placementOf($customer, $currency, $lang, 2));
+
+        self::assertSame([], array_values(array_filter($statements, static fn (string $statement): bool => str_contains($statement, 'product_sale_elements_supplier'))), 'No supplier price in the shop: no read of the links, nor of their supplier and currency.');
+    }
+
     private static function isATakeOfTheStock(string $statement): bool
     {
         return str_starts_with($statement, 'UPDATE `product_sale_elements`') && str_contains($statement, '`quantity` - :quantity');
