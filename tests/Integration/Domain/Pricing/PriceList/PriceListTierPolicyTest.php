@@ -455,10 +455,11 @@ final class PriceListTierPolicyTest extends ActionIntegrationTestCase
         self::assertSame([110.0, 100.0, 105.0], array_column($published, 'price'));
     }
 
-    public function testATierThatChargesWhatThePreviousOneChargesIsNotPublished(): void
+    #[DataProvider('policies')]
+    public function testATierThatChargesWhatThePreviousOneChargesIsNotPublished(PriceListTierPolicy $policy): void
     {
         $customer = $this->memberOf($this->group);
-        $this->setPolicy(PriceListTierPolicy::Lowest);
+        $this->setPolicy($policy);
         $pse = $this->pricedProduct()->getDefaultSaleElements();
         $this->priceListItem($this->list, $pse, '90', 1);
         $this->priceListItem($this->list, $pse, '90', 5);
@@ -468,6 +469,20 @@ final class PriceListTierPolicyTest extends ActionIntegrationTestCase
         $published = $this->published($customer, [(int) $pse->getId()])[(int) $pse->getId()];
 
         self::assertSame([1 => 90.0, 10 => 80.0], array_column($published, 'price', 'minQuantity'));
+    }
+
+    #[DataProvider('policies')]
+    public function testAFirstTierThatChargesWhatOneUnitChargesIsNotPublished(PriceListTierPolicy $policy): void
+    {
+        $customer = $this->memberOf($this->group);
+        $this->setPolicy($policy);
+        $pse = $this->pricedProduct(90.0)->getDefaultSaleElements();
+        $this->priceListItem($this->list, $pse, '90', 5);
+        $this->priceListItem($this->list, $pse, '85', 10);
+
+        $published = $this->published($customer, [(int) $pse->getId()])[(int) $pse->getId()];
+
+        self::assertSame([10 => 85.0], array_column($published, 'price', 'minQuantity'), 'from 5 units the price stays what one unit is charged');
     }
 
     public function testAListUnderTheChainOfADiscountIsPublishedAndTheChainWhereItIsUnderTheList(): void
@@ -495,7 +510,7 @@ final class PriceListTierPolicyTest extends ActionIntegrationTestCase
         self::assertEqualsWithDelta(53.55, $published[1]['promoPrice'], 0.000001);
     }
 
-    public function testTheTiersPublishedUnderTheTierPolicyAreTheTiersOfTheList(): void
+    public function testTheTiersPublishedUnderTheTierPolicyAreTheTiersThatChangeThePrice(): void
     {
         $this->setPolicy(PriceListTierPolicy::Tier);
         $this->priceListItem($this->list, $this->pse, '95', 20);
@@ -503,7 +518,7 @@ final class PriceListTierPolicyTest extends ActionIntegrationTestCase
 
         $published = $this->published($this->member)[$this->key()];
 
-        self::assertSame([5, 10, 20, 30], array_column($published, 'minQuantity'), 'the tier is the price: every tier of the list is published, dearer and equal ones too');
+        self::assertSame([5, 10, 20], array_column($published, 'minQuantity'), 'the tier is the price: a dearer tier is published, one that charges what the previous one charges is not');
         self::assertEqualsWithDelta(90.0, $published[0]['price'], 0.000001);
         self::assertEqualsWithDelta(85.0, $published[1]['price'], 0.000001);
     }

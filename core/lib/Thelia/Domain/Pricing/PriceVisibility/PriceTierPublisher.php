@@ -29,13 +29,12 @@ use Thelia\Model\Customer;
  * and compute nothing of their own.
  *
  * A tier publishes what the customer pays at its minimum quantity, as the cart will charge it under the
- * shop policy ({@see PriceListTierPolicy}): the promotional price is the price. Under the policies that
- * weigh the tier against the promotions and the discounts, a tier is published when it changes what the
- * one before it charges, a rise included; the one before the first tier is one unit, so a first tier that
- * charges what one unit charges is not published: whatever the quantity, the price of the greatest tier
- * published at or under it, or the price of one unit when there is none, is what the cart charges. A tier
- * from one unit is the price of one unit and is published. Under the tier policy every tier of the list is
- * published, as the tier is the price.
+ * shop policy ({@see PriceListTierPolicy}): the promotional price is the price. Whatever the policy, a tier
+ * is published when it changes what the one before it charges, a rise included; the one before the first
+ * tier is one unit, so a first tier that charges what one unit charges is not published: whatever the
+ * quantity, the price of the greatest tier published at or under it, or the price of one unit when there is
+ * none, is what the cart charges. A tier from one unit is the price of one unit and is published. Under the
+ * tier policy the tier is the price, so what it charges is the price of its line.
  */
 final readonly class PriceTierPublisher
 {
@@ -60,7 +59,7 @@ final readonly class PriceTierPublisher
         $tiersBySaleElement = $this->priceListResolver->tiersFor($productSaleElementsIds, $currency, $customer);
         $weighing = PriceListTierPolicy::Tier !== PriceListTierPolicy::fromShopConfiguration();
         $effectivePrices = $weighing ? $this->effectivePricesOf($tiersBySaleElement, $currency, $customer) : [];
-        $oneUnitPrices = $weighing ? $this->oneUnitPricesOf($tiersBySaleElement, $currency, $customer) : [];
+        $oneUnitPrices = $this->oneUnitPricesOf($tiersBySaleElement, $currency, $customer);
         $published = [];
 
         foreach ($tiersBySaleElement as $productSaleElementsId => $tiers) {
@@ -70,13 +69,11 @@ final readonly class PriceTierPublisher
                 $effectivePrice = $effectivePrices[$productSaleElementsId][$position] ?? null;
                 $price = null === $effectivePrice ? (float) $tier['untaxedPrice'] : $effectivePrice->chargedPrice();
 
-                if ($weighing) {
-                    if (null !== $previousPrice && round($price, 6) === round($previousPrice, 6)) {
-                        continue;
-                    }
-
-                    $previousPrice = $price;
+                if (null !== $previousPrice && round($price, 6) === round($previousPrice, 6)) {
+                    continue;
                 }
+
+                $previousPrice = $price;
 
                 $taxedPrice = null === $productId ? null : $this->productTaxedPriceResolver->taxedPrice($productId, $price);
 
