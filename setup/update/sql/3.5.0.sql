@@ -2153,4 +2153,46 @@ PREPARE add_column_statement FROM @statement;
 EXECUTE add_column_statement;
 DEALLOCATE PREPARE add_column_statement;
 
+-- Replenishment: what to order again and how much. The sales aggregates read the order lines
+-- of a combination over a period of orders: both columns are indexed.
+SET @add_index := (SELECT COUNT(*) = 0 FROM `information_schema`.`STATISTICS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order' AND `INDEX_NAME` = 'idx_order_created_at');
+SET @statement := IF(@add_index, 'ALTER TABLE `order` ADD INDEX `idx_order_created_at` (`created_at`)', 'DO 0');
+PREPARE add_index_statement FROM @statement;
+EXECUTE add_index_statement;
+DEALLOCATE PREPARE add_index_statement;
+
+SET @add_index := (SELECT COUNT(*) = 0 FROM `information_schema`.`STATISTICS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_product' AND `INDEX_NAME` = 'idx_order_product_product_sale_elements_id');
+SET @statement := IF(@add_index, 'ALTER TABLE `order_product` ADD INDEX `idx_order_product_product_sale_elements_id` (`product_sale_elements_id`)', 'DO 0');
+PREPARE add_index_statement FROM @statement;
+EXECUTE add_index_statement;
+DEALLOCATE PREPARE add_index_statement;
+
+INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`, `updated_at`) VALUES
+    ('replenishment_forecast_days', '90', 0, 0, NOW(), NOW()),
+    ('replenishment_coverage_days', '30', 0, 0, NOW(), NOW());
+
+SET @replenishment_forecast_days_config_id := (SELECT `id` FROM `config` WHERE `name` = 'replenishment_forecast_days');
+
+INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`) VALUES
+    (@replenishment_forecast_days_config_id, 'cs_CZ', 'Počet dní minulých prodejů, z nichž prognóza doplnění počítá průměr (90, pokud je neplatný)', NULL, NULL, NULL),
+    (@replenishment_forecast_days_config_id, 'de_DE', 'Tage vergangener Verkäufe, deren Durchschnitt die Nachbestellprognose bildet (90, wenn ungültig)', NULL, NULL, NULL),
+    (@replenishment_forecast_days_config_id, 'en_US', 'Days of past sales the replenishment forecast averages (90 when invalid)', NULL, NULL, NULL),
+    (@replenishment_forecast_days_config_id, 'es_ES', 'Días de ventas pasadas que promedia la previsión de reaprovisionamiento (90 si no es válido)', NULL, NULL, NULL),
+    (@replenishment_forecast_days_config_id, 'fr_FR', 'Jours de ventes passées dont la prévision de réapprovisionnement fait la moyenne (90 si invalide)', NULL, NULL, NULL),
+    (@replenishment_forecast_days_config_id, 'it_IT', 'Giorni di vendite passate di cui la previsione di riassortimento fa la media (90 se non valido)', NULL, NULL, NULL),
+    (@replenishment_forecast_days_config_id, 'nl_NL', 'Dagen aan eerdere verkopen waarvan de aanvullingsprognose het gemiddelde neemt (90 indien ongeldig)', NULL, NULL, NULL),
+    (@replenishment_forecast_days_config_id, 'ru_RU', 'Число дней прошлых продаж, по которым прогноз пополнения считает среднее (90, если значение недопустимо)', NULL, NULL, NULL);
+
+SET @replenishment_coverage_days_config_id := (SELECT `id` FROM `config` WHERE `name` = 'replenishment_coverage_days');
+
+INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`) VALUES
+    (@replenishment_coverage_days_config_id, 'cs_CZ', 'Počet dní prodejů, které objednávka doplnění pokryje po dodání (30, pokud je neplatný)', NULL, NULL, NULL),
+    (@replenishment_coverage_days_config_id, 'de_DE', 'Tage an Verkäufen, die eine Nachbestellung nach ihrer Lieferung abdeckt (30, wenn ungültig)', NULL, NULL, NULL),
+    (@replenishment_coverage_days_config_id, 'en_US', 'Days of sales a replenishment order covers after its delivery (30 when invalid)', NULL, NULL, NULL),
+    (@replenishment_coverage_days_config_id, 'es_ES', 'Días de ventas que cubre un pedido de reaprovisionamiento tras su entrega (30 si no es válido)', NULL, NULL, NULL),
+    (@replenishment_coverage_days_config_id, 'fr_FR', 'Jours de ventes qu''une commande de réapprovisionnement couvre après sa livraison (30 si invalide)', NULL, NULL, NULL),
+    (@replenishment_coverage_days_config_id, 'it_IT', 'Giorni di vendite che un ordine di riassortimento copre dopo la consegna (30 se non valido)', NULL, NULL, NULL),
+    (@replenishment_coverage_days_config_id, 'nl_NL', 'Dagen aan verkopen die een aanvullingsbestelling na levering dekt (30 indien ongeldig)', NULL, NULL, NULL),
+    (@replenishment_coverage_days_config_id, 'ru_RU', 'Число дней продаж, которые заказ на пополнение покрывает после поставки (30, если значение недопустимо)', NULL, NULL, NULL);
+
 SET FOREIGN_KEY_CHECKS = 1;

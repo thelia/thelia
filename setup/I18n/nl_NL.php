@@ -515,6 +515,8 @@ return [
     'Supplier orders' => 'Leveranciersbestellingen',
     'Purchase prices and margins' => 'Inkoopprijzen en marges',
     'Format of the reference of a supplier order, a printf pattern for its sequence number (PO%08d when invalid)' => 'Formaat van de referentie van een leveranciersbestelling, een printf-patroon voor het volgnummer (PO%08d indien ongeldig)',
+    'Days of past sales the replenishment forecast averages (90 when invalid)' => 'Dagen aan eerdere verkopen waarvan de aanvullingsprognose het gemiddelde neemt (90 indien ongeldig)',
+    'Days of sales a replenishment order covers after its delivery (30 when invalid)' => 'Dagen aan verkopen die een aanvullingsbestelling na levering dekt (30 indien ongeldig)',
     'Purchase order sent to a supplier' => 'Inkooporder verstuurd naar een leverancier',
     'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}' => 'Inkooporder {{ supplier_order_ref }} van {{ config("store_name") }}',
 ];

@@ -60,6 +60,8 @@ return [
     'Reminder sent to the approvers of a company before an order approval request expires' => 'Připomínka odeslaná schvalovatelům firmy před vypršením žádosti o schválení objednávky',
     'An order approval request expires soon on {{ config("store_name") }}' => 'Žádost o schválení objednávky v {{ config("store_name") }} brzy vyprší',
     'Format of the reference of a supplier order, a printf pattern for its sequence number (PO%08d when invalid)' => 'Formát čísla objednávky u dodavatele, vzor printf pro jeho pořadové číslo (PO%08d, pokud je neplatný)',
+    'Days of past sales the replenishment forecast averages (90 when invalid)' => 'Počet dní minulých prodejů, z nichž prognóza doplnění počítá průměr (90, pokud je neplatný)',
+    'Days of sales a replenishment order covers after its delivery (30 when invalid)' => 'Počet dní prodejů, které objednávka doplnění pokryje po dodání (30, pokud je neplatný)',
     'Purchase order sent to a supplier' => 'Objednávka odeslaná dodavateli',
     'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}' => 'Objednávka {{ supplier_order_ref }} od {{ config("store_name") }}',
 ];

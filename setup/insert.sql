@@ -151,7 +151,9 @@ INSERT INTO `config` (`id`, `name`, `value`, `secured`, `hidden`, `created_at`, 
 (140, 'order_approval_expiry_days', '7', 0, 0, NOW(), NOW()),
 (141, 'order_approval_reminder_hours', '24', 0, 0, NOW(), NOW()),
 (142, 'order_approval_self_approval', '0', 0, 0, NOW(), NOW()),
-(144, 'supplier_order_ref_format', 'PO%08d', 0, 0, NOW(), NOW())
+(144, 'supplier_order_ref_format', 'PO%08d', 0, 0, NOW(), NOW()),
+(145, 'replenishment_forecast_days', '90', 0, 0, NOW(), NOW()),
+(146, 'replenishment_coverage_days', '30', 0, 0, NOW(), NOW())
 
 ;
 
@@ -2470,6 +2472,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (141, 'cs_CZ', NULL, NULL, NULL, NULL),
     (142, 'cs_CZ', NULL, NULL, NULL, NULL),
     (144, 'cs_CZ', 'Formát čísla objednávky u dodavatele, vzor printf pro jeho pořadové číslo (PO%08d, pokud je neplatný)', NULL, NULL, NULL),
+    (145, 'cs_CZ', 'Počet dní minulých prodejů, z nichž prognóza doplnění počítá průměr (90, pokud je neplatný)', NULL, NULL, NULL),
+    (146, 'cs_CZ', 'Počet dní prodejů, které objednávka doplnění pokryje po dodání (30, pokud je neplatný)', NULL, NULL, NULL),
     (1, 'de_DE', 'Verfügbaren Lagerbestand prüfen (1) oder ignorieren (0) beim Anzeigen und Änderung der bestellte Menge', NULL, NULL, NULL),
     (2, 'de_DE', 'Name der aktiven Front Office Template', NULL, NULL, NULL),
     (3, 'de_DE', 'Name der aktiven Back Office Template', NULL, NULL, NULL),
@@ -2589,6 +2593,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (141, 'de_DE', NULL, NULL, NULL, NULL),
     (142, 'de_DE', NULL, NULL, NULL, NULL),
     (144, 'de_DE', 'Format der Referenz einer Lieferantenbestellung, ein printf-Muster für die Folgenummer (PO%08d, wenn ungültig)', NULL, NULL, NULL),
+    (145, 'de_DE', 'Tage vergangener Verkäufe, deren Durchschnitt die Nachbestellprognose bildet (90, wenn ungültig)', NULL, NULL, NULL),
+    (146, 'de_DE', 'Tage an Verkäufen, die eine Nachbestellung nach ihrer Lieferung abdeckt (30, wenn ungültig)', NULL, NULL, NULL),
     (1, 'en_US', 'Check available product stock (1) or ignore it (0) when displaying and changing ordered quantity', NULL, NULL, NULL),
     (2, 'en_US', 'Name of the active front-office template', NULL, NULL, NULL),
     (3, 'en_US', 'Name of the active back-office template', NULL, NULL, NULL),
@@ -2708,6 +2714,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (141, 'en_US', 'Hours before the expiry of a pending order approval request at which the approvers are reminded (0 for no reminder)', NULL, NULL, NULL),
     (142, 'en_US', 'Let a buyer who may approve orders approve their own requests (1) or not (0)', NULL, NULL, NULL),
     (144, 'en_US', 'Format of the reference of a supplier order, a printf pattern for its sequence number (PO%08d when invalid)', NULL, NULL, NULL),
+    (145, 'en_US', 'Days of past sales the replenishment forecast averages (90 when invalid)', NULL, NULL, NULL),
+    (146, 'en_US', 'Days of sales a replenishment order covers after its delivery (30 when invalid)', NULL, NULL, NULL),
     (1, 'es_ES', 'Comprobar disponibilidad de stock de producto (1) o ignorar (0) cuando se muestra o cambia cantidad en pedido', NULL, NULL, NULL),
     (2, 'es_ES', 'Nombre de la plantilla activa de recepción', NULL, NULL, NULL),
     (3, 'es_ES', 'Nombe de la plantilla del administrador activo', NULL, NULL, NULL),
@@ -2827,6 +2835,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (141, 'es_ES', NULL, NULL, NULL, NULL),
     (142, 'es_ES', NULL, NULL, NULL, NULL),
     (144, 'es_ES', 'Formato de la referencia de un pedido a proveedor, un patrón printf para su número de secuencia (PO%08d si no es válido)', NULL, NULL, NULL),
+    (145, 'es_ES', 'Días de ventas pasadas que promedia la previsión de reaprovisionamiento (90 si no es válido)', NULL, NULL, NULL),
+    (146, 'es_ES', 'Días de ventas que cubre un pedido de reaprovisionamiento tras su entrega (30 si no es válido)', NULL, NULL, NULL),
     (1, 'fr_FR', 'Vérifier la présence de produits en stock (1) ou l\'ignorer (0) lors de l\'affichage et la modification des quantités commandées', NULL, NULL, NULL),
     (2, 'fr_FR', 'Nom du modèle de front-office actif', NULL, NULL, NULL),
     (3, 'fr_FR', 'Nom du modèle de back-office actif', NULL, NULL, NULL),
@@ -2946,6 +2956,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (141, 'fr_FR', 'Heures avant l\'expiration d\'une demande de validation de commande auxquelles les valideurs reçoivent un rappel (0 pour aucun rappel)', NULL, NULL, NULL),
     (142, 'fr_FR', 'Autoriser un acheteur qui peut valider les commandes à valider ses propres demandes (1) ou non (0)', NULL, NULL, NULL),
     (144, 'fr_FR', 'Format de la référence d\'une commande fournisseur, un motif printf pour son numéro de séquence (PO%08d si invalide)', NULL, NULL, NULL),
+    (145, 'fr_FR', 'Jours de ventes passées dont la prévision de réapprovisionnement fait la moyenne (90 si invalide)', NULL, NULL, NULL),
+    (146, 'fr_FR', 'Jours de ventes qu\'une commande de réapprovisionnement couvre après sa livraison (30 si invalide)', NULL, NULL, NULL),
     (1, 'it_IT', NULL, NULL, NULL, NULL),
     (2, 'it_IT', NULL, NULL, NULL, NULL),
     (3, 'it_IT', NULL, NULL, NULL, NULL),
@@ -3065,6 +3077,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (141, 'it_IT', NULL, NULL, NULL, NULL),
     (142, 'it_IT', NULL, NULL, NULL, NULL),
     (144, 'it_IT', 'Formato del riferimento di un ordine al fornitore, un modello printf per il suo numero di sequenza (PO%08d se non valido)', NULL, NULL, NULL),
+    (145, 'it_IT', 'Giorni di vendite passate di cui la previsione di riassortimento fa la media (90 se non valido)', NULL, NULL, NULL),
+    (146, 'it_IT', 'Giorni di vendite che un ordine di riassortimento copre dopo la consegna (30 se non valido)', NULL, NULL, NULL),
     (1, 'nl_NL', NULL, NULL, NULL, NULL),
     (2, 'nl_NL', NULL, NULL, NULL, NULL),
     (3, 'nl_NL', NULL, NULL, NULL, NULL),
@@ -3184,6 +3198,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (141, 'nl_NL', NULL, NULL, NULL, NULL),
     (142, 'nl_NL', NULL, NULL, NULL, NULL),
     (144, 'nl_NL', 'Formaat van de referentie van een leveranciersbestelling, een printf-patroon voor het volgnummer (PO%08d indien ongeldig)', NULL, NULL, NULL),
+    (145, 'nl_NL', 'Dagen aan eerdere verkopen waarvan de aanvullingsprognose het gemiddelde neemt (90 indien ongeldig)', NULL, NULL, NULL),
+    (146, 'nl_NL', 'Dagen aan verkopen die een aanvullingsbestelling na levering dekt (30 indien ongeldig)', NULL, NULL, NULL),
     (1, 'ru_RU', 'Проверять доступный запас товара (1) или игнорировать его (0) при отображении и изменении количества в заказе', NULL, NULL, NULL),
     (2, 'ru_RU', 'Имя активного шаблона магазина', NULL, NULL, NULL),
     (3, 'ru_RU', 'Имя активного шаблона админки', NULL, NULL, NULL),
@@ -3302,7 +3318,9 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (140, 'ru_RU', NULL, NULL, NULL, NULL),
     (141, 'ru_RU', NULL, NULL, NULL, NULL),
     (142, 'ru_RU', NULL, NULL, NULL, NULL),
-    (144, 'ru_RU', 'Формат номера заказа поставщику, шаблон printf для порядкового номера (PO%08d, если значение недопустимо)', NULL, NULL, NULL)
+    (144, 'ru_RU', 'Формат номера заказа поставщику, шаблон printf для порядкового номера (PO%08d, если значение недопустимо)', NULL, NULL, NULL),
+    (145, 'ru_RU', 'Число дней прошлых продаж, по которым прогноз пополнения считает среднее (90, если значение недопустимо)', NULL, NULL, NULL),
+    (146, 'ru_RU', 'Число дней продаж, которые заказ на пополнение покрывает после поставки (30, если значение недопустимо)', NULL, NULL, NULL)
 ;
 
 -- Insert I18n front hooks

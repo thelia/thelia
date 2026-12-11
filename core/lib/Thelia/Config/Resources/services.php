@@ -27,6 +27,8 @@ use Thelia\Domain\Catalog\Stock\DatabaseReservedQuantity;
 use Thelia\Domain\Catalog\Stock\ReservedQuantityProvider;
 use Thelia\Domain\OrderReturn\Service\OrderReturnRefGeneratorInterface;
 use Thelia\Domain\OrderReturn\Service\SequenceOrderReturnRefGenerator;
+use Thelia\Domain\Purchasing\Forecast\SalesForecastInterface;
+use Thelia\Domain\Purchasing\Forecast\SimpleSalesForecast;
 use Thelia\Log\Tlog;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Module;
@@ -183,6 +185,10 @@ return static function (ContainerConfigurator $configurator, ContainerBuilder $c
     $serviceConfigurator->alias(ReservedQuantityProvider::class, DatabaseReservedQuantity::class);
 
     $serviceConfigurator->alias(CallerTransactionInterface::class, CallerTransaction::class);
+
+    // How the replenishment forecasts the sales of an item: the average of a recent period. Point
+    // the alias at another implementation to forecast otherwise.
+    $serviceConfigurator->alias(SalesForecastInterface::class, SimpleSalesForecast::class);
 
     // TheliaBundle::boot() reads this one out of the container to hand it to the
     // OrderReturn model, which nothing can inject into.
