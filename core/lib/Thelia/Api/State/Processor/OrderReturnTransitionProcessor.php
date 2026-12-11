@@ -27,6 +27,7 @@ use Thelia\Core\Event\OrderReturn\OrderReturnEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\OrderReturn\Exception\ReturnNotAllowedException;
 use Thelia\Domain\OrderReturn\Exception\ReturnRequestConflictException;
+use Thelia\Domain\Sales\Service\PortfolioResolver;
 use Thelia\Domain\SaleUnit\Access\AdminSaleUnitScope;
 use Thelia\Model\OrderReturnQuery;
 use Thelia\Model\OrderReturnStatusQuery;
@@ -43,6 +44,7 @@ final readonly class OrderReturnTransitionProcessor implements ProcessorInterfac
         private EventDispatcherInterface $dispatcher,
         private ApiResourcePropelTransformerService $transformer,
         private AdminSaleUnitScope $adminSaleUnitScope,
+        private PortfolioResolver $portfolio,
     ) {
     }
 
@@ -52,7 +54,7 @@ final readonly class OrderReturnTransitionProcessor implements ProcessorInterfac
 
         // A return of an order of a sale unit the administrator is restricted away
         // from answers as the order itself does.
-        if (null === $return || !$this->adminSaleUnitScope->allows($return->getOrder()?->getSaleUnitId())) {
+        if (null === $return || !$this->adminSaleUnitScope->allows($return->getOrder()?->getSaleUnitId()) || !$this->portfolio->reaches((int) $return->getOrder()?->getCustomerId())) {
             throw new NotFoundHttpException('Return not found.');
         }
 

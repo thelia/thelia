@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Api\Service;
 
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Thelia\Domain\Sales\Service\PortfolioResolver;
 use Thelia\Domain\SaleUnit\Access\AdminSaleUnitScope;
 use Thelia\Model\Order;
 use Thelia\Model\OrderQuery;
@@ -23,12 +24,14 @@ use Thelia\Model\OrderQuery;
  * The order an admin API path names, for the operations that hang under an order
  * (`/admin/orders/{orderId}/...`) and read it themselves. An order of a sale unit the
  * administrator is restricted away from is no order of theirs: it answers the same 404
- * as an order that does not exist, the way the order itself does.
+ * as an order that does not exist, the way the order itself does. So does the order of a customer
+ * out of the portfolio of a sales representative.
  */
 final readonly class ReachableOrder
 {
     public function __construct(
         private AdminSaleUnitScope $adminSaleUnitScope,
+        private PortfolioResolver $portfolio,
     ) {
     }
 
@@ -42,7 +45,7 @@ final readonly class ReachableOrder
         $orderId = filter_var($uriVariables[$variable] ?? null, \FILTER_VALIDATE_INT);
         $order = false === $orderId || $orderId < 1 ? null : OrderQuery::create()->findPk($orderId);
 
-        if (!$order instanceof Order || !$this->adminSaleUnitScope->allows($order->getSaleUnitId())) {
+        if (!$order instanceof Order || !$this->adminSaleUnitScope->allows($order->getSaleUnitId()) || !$this->portfolio->reaches((int) $order->getCustomerId())) {
             throw new NotFoundHttpException('No such order.');
         }
 

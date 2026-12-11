@@ -26,6 +26,7 @@ use Thelia\Domain\OrderReturn\Exception\ReturnRequestConflictException;
 use Thelia\Domain\OrderReturn\Service\OrderReturnHistoryRecorder;
 use Thelia\Domain\OrderReturn\Service\OrderReturnStatusEmailDispatcher;
 use Thelia\Domain\OrderReturn\Service\OrderReturnWriteTransactionInterface;
+use Thelia\Domain\Sales\Service\PortfolioResolver;
 use Thelia\Domain\SaleUnit\Access\AdminSaleUnitScope;
 use Thelia\Model\Customer;
 use Thelia\Model\OrderQuery;
@@ -46,6 +47,7 @@ final readonly class OrderReturnAdminCreateProcessor implements ProcessorInterfa
         private OrderReturnHydrator $hydrator,
         private OrderReturnStatusEmailDispatcher $statusEmailDispatcher,
         private AdminSaleUnitScope $adminSaleUnitScope,
+        private PortfolioResolver $portfolio,
         private OrderReturnWriteTransactionInterface $transaction,
         private OrderReturnHistoryRecorder $historyRecorder,
     ) {
@@ -68,7 +70,7 @@ final readonly class OrderReturnAdminCreateProcessor implements ProcessorInterfa
         }
 
         $order = OrderQuery::create()->findPk($orderId);
-        $customer = null !== $order && $this->adminSaleUnitScope->allows($order->getSaleUnitId()) ? $order->getCustomer() : null;
+        $customer = null !== $order && $this->adminSaleUnitScope->allows($order->getSaleUnitId()) && $this->portfolio->reaches((int) $order->getCustomerId()) ? $order->getCustomer() : null;
 
         if (!$customer instanceof Customer) {
             throw new UnprocessableEntityHttpException('The order does not exist or has no customer.');

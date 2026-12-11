@@ -1,0 +1,171 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * This file is part of the Thelia package.
+ * http://www.thelia.net
+ *
+ * (c) OpenStudio <info@thelia.net>
+ *
+ * For the full copyright and license information, please view the LICENSE
+ * file that was distributed with this source code.
+ */
+
+namespace Thelia\Tests\Api\SalesRep;
+
+use Thelia\Core\Security\AccessManager;
+use Thelia\Core\Security\Resource\AdminResources;
+use Thelia\Domain\Sales\Service\SalesRepPortfolioManager;
+use Thelia\Model\AddressQuery;
+use Thelia\Model\Admin;
+use Thelia\Model\CountryQuery;
+use Thelia\Model\Customer;
+use Thelia\Model\QuoteQuery;
+use Thelia\Tests\Api\Quote\QuoteApiTestCase;
+
+/**
+ * A sales representative reaches, through the admin API, the customers of their portfolio and what
+ * belongs to them, and nothing of the others: a collection leaves them out, an item and what hangs
+ * under it answer 404, a write for a customer out of the portfolio is refused. An administrator not
+ * marked a sales representative reaches everything as before.
+ */
+final class SalesRepPortfolioAdminApiTest extends QuoteApiTestCase
+{
+    private const array ALL = [AccessManager::VIEW, AccessManager::CREATE, AccessManager::UPDATE, AccessManager::DELETE];
+
+    private Customer $mine;
+
+    private Customer $theirs;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->mine = $this->customer();
+        $this->theirs = $this->customer();
+    }
+
+    public function testASalesRepListsTheCustomersOfTheirPortfolioOnly(): void
+    {
+        $token = $this->authenticateAsAdmin($this->salesRep());
+
+        self::assertSame([(int) $this->mine->getId()], $this->ids('/api/admin/customers?itemsPerPage=1000', $token));
+        self::assertSame(200, $this->jsonRequest('GET', '/api/admin/customers/'.$this->mine->getId(), token: $token)->getStatusCode());
+        self::assertSame(404, $this->jsonRequest('GET', '/api/admin/customers/'.$this->theirs->getId(), token: $token)->getStatusCode());
+        self::assertSame(404, $this->jsonRequest('PATCH', '/api/admin/customers/'.$this->theirs->getId(), ['firstname' => 'X'], $token, 'merge-patch+json')->getStatusCode());
+    }
+
+    public function testTheOrdersOfACustomerOutOfThePortfolioAreOutOfReach(): void
+    {
+        $mine = $this->fixtures->order($this->mine);
+        $theirs = $this->fixtures->order($this->theirs);
+        $myLine = $this->fixtures->orderProduct($mine);
+        $theirLine = $this->fixtures->orderProduct($theirs);
+        $token = $this->authenticateAsAdmin($this->salesRep());
+
+        $orders = $this->ids('/api/admin/orders?itemsPerPage=1000', $token);
+        self::assertContains((int) $mine->getId(), $orders);
+        self::assertNotContains((int) $theirs->getId(), $orders);
+        self::assertSame(404, $this->jsonRequest('GET', '/api/admin/orders/'.$theirs->getId(), token: $token)->getStatusCode());
+
+        $lines = $this->ids('/api/admin/order_products?itemsPerPage=1000', $token);
+        self::assertContains((int) $myLine->getId(), $lines);
+        self::assertNotContains((int) $theirLine->getId(), $lines);
+        self::assertSame(404, $this->jsonRequest('GET', '/api/admin/order_products/'.$theirLine->getId(), token: $token)->getStatusCode());
+
+        self::assertSame(200, $this->jsonRequest('GET', '/api/admin/orders/'.$mine->getId().'/history', token: $token)->getStatusCode());
+        self::assertSame(404, $this->jsonRequest('GET', '/api/admin/orders/'.$theirs->getId().'/history', token: $token)->getStatusCode());
+        self::assertSame(404, $this->jsonRequest('GET', '/api/admin/orders/'.$theirs->getId().'/payment_transactions', token: $token)->getStatusCode());
+    }
+
+    public function testTheQuotesOfACustomerOutOfThePortfolioAreOutOfReach(): void
+    {
+        $mine = $this->requestedQuote($this->mine)['quote'];
+        $theirs = $this->requestedQuote($this->theirs)['quote'];
+        $token = $this->authenticateAsAdmin($this->salesRep());
+
+        self::assertSame([(int) $mine->getId()], $this->ids('/api/admin/quotes?itemsPerPage=1000', $token));
+        self::assertSame(200, $this->jsonRequest('GET', '/api/admin/quotes/'.$mine->getId(), token: $token)->getStatusCode());
+        self::assertSame(404, $this->jsonRequest('GET', '/api/admin/quotes/'.$theirs->getId(), token: $token)->getStatusCode());
+        self::assertSame(200, $this->jsonRequest('GET', '/api/admin/quotes/'.$mine->getId().'/revisions', token: $token)->getStatusCode());
+        self::assertSame(404, $this->jsonRequest('GET', '/api/admin/quotes/'.$theirs->getId().'/revisions', token: $token)->getStatusCode());
+        self::assertSame(404, $this->jsonRequest('GET', '/api/admin/quotes/'.$theirs->getId().'/revisions/1/items', token: $token)->getStatusCode());
+    }
+
+    public function testAnAdministratorNotMarkedASalesRepSeesEverything(): void
+    {
+        $order = $this->fixtures->order($this->theirs);
+        $quote = $this->requestedQuote($this->theirs)['quote'];
+        $token = $this->authenticateAsAdmin($this->profiledAdmin());
+
+        self::assertContains((int) $this->theirs->getId(), $this->ids('/api/admin/customers?itemsPerPage=1000', $token));
+        self::assertContains((int) $this->mine->getId(), $this->ids('/api/admin/customers?itemsPerPage=1000', $token));
+        self::assertSame(200, $this->jsonRequest('GET', '/api/admin/orders/'.$order->getId(), token: $token)->getStatusCode());
+        self::assertSame(200, $this->jsonRequest('GET', '/api/admin/orders/'.$order->getId().'/history', token: $token)->getStatusCode());
+        self::assertSame(200, $this->jsonRequest('GET', '/api/admin/quotes/'.$quote->getId().'/revisions', token: $token)->getStatusCode());
+    }
+
+    public function testASalesRepCannotCreateForACustomerOutOfThePortfolio(): void
+    {
+        $token = $this->authenticateAsAdmin($this->salesRep());
+
+        $refused = $this->jsonRequest('POST', '/api/admin/quotes', ['customerId' => $this->theirs->getId()], $token, 'json');
+        self::assertSame(422, $refused->getStatusCode());
+        self::assertSame(0, QuoteQuery::create()->filterByCustomerId($this->theirs->getId())->count());
+
+        self::assertSame(201, $this->jsonRequest('POST', '/api/admin/quotes', ['customerId' => $this->mine->getId()], $token, 'json')->getStatusCode());
+
+        $country = CountryQuery::create()->findOneByIsoalpha3('FRA');
+        self::assertNotNull($country);
+        $address = static fn (Customer $customer): array => [
+            'label' => 'Home',
+            'firstname' => 'John',
+            'lastname' => 'Doe',
+            'address1' => '1 Main Street',
+            'address2' => '',
+            'address3' => '',
+            'city' => 'Springfield',
+            'zipcode' => '12345',
+            'country' => '/api/admin/countries/'.$country->getId(),
+            'customer' => '/api/admin/customers/'.$customer->getId(),
+            'customerTitle' => '/api/admin/customer_titles/'.$customer->getTitleId(),
+        ];
+
+        // The customer is out of reach before any check of the write: their IRI resolves to
+        // nothing, the answer an unknown customer gets.
+        self::assertSame(400, $this->jsonRequest('POST', '/api/admin/addresses', $address($this->theirs), $token)->getStatusCode());
+        self::assertSame(0, AddressQuery::create()->filterByCustomerId($this->theirs->getId())->filterByLabel('Home')->count());
+        self::assertSame(201, $this->jsonRequest('POST', '/api/admin/addresses', $address($this->mine), $token)->getStatusCode());
+    }
+
+    private function profiledAdmin(): Admin
+    {
+        return $this->fixtures->restrictedAdmin([
+            AdminResources::CUSTOMER => self::ALL,
+            AdminResources::ADDRESS => self::ALL,
+            AdminResources::ORDER => self::ALL,
+            AdminResources::QUOTE => self::ALL,
+        ]);
+    }
+
+    private function salesRep(): Admin
+    {
+        $admin = $this->profiledAdmin();
+        $admin->setIsSalesRep(1)->save($this->getPropelConnection());
+        $this->getService(SalesRepPortfolioManager::class)->assignCustomers((int) $admin->getId(), [(int) $this->mine->getId()]);
+
+        return $admin;
+    }
+
+    /**
+     * @return list<int> the ids of the members of a collection
+     */
+    private function ids(string $uri, string $token): array
+    {
+        $response = $this->jsonRequest('GET', $uri, token: $token);
+        self::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
+
+        return $this->memberIds($response);
+    }
+}
