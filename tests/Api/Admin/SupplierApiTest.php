@@ -45,6 +45,14 @@ final class SupplierApiTest extends ApiTestCase
         self::assertSame((int) Currency::getDefaultCurrency()->getId(), (int) $supplier?->getCurrencyId());
     }
 
+    public function testAnAmountTheColumnCannotHoldIsAValidationError(): void
+    {
+        $response = $this->jsonRequest('POST', '/api/admin/suppliers', ['name' => 'Too rich', 'minimumOrderAmount' => '10000000000'], $this->authenticateAsAdmin());
+
+        self::assertSame(422, $response->getStatusCode());
+        self::assertNull(SupplierQuery::create()->findOneByName('Too rich'));
+    }
+
     public function testTheFirstLinkPostedBecomesMainAndASecondOneMadeMainLeavesOne(): void
     {
         $token = $this->authenticateAsAdmin();
