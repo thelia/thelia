@@ -19,6 +19,9 @@ use Propel\Runtime\Propel;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\ProductSaleElement\ProductSaleElementUpdateEvent;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Domain\Catalog\Bundle\BundleComposition;
+use Thelia\Domain\Catalog\Bundle\BundleCompositionResolver;
+use Thelia\Domain\Catalog\Bundle\BundleItemRepository;
 use Thelia\Domain\Purchasing\Cost\ReferenceCostProvider;
 use Thelia\Model\Currency;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
@@ -31,7 +34,9 @@ use Thelia\Model\ProductSaleElementsQuery;
  * Sets the selling prices of a selection of products from their cost, in two steps: a preview
  * that writes nothing, then the application of it. Only the default currency is priced (the
  * others keep following their own rule), the promotion price is never touched, and a
- * combination without a known cost is left alone, never priced from a cost of zero.
+ * combination without a known cost is left alone, never priced from a cost of zero. A bundle
+ * has no cost of its own: its combinations are priced from the sum of the costs of the
+ * components of its default composition, and left alone without a resolver of compositions.
  *
  * Each price is written by the event of the price update of a combination, so the modules
  * that listen to it see the change as they see one made by hand; all of them in a single
@@ -42,6 +47,8 @@ final readonly class BulkPriceFromCost
     public function __construct(
         private ReferenceCostProvider $costs,
         private EventDispatcherInterface $dispatcher,
+        private ?BundleCompositionResolver $bundles = null,
+        private BundleItemRepository $bundleItems = new BundleItemRepository(),
     ) {
     }
 
@@ -67,6 +74,10 @@ final readonly class BulkPriceFromCost
 
         $ids = array_map(static fn (ProductSaleElements $row): int => (int) $row->getId(), iterator_to_array($saleElements));
         $costs = $this->costs->forSaleElements($ids);
+        $bundleCosts = $this->bundleCosts(array_values(array_unique(array_map(
+            static fn (ProductSaleElements $row): int => (int) $row->getProductId(),
+            array_filter(iterator_to_array($saleElements), static fn (ProductSaleElements $row): bool => (bool) $row->getProduct()->getIsBundle()),
+        ))));
         $prices = $this->pricesOf($ids);
 
         $lines = [];
@@ -75,7 +86,7 @@ final readonly class BulkPriceFromCost
         foreach ($saleElements as $row) {
             $id = (int) $row->getId();
             $product = $row->getProduct();
-            $cost = $costs[$id] ?? null;
+            $cost = $product->getIsBundle() ? $bundleCosts[(int) $product->getId()] ?? null : $costs[$id] ?? null;
 
             if (null === $cost) {
                 $skipped[] = new BulkPriceSkippedLine((int) $product->getId(), (string) $product->getRef(), $id, (string) $row->getRef());
@@ -150,7 +161,8 @@ final readonly class BulkPriceFromCost
         $product = $row->getProduct();
 
         // The event carries every field of the combination and the update writes them all: it
-        // starts from the stored values and changes the price only.
+        // starts from the stored values and changes the price only. The event takes the price as
+        // a float: the decimal computed to the cent goes through it unchanged at any shop price.
         $event = (new ProductSaleElementUpdateEvent($product, $line->saleElementsId))
             ->setReference((string) $row->getRef())
             ->setPrice((float) $line->newPrice)
@@ -166,6 +178,49 @@ final readonly class BulkPriceFromCost
             ->setFromDefaultCurrency(0);
 
         $this->dispatcher->dispatch($event, TheliaEvents::PRODUCT_UPDATE_PRODUCT_SALE_ELEMENT);
+    }
+
+    /**
+     * The cost of each bundle, the same for all its combinations: the sum of the costs of the
+     * components of its default composition, as an order of it would freeze it. Unknown as soon
+     * as one component has none, or when the composition cannot be resolved.
+     *
+     * @param list<int> $bundleProductIds
+     *
+     * @return array<int, string|null> by bundle product id
+     */
+    private function bundleCosts(array $bundleProductIds): array
+    {
+        if ([] === $bundleProductIds || null === $this->bundles) {
+            return array_fill_keys($bundleProductIds, null);
+        }
+
+        $compositions = $this->bundles->resolveMany(array_combine(
+            $bundleProductIds,
+            array_map(static fn (int $bundleProductId): array => [$bundleProductId, null], $bundleProductIds),
+        ));
+        $items = $this->bundleItems->forBundles($bundleProductIds);
+        $costs = [];
+
+        foreach ($bundleProductIds as $bundleProductId) {
+            $composition = $compositions[$bundleProductId] ?? null;
+            $quantities = [];
+
+            if ($composition instanceof BundleComposition) {
+                foreach ($items[$bundleProductId] ?? [] as $item) {
+                    $quantity = (float) $composition->quantityOf((int) $item->getId());
+
+                    if ($quantity > 0 && null !== $item->getProductSaleElementsId()) {
+                        $saleElementsId = (int) $item->getProductSaleElementsId();
+                        $quantities[$saleElementsId] = ($quantities[$saleElementsId] ?? 0.0) + $quantity;
+                    }
+                }
+            }
+
+            $costs[$bundleProductId] = $this->costs->forComposition($quantities);
+        }
+
+        return $costs;
     }
 
     /**

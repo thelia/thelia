@@ -18,19 +18,25 @@ use Symfony\Component\EventDispatcher\EventDispatcher;
 use Thelia\Action\ProductSaleElement;
 use Thelia\Core\Event\ProductSaleElement\ProductSaleElementUpdateEvent;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Domain\Catalog\Bundle\BundleCompositionResolver;
+use Thelia\Domain\Catalog\Bundle\BundleCompositionService;
 use Thelia\Domain\Pricing\CurrencyConverter;
 use Thelia\Domain\Purchasing\Cost\ReferenceCostProvider;
 use Thelia\Domain\Purchasing\Enum\PriceMode;
+use Thelia\Domain\Purchasing\Exception\StalePricePreviewException;
 use Thelia\Domain\Purchasing\Margin\BulkPriceFromCost;
 use Thelia\Domain\Purchasing\Margin\PriceTarget;
 use Thelia\Model\Currency;
 use Thelia\Model\Product;
 use Thelia\Model\ProductPriceQuery;
 use Thelia\Model\ProductSaleElements;
+use Thelia\Model\ProductSaleElementsSupplierQuery;
 use Thelia\Test\IntegrationTestCase;
+use Thelia\Tests\Integration\Domain\Catalog\Bundle\BuildsBundles;
 
 final class BulkPriceFromCostTest extends IntegrationTestCase
 {
+    use BuildsBundles;
     use PurchasingFixtures;
 
     /** @var list<int> */
@@ -139,6 +145,49 @@ final class BulkPriceFromCostTest extends IntegrationTestCase
 
         self::assertSame(0, $this->bulk->apply($this->bulk->preview($this->ids($product), new PriceTarget(PriceMode::Coefficient, '3'))));
         self::assertSame([], $this->seen);
+    }
+
+    public function testABundleIsPricedFromTheCostOfItsDefaultComposition(): void
+    {
+        $factory = $this->createFixtureFactory();
+        $example = $this->exampleBundle($factory, $this->getService(BundleCompositionService::class));
+        $this->costOf($example['bikeProduct'], '100');
+        $this->costOf($example['helmetProduct'], '10');
+        $this->costOf($example['lockProduct'], '7');
+        // A cost on the combination of the bundle itself is not its cost.
+        $this->costOf($example['bundle'], '5');
+        $bulk = new BulkPriceFromCost(new ReferenceCostProvider(new CurrencyConverter(), false), new EventDispatcher(), $this->getService(BundleCompositionResolver::class));
+
+        $preview = $bulk->preview($this->ids($example['bundle']), new PriceTarget(PriceMode::Coefficient, '2'));
+
+        self::assertCount(1, $preview->lines);
+        self::assertSame('120.000000', $preview->lines[0]->cost, 'One bike at 100 and two helmets at 10; the optional lock is out of the default composition.');
+        self::assertSame('240.000000', $preview->lines[0]->newPrice);
+    }
+
+    public function testABundleIsLeftAloneWithoutAResolverOfCompositions(): void
+    {
+        $example = $this->exampleBundle($this->createFixtureFactory(), $this->getService(BundleCompositionService::class));
+        $this->costOf($example['bundle'], '5');
+
+        $preview = $this->bulk->preview($this->ids($example['bundle']), new PriceTarget(PriceMode::Coefficient, '2'));
+
+        self::assertSame([], $preview->lines);
+        self::assertCount(1, $preview->skipped);
+    }
+
+    public function testAPreviewWhoseCostsChangedIsRefused(): void
+    {
+        [$product] = $this->products([10]);
+        $this->costOf($product, '10');
+        $target = new PriceTarget(PriceMode::Coefficient, '2');
+        $seen = $this->bulk->preview($this->ids($product), $target)->fingerprint();
+
+        $this->bulk->preview($this->ids($product), $target)->assertSameAs($seen);
+        ProductSaleElementsSupplierQuery::create()->filterByProductSaleElementsId($this->pseOf($product)->getId())->update(['Price' => '12.000000']);
+
+        $this->expectException(StalePricePreviewException::class);
+        $this->bulk->preview($this->ids($product), $target)->assertSameAs($seen);
     }
 
     /**
