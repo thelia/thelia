@@ -79,6 +79,7 @@ final readonly class ReportMailer
         $parameters = [
             'report_title' => $mailing->getTitle(),
             'export_title' => $export->getTitle() ?: $export->getRef(),
+            'has_period' => $export->getHandleClassInstance()->useRangeDate(),
             'period_start' => $this->shortDate($period['start'], $locale),
             'period_end' => $this->shortDate($period['end'], $locale),
             'is_empty' => true,

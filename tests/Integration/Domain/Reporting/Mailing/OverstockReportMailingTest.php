@@ -68,7 +68,28 @@ final class OverstockReportMailingTest extends ReportMailingTestCase
         self::assertStringNotContainsString('Unit cost', $body);
         self::assertStringNotContainsString('Value of the surplus', $body);
         self::assertStringNotContainsString('550', $body);
+        self::assertFalse($this->renderedWith()[0]['has_period'], 'a report about the stock of today has no period to tell');
         self::assertSame(['Items in overstock', 'Days of coverage allowed'], array_column($this->renderedWith()[0]['summary'], 'label'));
         self::assertSame('180', $this->renderedWith()[0]['summary'][1]['value']);
+    }
+
+    public function testAReportWithADateRangeTellsItsPeriod(): void
+    {
+        $this->orderYesterday();
+
+        $this->mailer()->send($this->mailing(), $this->yesterday());
+
+        self::assertTrue($this->renderedWith()[0]['has_period']);
+    }
+
+    private function mailer(): ReportMailer
+    {
+        return new ReportMailer(
+            $this->getService(ExportHandler::class),
+            $this->getService(SerializerManager::class),
+            $this->mailerFactory(),
+            new ReportMailingSettings(),
+            $this->getService(ReportDownloadLinkGenerator::class),
+        );
     }
 }
