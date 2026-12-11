@@ -14,9 +14,10 @@ declare(strict_types=1);
 
 namespace Thelia\Model;
 
-use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Collection\ObjectCollection;
 use Thelia\Model\Base\ChoiceFilterOtherQuery as BaseChoiceFilterOtherQuery;
+use Thelia\Model\Map\ChoiceFilterOtherI18nTableMap;
+use Thelia\Model\Map\ChoiceFilterOtherTableMap;
 
 /**
  * Skeleton subclass for performing query and update operations on the 'choice_filter_other' table.
@@ -31,16 +32,24 @@ class ChoiceFilterOtherQuery extends BaseChoiceFilterOtherQuery
     {
         $otherQuery = self::create();
 
-        $otherQuery->useChoiceFilterOtherI18nQuery(null, Criteria::LEFT_JOIN)
-            ->endUse();
+        // The title in the first of the locales the filter is translated in, picked in a
+        // subquery: joined, the filter came once per locale, and a GROUP BY would select
+        // columns it does not aggregate (invalid under ONLY_FULL_GROUP_BY).
+        $locales = implode(',', array_map(static fn ($value): string => "'".str_replace("'", "''", (string) $value)."'", $locales));
 
-        $locales = array_map(static fn ($value): string => '"'.$value.'"', $locales);
+        $otherQuery->withColumn(
+            \sprintf(
+                '(SELECT `title_pick`.TITLE FROM %s `title_pick` WHERE `title_pick`.ID = %s AND `title_pick`.LOCALE IN (%s) ORDER BY FIELD(`title_pick`.LOCALE, %s) LIMIT 1)',
+                ChoiceFilterOtherI18nTableMap::TABLE_NAME,
+                ChoiceFilterOtherTableMap::COL_ID,
+                $locales,
+                $locales,
+            ),
+            'Title',
+        );
 
-        $otherQuery->addJoinCondition('ChoiceFilterOtherI18n', 'ChoiceFilterOtherI18n.locale IN ('.implode(',', $locales).')');
-
-        $otherQuery->withColumn('ChoiceFilterOtherI18n.title', 'Title');
-
-        $otherQuery->groupBy('id');
+        // The GROUP BY this replaces returned the rows in id order.
+        $otherQuery->orderById();
 
         return $otherQuery->find();
     }
