@@ -162,6 +162,76 @@ final readonly class SupplierOrderService
     }
 
     /**
+     * Several drafts and their lines written at once, in one transaction: all of them or none.
+     * Every supplier, sale element and quantity is checked before anything is written; the events
+     * are sent once the whole lot is committed. A supplier left with nothing to order gets no draft.
+     *
+     * @param array<int, array<int, float>> $quantitiesBySupplier what to order, by supplier id then product sale element id
+     * @param string                        $locale               the language the line titles are frozen in
+     *
+     * @return list<SupplierOrder> the drafts, in the order of the suppliers given
+     */
+    public function createDrafts(array $quantitiesBySupplier, string $locale): array
+    {
+        $quantitiesBySupplier = array_filter(array_map(
+            static fn (array $quantities): array => array_filter($quantities, static fn (float $quantity): bool => $quantity > 0),
+            $quantitiesBySupplier,
+        ));
+
+        if ([] === $quantitiesBySupplier) {
+            return [];
+        }
+
+        $suppliers = [];
+
+        foreach (SupplierQuery::create()->findPks(array_keys($quantitiesBySupplier)) as $supplier) {
+            $suppliers[(int) $supplier->getId()] = $supplier;
+        }
+
+        $saleElementIds = [];
+
+        foreach ($quantitiesBySupplier as $supplierId => $quantities) {
+            isset($suppliers[$supplierId]) || throw SupplierOrderRefusedException::supplierNotFound($supplierId);
+            array_map(self::assertQuantity(...), $quantities);
+            $saleElementIds += array_fill_keys(array_keys($quantities), true);
+        }
+
+        $saleElements = [];
+
+        foreach (ProductSaleElementsQuery::create()->filterById(array_keys($saleElementIds), Criteria::IN)->find() as $each) {
+            $saleElements[(int) $each->getId()] = $each;
+        }
+
+        foreach (array_keys($saleElementIds) as $id) {
+            isset($saleElements[$id]) || throw SupplierOrderRefusedException::saleElementNotFound($id);
+        }
+
+        return $this->write(function (ConnectionInterface $connection) use ($quantitiesBySupplier, $suppliers, $saleElements, $locale): array {
+            $drafts = [];
+            $events = [];
+
+            foreach ($quantitiesBySupplier as $supplierId => $quantities) {
+                $order = new SupplierOrder();
+                $order
+                    ->setRef($this->refAllocator->allocate($connection))
+                    ->setSupplierId($supplierId)
+                    ->setCurrencyId((int) $suppliers[$supplierId]->getCurrencyId())
+                    ->setState(SupplierOrderState::Draft->value)
+                    ->save($connection);
+
+                foreach ($quantities as $id => $quantity) {
+                    self::putLine($order, $saleElements[$id], $quantity, $locale, $connection);
+                }
+
+                $drafts[] = $order;
+                $events[] = new SupplierOrderCreatedEvent($order);
+            }
+
+            return [$drafts, array_keys($saleElements), $events];
+        });
+    }
+
+    /**
      * The line of a sale element on an order, added or raised: the reference and the price of
      * the supplier from its link, the quantity raised to its minimum, then rounded up to its pack.
      */

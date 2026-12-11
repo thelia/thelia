@@ -15,6 +15,8 @@ declare(strict_types=1);
 namespace Thelia\Tests\Integration\Domain\Purchasing;
 
 use Thelia\Domain\Catalog\Stock\OutOfStockPolicy;
+use Thelia\Domain\Purchasing\Enum\SupplierOrderState;
+use Thelia\Domain\Purchasing\Event\SupplierOrderCreatedEvent;
 use Thelia\Domain\Purchasing\Replenishment\ReplenishmentCalculator;
 use Thelia\Domain\Purchasing\Replenishment\ReplenishmentCandidateReader;
 use Thelia\Domain\Purchasing\Replenishment\ReplenishmentDraftCreator;
@@ -22,11 +24,14 @@ use Thelia\Domain\Purchasing\Replenishment\ReplenishmentItem;
 use Thelia\Domain\Purchasing\Replenishment\ReplenishmentPlan;
 use Thelia\Domain\Purchasing\Supplier\OrderingSupplierResolver;
 use Thelia\Domain\Purchasing\SupplierOrder\Exception\SupplierOrderRefusedException;
+use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderRefAllocator;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
+use Thelia\Domain\Sequence\GaplessSequenceGenerator;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\OrderProduct;
 use Thelia\Model\OrderStatus;
 use Thelia\Model\ProductSaleElements;
+use Thelia\Model\SupplierOrder;
 use Thelia\Model\SupplierOrderLineQuery;
 use Thelia\Model\SupplierOrderQuery;
 use Thelia\Test\FixtureFactory;
@@ -201,6 +206,47 @@ final class ReplenishmentCalculatorTest extends IntegrationTestCase
         }
 
         self::assertSame($before, SupplierOrderQuery::create()->count(), 'no draft written');
+    }
+
+    public function testTheDraftsAreCreatedAllAtOnceOrNone(): void
+    {
+        $first = $this->stocked(0.0);
+        $second = $this->stocked(0.0);
+        $firstSupplier = $this->supplier();
+        $secondSupplier = $this->supplier();
+        $this->link($firstSupplier, $first, ['isMain' => 1]);
+        $this->link($secondSupplier, $second, ['isMain' => 1]);
+        // The first draft gets PO00001001; every reference the second one could take is taken.
+        $this->getService(GaplessSequenceGenerator::class)->set(SupplierOrderRefAllocator::SEQUENCE_NAME, 1000, $this->getPropelConnection());
+        ConfigQuery::write(SupplierOrderRefAllocator::CONFIG_FORMAT, SupplierOrderRefAllocator::DEFAULT_FORMAT);
+
+        foreach (range(1002, 1006) as $number) {
+            (new SupplierOrder())
+                ->setRef(\sprintf(SupplierOrderRefAllocator::DEFAULT_FORMAT, $number))
+                ->setSupplierId($firstSupplier->getId())
+                ->setCurrencyId($firstSupplier->getCurrencyId())
+                ->setState(SupplierOrderState::Draft->value)
+                ->save($this->getPropelConnection());
+        }
+
+        $created = [];
+        $this->getService('event_dispatcher')->addListener(SupplierOrderCreatedEvent::class, static function (SupplierOrderCreatedEvent $event) use (&$created): void {
+            $created[] = $event;
+        });
+
+        try {
+            $this->getService(ReplenishmentDraftCreator::class)->createDrafts([
+                $firstSupplier->getId() => [$first->getId() => 3.0],
+                $secondSupplier->getId() => [$second->getId() => 4.0],
+            ], 'en_US');
+            self::fail('the second draft cannot be numbered');
+        } catch (\LogicException) {
+        }
+
+        // The test runs in a transaction of its own, so a nested rollback leaves the rows in sight:
+        // what shows the first draft was not committed apart is that nothing was announced.
+        self::assertSame([], $created, 'one transaction for the lot: no draft committed on its own');
+        self::assertFalse($this->getPropelConnection()->isCommitable(), 'the whole lot rolled back');
     }
 
     public function testCancelledAndUnpaidOrdersAreNotSales(): void
