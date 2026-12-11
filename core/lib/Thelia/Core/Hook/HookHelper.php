@@ -375,6 +375,8 @@ class HookHelper
         $this->messages['type']['top-menu-customer'] = $t->trans('in the menu customers', [], 'core', $locale);
         $this->messages['type']['top-menu-modules'] = $t->trans('in the menu modules', [], 'core', $locale);
         $this->messages['type']['top-menu-order'] = $t->trans('in the menu orders', [], 'core', $locale);
+        $this->messages['type']['top-menu-pricing'] = $t->trans('in the menu prices and promotions', [], 'core', $locale);
+        $this->messages['type']['top-menu-reports'] = $t->trans('in the menu reports', [], 'core', $locale);
         $this->messages['type']['top-menu-tools'] = $t->trans('in the menu tools', [], 'core', $locale);
         $this->messages['type']['topbar-bottom'] = $t->trans('at the bottom of the top bar', [], 'core', $locale);
         $this->messages['type']['topbar-top'] = $t->trans('at the top of the top bar', [], 'core', $locale);
