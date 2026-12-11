@@ -1811,6 +1811,7 @@ CREATE TABLE `order`
     `due_date` DATE COMMENT 'the day the invoice falls due, calculated from the invoice date and the trade terms of the customer when the order is invoiced; NULL until then, or when the customer has no terms',
     `outstanding` TINYINT DEFAULT 0 NOT NULL COMMENT '1 when the order counts in the outstanding of its customer (a payment on account), until it is settled, cancelled or refunded',
     `quote_id` INTEGER COMMENT 'the quote the order was placed from, NULL for an ordinary order; a quote gives one order at most',
+    `placed_by_admin_id` INTEGER COMMENT 'the administrator who placed the order while impersonating the customer, NULL for an order the customer placed; a plain trace with no foreign key, kept when that administrator is deleted',
     `created_at` DATETIME,
     `updated_at` DATETIME,
     `version` INTEGER DEFAULT 0,
@@ -1833,6 +1834,7 @@ CREATE TABLE `order`
     INDEX `idx_order_delivery_slot_id` (`delivery_slot_id`),
     INDEX `idx_order_company_id` (`company_id`),
     INDEX `idx_order_placed_by_customer_id` (`placed_by_customer_id`),
+    INDEX `idx_order_placed_by_admin_id` (`placed_by_admin_id`),
     INDEX `fi_order_sale_unit_id` (`sale_unit_id`),
     INDEX `fi_order_customer_group_id` (`customer_group_id`),
     INDEX `idx_order_customer_id_outstanding` (`customer_id`, `outstanding`),
@@ -2489,6 +2491,7 @@ CREATE TABLE `admin`
     `remember_me_serial` VARCHAR(255),
     `email` VARCHAR(255) NOT NULL,
     `password_renew_token` VARCHAR(255),
+    `is_sales_rep` TINYINT DEFAULT 0 NOT NULL COMMENT '1 when the administrator is a sales representative: then the customers, orders, quotes and statistics they see are only those of their portfolio; 0 sees every customer',
     `created_at` DATETIME,
     `updated_at` DATETIME,
     PRIMARY KEY (`id`),
@@ -3111,6 +3114,75 @@ CREATE TABLE `admin_log`
     PRIMARY KEY (`id`),
     INDEX `idx_admin_log_resource_resource_id` (`resource`, `resource_id`),
     INDEX `idx_admin_log_created_at` (`created_at`)
+) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
+
+-- ---------------------------------------------------------------------
+-- sales_rep_portfolio
+-- ---------------------------------------------------------------------
+
+DROP TABLE IF EXISTS `sales_rep_portfolio`;
+
+CREATE TABLE `sales_rep_portfolio`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `admin_id` INTEGER NOT NULL,
+    `customer_id` INTEGER COMMENT 'the customer assigned to the representative; exactly one of customer_id, customer_group_id and company_id is set',
+    `customer_group_id` INTEGER COMMENT 'the customer group whose customers are assigned to the representative; exactly one of customer_id, customer_group_id and company_id is set',
+    `company_id` INTEGER COMMENT 'the company whose buyers are assigned to the representative; exactly one of customer_id, customer_group_id and company_id is set',
+    `created_at` TIMESTAMP NULL,
+    `updated_at` TIMESTAMP NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE INDEX `sales_rep_portfolio_customer_unique` (`admin_id`, `customer_id`),
+    UNIQUE INDEX `sales_rep_portfolio_customer_group_unique` (`admin_id`, `customer_group_id`),
+    UNIQUE INDEX `sales_rep_portfolio_company_unique` (`admin_id`, `company_id`),
+    INDEX `idx_sales_rep_portfolio_customer_id` (`customer_id`),
+    INDEX `idx_sales_rep_portfolio_customer_group_id` (`customer_group_id`),
+    INDEX `idx_sales_rep_portfolio_company_id` (`company_id`),
+    CONSTRAINT `fk_sales_rep_portfolio_admin_id`
+        FOREIGN KEY (`admin_id`)
+        REFERENCES `admin` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_sales_rep_portfolio_customer_id`
+        FOREIGN KEY (`customer_id`)
+        REFERENCES `customer` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_sales_rep_portfolio_customer_group_id`
+        FOREIGN KEY (`customer_group_id`)
+        REFERENCES `customer_group` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_sales_rep_portfolio_company_id`
+        FOREIGN KEY (`company_id`)
+        REFERENCES `company` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE
+) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
+
+-- ---------------------------------------------------------------------
+-- impersonation_log
+-- ---------------------------------------------------------------------
+
+DROP TABLE IF EXISTS `impersonation_log`;
+
+CREATE TABLE `impersonation_log`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `admin_id` INTEGER NOT NULL COMMENT 'the administrator who impersonated the customer',
+    `admin_login` VARCHAR(100) NOT NULL COMMENT 'the login of the administrator when the impersonation started, kept readable once the administrator is deleted',
+    `customer_id` INTEGER NOT NULL COMMENT 'the customer impersonated',
+    `token_fingerprint` CHAR(64) NOT NULL COMMENT 'SHA-256 of the entry token, in hexadecimal; the key makes a token usable once',
+    `started_at` DATETIME NOT NULL,
+    `ended_at` DATETIME COMMENT 'NULL while the impersonation runs',
+    `end_reason` VARCHAR(32) COMMENT 'why the impersonation ended: resumed (the administrator took their identity back), out_of_portfolio, admin_logout or expired; NULL while it runs',
+    `ip_address` VARCHAR(45) COMMENT 'the address the impersonation was started from',
+    `orders_count` INTEGER DEFAULT 0 NOT NULL COMMENT 'the orders placed during the impersonation',
+    PRIMARY KEY (`id`),
+    UNIQUE INDEX `impersonation_log_token_fingerprint_unique` (`token_fingerprint`),
+    INDEX `idx_impersonation_log_admin_id_started_at` (`admin_id`, `started_at`),
+    INDEX `idx_impersonation_log_customer_id_started_at` (`customer_id`, `started_at`),
+    INDEX `idx_impersonation_log_started_at` (`started_at`)
 ) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
 
 -- ---------------------------------------------------------------------
@@ -6361,6 +6433,7 @@ CREATE TABLE `order_version`
     `due_date` DATE COMMENT 'the day the invoice falls due, calculated from the invoice date and the trade terms of the customer when the order is invoiced; NULL until then, or when the customer has no terms',
     `outstanding` TINYINT DEFAULT 0 NOT NULL COMMENT '1 when the order counts in the outstanding of its customer (a payment on account), until it is settled, cancelled or refunded',
     `quote_id` INTEGER COMMENT 'the quote the order was placed from, NULL for an ordinary order; a quote gives one order at most',
+    `placed_by_admin_id` INTEGER COMMENT 'the administrator who placed the order while impersonating the customer, NULL for an order the customer placed; a plain trace with no foreign key, kept when that administrator is deleted',
     `created_at` DATETIME,
     `updated_at` DATETIME,
     `version` INTEGER DEFAULT 0 NOT NULL,

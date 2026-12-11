@@ -132,6 +132,8 @@ class AdminResources
     public const SUPPLIER = 'admin.supplier';
     public const SUPPLIER_ORDER = 'admin.supplier-order';
     public const PURCHASE_PRICE = 'admin.purchase-price';
+    public const CUSTOMER_IMPERSONATION = 'admin.customer.impersonation';
+    public const CUSTOMER_IMPERSONATION_LOG = 'admin.customer.impersonation.log';
 
     /**
      * Create a new AdminRessources instance.

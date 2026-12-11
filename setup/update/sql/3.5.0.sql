@@ -2528,4 +2528,193 @@ PREPARE add_fk_statement FROM @statement;
 EXECUTE add_fk_statement;
 DEALLOCATE PREPARE add_fk_statement;
 
+-- ---------------------------------------------------------------------
+-- Sales representatives and impersonation
+--
+-- An administrator marked a sales representative (`admin.is_sales_rep`) sees
+-- only the customers of their portfolio (`sales_rep_portfolio`: a customer,
+-- every customer of a group or every buyer of a company). An administrator
+-- granted the right may act on behalf of a customer of their portfolio: each
+-- impersonation is logged when it starts and when it ends (`impersonation_log`)
+-- and an order placed meanwhile keeps the administrator who placed it
+-- (`order.placed_by_admin_id`, a plain trace with no foreign key). A shop is
+-- untouched: every administrator stays unmarked and sees every customer, no
+-- profile is granted the two new rights, every order keeps a NULL trace.
+--
+-- Replayable: each table is created only when it is missing, each column and
+-- index added only when missing, and the settings, the message and the rights
+-- are inserted only when missing, which keeps what a shop changed.
+-- ---------------------------------------------------------------------
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'admin' AND `COLUMN_NAME` = 'is_sales_rep');
+SET @statement := IF(@add_column, 'ALTER TABLE `admin` ADD COLUMN `is_sales_rep` TINYINT DEFAULT 0 NOT NULL COMMENT ''1 when the administrator is a sales representative: then the customers, orders, quotes and statistics they see are only those of their portfolio; 0 sees every customer'' AFTER `password_renew_token`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order' AND `COLUMN_NAME` = 'placed_by_admin_id');
+SET @statement := IF(@add_column, 'ALTER TABLE `order` ADD COLUMN `placed_by_admin_id` INTEGER COMMENT ''the administrator who placed the order while impersonating the customer, NULL for an order the customer placed; a plain trace with no foreign key, kept when that administrator is deleted'' AFTER `quote_id`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_version' AND `COLUMN_NAME` = 'placed_by_admin_id');
+SET @statement := IF(@add_column, 'ALTER TABLE `order_version` ADD COLUMN `placed_by_admin_id` INTEGER COMMENT ''the administrator who placed the order while impersonating the customer, NULL for an order the customer placed; a plain trace with no foreign key, kept when that administrator is deleted'' AFTER `quote_id`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_index := (SELECT COUNT(*) = 0 FROM `information_schema`.`STATISTICS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order' AND `INDEX_NAME` = 'idx_order_placed_by_admin_id');
+SET @statement := IF(@add_index, 'ALTER TABLE `order` ADD INDEX `idx_order_placed_by_admin_id` (`placed_by_admin_id`)', 'DO 0');
+PREPARE add_index_statement FROM @statement;
+EXECUTE add_index_statement;
+DEALLOCATE PREPARE add_index_statement;
+
+SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'sales_rep_portfolio');
+SET @statement := IF(@create_table, 'CREATE TABLE `sales_rep_portfolio`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `admin_id` INTEGER NOT NULL,
+    `customer_id` INTEGER COMMENT \'the customer assigned to the representative; exactly one of customer_id, customer_group_id and company_id is set\',
+    `customer_group_id` INTEGER COMMENT \'the customer group whose customers are assigned to the representative; exactly one of customer_id, customer_group_id and company_id is set\',
+    `company_id` INTEGER COMMENT \'the company whose buyers are assigned to the representative; exactly one of customer_id, customer_group_id and company_id is set\',
+    `created_at` TIMESTAMP NULL,
+    `updated_at` TIMESTAMP NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE INDEX `sales_rep_portfolio_customer_unique` (`admin_id`, `customer_id`),
+    UNIQUE INDEX `sales_rep_portfolio_customer_group_unique` (`admin_id`, `customer_group_id`),
+    UNIQUE INDEX `sales_rep_portfolio_company_unique` (`admin_id`, `company_id`),
+    INDEX `idx_sales_rep_portfolio_customer_id` (`customer_id`),
+    INDEX `idx_sales_rep_portfolio_customer_group_id` (`customer_group_id`),
+    INDEX `idx_sales_rep_portfolio_company_id` (`company_id`),
+    CONSTRAINT `fk_sales_rep_portfolio_admin_id`
+        FOREIGN KEY (`admin_id`)
+        REFERENCES `admin` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_sales_rep_portfolio_customer_id`
+        FOREIGN KEY (`customer_id`)
+        REFERENCES `customer` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_sales_rep_portfolio_customer_group_id`
+        FOREIGN KEY (`customer_group_id`)
+        REFERENCES `customer_group` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_sales_rep_portfolio_company_id`
+        FOREIGN KEY (`company_id`)
+        REFERENCES `company` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE
+) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC;', 'DO 0');
+PREPARE create_table_statement FROM @statement;
+EXECUTE create_table_statement;
+DEALLOCATE PREPARE create_table_statement;
+
+SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'impersonation_log');
+SET @statement := IF(@create_table, 'CREATE TABLE `impersonation_log`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `admin_id` INTEGER NOT NULL COMMENT \'the administrator who impersonated the customer\',
+    `admin_login` VARCHAR(100) NOT NULL COMMENT \'the login of the administrator when the impersonation started, kept readable once the administrator is deleted\',
+    `customer_id` INTEGER NOT NULL COMMENT \'the customer impersonated\',
+    `token_fingerprint` CHAR(64) NOT NULL COMMENT \'SHA-256 of the entry token, in hexadecimal; the key makes a token usable once\',
+    `started_at` DATETIME NOT NULL,
+    `ended_at` DATETIME COMMENT \'NULL while the impersonation runs\',
+    `end_reason` VARCHAR(32) COMMENT \'why the impersonation ended: resumed (the administrator took their identity back), out_of_portfolio, admin_logout or expired; NULL while it runs\',
+    `ip_address` VARCHAR(45) COMMENT \'the address the impersonation was started from\',
+    `orders_count` INTEGER DEFAULT 0 NOT NULL COMMENT \'the orders placed during the impersonation\',
+    PRIMARY KEY (`id`),
+    UNIQUE INDEX `impersonation_log_token_fingerprint_unique` (`token_fingerprint`),
+    INDEX `idx_impersonation_log_admin_id_started_at` (`admin_id`, `started_at`),
+    INDEX `idx_impersonation_log_customer_id_started_at` (`customer_id`, `started_at`),
+    INDEX `idx_impersonation_log_started_at` (`started_at`)
+) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC;', 'DO 0');
+PREPARE create_table_statement FROM @statement;
+EXECUTE create_table_statement;
+DEALLOCATE PREPARE create_table_statement;
+
+INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`, `updated_at`) VALUES
+    ('impersonation_payment_mode', 'forbidden', 0, 0, NOW(), NOW()),
+    ('impersonation_notify_customer', '1', 0, 0, NOW(), NOW());
+
+INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`)
+SELECT `config`.`id`, 'cs_CZ', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'impersonation_payment_mode'
+UNION ALL
+SELECT `config`.`id`, 'de_DE', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'impersonation_payment_mode'
+UNION ALL
+SELECT `config`.`id`, 'en_US', 'What an administrator acting on behalf of a customer may pay with: allowed (any payment module), forbidden (no payment, also when invalid) or deferred (only the payment modules that settle later)', NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'impersonation_payment_mode'
+UNION ALL
+SELECT `config`.`id`, 'es_ES', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'impersonation_payment_mode'
+UNION ALL
+SELECT `config`.`id`, 'fr_FR', 'Ce avec quoi un administrateur qui agit au nom d\'un client peut payer : allowed (tout moyen de paiement), forbidden (aucun paiement, aussi si invalide) ou deferred (seulement les moyens de paiement différés)', NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'impersonation_payment_mode'
+UNION ALL
+SELECT `config`.`id`, 'it_IT', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'impersonation_payment_mode'
+UNION ALL
+SELECT `config`.`id`, 'nl_NL', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'impersonation_payment_mode'
+UNION ALL
+SELECT `config`.`id`, 'ru_RU', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'impersonation_payment_mode';
+
+INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`)
+SELECT `config`.`id`, 'cs_CZ', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'impersonation_notify_customer'
+UNION ALL
+SELECT `config`.`id`, 'de_DE', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'impersonation_notify_customer'
+UNION ALL
+SELECT `config`.`id`, 'en_US', 'Send the customer an e-mail when an administrator acting on their behalf places an order (1) or not (0)', NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'impersonation_notify_customer'
+UNION ALL
+SELECT `config`.`id`, 'es_ES', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'impersonation_notify_customer'
+UNION ALL
+SELECT `config`.`id`, 'fr_FR', 'Envoyer un e-mail au client quand un administrateur qui agit en son nom passe une commande (1) ou non (0)', NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'impersonation_notify_customer'
+UNION ALL
+SELECT `config`.`id`, 'it_IT', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'impersonation_notify_customer'
+UNION ALL
+SELECT `config`.`id`, 'nl_NL', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'impersonation_notify_customer'
+UNION ALL
+SELECT `config`.`id`, 'ru_RU', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'impersonation_notify_customer';
+
+-- The back office needs the rights to exist before a profile can be granted them.
+INSERT IGNORE INTO `resource` (`code`, `created_at`, `updated_at`) VALUES
+    ('admin.customer.impersonation', NOW(), NOW()),
+    ('admin.customer.impersonation.log', NOW(), NOW());
+
+SET @impersonation_resource_id := (SELECT `id` FROM `resource` WHERE `code` = 'admin.customer.impersonation');
+
+INSERT IGNORE INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`) VALUES
+    (@impersonation_resource_id, 'cs_CZ', 'Jednání jménem zákazníka', NULL, NULL, NULL),
+    (@impersonation_resource_id, 'de_DE', 'Im Namen eines Kunden handeln', NULL, NULL, NULL),
+    (@impersonation_resource_id, 'en_US', 'Acting on behalf of a customer', NULL, NULL, NULL),
+    (@impersonation_resource_id, 'es_ES', 'Actuar en nombre de un cliente', NULL, NULL, NULL),
+    (@impersonation_resource_id, 'fr_FR', 'Agir au nom d\'un client', NULL, NULL, NULL),
+    (@impersonation_resource_id, 'it_IT', 'Agire per conto di un cliente', NULL, NULL, NULL),
+    (@impersonation_resource_id, 'nl_NL', 'Handelen namens een klant', NULL, NULL, NULL),
+    (@impersonation_resource_id, 'ru_RU', 'Действия от имени клиента', NULL, NULL, NULL);
+
+SET @impersonation_log_resource_id := (SELECT `id` FROM `resource` WHERE `code` = 'admin.customer.impersonation.log');
+
+INSERT IGNORE INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`) VALUES
+    (@impersonation_log_resource_id, 'cs_CZ', 'Záznam akcí jménem zákazníků', NULL, NULL, NULL),
+    (@impersonation_log_resource_id, 'de_DE', 'Protokoll der Aktionen im Namen von Kunden', NULL, NULL, NULL),
+    (@impersonation_log_resource_id, 'en_US', 'Log of the actions on behalf of customers', NULL, NULL, NULL),
+    (@impersonation_log_resource_id, 'es_ES', 'Registro de las acciones en nombre de clientes', NULL, NULL, NULL),
+    (@impersonation_log_resource_id, 'fr_FR', 'Journal des actions au nom des clients', NULL, NULL, NULL),
+    (@impersonation_log_resource_id, 'it_IT', 'Registro delle azioni per conto dei clienti', NULL, NULL, NULL),
+    (@impersonation_log_resource_id, 'nl_NL', 'Logboek van de acties namens klanten', NULL, NULL, NULL),
+    (@impersonation_log_resource_id, 'ru_RU', 'Журнал действий от имени клиентов', NULL, NULL, NULL);
+
+INSERT IGNORE INTO `message` (`name`, `secured`, `text_template_file_name`, `html_template_file_name`, `created_at`, `updated_at`) VALUES
+    ('order_placed_by_sales_rep', NULL, 'order_placed_by_sales_rep.txt', 'order_placed_by_sales_rep.html', NOW(), NOW());
+
+SET @order_placed_by_sales_rep_message_id := (SELECT `id` FROM `message` WHERE `name` = 'order_placed_by_sales_rep');
+
+INSERT IGNORE INTO `message_i18n` (`id`, `locale`, `title`, `subject`) VALUES
+    (@order_placed_by_sales_rep_message_id, 'cs_CZ', 'Zpráva odeslaná zákazníkovi, když administrátor zadá objednávku jeho jménem', 'Objednávka {{ order_ref }} zadaná vaším jménem v {{ config("store_name") }}'),
+    (@order_placed_by_sales_rep_message_id, 'de_DE', 'Nachricht an den Kunden, wenn ein Administrator in seinem Namen eine Bestellung aufgibt', 'Bestellung {{ order_ref }} in Ihrem Namen bei {{ config("store_name") }} aufgegeben'),
+    (@order_placed_by_sales_rep_message_id, 'en_US', 'Message sent to the customer when an administrator places an order on their behalf', 'Order {{ order_ref }} placed on your behalf on {{ config("store_name") }}'),
+    (@order_placed_by_sales_rep_message_id, 'es_ES', 'Mensaje enviado al cliente cuando un administrador realiza un pedido en su nombre', 'Pedido {{ order_ref }} realizado en su nombre en {{ config("store_name") }}'),
+    (@order_placed_by_sales_rep_message_id, 'fr_FR', 'Message envoyé au client quand un administrateur passe une commande en son nom', 'Commande {{ order_ref }} passée en votre nom sur {{ config("store_name") }}'),
+    (@order_placed_by_sales_rep_message_id, 'it_IT', 'Messaggio inviato al cliente quando un amministratore effettua un ordine per suo conto', 'Ordine {{ order_ref }} effettuato per tuo conto su {{ config("store_name") }}'),
+    (@order_placed_by_sales_rep_message_id, 'nl_NL', 'Bericht aan de klant wanneer een beheerder namens hem een bestelling plaatst', 'Bestelling {{ order_ref }} namens u geplaatst bij {{ config("store_name") }}'),
+    (@order_placed_by_sales_rep_message_id, 'ru_RU', 'Сообщение клиенту, когда администратор оформляет заказ от его имени', 'Заказ {{ order_ref }} оформлен от вашего имени в {{ config("store_name") }}');
+
 SET FOREIGN_KEY_CHECKS = 1;
