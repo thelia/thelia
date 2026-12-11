@@ -16,10 +16,12 @@ namespace Thelia\Tests\Integration\Model;
 
 use Propel\Runtime\ActiveRecord\ActiveRecordInterface;
 use Thelia\Model\AttributeTemplate;
+use Thelia\Model\AttributeTemplateQuery;
 use Thelia\Model\ChoiceFilterOther;
 use Thelia\Model\ChoiceFilterOtherQuery;
 use Thelia\Model\ChoiceFilterQuery;
 use Thelia\Model\FeatureTemplate;
+use Thelia\Model\FeatureTemplateQuery;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\IntegrationTestCase;
 
@@ -61,11 +63,15 @@ final class ChoiceFilterQueryStrictGroupByTest extends IntegrationTestCase
         $englishOnly = $this->factory->attribute(['title' => 'Size']);
 
         foreach ([$translated, $englishOnly] as $index => $attribute) {
+            // The insert takes the next free position: the one under test is set afterwards.
             (new AttributeTemplate())
                 ->setAttributeId($attribute->getId())
                 ->setTemplateId($template->getId())
-                ->setPosition($index + 5)
                 ->save($this->getPropelConnection());
+            AttributeTemplateQuery::create()
+                ->filterByAttributeId($attribute->getId())
+                ->filterByTemplateId($template->getId())
+                ->update(['Position' => $index + 5], $this->getPropelConnection());
         }
 
         $rows = $this->rows(ChoiceFilterQuery::findAttributesByTemplateId($template->getId(), ['fr_FR', 'en_US']));
@@ -88,11 +94,15 @@ final class ChoiceFilterQueryStrictGroupByTest extends IntegrationTestCase
         $englishOnly = $this->factory->feature(['title' => 'Weight']);
 
         foreach ([$translated, $englishOnly] as $index => $feature) {
+            // The insert takes the next free position: the one under test is set afterwards.
             (new FeatureTemplate())
                 ->setFeatureId($feature->getId())
                 ->setTemplateId($template->getId())
-                ->setPosition($index + 5)
                 ->save($this->getPropelConnection());
+            FeatureTemplateQuery::create()
+                ->filterByFeatureId($feature->getId())
+                ->filterByTemplateId($template->getId())
+                ->update(['Position' => $index + 5], $this->getPropelConnection());
         }
 
         self::assertSame(
