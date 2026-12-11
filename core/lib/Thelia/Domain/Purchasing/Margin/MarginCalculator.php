@@ -247,7 +247,7 @@ final readonly class MarginCalculator
                         WHEN '.$refundedStatuses.' THEN '.$quantity.'
                         ELSE LEAST('.$quantity.', '.self::returnedQuantitySql([OrderReturnStatus::CODE_SETTLED], 'AND COALESCE(order_return.expected_resolution, \'\') <> \''.OrderReturn::RESOLUTION_EXCHANGE.'\'').')
                     END AS refunded_quantity,
-                    LEAST('.$quantity.', '.self::returnedQuantitySql([OrderReturnStatus::CODE_RECEIVED, OrderReturnStatus::CODE_SETTLED], 'AND return_line.resellable = 1').') AS restocked_quantity,
+                    LEAST('.$quantity.', '.self::returnedQuantitySql([OrderReturnStatus::CODE_SETTLED], 'AND return_line.resellable = 1 AND COALESCE(order_return.expected_resolution, \'\') <> \''.OrderReturn::RESOLUTION_EXCHANGE.'\'').') AS restocked_quantity,
                     CASE
                         WHEN margin_order.currency_id = :default_currency_id OR margin_order.currency_rate <= 0 THEN 1
                         ELSE CAST(:default_currency_rate / margin_order.currency_rate AS DECIMAL(30,12))
