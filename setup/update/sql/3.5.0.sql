@@ -1988,9 +1988,9 @@ PREPARE create_table_statement FROM @statement;
 EXECUTE create_table_statement;
 DEALLOCATE PREPARE create_table_statement;
 
--- A customer order paid again after a cancellation orders again from a supplier whose order for it
--- was cancelled: one order per customer order and supplier is no longer a unique key, the sale
--- checks it under the lock of the customer order. A plain index keeps the lookups.
+-- A customer order paid again after a cancellation, or edited once its order was sent, orders again
+-- from the same supplier: one order per customer order and supplier is no longer a unique key.
+-- A plain index keeps the lookups.
 SET @drop_unique := (SELECT COUNT(*) > 0 FROM `information_schema`.`STATISTICS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'supplier_order' AND `INDEX_NAME` = 'uk_supplier_order_order_id_supplier_id');
 SET @add_index := (SELECT COUNT(*) = 0 FROM `information_schema`.`STATISTICS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'supplier_order' AND `INDEX_NAME` = 'idx_supplier_order_order_id_supplier_id');
 SET @statement := IF(@add_index, 'ALTER TABLE `supplier_order` ADD INDEX `idx_supplier_order_order_id_supplier_id` (`order_id`, `supplier_id`)', 'DO 0');
