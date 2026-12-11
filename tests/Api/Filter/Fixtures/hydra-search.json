@@ -2755,6 +2755,11 @@
                     "required": false
                 },
                 {
+                    "variable": "forEveryone",
+                    "property": "forEveryone",
+                    "required": false
+                },
+                {
                     "variable": "id",
                     "property": "id",
                     "required": false

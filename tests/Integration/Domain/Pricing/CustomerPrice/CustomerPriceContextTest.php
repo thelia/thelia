@@ -24,6 +24,7 @@ use Thelia\Domain\Pricing\EffectivePrice;
 use Thelia\Domain\Pricing\EffectivePriceCatalog;
 use Thelia\Domain\Pricing\PriceList\ApplicablePriceLists;
 use Thelia\Domain\Pricing\PriceList\PriceListResolver;
+use Thelia\Domain\Pricing\PriceList\PriceListTierPolicy;
 use Thelia\Domain\Pricing\Rule\Audience\CustomerAudience;
 use Thelia\Domain\Pricing\Rule\RuleRepricer;
 use Thelia\Domain\Sale\SaleAudienceChecker;
@@ -32,6 +33,7 @@ use Thelia\Domain\SaleUnit\SaleUnitActivityChecker;
 use Thelia\Domain\SaleUnit\SaleUnitContext;
 use Thelia\Model\CatalogPriceRule;
 use Thelia\Model\CatalogPriceRuleCustomerGroup;
+use Thelia\Model\ConfigQuery;
 use Thelia\Model\Currency;
 use Thelia\Model\Customer;
 use Thelia\Model\CustomerGroup;
@@ -247,10 +249,11 @@ final class CustomerPriceContextTest extends ActionIntegrationTestCase
 
     /**
      * 100 in the catalog, 80 on the price list, a rule at -30 %, a group at -5 % and a customer
-     * at -5 %: the price list is final, 80.
+     * at -5 %: under the tier policy the price list is final, 80.
      */
-    public function testAPriceListLineIsFinalWhateverTheRuleTheGroupAndTheCustomerSay(): void
+    public function testUnderTheTierPolicyAPriceListLineIsFinalWhateverTheRuleTheGroupAndTheCustomerSay(): void
     {
+        ConfigQuery::write(PriceListTierPolicy::CONFIG_KEY, PriceListTierPolicy::Tier->value);
         $product = $this->product();
         $pse = $product->getDefaultSaleElements();
         $this->publicRule($product, 30.0);
@@ -276,10 +279,11 @@ final class CustomerPriceContextTest extends ActionIntegrationTestCase
     }
 
     /**
-     * A line in %: 100 in the catalog, -15 % on the price list, a rule at -30 %, a customer at -5 %: 85.
+     * A line in %: 100 in the catalog, -15 % on the price list, a rule at -30 %, a customer at -5 %: 85 under the tier policy.
      */
-    public function testALineInPercentIsFinalToo(): void
+    public function testUnderTheTierPolicyALineInPercentIsFinalToo(): void
     {
+        ConfigQuery::write(PriceListTierPolicy::CONFIG_KEY, PriceListTierPolicy::Tier->value);
         $product = $this->product();
         $pse = $product->getDefaultSaleElements();
         $this->publicRule($product, 30.0);

@@ -1718,4 +1718,33 @@ INSERT IGNORE INTO `message_i18n` (`id`, `locale`, `title`, `subject`) VALUES
     (@order_approval_reminder_message_id, 'nl_NL', 'Herinnering aan de goedkeurders van een bedrijf voordat een verzoek om goedkeuring van een bestelling verloopt', 'Een verzoek om goedkeuring van een bestelling bij {{ config("store_name") }} verloopt binnenkort'),
     (@order_approval_reminder_message_id, 'ru_RU', 'Напоминание утверждающим компании перед истечением срока запроса на утверждение заказа', 'Срок запроса на утверждение заказа в {{ config("store_name") }} скоро истекает');
 
+-- ---------------------------------------------------------------------
+-- `price_list.for_everyone` makes a price list apply to every buyer: a visitor,
+-- a guest and a customer of any group, on top of the groups and customers it is
+-- assigned to. Existing lists keep 0 and apply as before. The column is added
+-- only when missing, so the script can be replayed.
+-- ---------------------------------------------------------------------
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'price_list' AND `COLUMN_NAME` = 'for_everyone');
+SET @statement := IF(@add_column, 'ALTER TABLE `price_list` ADD `for_everyone` TINYINT DEFAULT 0 NOT NULL COMMENT \'1 when the list applies to every buyer, signed in or not, whatever their customer group, on top of its assignments\' AFTER `active`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+-- ---------------------------------------------------------------------
+-- `price_list_tier_policy` says how a quantity tier of a price list meets the
+-- promotion and the discounts: `lowest` (the lowest price wins), `tier` (the
+-- tier is final) or `compose` (the tier applies on top of them). A shop that
+-- updates keeps `tier`, the behaviour it had; a new install starts on `lowest`.
+-- ---------------------------------------------------------------------
+
+INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`, `updated_at`) VALUES ('price_list_tier_policy', 'tier', 0, 0, NOW(), NOW());
+
+INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`)
+SELECT `config`.`id`, 'en_US', 'How a quantity tier of a price list meets the promotion and the discounts: lowest (the lowest price wins), tier (the tier is final) or compose (the tier applies on top of them)', NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'price_list_tier_policy'
+UNION ALL
+SELECT `config`.`id`, 'fr_FR', 'Comment un palier de quantité d''une liste de prix se combine avec la promotion et les remises : lowest (le prix le plus bas gagne), tier (le palier prime) ou compose (le palier s''y ajoute)', NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'price_list_tier_policy';
+
 SET FOREIGN_KEY_CHECKS = 1;

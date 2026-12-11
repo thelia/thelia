@@ -49,7 +49,7 @@ final readonly class CatalogActivity
         public bool $hasCatalogRestrictions = false,
         /** The shop shows its prices to identified customers only or on request, or a product states a mode of its own other than visible. */
         public bool $hasNonVisiblePriceDisplay = false,
-        /** A price list that is turned on is assigned to the default customer group, the group of every visitor. */
+        /** A price list that is turned on is assigned to the default customer group, the group of every visitor, or is open to everyone. */
         public bool $hasDefaultGroupPriceLists = false,
         /** A catalog restriction is assigned to the default customer group, the group of every visitor. */
         public bool $hasDefaultGroupCatalogRestrictions = false,

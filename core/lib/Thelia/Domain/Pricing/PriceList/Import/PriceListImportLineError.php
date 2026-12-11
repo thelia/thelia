@@ -34,6 +34,9 @@ final readonly class PriceListImportLineError
     public const string NO_AMOUNT = 'no_amount';
     public const string INVALID_PRICE = 'invalid_price';
     public const string INVALID_DISCOUNT_PERCENT = 'invalid_discount_percent';
+    public const string UNKNOWN_PRODUCT_REFERENCE = 'unknown_product_reference';
+    public const string PRODUCT_WITHOUT_SALE_ELEMENT = 'product_without_sale_element';
+    public const string PRODUCT_AND_SALE_ELEMENT = 'product_and_sale_element';
     public const string DUPLICATE_IN_FILE = 'duplicate_in_file';
 
     public function __construct(

@@ -18,9 +18,11 @@ use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Propel;
 use Thelia\Config\DatabaseConfiguration;
+use Thelia\Domain\Pricing\PriceList\PriceListLineRules;
 use Thelia\Model\PriceList;
 use Thelia\Model\PriceListItem;
 use Thelia\Model\PriceListItemQuery;
+use Thelia\Model\ProductQuery;
 use Thelia\Model\ProductSaleElementsQuery;
 
 /**
@@ -28,18 +30,18 @@ use Thelia\Model\ProductSaleElementsQuery;
  * writes nothing, apply() does it.
  *
  * A line is identified by (price list, sale element, minimum quantity): it is updated when it
- * exists and created otherwise. A line in error is not written, the others are; the report says
+ * exists and created otherwise. A line of the file that names a product (product_ref) stands for
+ * every sale element of the product, each with the same rule. A line in error is not written, the others are; the report says
  * which and why, with the line number of the file. The writes go by batches of BATCH_SIZE lines,
  * each in its own transaction: a failure of the database rolls back the batch it hit, the earlier
- * ones stay, and the exception says so.
+ * ones stay, and the exception says so. A batch counts lines of the file, never the sale elements they stand for:
+ * a line that names a product is written whole, in one transaction.
  */
 final readonly class PriceListLineImport
 {
     public const int BATCH_SIZE = 500;
 
-    private const string DECIMAL_PATTERN = '/^(\d{1,10})(?:\.(\d{1,6}))?$/';
-
-    public function __construct(private PriceListCsvReader $reader)
+    public function __construct(private PriceListCsvReader $reader, private PriceListLineRules $rules)
     {
     }
 
@@ -139,34 +141,43 @@ final readonly class PriceListLineImport
     private function plan(PriceList $priceList, array $rows, array &$seen, int &$errorCount, array &$errors): array
     {
         $saleElementIdsByReference = $this->saleElementIdsByReference($rows);
+        $saleElementIdsByProduct = $this->saleElementIdsByProductReference($rows);
         $knownIds = $this->knownSaleElementIds($rows);
         /** @var list<array{line: int, saleElementId: int, minimumQuantity: int, price: ?string, discountPercent: ?string}> $valid */
         $valid = [];
 
         foreach ($rows as $row) {
             $failure = $row->error;
-            $saleElementId = null;
+            $saleElementIds = [];
             $minimumQuantity = 1;
             $price = null;
             $discountPercent = null;
 
             if (null === $failure) {
-                $failure = $this->saleElementFailure($row, $saleElementIdsByReference, $knownIds, $saleElementId)
+                $failure = $this->targetFailure($row, $saleElementIdsByReference, $saleElementIdsByProduct, $knownIds, $saleElementIds)
                     ?? $this->quantityFailure($row, $minimumQuantity)
                     ?? $this->amountFailure($row, $price, $discountPercent);
             }
 
-            if (null === $failure && null !== $saleElementId) {
-                $key = $saleElementId.':'.$minimumQuantity;
+            if (null === $failure && [] !== $saleElementIds) {
+                foreach ($saleElementIds as $saleElementId) {
+                    $firstLine = $seen[$saleElementId.':'.$minimumQuantity] ?? null;
 
-                if (isset($seen[$key])) {
-                    $failure = new PriceListImportLineError($row->line, PriceListImportLineError::DUPLICATE_IN_FILE, (string) $seen[$key]);
-                } else {
-                    $seen[$key] = $row->line;
+                    if (null !== $firstLine) {
+                        $failure = new PriceListImportLineError($row->line, PriceListImportLineError::DUPLICATE_IN_FILE, (string) $firstLine);
+
+                        break;
+                    }
+                }
+
+                if (null === $failure) {
+                    foreach ($saleElementIds as $saleElementId) {
+                        $seen[$saleElementId.':'.$minimumQuantity] = $row->line;
+                    }
                 }
             }
 
-            if (null !== $failure || null === $saleElementId) {
+            if (null !== $failure || [] === $saleElementIds) {
                 ++$errorCount;
 
                 if (\count($errors) < PriceListImportReport::MAX_REPORTED_ERRORS) {
@@ -176,7 +187,9 @@ final readonly class PriceListLineImport
                 continue;
             }
 
-            $valid[] = ['line' => $row->line, 'saleElementId' => $saleElementId, 'minimumQuantity' => $minimumQuantity, 'price' => $price, 'discountPercent' => $discountPercent];
+            foreach ($saleElementIds as $saleElementId) {
+                $valid[] = ['line' => $row->line, 'saleElementId' => $saleElementId, 'minimumQuantity' => $minimumQuantity, 'price' => $price, 'discountPercent' => $discountPercent];
+            }
         }
 
         $existing = $this->existingItems($priceList, array_column($valid, 'saleElementId'));
@@ -239,6 +252,44 @@ final readonly class PriceListLineImport
     /**
      * @param list<PriceListCsvRow> $rows
      *
+     * @return array<string, list<int>> lower-cased product reference => ids of its sale elements (empty when it has none)
+     */
+    private function saleElementIdsByProductReference(array $rows): array
+    {
+        $references = array_values(array_unique(array_filter(array_map(static fn (PriceListCsvRow $row): ?string => $row->productReference, $rows))));
+
+        if ([] === $references) {
+            return [];
+        }
+
+        $productReferences = [];
+
+        /** @var list<array{Id: int|string, Ref: string}> $products */
+        $products = ProductQuery::create()->filterByRef($references, Criteria::IN)->select(['Id', 'Ref'])->find()->toArray();
+
+        foreach ($products as $product) {
+            $productReferences[(int) $product['Id']] = mb_strtolower($product['Ref']);
+        }
+
+        $found = array_fill_keys(array_values($productReferences), []);
+
+        if ([] === $productReferences) {
+            return $found;
+        }
+
+        /** @var list<array{Id: int|string, ProductId: int|string}> $saleElements */
+        $saleElements = ProductSaleElementsQuery::create()->filterByProductId(array_keys($productReferences), Criteria::IN)->orderById()->select(['Id', 'ProductId'])->find()->toArray();
+
+        foreach ($saleElements as $saleElement) {
+            $found[$productReferences[(int) $saleElement['ProductId']]][] = (int) $saleElement['Id'];
+        }
+
+        return $found;
+    }
+
+    /**
+     * @param list<PriceListCsvRow> $rows
+     *
      * @return array<int, true>
      */
     private function knownSaleElementIds(array $rows): array
@@ -282,6 +333,47 @@ final readonly class PriceListLineImport
         }
 
         return $items;
+    }
+
+    /**
+     * The sale elements a line stands for: the one it names (pse_ref, pse_id), or every one of the
+     * product it names (product_ref, which excludes the two others).
+     *
+     * @param array<string, list<int>> $saleElementIdsByReference
+     * @param array<string, list<int>> $saleElementIdsByProduct
+     * @param array<int, true>         $knownIds
+     * @param list<int>                $saleElementIds
+     */
+    private function targetFailure(PriceListCsvRow $row, array $saleElementIdsByReference, array $saleElementIdsByProduct, array $knownIds, array &$saleElementIds): ?PriceListImportLineError
+    {
+        if (null !== $row->productReference) {
+            if (null !== $row->saleElementReference || null !== $row->saleElementId) {
+                return new PriceListImportLineError($row->line, PriceListImportLineError::PRODUCT_AND_SALE_ELEMENT);
+            }
+
+            $matches = $saleElementIdsByProduct[mb_strtolower($row->productReference)] ?? null;
+
+            if (null === $matches) {
+                return new PriceListImportLineError($row->line, PriceListImportLineError::UNKNOWN_PRODUCT_REFERENCE, $this->printable($row->productReference));
+            }
+
+            if ([] === $matches) {
+                return new PriceListImportLineError($row->line, PriceListImportLineError::PRODUCT_WITHOUT_SALE_ELEMENT, $this->printable($row->productReference));
+            }
+
+            $saleElementIds = $matches;
+
+            return null;
+        }
+
+        $saleElementId = null;
+        $failure = $this->saleElementFailure($row, $saleElementIdsByReference, $knownIds, $saleElementId);
+
+        if (null === $failure && null !== $saleElementId) {
+            $saleElementIds = [$saleElementId];
+        }
+
+        return $failure;
     }
 
     /**
@@ -346,7 +438,7 @@ final readonly class PriceListLineImport
             return null;
         }
 
-        if (1 !== preg_match('/^\d{1,9}$/', $row->minimumQuantity) || (int) $row->minimumQuantity < 1) {
+        if (!$this->rules->isMinimumQuantity($row->minimumQuantity)) {
             return new PriceListImportLineError($row->line, PriceListImportLineError::INVALID_MINIMUM_QUANTITY, $this->printable($row->minimumQuantity));
         }
 
@@ -366,33 +458,18 @@ final readonly class PriceListLineImport
         }
 
         if (null !== $row->price) {
-            $price = $this->decimal($row->price);
+            $price = $this->rules->decimal($row->price);
 
             return null === $price ? new PriceListImportLineError($row->line, PriceListImportLineError::INVALID_PRICE, $this->printable($row->price)) : null;
         }
 
-        $discountPercent = $this->decimal((string) $row->discountPercent);
+        $discountPercent = $this->rules->discount((string) $row->discountPercent);
 
-        if (null === $discountPercent || (float) $discountPercent <= 0.0 || (float) $discountPercent > 100.0) {
-            $discountPercent = null;
-
+        if (null === $discountPercent) {
             return new PriceListImportLineError($row->line, PriceListImportLineError::INVALID_DISCOUNT_PERCENT, $this->printable((string) $row->discountPercent));
         }
 
         return null;
-    }
-
-    /**
-     * A non-negative decimal, a comma or a point as separator, at most 6 decimals, rewritten with
-     * exactly 6 ('9.5' => '9.500000'); null for anything else, signs and exponents included.
-     */
-    private function decimal(string $value): ?string
-    {
-        if (1 !== preg_match(self::DECIMAL_PATTERN, str_replace(',', '.', $value), $parts)) {
-            return null;
-        }
-
-        return $parts[1].'.'.str_pad($parts[2] ?? '', 6, '0');
     }
 
     private function printable(string $value): string
