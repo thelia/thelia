@@ -748,6 +748,30 @@ final class ProductSaleElementActionTest extends ActionIntegrationTestCase
         }
     }
 
+    /**
+     * A stock below zero is what the original owes its buyers (sold beyond its stock, or sold
+     * and ordered from its supplier): the clone has sold nothing, so it starts at zero instead
+     * of ordering at its first sale what the original lacks.
+     */
+    public function testACloneTakesTheStockOfTheOriginalButNeverItsDebt(): void
+    {
+        foreach ([[-3.0, 0.0], [4.0, 4.0]] as [$originalStock, $expectedStock]) {
+            $product = $this->factory->product($this->factory->category(), $this->factory->taxRule(), $this->factory->currency());
+            $product->setLocale('en_US')->setTitle('Cloneable product')->save();
+            $pse = ProductSaleElementsQuery::create()->filterByProductId($product->getId())->findOne();
+            self::assertNotNull($pse);
+            $pse->setQuantity($originalStock)->setOutOfStockPolicy(OutOfStockPolicy::OrderFromSupplier->value)->save();
+
+            $event = new ProductCloneEvent($product->getRef().'-CLONE', 'en_US', $product);
+            $this->dispatch($event, TheliaEvents::PRODUCT_CLONE);
+
+            $clonedPse = ProductSaleElementsQuery::create()->filterByProductId($event->getClonedProduct()?->getId())->findOne();
+            self::assertNotNull($clonedPse);
+            self::assertSame($expectedStock, (float) $clonedPse->getQuantity(), 'Stock of the original: '.$originalStock);
+            self::assertSame($originalStock, (float) ProductSaleElementsQuery::create()->findPk($pse->getId())?->getQuantity(), 'The original keeps its own stock.');
+        }
+    }
+
     public function testCloneCarriesTheVirtualDocumentOfEachSaleElement(): void
     {
         $currency = $this->factory->currency();
