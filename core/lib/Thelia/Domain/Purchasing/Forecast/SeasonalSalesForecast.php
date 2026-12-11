@@ -107,7 +107,8 @@ final readonly class SeasonalSalesForecast implements SalesForecastInterface
     }
 
     /**
-     * 366 when a 29th of February lies in the 365 days that end today, 365 otherwise. A year is
+     * 366 when a 29th of February lies between the day 365 days ago and today, both included,
+     * 365 otherwise: the year before then starts on the same day of the calendar. A year is
      * counted in days, never by the calendar: a day back from the 29th of February does not exist.
      */
     public static function daysInTheYearBefore(\DateTimeImmutable $today): int
@@ -122,7 +123,7 @@ final readonly class SeasonalSalesForecast implements SalesForecastInterface
 
             $leapDay = $today->setDate($year, 2, 29);
 
-            if ($leapDay > $earliest && $leapDay <= $today) {
+            if ($leapDay >= $earliest && $leapDay <= $today) {
                 return 366;
             }
         }
