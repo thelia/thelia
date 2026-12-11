@@ -10244,6 +10244,166 @@
             "explode": false
         }
     ],
+    "/api/admin/supplier_orders": [
+        {
+            "name": "id",
+            "in": "query",
+            "required": false,
+            "schema": {
+                "type": "integer"
+            },
+            "style": "form",
+            "explode": false
+        },
+        {
+            "name": "id[]",
+            "in": "query",
+            "required": false,
+            "schema": {
+                "items": {
+                    "type": "integer"
+                },
+                "type": "array"
+            },
+            "style": "form",
+            "explode": true
+        },
+        {
+            "name": "itemsPerPage",
+            "in": "query",
+            "required": false,
+            "schema": {
+                "default": 30,
+                "maximum": 100,
+                "minimum": 0,
+                "type": "integer"
+            },
+            "style": "form",
+            "explode": true
+        },
+        {
+            "name": "order[createdAt]",
+            "in": "query",
+            "required": false,
+            "schema": {
+                "enum": [
+                    "asc",
+                    "desc"
+                ],
+                "type": "string"
+            },
+            "style": "form",
+            "explode": false
+        },
+        {
+            "name": "order[expectedOn]",
+            "in": "query",
+            "required": false,
+            "schema": {
+                "enum": [
+                    "asc",
+                    "desc"
+                ],
+                "type": "string"
+            },
+            "style": "form",
+            "explode": false
+        },
+        {
+            "name": "order[id]",
+            "in": "query",
+            "required": false,
+            "schema": {
+                "enum": [
+                    "asc",
+                    "desc"
+                ],
+                "type": "string"
+            },
+            "style": "form",
+            "explode": false
+        },
+        {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+                "default": 1,
+                "type": "integer"
+            },
+            "style": "form",
+            "explode": true
+        },
+        {
+            "name": "ref",
+            "in": "query",
+            "required": false,
+            "schema": {
+                "type": "string"
+            },
+            "style": "form",
+            "explode": false
+        },
+        {
+            "name": "ref[]",
+            "in": "query",
+            "required": false,
+            "schema": {
+                "items": {
+                    "type": "string"
+                },
+                "type": "array"
+            },
+            "style": "form",
+            "explode": true
+        },
+        {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+                "type": "string"
+            },
+            "style": "form",
+            "explode": false
+        },
+        {
+            "name": "state[]",
+            "in": "query",
+            "required": false,
+            "schema": {
+                "items": {
+                    "type": "string"
+                },
+                "type": "array"
+            },
+            "style": "form",
+            "explode": true
+        },
+        {
+            "name": "supplierId",
+            "in": "query",
+            "required": false,
+            "schema": {
+                "type": "integer"
+            },
+            "style": "form",
+            "explode": false
+        },
+        {
+            "name": "supplierId[]",
+            "in": "query",
+            "required": false,
+            "schema": {
+                "items": {
+                    "type": "integer"
+                },
+                "type": "array"
+            },
+            "style": "form",
+            "explode": true
+        }
+    ],
     "/api/admin/suppliers": [
         {
             "name": "active",

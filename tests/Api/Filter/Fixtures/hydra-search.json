@@ -4087,6 +4087,69 @@
             ]
         }
     },
+    "/api/admin/supplier_orders": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[createdAt]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "order[expectedOn]",
+                    "property": "expectedOn",
+                    "required": false
+                },
+                {
+                    "variable": "order[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "ref",
+                    "property": "ref",
+                    "required": false
+                },
+                {
+                    "variable": "ref[]",
+                    "property": "ref",
+                    "required": false
+                },
+                {
+                    "variable": "state",
+                    "property": "state",
+                    "required": false
+                },
+                {
+                    "variable": "state[]",
+                    "property": "state",
+                    "required": false
+                },
+                {
+                    "variable": "supplierId",
+                    "property": "supplierId",
+                    "required": false
+                },
+                {
+                    "variable": "supplierId[]",
+                    "property": "supplierId",
+                    "required": false
+                }
+            ]
+        }
+    },
     "/api/admin/suppliers": {
         "status": 200,
         "search": {
