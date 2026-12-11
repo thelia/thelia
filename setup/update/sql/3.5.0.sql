@@ -2201,13 +2201,13 @@ INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`,
 SET @sales_forecast_mode_config_id := (SELECT `id` FROM `config` WHERE `name` = 'sales_forecast_mode');
 
 INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`) VALUES
-    (@sales_forecast_mode_config_id, 'cs_CZ', 'Způsob prognózy prodejů pro doplnění: simple (průměr posledních dní) nebo seasonal (stejné období loni, upravené o vývoj); simple, pokud je neplatný', NULL, NULL, NULL),
-    (@sales_forecast_mode_config_id, 'de_DE', 'Methode der Verkaufsprognose für die Nachbestellung: simple (Durchschnitt der letzten Tage) oder seasonal (gleicher Zeitraum im Vorjahr, um den Trend korrigiert); simple, wenn ungültig', NULL, NULL, NULL),
-    (@sales_forecast_mode_config_id, 'en_US', 'How the replenishment forecasts the sales: simple (the average of the last days) or seasonal (the same period a year earlier, scaled by the trend); simple when invalid', NULL, NULL, NULL),
-    (@sales_forecast_mode_config_id, 'es_ES', 'Método de previsión de ventas del reaprovisionamiento: simple (media de los últimos días) o seasonal (mismo periodo del año anterior, corregido por la tendencia); simple si no es válido', NULL, NULL, NULL),
-    (@sales_forecast_mode_config_id, 'fr_FR', 'Méthode de prévision des ventes du réapprovisionnement : simple (moyenne des derniers jours) ou seasonal (même période l''an dernier, corrigée de l''évolution) ; simple si invalide', NULL, NULL, NULL),
-    (@sales_forecast_mode_config_id, 'it_IT', 'Metodo di previsione delle vendite del riassortimento: simple (media degli ultimi giorni) o seasonal (stesso periodo dell''anno precedente, corretto dalla tendenza); simple se non valido', NULL, NULL, NULL),
-    (@sales_forecast_mode_config_id, 'nl_NL', 'Methode van de verkoopprognose voor aanvulling: simple (gemiddelde van de laatste dagen) of seasonal (dezelfde periode vorig jaar, gecorrigeerd met de trend); simple indien ongeldig', NULL, NULL, NULL),
-    (@sales_forecast_mode_config_id, 'ru_RU', 'Метод прогноза продаж для пополнения: simple (среднее за последние дни) или seasonal (тот же период прошлого года с поправкой на динамику); simple, если значение недопустимо', NULL, NULL, NULL);
+    (@sales_forecast_mode_config_id, 'cs_CZ', 'Způsob prognózy prodejů pro doplnění: simple (průměr posledních dní) nebo seasonal (stejné období loni, upravené o vývoj), simple, pokud je neplatný', NULL, NULL, NULL),
+    (@sales_forecast_mode_config_id, 'de_DE', 'Methode der Verkaufsprognose für die Nachbestellung: simple (Durchschnitt der letzten Tage) oder seasonal (gleicher Zeitraum im Vorjahr, um den Trend korrigiert), simple, wenn ungültig', NULL, NULL, NULL),
+    (@sales_forecast_mode_config_id, 'en_US', 'How the replenishment forecasts the sales: simple (the average of the last days) or seasonal (the same period a year earlier, scaled by the trend), simple when invalid', NULL, NULL, NULL),
+    (@sales_forecast_mode_config_id, 'es_ES', 'Método de previsión de ventas del reaprovisionamiento: simple (media de los últimos días) o seasonal (mismo periodo del año anterior, corregido por la tendencia), simple si no es válido', NULL, NULL, NULL),
+    (@sales_forecast_mode_config_id, 'fr_FR', 'Méthode de prévision des ventes du réapprovisionnement : simple (moyenne des derniers jours) ou seasonal (même période l''an dernier, corrigée de l''évolution), simple si invalide', NULL, NULL, NULL),
+    (@sales_forecast_mode_config_id, 'it_IT', 'Metodo di previsione delle vendite del riassortimento: simple (media degli ultimi giorni) o seasonal (stesso periodo dell''anno precedente, corretto dalla tendenza), simple se non valido', NULL, NULL, NULL),
+    (@sales_forecast_mode_config_id, 'nl_NL', 'Methode van de verkoopprognose voor aanvulling: simple (gemiddelde van de laatste dagen) of seasonal (dezelfde periode vorig jaar, gecorrigeerd met de trend), simple indien ongeldig', NULL, NULL, NULL),
+    (@sales_forecast_mode_config_id, 'ru_RU', 'Метод прогноза продаж для пополнения: simple (среднее за последние дни) или seasonal (тот же период прошлого года с поправкой на динамику), simple, если значение недопустимо', NULL, NULL, NULL);
 
 SET FOREIGN_KEY_CHECKS = 1;
