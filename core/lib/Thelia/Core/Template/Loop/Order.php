@@ -25,6 +25,7 @@ use Thelia\Core\Template\Element\SearchLoopInterface;
 use Thelia\Core\Template\Loop\Argument\Argument;
 use Thelia\Core\Template\Loop\Argument\ArgumentCollection;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorResolverTrait;
+use Thelia\Model\AdminQuery;
 use Thelia\Model\CustomerGroupQuery;
 use Thelia\Model\CustomerQuery;
 use Thelia\Model\Map\CustomerTableMap;
@@ -351,11 +352,42 @@ class Order extends BaseLoop implements SearchLoopInterface, PropelSearchLoopInt
     }
 
     /**
+     * The names of the administrators who placed the orders of the page on behalf of their
+     * customers, in one query. An administrator deleted since has no name.
+     *
+     * @return array<int, string> the first and last name by administrator id
+     */
+    private function placedByNamesOf(LoopResult $loopResult): array
+    {
+        $adminIds = [];
+
+        /** @var \Thelia\Model\Order $order */
+        foreach ($loopResult->getResultDataCollection() as $order) {
+            if (null !== $order->getPlacedByAdminId()) {
+                $adminIds[$order->getPlacedByAdminId()] = $order->getPlacedByAdminId();
+            }
+        }
+
+        if ([] === $adminIds) {
+            return [];
+        }
+
+        $names = [];
+
+        foreach (AdminQuery::create()->filterById($adminIds, Criteria::IN)->find() as $admin) {
+            $names[$admin->getId()] = trim($admin->getFirstname().' '.$admin->getLastname());
+        }
+
+        return $names;
+    }
+
+    /**
      * @throws PropelException
      */
     public function parseResults(LoopResult $loopResult): LoopResult
     {
         $customerGroupCodes = $this->customerGroupCodesOf($loopResult);
+        $placedByNames = $this->placedByNamesOf($loopResult);
 
         /** @var \Thelia\Model\Order $order */
         foreach ($loopResult->getResultDataCollection() as $order) {
@@ -410,6 +442,9 @@ class Order extends BaseLoop implements SearchLoopInterface, PropelSearchLoopInt
                 ->set('CUSTOMER_GROUP_CODE', $customerGroupCodes[$order->getCustomerGroupId()] ?? null)
                 ->set('CUSTOMER_GROUP_DISCOUNT_RATE', (float) $order->getCustomerGroupDiscountRate())
                 ->set('CUSTOMER_GROUP_DISPLAY_TAXED_PRICE', (bool) $order->getCustomerGroupDisplayTaxedPrice())
+                // The administrator who placed the order on behalf of the customer, none when the customer placed it.
+                ->set('PLACED_BY_ADMIN_ID', $order->getPlacedByAdminId())
+                ->set('PLACED_BY_ADMIN_NAME', $placedByNames[$order->getPlacedByAdminId() ?? 0] ?? null)
                 ->set('TOTAL_ITEMS_TAX', $itemsTax)
                 ->set('TOTAL_ITEMS_AMOUNT', $itemsAmount - $itemsTax)
                 ->set('TOTAL_TAXED_ITEMS_AMOUNT', $itemsAmount)

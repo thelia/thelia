@@ -135,7 +135,9 @@ The order keeps the administrator in `order.placed_by_admin_id` (no foreign key:
 survives the administrator). It is set from the session that places the order, never from
 the request. The order is counted on the impersonation's log line, and the customer
 receives the `order_placed_by_sales_rep` e-mail (variables `order_id`, `order_ref`,
-`sales_rep_name`) unless `impersonation_notify_customer` is `0`.
+`sales_rep_name`) unless `impersonation_notify_customer` is `0`. The `order` loop publishes
+`PLACED_BY_ADMIN_ID` and `PLACED_BY_ADMIN_NAME` (empty when the customer placed the order or
+the administrator was deleted); the default PDF theme prints the name on the invoice.
 
 ### What a theme shows
 
