@@ -1,0 +1,471 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * This file is part of the Thelia package.
+ * http://www.thelia.net
+ *
+ * (c) OpenStudio <info@thelia.net>
+ *
+ * For the full copyright and license information, please view the LICENSE
+ * file that was distributed with this source code.
+ */
+
+namespace Thelia\Domain\Purchasing\SupplierOrder;
+
+use Propel\Runtime\ActiveQuery\Criteria;
+use Propel\Runtime\Connection\ConnectionInterface;
+use Propel\Runtime\Propel;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Thelia\Core\Event\ProductSaleElement\StockLevelChange;
+use Thelia\Domain\Catalog\Stock\StockLevelAnnouncer;
+use Thelia\Domain\Pricing\CurrencyConverter;
+use Thelia\Domain\Purchasing\Enum\SupplierOrderState;
+use Thelia\Domain\Purchasing\Event\SupplierOrderEvent;
+use Thelia\Domain\Purchasing\Event\SupplierOrderReceivedEvent;
+use Thelia\Domain\Purchasing\Event\SupplierOrderReceptionCancelledEvent;
+use Thelia\Domain\Purchasing\Event\SupplierOrderStateChangedEvent;
+use Thelia\Domain\Purchasing\SupplierOrder\Exception\SupplierOrderRefusedException;
+use Thelia\Model\Currency;
+use Thelia\Model\CurrencyQuery;
+use Thelia\Model\Map\ProductSaleElementsTableMap;
+use Thelia\Model\Map\SupplierOrderTableMap;
+use Thelia\Model\SupplierOrder;
+use Thelia\Model\SupplierOrderLine;
+use Thelia\Model\SupplierOrderLineQuery;
+use Thelia\Model\SupplierOrderQuery;
+use Thelia\Model\SupplierOrderReception;
+use Thelia\Model\SupplierOrderReceptionLineQuery;
+use Thelia\Model\SupplierOrderReceptionQuery;
+
+/**
+ * Brings the goods of a supplier order into stock, and takes the last reception back out.
+ *
+ * Each reception runs in one transaction that holds the order (SELECT … FOR UPDATE): two
+ * receptions of the same order run one after the other, the second reading what the first left.
+ * The stock is raised in SQL (`quantity = quantity + q`), never rounded, and the change is told
+ * through StockLevelAnnouncer, which waits for the transaction of a caller to end. A reception is
+ * dated and signed; its cancellation is an inverse write, also dated and signed.
+ */
+final readonly class SupplierOrderReceiver
+{
+    private const string PURCHASE_PRICE_COLUMN = 'purchase_price';
+
+    /**
+     * @param bool|null $purchasePriceColumn whether product_sale_elements has a purchase price;
+     *                                       null reads it from the Propel table map
+     */
+    public function __construct(
+        private StockLevelAnnouncer $stockLevelAnnouncer,
+        private RestockDateUpdater $restockDateUpdater,
+        private CurrencyConverter $currencyConverter,
+        private EventDispatcherInterface $dispatcher,
+        private ?bool $purchasePriceColumn = null,
+    ) {
+    }
+
+    /**
+     * @param array<int, float|int|string> $quantitiesByLineId  what arrived, by supplier order line id; more than
+     *                                                          expected is a surplus, accepted
+     * @param bool                         $updatePurchasePrice the purchase price of each sale element takes the
+     *                                                          price of its line, at today's rate of the shop
+     */
+    public function receive(int $id, array $quantitiesByLineId, ?int $adminId, bool $updatePurchasePrice = true): SupplierOrderReception
+    {
+        $quantities = [];
+
+        foreach ($quantitiesByLineId as $lineId => $quantity) {
+            $quantity = (float) $quantity;
+
+            if (!is_finite($quantity) || $quantity < 0) {
+                throw SupplierOrderRefusedException::invalidQuantity($quantity);
+            }
+
+            if ($quantity > ExpectedQuantityReader::NOTHING) {
+                $quantities[(int) $lineId] = $quantity;
+            }
+        }
+
+        return $this->receiveLines($id, static fn (): array => $quantities, $adminId, $updatePurchasePrice);
+    }
+
+    /** Everything each line still expects, received at once. */
+    public function receiveAll(int $id, ?int $adminId, bool $updatePurchasePrice = true): SupplierOrderReception
+    {
+        return $this->receiveLines(
+            $id,
+            static function (array $lines): array {
+                $quantities = [];
+
+                /** @var SupplierOrderLine $line */
+                foreach ($lines as $lineId => $line) {
+                    $stillExpected = ReceptionProgress::stillExpected($line);
+
+                    // A line whose sale element was deleted cannot come into stock: it is closed with the order.
+                    if (null !== $line->getProductSaleElementsId() && $stillExpected > ExpectedQuantityReader::NOTHING) {
+                        $quantities[$lineId] = $stillExpected;
+                    }
+                }
+
+                return $quantities;
+            },
+            $adminId,
+            $updatePurchasePrice,
+        );
+    }
+
+    /**
+     * Takes the last reception that stands back out of stock, even when the stock was sold since
+     * and goes below zero, and puts the order back where it was.
+     */
+    public function cancelLastReception(int $id, ?int $adminId): SupplierOrderReception
+    {
+        $connection = Propel::getWriteConnection(SupplierOrderTableMap::DATABASE_NAME);
+        $connection->beginTransaction();
+
+        try {
+            $order = $this->lockOrder($id, $connection);
+            $state = SupplierOrderState::from((string) $order->getState());
+
+            if (!\in_array($state, [SupplierOrderState::PartiallyReceived, SupplierOrderState::Received], true)) {
+                throw SupplierOrderRefusedException::noReception($id);
+            }
+
+            $reception = SupplierOrderReceptionQuery::create()
+                ->filterBySupplierOrderId($id)
+                ->filterByCancelledAt(null, Criteria::ISNULL)
+                ->orderById(Criteria::DESC)
+                ->findOne($connection) ?? throw SupplierOrderRefusedException::noReception($id);
+
+            $lines = $this->linesOf($id, $connection);
+            $byLine = [];
+
+            foreach (SupplierOrderReceptionLineQuery::create()->filterBySupplierOrderReceptionId($reception->getId())->find($connection) as $receptionLine) {
+                $byLine[(int) $receptionLine->getSupplierOrderLineId()] = ($byLine[(int) $receptionLine->getSupplierOrderLineId()] ?? 0.0) + (float) $receptionLine->getQuantity();
+            }
+
+            $byLine = array_map(static fn (float $quantity): float => -$quantity, $byLine);
+            $changes = $this->moveStock($lines, $byLine, $connection);
+            self::addToReceived($byLine, $connection);
+
+            $reception
+                ->setCancelledAt(new \DateTime())
+                ->setCancelledByAdminId($adminId)
+                ->save($connection);
+
+            $events = $this->settleState($order, $id, $connection);
+            $order->save($connection);
+            $this->restockDateUpdater->refresh(self::saleElementsOf($lines), $connection);
+            $connection->commit();
+        } catch (\Throwable $exception) {
+            $connection->rollBack();
+
+            throw $exception;
+        }
+
+        $this->stockLevelAnnouncer->announceChanges($changes);
+
+        foreach ([new SupplierOrderReceptionCancelledEvent($order, $reception), ...$events] as $event) {
+            $this->dispatcher->dispatch($event);
+        }
+
+        return $reception;
+    }
+
+    /**
+     * @param callable(array<int, SupplierOrderLine>): array<int, float> $quantitiesOf what to receive, read from the
+     *                                                                                 lines once the order is held
+     */
+    private function receiveLines(int $id, callable $quantitiesOf, ?int $adminId, bool $updatePurchasePrice): SupplierOrderReception
+    {
+        $connection = Propel::getWriteConnection(SupplierOrderTableMap::DATABASE_NAME);
+        $connection->beginTransaction();
+
+        try {
+            $order = $this->lockOrder($id, $connection);
+            $state = SupplierOrderState::from((string) $order->getState());
+
+            if (!$state->isAwaitingGoods()) {
+                throw SupplierOrderRefusedException::notEditable($state);
+            }
+
+            $lines = $this->linesOf($id, $connection);
+            $quantities = $quantitiesOf($lines);
+
+            foreach (array_keys($quantities) as $lineId) {
+                $line = $lines[$lineId] ?? throw SupplierOrderRefusedException::lineNotFound($lineId);
+
+                if (null === $line->getProductSaleElementsId()) {
+                    throw SupplierOrderRefusedException::saleElementDeleted($lineId);
+                }
+            }
+
+            if ([] === $quantities) {
+                throw SupplierOrderRefusedException::nothingToReceive($id);
+            }
+
+            $reception = new SupplierOrderReception();
+            $reception
+                ->setSupplierOrderId($id)
+                ->setAdminId($adminId)
+                ->setReceivedAt(new \DateTime())
+                ->save($connection);
+
+            $changes = $this->moveStock($lines, $quantities, $connection);
+            self::addToReceived($quantities, $connection);
+            self::recordReceptionLines((int) $reception->getId(), $quantities, $connection);
+
+            if ($updatePurchasePrice) {
+                $this->updatePurchasePrices($order, $lines, $quantities, $connection);
+            }
+
+            $events = $this->settleState($order, $id, $connection);
+            $order->save($connection);
+            $this->restockDateUpdater->refresh(self::saleElementsOf($lines), $connection);
+            $connection->commit();
+        } catch (\Throwable $exception) {
+            $connection->rollBack();
+
+            throw $exception;
+        }
+
+        // Out of the transaction: told now, or when the transaction of a caller is over.
+        $this->stockLevelAnnouncer->announceChanges($changes);
+
+        foreach ([new SupplierOrderReceivedEvent($order, $reception), ...$events] as $event) {
+            $this->dispatcher->dispatch($event);
+        }
+
+        return $reception;
+    }
+
+    /**
+     * Raises (or lowers) the stock of the sale elements of the lines, in one statement.
+     *
+     * @param array<int, SupplierOrderLine> $lines
+     * @param array<int, float>             $quantitiesByLineId
+     *
+     * @return list<StockLevelChange>
+     */
+    private function moveStock(array $lines, array $quantitiesByLineId, ConnectionInterface $connection): array
+    {
+        $bySaleElements = [];
+
+        foreach ($quantitiesByLineId as $lineId => $quantity) {
+            $saleElementsId = ($lines[$lineId] ?? null)?->getProductSaleElementsId();
+
+            if (null !== $saleElementsId) {
+                $bySaleElements[(int) $saleElementsId] = ($bySaleElements[(int) $saleElementsId] ?? 0.0) + $quantity;
+            }
+        }
+
+        if ([] === $bySaleElements) {
+            return [];
+        }
+
+        $ids = implode(', ', array_keys($bySaleElements));
+        $before = [];
+
+        // Held until the commit: the stock read here is the one the change is told from.
+        foreach ($connection->query(\sprintf('SELECT `id`, `quantity` FROM `%s` WHERE `id` IN (%s) FOR UPDATE', ProductSaleElementsTableMap::TABLE_NAME, $ids))->fetchAll(\PDO::FETCH_NUM) as [$saleElementsId, $quantity]) {
+            $before[(int) $saleElementsId] = (float) $quantity;
+        }
+
+        [$case, $parameters] = self::caseOf($bySaleElements);
+        $statement = $connection->prepare(\sprintf(
+            'UPDATE `%s` SET `quantity` = `quantity` + (CASE `id` %s END), `updated_at` = NOW() WHERE `id` IN (%s)',
+            ProductSaleElementsTableMap::TABLE_NAME,
+            $case,
+            $ids,
+        ));
+        $statement->execute($parameters);
+
+        $after = [];
+
+        foreach ($connection->query(\sprintf('SELECT `id`, `quantity` FROM `%s` WHERE `id` IN (%s)', ProductSaleElementsTableMap::TABLE_NAME, $ids))->fetchAll(\PDO::FETCH_NUM) as [$saleElementsId, $quantity]) {
+            $after[(int) $saleElementsId] = (float) $quantity;
+        }
+
+        $changes = [];
+
+        foreach ($before as $saleElementsId => $quantity) {
+            $changes[] = new StockLevelChange($saleElementsId, $quantity, $after[$saleElementsId] ?? $quantity);
+        }
+
+        return $changes;
+    }
+
+    /**
+     * @param array<int, float> $quantitiesByLineId
+     */
+    private static function addToReceived(array $quantitiesByLineId, ConnectionInterface $connection): void
+    {
+        [$case, $parameters] = self::caseOf($quantitiesByLineId);
+        $statement = $connection->prepare(\sprintf(
+            'UPDATE `supplier_order_line` SET `received_quantity` = `received_quantity` + (CASE `id` %s END), `updated_at` = NOW() WHERE `id` IN (%s)',
+            $case,
+            implode(', ', array_map(intval(...), array_keys($quantitiesByLineId))),
+        ));
+        $statement->execute($parameters);
+    }
+
+    /**
+     * @param array<int, float> $quantitiesByLineId
+     */
+    private static function recordReceptionLines(int $receptionId, array $quantitiesByLineId, ConnectionInterface $connection): void
+    {
+        $rows = [];
+        $parameters = [];
+
+        foreach ($quantitiesByLineId as $lineId => $quantity) {
+            $rows[] = '(?, ?, ?)';
+            array_push($parameters, $receptionId, (int) $lineId, $quantity);
+        }
+
+        $connection
+            ->prepare('INSERT INTO `supplier_order_reception_line` (`supplier_order_reception_id`, `supplier_order_line_id`, `quantity`) VALUES '.implode(', ', $rows))
+            ->execute($parameters);
+    }
+
+    /**
+     * The purchase price of each sale element received takes the price of its line, converted
+     * to the default currency at today's rate. Only where the shop has a purchase price column.
+     *
+     * @param array<int, SupplierOrderLine> $lines
+     * @param array<int, float>             $quantitiesByLineId
+     */
+    private function updatePurchasePrices(SupplierOrder $order, array $lines, array $quantitiesByLineId, ConnectionInterface $connection): void
+    {
+        if (!$this->hasPurchasePriceColumn()) {
+            return;
+        }
+
+        /** @var Currency|null $currency */
+        $currency = CurrencyQuery::create()->findPk($order->getCurrencyId(), $connection);
+
+        if (null === $currency) {
+            return;
+        }
+
+        $prices = [];
+
+        foreach (array_keys($quantitiesByLineId) as $lineId) {
+            $line = $lines[$lineId];
+
+            if (null === $line->getUnitPrice() || null === $line->getProductSaleElementsId()) {
+                continue;
+            }
+
+            $price = $currency->getByDefault()
+                ? (float) $line->getUnitPrice()
+                : $this->currencyConverter->toDefaultCurrency((float) $line->getUnitPrice(), $currency);
+
+            if (null !== $price) {
+                $prices[(int) $line->getProductSaleElementsId()] = number_format($price, 6, '.', '');
+            }
+        }
+
+        if ([] === $prices) {
+            return;
+        }
+
+        [$case, $parameters] = self::caseOf($prices);
+        $connection
+            ->prepare(\sprintf(
+                'UPDATE `%s` SET `%s` = (CASE `id` %s END) WHERE `id` IN (%s)',
+                ProductSaleElementsTableMap::TABLE_NAME,
+                self::PURCHASE_PRICE_COLUMN,
+                $case,
+                implode(', ', array_keys($prices)),
+            ))
+            ->execute($parameters);
+    }
+
+    private function hasPurchasePriceColumn(): bool
+    {
+        return $this->purchasePriceColumn
+            ?? ProductSaleElementsTableMap::getTableMap()->hasColumn(self::PURCHASE_PRICE_COLUMN);
+    }
+
+    /**
+     * The state the receptions now put the order in, moved to when it changed.
+     *
+     * @return list<SupplierOrderEvent>
+     */
+    private function settleState(SupplierOrder $order, int $id, ConnectionInterface $connection): array
+    {
+        $from = SupplierOrderState::from((string) $order->getState());
+        $to = ReceptionProgress::stateOf($this->linesOf($id, $connection));
+
+        if ($from === $to) {
+            return [];
+        }
+
+        if (!$from->canMoveTo($to)) {
+            throw SupplierOrderRefusedException::transitionRefused($from, $to);
+        }
+
+        $order->setState($to->value);
+
+        return [new SupplierOrderStateChangedEvent($order, $from, $to)];
+    }
+
+    private function lockOrder(int $id, ConnectionInterface $connection): SupplierOrder
+    {
+        $statement = $connection->prepare('SELECT `id` FROM `supplier_order` WHERE `id` = :id FOR UPDATE');
+        $statement->bindValue(':id', $id, \PDO::PARAM_INT);
+        $statement->execute();
+
+        if (false === $statement->fetchColumn()) {
+            throw SupplierOrderRefusedException::notFound($id);
+        }
+
+        // Read once the order is held: a reception that ran meanwhile is seen.
+        return SupplierOrderQuery::create()->findPk($id, $connection) ?? throw SupplierOrderRefusedException::notFound($id);
+    }
+
+    /**
+     * @return array<int, SupplierOrderLine> by id, in one query
+     */
+    private function linesOf(int $supplierOrderId, ConnectionInterface $connection): array
+    {
+        $lines = [];
+
+        foreach (SupplierOrderLineQuery::create()->filterBySupplierOrderId($supplierOrderId)->orderByPosition()->orderById()->find($connection) as $line) {
+            $lines[(int) $line->getId()] = $line;
+        }
+
+        return $lines;
+    }
+
+    /**
+     * @param array<int, SupplierOrderLine> $lines
+     *
+     * @return list<int>
+     */
+    private static function saleElementsOf(array $lines): array
+    {
+        return array_values(array_filter(array_map(static fn (SupplierOrderLine $line): ?int => $line->getProductSaleElementsId(), $lines)));
+    }
+
+    /**
+     * A CASE over the ids with bound values: the quantities keep every decimal.
+     *
+     * @param array<int, float|string> $valuesById
+     *
+     * @return array{0: string, 1: list<float|int|string>}
+     */
+    private static function caseOf(array $valuesById): array
+    {
+        $case = '';
+        $parameters = [];
+
+        foreach ($valuesById as $id => $value) {
+            $case .= ' WHEN ? THEN ?';
+            array_push($parameters, (int) $id, $value);
+        }
+
+        return [$case, $parameters];
+    }
+}
