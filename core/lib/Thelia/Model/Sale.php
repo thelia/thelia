@@ -16,6 +16,7 @@ namespace Thelia\Model;
 
 use Propel\Runtime\Collection\ObjectCollection;
 use Thelia\Model\Base\Sale as BaseSale;
+use Thelia\Model\Map\SaleProductTableMap;
 use Thelia\Model\Tools\UrlRewritingTrait;
 
 class Sale extends BaseSale
@@ -171,9 +172,17 @@ class Sale extends BaseSale
      */
     public function getSaleProductList(): ObjectCollection
     {
+        // One row per product, its first one, picked in a subquery: a GROUP BY on the
+        // product would select columns it does not aggregate (invalid under ONLY_FULL_GROUP_BY).
         return SaleProductQuery::create()
             ->filterBySaleId($this->getId())
-            ->groupByProductId()
+            ->where(\sprintf(
+                '%s IN (SELECT MIN(`first_row`.ID) FROM %s `first_row` WHERE `first_row`.SALE_ID = %d GROUP BY `first_row`.PRODUCT_ID)',
+                SaleProductTableMap::COL_ID,
+                SaleProductTableMap::TABLE_NAME,
+                (int) $this->getId(),
+            ))
+            ->orderByProductId()
             ->find();
     }
 
