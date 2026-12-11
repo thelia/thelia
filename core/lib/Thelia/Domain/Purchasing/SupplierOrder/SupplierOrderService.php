@@ -36,6 +36,7 @@ use Thelia\Model\Supplier;
 use Thelia\Model\SupplierOrder;
 use Thelia\Model\SupplierOrderLine;
 use Thelia\Model\SupplierOrderLineQuery;
+use Thelia\Model\SupplierOrderQuery;
 use Thelia\Model\SupplierQuery;
 
 /**
@@ -106,7 +107,9 @@ final readonly class SupplierOrderService
      * A draft and its lines written at once, for the customer order it is created for: what the
      * draft orders is decided under the locks of the same transaction, never apart from it.
      * Nothing is written when there is nothing to order. The closure is given the connection of
-     * the transaction and answers what to order of each product sale element, by id.
+     * the transaction and answers what to order of each product sale element, by id. A customer
+     * order that already has a draft at this supplier gets its lines added to it: one draft per
+     * customer order and supplier.
      *
      * @param \Closure(ConnectionInterface): array<int, float> $quantitiesUnderLock
      * @param string|null                                      $alert               what the merchant must look at
@@ -125,6 +128,20 @@ final readonly class SupplierOrderService
             // Every line checked before anything is written.
             array_map(self::assertQuantity(...), $quantities);
             $saleElements = ProductSaleElementsQuery::create()->filterById(array_keys($quantities), Criteria::IN)->orderById()->find($connection);
+            $openDraft = null === $sourceOrderId ? null : SupplierOrderQuery::create()
+                ->filterByOrderId($sourceOrderId)
+                ->filterBySupplierId((int) $supplier->getId())
+                ->filterByState(SupplierOrderState::Draft->value)
+                ->orderById()
+                ->findOne($connection);
+
+            if (null !== $openDraft) {
+                foreach ($saleElements as $each) {
+                    self::putLine($openDraft, $each, $quantities[(int) $each->getId()], $locale, $connection);
+                }
+
+                return [$openDraft, array_map(intval(...), array_keys($quantities)), []];
+            }
 
             $order = new SupplierOrder();
             $order
