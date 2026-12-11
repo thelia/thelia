@@ -33,6 +33,7 @@ use Thelia\Model\ProductDocument;
 use Thelia\Model\ProductPriceQuery;
 use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Model\ProductSaleElementsSupplier;
+use Thelia\Model\ProductSaleElementsSupplierQuery;
 use Thelia\Model\Supplier;
 use Thelia\Test\ActionIntegrationTestCase;
 use Thelia\Tests\Support\Stock\TestCallerTransaction;
@@ -477,6 +478,35 @@ final class ProductSaleElementActionTest extends ActionIntegrationTestCase
         self::assertNotNull($clonedPse);
         self::assertSame(0, $clonedPse->getPromo());
         self::assertSame(0, $clonedPse->getNewness());
+    }
+
+    public function testACloneOrderedFromItsSupplierKeepsItsSuppliers(): void
+    {
+        $currency = $this->factory->currency();
+        $product = $this->factory->product($this->factory->category(), $this->factory->taxRule(), $currency);
+        $product->setLocale('en_US')->setTitle('Ordered at each sale')->save();
+        $pse = ProductSaleElementsQuery::create()->filterByProductId($product->getId())->findOne();
+        self::assertNotNull($pse);
+        $main = (new Supplier())->setName('Main')->setCurrencyId(Currency::getDefaultCurrency()->getId());
+        $main->save();
+        $retired = (new Supplier())->setName('Retired')->setCurrencyId(Currency::getDefaultCurrency()->getId());
+        $retired->save();
+        (new ProductSaleElementsSupplier())->setSupplierId($main->getId())->setProductSaleElementsId($pse->getId())
+            ->setSupplierRef('M-12')->setPrice('4.250000')->setPackQuantity(6.0)->setMinimumQuantity(12.0)->setLeadTimeDays(3)->setIsMain(1)->setPosition(1)->save();
+        (new ProductSaleElementsSupplier())->setSupplierId($retired->getId())->setProductSaleElementsId($pse->getId())->setDoNotReorder(1)->setPosition(2)->save();
+        $pse->setOutOfStockPolicy(OutOfStockPolicy::OrderFromSupplier->value)->save();
+
+        $event = new ProductCloneEvent($product->getRef().'-CLONE', 'en_US', $product);
+        $this->dispatch($event, TheliaEvents::PRODUCT_CLONE);
+
+        $clonedPse = ProductSaleElementsQuery::create()->filterByProductId($event->getClonedProduct()?->getId())->findOne();
+        self::assertNotNull($clonedPse);
+        self::assertSame(OutOfStockPolicy::OrderFromSupplier->value, $clonedPse->getOutOfStockPolicy(), 'The clone is sold as the original is.');
+
+        $links = ProductSaleElementsSupplierQuery::create()->filterByProductSaleElementsId($clonedPse->getId())->orderByPosition()->find();
+        self::assertCount(2, $links);
+        self::assertSame([$main->getId(), 'M-12', 4.25, 6.0, 12.0, 3, 1, 0], [$links[0]->getSupplierId(), $links[0]->getSupplierRef(), (float) $links[0]->getPrice(), $links[0]->getPackQuantity(), $links[0]->getMinimumQuantity(), $links[0]->getLeadTimeDays(), $links[0]->getIsMain(), $links[0]->getDoNotReorder()]);
+        self::assertSame([$retired->getId(), 0, 1], [$links[1]->getSupplierId(), $links[1]->getIsMain(), $links[1]->getDoNotReorder()]);
     }
 
     public function testUpdateWritesTheStockSettingsItCarries(): void

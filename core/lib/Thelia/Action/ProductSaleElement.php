@@ -63,6 +63,7 @@ use Thelia\Model\ProductSaleElementsProductImageQuery;
 use Thelia\Model\ProductSaleElementsProductVideo;
 use Thelia\Model\ProductSaleElementsProductVideoQuery;
 use Thelia\Model\ProductSaleElementsQuery;
+use Thelia\Model\ProductSaleElementsSupplier;
 use Thelia\Model\ProductSaleElementsSupplierQuery;
 
 class ProductSaleElement extends BaseAction implements EventSubscriberInterface
@@ -535,6 +536,9 @@ class ProductSaleElement extends BaseAction implements EventSubscriberInterface
             // The default PSE, created at the same time as the clone product, is overwritten
             $clonedProductPSEId = $this->createClonePSE($event, $originalProductPSE, $currencyId);
 
+            // Before its sale mode: a clone ordered from its supplier at each sale needs its suppliers.
+            self::cloneSupplierLinks((int) $originalProductPSE->getId(), $clonedProductPSEId);
+
             $this->updateClonePSE($event, $clonedProductPSEId, $originalProductPSE, $key);
 
             // PSE associated images
@@ -669,6 +673,33 @@ class ProductSaleElement extends BaseAction implements EventSubscriberInterface
             return QuantityRule::fromProductSaleElements($productSaleElements);
         } catch (InvalidQuantityRuleException) {
             return null;
+        }
+    }
+
+    /**
+     * The clone is bought as the original is: the same suppliers, with their reference, price,
+     * pack, minimum, lead time, rank and the suppliers no longer ordered from.
+     */
+    private static function cloneSupplierLinks(int $originalProductSaleElementsId, int $clonedProductSaleElementsId): void
+    {
+        $links = ProductSaleElementsSupplierQuery::create()
+            ->filterByProductSaleElementsId($originalProductSaleElementsId)
+            ->orderById()
+            ->find();
+
+        foreach ($links as $link) {
+            (new ProductSaleElementsSupplier())
+                ->setProductSaleElementsId($clonedProductSaleElementsId)
+                ->setSupplierId((int) $link->getSupplierId())
+                ->setSupplierRef($link->getSupplierRef())
+                ->setPrice($link->getPrice())
+                ->setPackQuantity($link->getPackQuantity())
+                ->setMinimumQuantity($link->getMinimumQuantity())
+                ->setLeadTimeDays($link->getLeadTimeDays())
+                ->setIsMain((int) $link->getIsMain())
+                ->setDoNotReorder((int) $link->getDoNotReorder())
+                ->setPosition((int) $link->getPosition())
+                ->save();
         }
     }
 
