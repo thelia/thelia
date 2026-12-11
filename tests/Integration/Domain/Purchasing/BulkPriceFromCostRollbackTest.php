@@ -66,7 +66,7 @@ final class BulkPriceFromCostRollbackTest extends IntegrationTestCase
         $seen = 0;
 
         for ($i = 0; $i < 3; ++$i) {
-            $product = $factory->product($category, $taxRule, Currency::getDefaultCurrency(), ['basePrice' => 10.0]);
+            $product = $factory->product($category, $taxRule, Currency::getDefaultCurrency(), ['basePrice' => 10.0, 'ref' => 'BULK-'.uniqid('', false)]);
             $this->products[] = $product;
             $supplier = $this->supplier();
             $this->supplierIds[] = $supplier->getId();
