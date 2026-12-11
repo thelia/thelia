@@ -1007,7 +1007,17 @@
         }
     },
     "/api/admin/countries": {
-        "status": 404
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
     },
     "/api/admin/currencies": {
         "status": 200,
@@ -3885,7 +3895,17 @@
         }
     },
     "/api/admin/states": {
-        "status": 404
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
     },
     "/api/admin/subscription_plans": {
         "status": 200,
@@ -5453,7 +5473,17 @@
         }
     },
     "/api/front/countries": {
-        "status": 404
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
     },
     "/api/front/currencies": {
         "status": 200,
