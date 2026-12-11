@@ -15,12 +15,12 @@ declare(strict_types=1);
 namespace Thelia\Tests\Integration\Domain\Purchasing;
 
 use Propel\Runtime\Propel;
-use Thelia\Domain\Payment\Enum\PaymentTransactionState;
-use Thelia\Domain\Payment\Enum\PaymentTransactionType;
 use Thelia\Domain\Order\Service\GiftWrappingLineFactory;
 use Thelia\Domain\Order\Service\OrderProductFactory;
 use Thelia\Domain\Order\Service\TranslationProvider;
 use Thelia\Domain\Order\Service\VirtualProductContext;
+use Thelia\Domain\Payment\Enum\PaymentTransactionState;
+use Thelia\Domain\Payment\Enum\PaymentTransactionType;
 use Thelia\Domain\Pricing\CurrencyConverter;
 use Thelia\Domain\Purchasing\Cost\ReferenceCostProvider;
 use Thelia\Domain\Purchasing\Enum\MarginGrouping;
