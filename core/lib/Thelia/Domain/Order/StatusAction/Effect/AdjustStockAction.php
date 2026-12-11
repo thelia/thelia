@@ -32,7 +32,6 @@ use Thelia\Domain\Order\Service\StockTake;
 use Thelia\Domain\Order\StatusAction\OrderStatusActionContext;
 use Thelia\Domain\Order\StatusAction\OrderStatusActionInterface;
 use Thelia\Domain\Order\StatusAction\OrderStatusActionPayloadField;
-use Thelia\Domain\Purchasing\SupplierOrder\SaleStockLevels;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
 use Thelia\Model\ModuleQuery;
@@ -69,7 +68,6 @@ final readonly class AdjustStockAction implements OrderStatusActionInterface
         private ?StockLevelAnnouncer $stockLevelAnnouncer = null,
         private ?EventDispatcherInterface $dispatcher = null,
         private ?RequestStack $requestStack = null,
-        private ?SaleStockLevels $saleStockLevels = null,
     ) {
     }
 
@@ -288,9 +286,6 @@ final readonly class AdjustStockAction implements OrderStatusActionInterface
                 $orderProduct->setIsPreorder(1)->setRestockDate($packPreorder['restockDate'])->save($connection);
             }
         }
-
-        // What the order found, for the supplier orders of its sale: in the transaction of the take.
-        $this->saleStockLevels?->record((int) $context->order->getId(), $movements, $connection);
 
         // One change per stock, from before the first line to after the last.
         return StockMovement::foldIntoChanges($movements);
