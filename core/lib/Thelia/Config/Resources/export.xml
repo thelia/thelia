@@ -471,13 +471,13 @@
             <export_descriptive locale="en_US">
                 <title>Margin by product</title>
                 <description>
-                    Margin excluding taxes of every order created in the period, by product: revenue net of discounts and refunds, cost frozen when the order was placed, margin, markup rate and coefficient. The lines without a known cost are left out of the margin and their revenue is shown apart. Cancelled orders and shipping costs are left out. Only for administrators who can see the purchase prices and margins. Without a period, from the first order until today.
+                    Margin excluding taxes of every order created in the period, by product: revenue net of discounts and refunds, cost frozen when the order was placed, margin, markup rate and coefficient. The lines without a known cost are left out of the margin and their revenue is shown apart. Only the paid orders count (paid, processing or sent), and shipping costs are left out. Only for administrators who can see the purchase prices and margins. Without a period, from the first order until today.
                 </description>
             </export_descriptive>
             <export_descriptive locale="fr_FR">
                 <title>Marge par produit</title>
                 <description>
-                    Marge hors taxes de toutes les commandes créées dans la période, par produit : chiffre d'affaires net des remises et des remboursements, coût retenu à la commande, marge, taux de marque et coefficient. Les lignes sans coût connu sont exclues de la marge et leur chiffre d'affaires est montré à part. Les commandes annulées et les frais de port sont exclus. Réservé aux administrateurs qui voient les prix d'achat et les marges. Sans période, depuis la première commande jusqu'à aujourd'hui.
+                    Marge hors taxes de toutes les commandes créées dans la période, par produit : chiffre d'affaires net des remises et des remboursements, coût retenu à la commande, marge, taux de marque et coefficient. Les lignes sans coût connu sont exclues de la marge et leur chiffre d'affaires est montré à part. Seules les commandes payées comptent (payées, en traitement ou expédiées) et les frais de port sont exclus. Réservé aux administrateurs qui voient les prix d'achat et les marges. Sans période, depuis la première commande jusqu'à aujourd'hui.
                 </description>
             </export_descriptive>
         </export>
@@ -485,13 +485,13 @@
             <export_descriptive locale="en_US">
                 <title>Margin by category</title>
                 <description>
-                    Margin excluding taxes of every order created in the period, by the default category of the product: revenue net of discounts and refunds, cost frozen when the order was placed, margin, markup rate and coefficient. The lines without a known cost are left out of the margin and their revenue is shown apart. Cancelled orders and shipping costs are left out. Only for administrators who can see the purchase prices and margins. Without a period, from the first order until today.
+                    Margin excluding taxes of every order created in the period, by the default category of the product: revenue net of discounts and refunds, cost frozen when the order was placed, margin, markup rate and coefficient. The lines without a known cost are left out of the margin and their revenue is shown apart. Only the paid orders count (paid, processing or sent), and shipping costs are left out. Only for administrators who can see the purchase prices and margins. Without a period, from the first order until today.
                 </description>
             </export_descriptive>
             <export_descriptive locale="fr_FR">
                 <title>Marge par catégorie</title>
                 <description>
-                    Marge hors taxes de toutes les commandes créées dans la période, par catégorie par défaut du produit : chiffre d'affaires net des remises et des remboursements, coût retenu à la commande, marge, taux de marque et coefficient. Les lignes sans coût connu sont exclues de la marge et leur chiffre d'affaires est montré à part. Les commandes annulées et les frais de port sont exclus. Réservé aux administrateurs qui voient les prix d'achat et les marges. Sans période, depuis la première commande jusqu'à aujourd'hui.
+                    Marge hors taxes de toutes les commandes créées dans la période, par catégorie par défaut du produit : chiffre d'affaires net des remises et des remboursements, coût retenu à la commande, marge, taux de marque et coefficient. Les lignes sans coût connu sont exclues de la marge et leur chiffre d'affaires est montré à part. Seules les commandes payées comptent (payées, en traitement ou expédiées) et les frais de port sont exclus. Réservé aux administrateurs qui voient les prix d'achat et les marges. Sans période, depuis la première commande jusqu'à aujourd'hui.
                 </description>
             </export_descriptive>
         </export>
@@ -499,13 +499,13 @@
             <export_descriptive locale="en_US">
                 <title>Margin by supplier</title>
                 <description>
-                    Margin excluding taxes of every order created in the period, by the main supplier of the combination: revenue net of discounts and refunds, cost frozen when the order was placed, margin, markup rate and coefficient. The lines without a known cost are left out of the margin and their revenue is shown apart. Cancelled orders and shipping costs are left out. Only for administrators who can see the purchase prices and margins. Without a period, from the first order until today.
+                    Margin excluding taxes of every order created in the period, by the main supplier of the combination: revenue net of discounts and refunds, cost frozen when the order was placed, margin, markup rate and coefficient. The lines without a known cost are left out of the margin and their revenue is shown apart. Only the paid orders count (paid, processing or sent), and shipping costs are left out. Only for administrators who can see the purchase prices and margins. Without a period, from the first order until today.
                 </description>
             </export_descriptive>
             <export_descriptive locale="fr_FR">
                 <title>Marge par fournisseur</title>
                 <description>
-                    Marge hors taxes de toutes les commandes créées dans la période, par fournisseur principal de la déclinaison : chiffre d'affaires net des remises et des remboursements, coût retenu à la commande, marge, taux de marque et coefficient. Les lignes sans coût connu sont exclues de la marge et leur chiffre d'affaires est montré à part. Les commandes annulées et les frais de port sont exclus. Réservé aux administrateurs qui voient les prix d'achat et les marges. Sans période, depuis la première commande jusqu'à aujourd'hui.
+                    Marge hors taxes de toutes les commandes créées dans la période, par fournisseur principal de la déclinaison : chiffre d'affaires net des remises et des remboursements, coût retenu à la commande, marge, taux de marque et coefficient. Les lignes sans coût connu sont exclues de la marge et leur chiffre d'affaires est montré à part. Seules les commandes payées comptent (payées, en traitement ou expédiées) et les frais de port sont exclus. Réservé aux administrateurs qui voient les prix d'achat et les marges. Sans période, depuis la première commande jusqu'à aujourd'hui.
                 </description>
             </export_descriptive>
         </export>
