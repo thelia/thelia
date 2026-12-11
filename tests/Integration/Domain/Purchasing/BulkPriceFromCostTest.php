@@ -25,6 +25,7 @@ use Thelia\Domain\Purchasing\Cost\ReferenceCostProvider;
 use Thelia\Domain\Purchasing\Enum\PriceMode;
 use Thelia\Domain\Purchasing\Exception\StalePricePreviewException;
 use Thelia\Domain\Purchasing\Margin\BulkPriceFromCost;
+use Thelia\Domain\Purchasing\Margin\BulkPriceSkippedLine;
 use Thelia\Domain\Purchasing\Margin\PriceTarget;
 use Thelia\Model\Currency;
 use Thelia\Model\Product;
@@ -72,6 +73,7 @@ final class BulkPriceFromCostTest extends IntegrationTestCase
         self::assertSame('8.000000', $preview->lines[1]->newPrice);
         self::assertCount(1, $preview->skipped);
         self::assertSame($this->pseOf($unknown)->getId(), $preview->skipped[0]->saleElementsId);
+        self::assertSame(BulkPriceSkippedLine::REASON_NO_COST, $preview->skipped[0]->reason);
         self::assertSame([], $this->seen, 'a preview writes nothing');
         self::assertSame('10.000000', $this->priceOf($first));
     }
@@ -87,6 +89,24 @@ final class BulkPriceFromCostTest extends IntegrationTestCase
 
         self::assertCount(4, $preview->lines);
         self::assertCount(1, $preview->skipped);
+    }
+
+    public function testAZeroCostIsLeftAsideAsACostOfZeroInsteadOfGivingAPriceOfZero(): void
+    {
+        [$free, $costed] = $this->products([10, 10]);
+        $this->costOf($free, '0');
+        $this->costOf($costed, '4');
+
+        $preview = $this->bulk->preview($this->ids($free, $costed), new PriceTarget(PriceMode::Coefficient, '2'));
+
+        self::assertCount(1, $preview->lines);
+        self::assertSame($this->pseOf($costed)->getId(), $preview->lines[0]->saleElementsId);
+        self::assertCount(1, $preview->skipped);
+        self::assertSame($this->pseOf($free)->getId(), $preview->skipped[0]->saleElementsId);
+        self::assertSame(BulkPriceSkippedLine::REASON_ZERO_COST, $preview->skipped[0]->reason);
+
+        $this->bulk->apply($preview);
+        self::assertSame('10.000000', $this->priceOf($free), 'the price of an article that costs nothing is left as it is');
     }
 
     public function testApplyWritesThroughTheEventOfThePriceUpdateAndKeepsThePromotionAndTheOtherFields(): void
