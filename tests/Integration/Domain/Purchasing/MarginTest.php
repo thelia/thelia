@@ -157,7 +157,7 @@ final class MarginTest extends IntegrationTestCase
         self::assertSame(1, $margin->linesWithoutCost);
     }
 
-    public function testARefundLowersTheRevenueAndAResellableReturnTakesItsCostOff(): void
+    public function testARefundLowersTheRevenueAndASettledResellableReturnTakesItsCostOff(): void
     {
         $order = $this->factory->order(null, ['statusCode' => 'sent']);
         $line = $this->line($order, '25.000000', 2.0, '10.000000');
@@ -167,14 +167,30 @@ final class MarginTest extends IntegrationTestCase
         $received = (new MarginCalculator())->forOrder((int) $order->getId());
 
         $this->returnOf($order, $line, 1.0, 'settled', resellable: false);
+        $settledNotResellable = (new MarginCalculator())->forOrder((int) $order->getId());
+
+        $this->returnOf($order, $line, 1.0, 'settled', resellable: true);
         $settled = (new MarginCalculator())->forOrder((int) $order->getId());
 
         self::assertSame('30.000000', $before->margin?->amount);
         self::assertSame('50.000000', $received->revenue, 'A return not yet settled refunds nothing.');
-        self::assertSame('10.000000', $received->cost, 'The resellable article back in stock takes its cost off.');
-        self::assertSame('25.000000', $settled->revenue, 'The settled return refunds its line.');
-        self::assertSame('10.000000', $settled->cost, 'An article not resellable keeps its cost.');
-        self::assertSame('15.000000', $settled->margin?->amount);
+        self::assertSame('20.000000', $received->cost, 'A return received but not settled moves nothing: the cost stays.');
+        self::assertSame('25.000000', $settledNotResellable->revenue, 'The settled return refunds its line.');
+        self::assertSame('20.000000', $settledNotResellable->cost, 'An article not resellable keeps its cost.');
+        self::assertSame('0.000000', $settled->revenue, 'Two settled returns refund both articles.');
+        self::assertSame('10.000000', $settled->cost, 'The settled resellable article back in stock takes its cost off.');
+    }
+
+    public function testAnExchangeKeepsTheCostOfAResellableArticleBack(): void
+    {
+        $order = $this->factory->order(null, ['statusCode' => 'sent']);
+        $line = $this->line($order, '25.000000', 1.0, '10.000000');
+        $this->returnOf($order, $line, 1.0, 'settled', resellable: true, resolution: OrderReturn::RESOLUTION_EXCHANGE);
+
+        $margin = (new MarginCalculator())->forOrder((int) $order->getId());
+
+        self::assertSame('25.000000', $margin->revenue, 'An exchange refunds nothing.');
+        self::assertSame('10.000000', $margin->cost, 'The exchanged article went out again: its cost stays.');
     }
 
     public function testAnExchangeRefundsNothingAndARefundedOrderRefundsEverything(): void
