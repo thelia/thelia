@@ -21,7 +21,8 @@ use Thelia\Model\SupplierOrder;
 
 /**
  * Turns the quantities the merchant kept on the replenishment screen into one draft per
- * supplier, through the supplier order service: nothing is sent, the drafts wait to be read.
+ * supplier, through the supplier order service: nothing is sent, the drafts wait to be read. The
+ * drafts are written in one transaction: all of them, or none when one cannot be.
  *
  * Only what the screen offers is ordered: an article the replenishment looks at, from one of its
  * active suppliers still ordered from. Anything else is refused before a draft is written.
@@ -49,25 +50,11 @@ final readonly class ReplenishmentDraftCreator
     {
         $locale ??= Lang::getDefaultLanguage()->getLocale();
         $this->assertOrderable($quantitiesBySupplierThenPse);
-        $drafts = [];
 
-        foreach ($quantitiesBySupplierThenPse as $supplierId => $quantities) {
-            $quantities = array_filter($quantities, static fn (int|float $quantity): bool => $quantity > 0);
-
-            if ([] === $quantities) {
-                continue;
-            }
-
-            $draft = $this->orders->createDraft((int) $supplierId);
-
-            foreach ($quantities as $productSaleElementsId => $quantity) {
-                $this->orders->addLine((int) $draft->getId(), (int) $productSaleElementsId, (float) $quantity, (string) $locale);
-            }
-
-            $drafts[] = $draft;
-        }
-
-        return $drafts;
+        return $this->orders->createDrafts(array_map(
+            static fn (array $quantities): array => array_map(floatval(...), $quantities),
+            $quantitiesBySupplierThenPse,
+        ), (string) $locale);
     }
 
     /**
