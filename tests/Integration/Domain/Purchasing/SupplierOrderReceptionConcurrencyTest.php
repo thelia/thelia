@@ -192,7 +192,8 @@ final class SupplierOrderReceptionConcurrencyTest extends IntegrationTestCase
         $factory = $this->createFixtureFactory();
         $category = $factory->category();
         $this->categoryId = $category->getId();
-        $taxRule = $factory->taxRule();
+        // A tax rule of its own: the one the factory hands out by default is the shop's, never deleted.
+        $taxRule = $factory->taxRule(['isDefault' => false]);
         $this->taxRuleId = $taxRule->getId();
         $product = $factory->product($category, $taxRule, Currency::getDefaultCurrency());
         $this->productId = $product->getId();
