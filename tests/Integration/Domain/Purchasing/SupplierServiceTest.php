@@ -23,6 +23,7 @@ use Thelia\Domain\Purchasing\Event\SupplierDeletedEvent;
 use Thelia\Domain\Purchasing\Event\SupplierLinksChangedEvent;
 use Thelia\Domain\Purchasing\Event\SupplierUpdatedEvent;
 use Thelia\Domain\Purchasing\Exception\InvalidSupplierDataException;
+use Thelia\Domain\Purchasing\Exception\SupplierHasOrdersException;
 use Thelia\Domain\Purchasing\Supplier\OrderingSupplierResolver;
 use Thelia\Domain\Purchasing\Supplier\SupplierContactData;
 use Thelia\Domain\Purchasing\Supplier\SupplierData;
@@ -32,6 +33,7 @@ use Thelia\Model\Map\ProductSaleElementsSupplierTableMap;
 use Thelia\Model\ProductSaleElementsSupplierQuery;
 use Thelia\Model\SupplierClosureQuery;
 use Thelia\Model\SupplierContactQuery;
+use Thelia\Model\SupplierOrder;
 use Thelia\Model\SupplierQuery;
 use Thelia\Test\IntegrationTestCase;
 
@@ -157,6 +159,28 @@ final class SupplierServiceTest extends IntegrationTestCase
         self::assertSame(0, SupplierContactQuery::create()->filterBySupplierId($supplier->getId())->count());
         self::assertSame(0, SupplierClosureQuery::create()->filterBySupplierId($supplier->getId())->count());
         self::assertContainsOnlyInstancesOf(SupplierDeletedEvent::class, array_filter($this->events, static fn (object $event): bool => $event instanceof SupplierDeletedEvent));
+    }
+
+    public function testASupplierThatWasOrderedFromIsNotDeleted(): void
+    {
+        $supplier = $this->service->create(new SupplierData(name: 'Martin'));
+        $order = new SupplierOrder();
+        $order
+            ->setRef('PO-DELETE-GUARD')
+            ->setSupplierId($supplier->getId())
+            ->setCurrencyId(Currency::getDefaultCurrency()->getId())
+            ->setState('cancelled')
+            ->save($this->getPropelConnection());
+
+        try {
+            $this->service->delete($supplier->getId());
+            self::fail('A supplier with orders is deactivated, not deleted.');
+        } catch (SupplierHasOrdersException $refused) {
+            self::assertStringContainsString((string) $supplier->getId(), $refused->getMessage());
+        }
+
+        self::assertNotNull(SupplierQuery::create()->findPk($supplier->getId()));
+        self::assertSame([], array_filter($this->events, static fn (object $event): bool => $event instanceof SupplierDeletedEvent));
     }
 
     public function testDeletingTheMainSupplierHandsTheCombinationOverToTheNextLink(): void
