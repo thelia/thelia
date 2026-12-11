@@ -1834,6 +1834,7 @@ CREATE TABLE `order`
     INDEX `fi_order_customer_group_id` (`customer_group_id`),
     INDEX `idx_order_customer_id_outstanding` (`customer_id`, `outstanding`),
     INDEX `idx_order_due_date` (`due_date`),
+    INDEX `idx_order_created_at` (`created_at`),
     CONSTRAINT `fk_order_currency_id`
         FOREIGN KEY (`currency_id`)
         REFERENCES `currency` (`id`)
@@ -2022,6 +2023,7 @@ CREATE TABLE `order_product`
     `updated_at` DATETIME,
     PRIMARY KEY (`id`),
     INDEX `idx_order_product_order_id` (`order_id`),
+    INDEX `idx_order_product_product_sale_elements_id` (`product_sale_elements_id`),
     CONSTRAINT `fk_order_product_order_id`
         FOREIGN KEY (`order_id`)
         REFERENCES `order` (`id`)
