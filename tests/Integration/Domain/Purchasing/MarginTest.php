@@ -228,6 +228,31 @@ final class MarginTest extends IntegrationTestCase
         self::assertSame('55.000000', $margin->margin?->amount);
     }
 
+    public function testARefundOfTheJournalIsSharedBetweenTheGoodsAndThePostageByTheirShareOfTheTotal(): void
+    {
+        $order = $this->factory->order(null, ['statusCode' => 'sent', 'postage' => '9.900000']);
+        $this->line22AndAHalf($order);
+
+        $this->paymentRefund($order, '9.900000');
+        $margin = (new MarginCalculator())->forOrder((int) $order->getId());
+
+        // 27 of goods and 9.90 of postage: the goods carry 9.90 * 27 / 36.90 taxes included, 6.036585 excluding taxes.
+        self::assertSame('16.463415', $margin->revenue);
+    }
+
+    public function testARefundOfTheWholeOrderNeverTakesTheRevenueOfTheGoodsBelowZero(): void
+    {
+        $order = $this->factory->order(null, ['statusCode' => 'sent', 'postage' => '9.900000']);
+        $this->line22AndAHalf($order);
+        $this->paymentRefund($order, '36.900000');
+
+        self::assertSame('0.000000', (new MarginCalculator())->forOrder((int) $order->getId())->revenue);
+
+        $this->paymentRefund($order, '20.000000');
+
+        self::assertSame('0.000000', (new MarginCalculator())->forOrder((int) $order->getId())->revenue, 'More refunded than the order total is capped at the goods.');
+    }
+
     public function testASettledReturnAloneLowersTheRevenueOnceAndWritesNoRefundOfTheJournal(): void
     {
         $order = $this->factory->order(null, ['statusCode' => 'sent']);
@@ -431,6 +456,22 @@ final class MarginTest extends IntegrationTestCase
             ->setTitle('VAT 20 %')
             ->setAmount('10.000000')
             ->setPromoAmount('10.000000')
+            ->save($this->getPropelConnection());
+
+        return $line;
+    }
+
+    /**
+     * One article at 22.50 excluding taxes with 4.50 of taxes (20 %): 27 taxes included, cost 10.
+     */
+    private function line22AndAHalf(Order $order): OrderProduct
+    {
+        $line = $this->line($order, '22.500000', 1.0, '10.000000');
+        (new OrderProductTax())
+            ->setOrderProductId($line->getId())
+            ->setTitle('VAT 20 %')
+            ->setAmount('4.500000')
+            ->setPromoAmount('4.500000')
             ->save($this->getPropelConnection());
 
         return $line;
