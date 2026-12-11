@@ -201,7 +201,19 @@ class OverstockExport extends AbstractSalesReportExport implements FilterableExp
      */
     private function rows(): array
     {
-        return $this->rows ??= $this->overstockCalculator()->compute($this->days(), $this->saleUnits(), $this->locale());
+        if (null !== $this->rows) {
+            return $this->rows;
+        }
+
+        $rows = $this->overstockCalculator()->compute($this->days(), $this->saleUnits(), $this->locale());
+
+        // The calculator puts the largest value first: the order of the values is a figure of its own, kept from
+        // an administrator who may not read the costs, who gets the longest coverage first.
+        if (!$this->purchasePrices) {
+            usort($rows, static fn (OverstockRow $a, OverstockRow $b): int => $b->coverageDays <=> $a->coverageDays ?: $a->productSaleElementsId <=> $b->productSaleElementsId);
+        }
+
+        return $this->rows = $rows;
     }
 
     private function overstockCalculator(): OverstockCalculator
