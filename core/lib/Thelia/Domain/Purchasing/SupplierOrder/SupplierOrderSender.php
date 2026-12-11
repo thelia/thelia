@@ -99,12 +99,9 @@ final readonly class SupplierOrderSender
             true,
             $customMessage,
             function (SupplierOrder $order) use ($locale, $customMessage, $storeEmail, $to, $supplier, $copies): void {
-                try {
-                    $pdf = $this->pdfService->render($order, $locale);
-                } catch (SupplierOrderDocumentUnavailableException $exception) {
-                    throw SupplierOrderNotSentException::documentNotRendered($exception);
-                }
-
+                // The e-mail is written before the document: an e-mail takes the theme the
+                // template engine was last given when it has one, and the document gives it
+                // the PDF theme, which has a supplier_order template too.
                 try {
                     $email = $this->mailer->createEmailMessage(
                         self::MESSAGE_CODE,
@@ -116,6 +113,17 @@ final readonly class SupplierOrderSender
                         [],
                         [$storeEmail => (string) ConfigQuery::getStoreName()],
                     );
+                } catch (\Throwable $exception) {
+                    throw SupplierOrderNotSentException::mailFailed($exception);
+                }
+
+                try {
+                    $pdf = $this->pdfService->render($order, $locale);
+                } catch (SupplierOrderDocumentUnavailableException $exception) {
+                    throw SupplierOrderNotSentException::documentNotRendered($exception);
+                }
+
+                try {
                     $email->attach($pdf, $order->getRef().'.pdf', 'application/pdf');
                     $this->mailer->sendNow($email);
                 } catch (\Throwable $exception) {

@@ -14,13 +14,16 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Purchasing\SupplierOrder;
 
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\PdfEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\Template\Parser\ParserResolver;
+use Thelia\Core\Template\TemplateDefinition;
 use Thelia\Core\Template\TemplateHelperInterface;
 use Thelia\Domain\Purchasing\SupplierOrder\Exception\SupplierOrderDocumentUnavailableException;
 use Thelia\Model\SupplierOrder;
+use Twig\Loader\FilesystemLoader;
 
 /**
  * Renders the purchase order of a supplier order with the active PDF template, from the command
@@ -35,6 +38,8 @@ final readonly class SupplierOrderPdfService
         private TemplateHelperInterface $templateHelper,
         private EventDispatcherInterface $eventDispatcher,
         private SupplierOrderDocumentContext $context,
+        #[Autowire(service: 'twig.loader.native_filesystem')]
+        private FilesystemLoader $twigLoader,
     ) {
     }
 
@@ -54,8 +59,17 @@ final readonly class SupplierOrderPdfService
         }
 
         $parser = $this->parserResolver->getParser($pdfTemplate->getAbsolutePath(), self::TEMPLATE_NAME);
-        $parser->setTemplateDefinition($pdfTemplate, true);
-        $html = $parser->render(self::TEMPLATE_NAME, $this->context->build($order, $locale));
+        $html = $this->withPdfTemplateFirst($pdfTemplate, function () use ($parser, $pdfTemplate, $order, $locale): string {
+            // Pushed, then popped: a template rendered after the document in the same process
+            // gets back the theme it was rendered with before.
+            $parser->pushTemplateDefinition($pdfTemplate, true);
+
+            try {
+                return $parser->render(self::TEMPLATE_NAME, $this->context->build($order, $locale));
+            } finally {
+                $parser->popTemplateDefinition();
+            }
+        });
 
         $pdfEvent = new PdfEvent($html);
         $pdfEvent->setTemplateName(self::TEMPLATE_NAME);
@@ -69,5 +83,31 @@ final readonly class SupplierOrderPdfService
         }
 
         return (string) $pdfEvent->getPdf();
+    }
+
+    /**
+     * The e-mail theme has a supplier_order template too, and template directories pile up in
+     * one Twig loader for the whole process, the first one listed winning. An e-mail written
+     * earlier in the same process (the payment of the customer order) would lend its template
+     * to the document, and the document its own to an e-mail written after it. The PDF theme
+     * is put first for this rendering only, then the loader gets back the directories it had.
+     *
+     * @param callable(): string $rendering
+     */
+    private function withPdfTemplateFirst(TemplateDefinition $pdfTemplate, callable $rendering): string
+    {
+        $previousPaths = $this->twigLoader->getPaths();
+        $pdfPaths = [$pdfTemplate->getAbsolutePath()];
+        foreach ($pdfTemplate->getParentList() ?? [] as $parent) {
+            $pdfPaths[] = $parent->getAbsolutePath();
+        }
+
+        $this->twigLoader->setPaths(array_values(array_unique([...$pdfPaths, ...$previousPaths])));
+
+        try {
+            return $rendering();
+        } finally {
+            $this->twigLoader->setPaths($previousPaths);
+        }
     }
 }

@@ -195,6 +195,63 @@ final class SupplierOrderSenderTest extends IntegrationTestCase
         self::assertStringStartsWith('%PDF', $pdf);
     }
 
+    public function testThePurchaseOrderIsTheDocumentEvenWhenAnEmailWasWrittenBeforeIt(): void
+    {
+        $this->skipWithoutTheTemplates();
+        [$order] = $this->draftOf(1, ['price' => '4.5']);
+        $order = $this->reread($order);
+
+        // The e-mail theme and the PDF theme both have a supplier_order template. An e-mail
+        // written earlier in the same process (the payment of the customer order, when the
+        // purchase order leaves on its own) must not lend its template to the document.
+        $this->getService(\Thelia\Mailer\MailerFactory::class)->createEmailMessage(
+            SupplierOrderSender::MESSAGE_CODE,
+            ['shop@acme.example' => 'Acme Shop'],
+            ['achats@martin.example' => 'Textiles Martin'],
+            $this->getService(SupplierOrderDocumentContext::class)->build($order, 'en_US', null),
+            'en_US',
+        );
+
+        $html = $this->documentHtmlOf(fn () => $this->getService(SupplierOrderPdfService::class)->render($order, 'en_US'));
+
+        self::assertStringContainsString('PURCHASE ORDER', $html);
+        self::assertStringNotContainsString('Please find attached', $html);
+    }
+
+    public function testTheEmailWrittenAfterThePurchaseOrderIsTheEmail(): void
+    {
+        $this->skipWithoutTheTemplates();
+        [$order] = $this->draftOf(1, ['price' => '4.5']);
+
+        $html = $this->documentHtmlOf(fn () => $this->sender()->send($order->getId(), null, [], 'en_US', null));
+
+        self::assertStringContainsString('PURCHASE ORDER', $html);
+        self::assertCount(1, $this->delivered);
+        self::assertStringContainsString('Please find attached', (string) $this->delivered[0]->getHtmlBody());
+        self::assertStringNotContainsString('PURCHASE ORDER', (string) $this->delivered[0]->getHtmlBody());
+    }
+
+    /**
+     * @return string the HTML the document was made from
+     */
+    private function documentHtmlOf(callable $rendering): string
+    {
+        $html = null;
+        $capture = static function (\Thelia\Core\Event\PdfEvent $event) use (&$html): void {
+            $html = (string) $event->getContent();
+        };
+        $dispatcher = static::getContainer()->get('event_dispatcher');
+        $dispatcher->addListener(\Thelia\Core\Event\TheliaEvents::GENERATE_PDF, $capture, 255);
+
+        try {
+            $rendering();
+        } finally {
+            $dispatcher->removeListener(\Thelia\Core\Event\TheliaEvents::GENERATE_PDF, $capture);
+        }
+
+        return $html ?? self::fail('No document was rendered.');
+    }
+
     /**
      * @param array<string, mixed> $link
      *
