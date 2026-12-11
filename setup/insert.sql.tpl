@@ -151,7 +151,9 @@ INSERT INTO `config` (`id`, `name`, `value`, `secured`, `hidden`, `created_at`, 
 (140, 'order_approval_expiry_days', '7', 0, 0, NOW(), NOW()),
 (141, 'order_approval_reminder_hours', '24', 0, 0, NOW(), NOW()),
 (142, 'order_approval_self_approval', '0', 0, 0, NOW(), NOW()),
-(144, 'supplier_order_ref_format', 'PO%08d', 0, 0, NOW(), NOW())
+(144, 'supplier_order_ref_format', 'PO%08d', 0, 0, NOW(), NOW()),
+(145, 'replenishment_forecast_days', '90', 0, 0, NOW(), NOW()),
+(146, 'replenishment_coverage_days', '30', 0, 0, NOW(), NOW())
 
 ;
 
@@ -2470,7 +2472,9 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (140, '{{ locale }}', {{ intl('Days a pending order approval request waits for a decision before it expires (7 when invalid)', locale) }}, NULL, NULL, NULL),
     (141, '{{ locale }}', {{ intl('Hours before the expiry of a pending order approval request at which the approvers are reminded (0 for no reminder)', locale) }}, NULL, NULL, NULL),
     (142, '{{ locale }}', {{ intl('Let a buyer who may approve orders approve their own requests (1) or not (0)', locale) }}, NULL, NULL, NULL),
-    (144, '{{ locale }}', {{ intl('Format of the reference of a supplier order, a printf pattern for its sequence number (PO%08d when invalid)', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
+    (144, '{{ locale }}', {{ intl('Format of the reference of a supplier order, a printf pattern for its sequence number (PO%08d when invalid)', locale) }}, NULL, NULL, NULL),
+    (145, '{{ locale }}', {{ intl('Days of past sales the replenishment forecast averages (90 when invalid)', locale) }}, NULL, NULL, NULL),
+    (146, '{{ locale }}', {{ intl('Days of sales a replenishment order covers after its delivery (30 when invalid)', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
 
 {% endfor %}
 ;

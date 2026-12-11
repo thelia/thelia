@@ -490,6 +490,8 @@ return [
     'Supplier orders' => 'Ordini ai fornitori',
     'Purchase prices and margins' => 'Prezzi d\'acquisto e margini',
     'Format of the reference of a supplier order, a printf pattern for its sequence number (PO%08d when invalid)' => 'Formato del riferimento di un ordine al fornitore, un modello printf per il suo numero di sequenza (PO%08d se non valido)',
+    'Days of past sales the replenishment forecast averages (90 when invalid)' => 'Giorni di vendite passate di cui la previsione di riassortimento fa la media (90 se non valido)',
+    'Days of sales a replenishment order covers after its delivery (30 when invalid)' => 'Giorni di vendite che un ordine di riassortimento copre dopo la consegna (30 se non valido)',
     'Purchase order sent to a supplier' => 'Ordine d\'acquisto inviato a un fornitore',
     'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}' => 'Ordine d\'acquisto {{ supplier_order_ref }} da {{ config("store_name") }}',
 ];

@@ -1627,6 +1627,8 @@ return [
     'Supplier orders' => 'Заказы поставщикам',
     'Purchase prices and margins' => 'Закупочные цены и маржа',
     'Format of the reference of a supplier order, a printf pattern for its sequence number (PO%08d when invalid)' => 'Формат номера заказа поставщику, шаблон printf для порядкового номера (PO%08d, если значение недопустимо)',
+    'Days of past sales the replenishment forecast averages (90 when invalid)' => 'Число дней прошлых продаж, по которым прогноз пополнения считает среднее (90, если значение недопустимо)',
+    'Days of sales a replenishment order covers after its delivery (30 when invalid)' => 'Число дней продаж, которые заказ на пополнение покрывает после поставки (30, если значение недопустимо)',
     'Purchase order sent to a supplier' => 'Заказ, отправленный поставщику',
     'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}' => 'Заказ {{ supplier_order_ref }} от {{ config("store_name") }}',
 ];
