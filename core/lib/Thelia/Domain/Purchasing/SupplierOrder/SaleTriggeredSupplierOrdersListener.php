@@ -21,6 +21,7 @@ use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Messenger\Event\WorkerMessageFailedEvent;
 use Symfony\Component\Messenger\Event\WorkerMessageHandledEvent;
 use Symfony\Contracts\Service\ResetInterface;
+use Thelia\Core\Event\Order\OrderEditEvent;
 use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Catalog\Stock\CallerTransactionInterface;
@@ -36,7 +37,8 @@ use Thelia\Model\OrderStatusQuery;
 
 /**
  * Orders from the suppliers when a customer order is paid, by whatever path it is paid (payment
- * module, back office, API, command), and gives them up when it is cancelled or refunded.
+ * module, back office, API, command), or when a paid order is edited, and gives them up when it
+ * is cancelled or refunded.
  *
  * Handled after the change of status and the actions of its status (priority 0, after
  * Action\Order::updateStatus at 128 and the status actions at 5): the stock is taken by then,
@@ -59,6 +61,7 @@ final class SaleTriggeredSupplierOrdersListener implements EventSubscriberInterf
     {
         return [
             TheliaEvents::ORDER_UPDATE_STATUS => ['onStatusChange', 0],
+            TheliaEvents::ORDER_AFTER_EDIT => 'onEdit',
             SupplierOrderSentEvent::class => 'clearSendingAlerts',
             SupplierOrderStateChangedEvent::class => 'clearAlertsOfClosedOrders',
             KernelEvents::TERMINATE => ['flush', 90],
@@ -86,6 +89,20 @@ final class SaleTriggeredSupplierOrdersListener implements EventSubscriberInterf
             }
         } catch (\Throwable $failure) {
             Tlog::getInstance()->error(\sprintf('The supplier orders of order %s were not handled: %s', (string) $order->getRef(), $failure->getMessage()));
+        }
+    }
+
+    /** A paid order edited is counted again: what its new lines lack is ordered, nothing more. */
+    public function onEdit(OrderEditEvent $event): void
+    {
+        $order = $event->getOrder();
+
+        try {
+            if (0 !== (int) $order->getId() && $order->isPaid(false)) {
+                $this->onPayment($order);
+            }
+        } catch (\Throwable $failure) {
+            Tlog::getInstance()->error(\sprintf('The supplier orders of order %s were not handled after its edit: %s', (string) $order->getRef(), $failure->getMessage()));
         }
     }
 

@@ -21,6 +21,9 @@ use Thelia\Core\Event\Payment\ManageStockOnCreationEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\Template\TemplateHelperInterface;
 use Thelia\Domain\Catalog\Stock\OutOfStockPolicy;
+use Thelia\Domain\Invoice\InvoiceRefAllocator;
+use Thelia\Domain\Order\DTO\OrderEdit;
+use Thelia\Domain\Order\Service\OrderEditor;
 use Thelia\Domain\Purchasing\Enum\SupplierOrderAlert;
 use Thelia\Domain\Purchasing\Enum\SupplierOrderState;
 use Thelia\Domain\Purchasing\Enum\SupplierSendingMode;
@@ -35,6 +38,7 @@ use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\Map\SupplierOrderTableMap;
 use Thelia\Model\Order;
 use Thelia\Model\OrderProduct;
+use Thelia\Model\OrderProductQuery;
 use Thelia\Model\OrderQuery;
 use Thelia\Model\OrderStatus;
 use Thelia\Model\ProductSaleElements;
@@ -262,6 +266,23 @@ final class SaleTriggeredSupplierOrdersTest extends ActionIntegrationTestCase
         $this->moveOrderTo($order, OrderStatus::CODE_PAID);
 
         self::assertSame([(int) $saleElements->getId() => 2.0], $this->linesOf($this->onlySupplierOrderOf($order, $supplier)));
+    }
+
+    public function testAPaidOrderEditedOrdersWhatItsNewQuantityLacksOnTheSameDraft(): void
+    {
+        // A shop that numbers its invoices later: a paid order is still editable.
+        ConfigQuery::write(InvoiceRefAllocator::CONFIG_ENABLED, '0');
+        ConfigQuery::resetCache();
+        $supplier = $this->supplier();
+        $saleElements = $this->orderedFromSupplier($supplier, 0.0);
+        $order = $this->orderOf([[$saleElements, 1.0]]);
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+        $line = OrderProductQuery::create()->filterByOrderId($order->getId())->findOne();
+
+        $this->getService(OrderEditor::class)->edit(OrderQuery::create()->findPk($order->getId()), new OrderEdit(quantities: [(int) $line?->getId() => 3.0]));
+
+        self::assertSame(-3.0, $this->stockOf($saleElements), 'The edit took the two more.');
+        self::assertSame([(int) $saleElements->getId() => 3.0], $this->linesOf($this->onlySupplierOrderOf($order, $supplier)), 'The two more are added to the draft of the order.');
     }
 
     public function testAnOrderPaidAgainAfterItsCancellationOrdersAgain(): void
