@@ -171,6 +171,15 @@ final class ReferenceCostProvider implements ResetInterface
     }
 
     /**
+     * Whether the shop stores a purchase price on its combinations: always, since the column
+     * ships with the core. Kept for the themes and modules that ask before offering it.
+     */
+    public function hasPurchasePriceColumn(): bool
+    {
+        return true;
+    }
+
+    /**
      * @param list<int> $ids
      *
      * @return array<int, string> the sale elements that have a purchase price
