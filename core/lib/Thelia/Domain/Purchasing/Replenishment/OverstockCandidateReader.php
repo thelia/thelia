@@ -27,7 +27,7 @@ use Thelia\Model\Map\ProductSaleElementsTableMap;
  * products, nor the items ordered from the supplier at each sale (their stock below zero is
  * expected).
  *
- * The id, the product, the reference and the general stock of each: its own stocks of the sale units
+ * The id, the product, the reference, the general stock and the decimals the stock is counted in of each: its own stocks of the sale units
  * are not part of it.
  */
 final readonly class OverstockCandidateReader
@@ -35,7 +35,7 @@ final readonly class OverstockCandidateReader
     /**
      * @param list<int>|null $saleUnitIds only the items sold on these sale units; null: no restriction
      *
-     * @return list<array{id: int, productId: int, reference: string, stock: float}> by id
+     * @return list<array{id: int, productId: int, reference: string, stock: float, decimals: int}> by id
      */
     public function candidates(?array $saleUnitIds = null): array
     {
@@ -52,7 +52,7 @@ final readonly class OverstockCandidateReader
 
         $connection = Propel::getServiceContainer()->getReadConnection(ProductSaleElementsTableMap::DATABASE_NAME);
         $statement = $connection->prepare(\sprintf(
-            "SELECT `pse`.`id`, `pse`.`product_id`, `pse`.`ref`, `pse`.`quantity`
+            "SELECT `pse`.`id`, `pse`.`product_id`, `pse`.`ref`, `pse`.`quantity`, `pse`.`quantity_decimals`
             FROM `product_sale_elements` `pse`
             INNER JOIN `product` ON `product`.`id` = `pse`.`product_id`
             WHERE `product`.`is_bundle` = 0 AND `product`.`virtual` = 0
@@ -72,9 +72,9 @@ final readonly class OverstockCandidateReader
         $statement->execute();
         $candidates = [];
 
-        /** @var array{0: int|string, 1: int|string, 2: string, 3: float|string} $row */
+        /** @var array{0: int|string, 1: int|string, 2: string, 3: float|string, 4: int|string} $row */
         foreach ($statement->fetchAll(\PDO::FETCH_NUM) as $row) {
-            $candidates[] = ['id' => (int) $row[0], 'productId' => (int) $row[1], 'reference' => $row[2], 'stock' => (float) $row[3]];
+            $candidates[] = ['id' => (int) $row[0], 'productId' => (int) $row[1], 'reference' => $row[2], 'stock' => (float) $row[3], 'decimals' => max(0, (int) $row[4])];
         }
 
         return $candidates;

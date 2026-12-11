@@ -28,7 +28,7 @@ use Thelia\Model\Map\ProductI18nTableMap;
  *
  * An item is listed when its stock, plus what the sent supplier orders still expect, covers more
  * days of forecast sales than the days allowed. Coverage is that quantity over the forecast per
- * day; the surplus is what exceeds the forecast sales of the days allowed; its value is the surplus
+ * day; the surplus is what exceeds the forecast sales of the days allowed, rounded down to the unit the stock is counted in; its value is the surplus
  * at the reference cost, or unknown (null, never zero) when the item has no cost. An item with no
  * forecast sales is never listed: it is a dormant item, not an overstocked one, and dividing by its
  * forecast would give an endless coverage. The forecast is the one the shop chose, read over the
@@ -90,7 +90,7 @@ final readonly class OverstockCalculator
             $perDay = $forecasts[$id]->perDay;
             $ordered = max(0.0, ($expected[$id]->total ?? 0.0) - ($expected[$id]->inDraft ?? 0.0));
             $available = $candidates[$id]['stock'] + $ordered;
-            $surplus = $available - $perDay * $coverageDays;
+            $surplus = self::roundedDown($available - $perDay * $coverageDays, $candidates[$id]['decimals']);
 
             if ($available <= ExpectedQuantityReader::NOTHING || $surplus <= ExpectedQuantityReader::NOTHING) {
                 continue;
@@ -103,8 +103,19 @@ final readonly class OverstockCalculator
     }
 
     /**
-     * @param array<int, array{id: int, productId: int, reference: string, stock: float}>       $candidates
-     * @param array<int, array{ordered: float, perDay: float, coverage: float, surplus: float}> $listed
+     * The surplus in whole units of the stock, rounded down: an item sold by the piece has a surplus in
+     * pieces, one sold by weight keeps the decimals its stock is counted in. A surplus under one unit is none.
+     */
+    private static function roundedDown(float $surplus, int $decimals): float
+    {
+        $scale = 10 ** $decimals;
+
+        return floor(round($surplus * $scale, 6)) / $scale;
+    }
+
+    /**
+     * @param array<int, array{id: int, productId: int, reference: string, stock: float, decimals: int}> $candidates
+     * @param array<int, array{ordered: float, perDay: float, coverage: float, surplus: float}>          $listed
      *
      * @return list<OverstockRow>
      */
