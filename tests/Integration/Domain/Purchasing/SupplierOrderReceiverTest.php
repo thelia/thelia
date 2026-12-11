@@ -20,20 +20,18 @@ use Thelia\Core\Event\ProductSaleElement\LowStockReachedEvent;
 use Thelia\Core\Event\ProductSaleElement\StockLevelChangedEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Catalog\Stock\StockLevelAnnouncer;
-use Thelia\Domain\Pricing\CurrencyConverter;
 use Thelia\Domain\Purchasing\Enum\SupplierOrderState;
 use Thelia\Domain\Purchasing\SupplierOrder\Exception\SupplierOrderRefusedException;
 use Thelia\Domain\Purchasing\SupplierOrder\ReceptionProgress;
-use Thelia\Domain\Purchasing\SupplierOrder\RestockDateUpdater;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierAcknowledgement;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderReceiver;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
 use Thelia\Model\ProductSaleElements;
+use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Model\SupplierOrder;
 use Thelia\Model\SupplierOrderLine;
-use Thelia\Model\SupplierOrderLineQuery;
 use Thelia\Model\SupplierOrderReceptionLineQuery;
 use Thelia\Model\SupplierOrderReceptionQuery;
 use Thelia\Test\FixtureFactory;
@@ -332,39 +330,36 @@ final class SupplierOrderReceiverTest extends IntegrationTestCase
         self::assertSame([[$saleElements->getId(), 1.0, 5.0]], $this->stockChanges);
     }
 
-    public function testThePurchasePriceIsLeftAloneWhenTheShopHasNoSuchColumn(): void
+    public function testAReceptionWritesThePriceOfItsLineAsThePurchasePrice(): void
     {
-        self::assertFalse(ProductSaleElementsTableMap::getTableMap()->hasColumn('purchase_price'), 'this test describes a shop without the column');
         [$saleElements] = $this->stocked([0.0]);
+        $saleElements->setPurchasePrice('3.000000')->save();
         $supplier = $this->supplier();
         $this->link($supplier, $saleElements, ['price' => '4.5']);
         $order = $this->service->createDraft($supplier->getId());
-        $line = $this->service->addLine($order->getId(), $saleElements->getId(), 2.0, 'en_US');
+        $this->service->addLine($order->getId(), $saleElements->getId(), 2.0, 'en_US');
         $this->service->markSent($order->getId(), new \DateTimeImmutable('2026-12-01'));
 
         $this->receiver->receiveAll($order->getId(), null, true);
 
         self::assertSame(2.0, $this->stockOf($saleElements));
-        self::assertSame('4.500000', $this->freshLine($line)->getUnitPrice());
+        self::assertSame('4.500000', ProductSaleElementsQuery::create()->findPk($saleElements->getId())->getPurchasePrice(), 'the sale element loaded before is not read from the pool');
     }
 
-    public function testThePurchasePriceIsWrittenOnlyWhereTheColumnExists(): void
+    public function testAReceptionAskedNotToLeavesThePurchasePriceAlone(): void
     {
         [$saleElements] = $this->stocked([0.0]);
-        [$order] = $this->sentOrderOf([[$saleElements, 2.0]]);
-        $receiver = new SupplierOrderReceiver(
-            $this->getService(StockLevelAnnouncer::class),
-            $this->getService(RestockDateUpdater::class),
-            $this->getService(CurrencyConverter::class),
-            $this->getService(EventDispatcherInterface::class),
-            true,
-        );
-        SupplierOrderLineQuery::create()->filterBySupplierOrderId($order->getId())->update(['UnitPrice' => '4.5']);
+        $saleElements->setPurchasePrice('3.000000')->save();
+        $supplier = $this->supplier();
+        $this->link($supplier, $saleElements, ['price' => '4.5']);
+        $order = $this->service->createDraft($supplier->getId());
+        $this->service->addLine($order->getId(), $saleElements->getId(), 2.0, 'en_US');
+        $this->service->markSent($order->getId(), new \DateTimeImmutable('2026-12-01'));
 
-        // Told there is a column the database lacks, the receiver writes it, and the database refuses.
-        $this->expectExceptionMessageMatches('/purchase_price/');
+        $this->receiver->receiveAll($order->getId(), null, false);
 
-        $receiver->receiveAll($order->getId(), null, true);
+        self::assertSame(2.0, $this->stockOf($saleElements));
+        self::assertSame('3.000000', ProductSaleElementsQuery::create()->findPk($saleElements->getId())->getPurchasePrice());
     }
 
     public function testTheRestockDateComesBackToTheEnteredOneOnceEverythingArrived(): void

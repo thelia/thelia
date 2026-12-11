@@ -15,12 +15,12 @@ declare(strict_types=1);
 namespace Thelia\Domain\Purchasing\Cost;
 
 use Propel\Runtime\ActiveQuery\Criteria;
-use Propel\Runtime\Propel;
 use Symfony\Contracts\Service\ResetInterface;
 use Thelia\Domain\Pricing\CurrencyConverter;
 use Thelia\Model\Currency;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
 use Thelia\Model\Map\SupplierTableMap;
+use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Model\ProductSaleElementsSupplierQuery;
 
 /**
@@ -36,17 +36,10 @@ use Thelia\Model\ProductSaleElementsSupplierQuery;
  */
 final class ReferenceCostProvider implements ResetInterface
 {
-    private const string PURCHASE_PRICE_COLUMN = 'purchase_price';
-
-    /**
-     * @param bool|null $purchasePriceColumn whether product_sale_elements has a purchase price;
-     *                                       null reads it from the Propel table map
-     */
     private ?bool $mainSupplierPriceExists = null;
 
     public function __construct(
         private readonly CurrencyConverter $currencyConverter,
-        private readonly ?bool $purchasePriceColumn = null,
     ) {
     }
 
@@ -69,10 +62,8 @@ final class ReferenceCostProvider implements ResetInterface
             return [];
         }
 
-        if ($this->hasPurchasePriceColumn()) {
-            foreach ($this->purchasePrices($ids) as $id => $purchasePrice) {
-                $costs[$id] = $purchasePrice;
-            }
+        foreach ($this->purchasePrices($ids) as $id => $purchasePrice) {
+            $costs[$id] = $purchasePrice;
         }
 
         $withoutCost = array_keys(array_filter($costs, static fn (?string $cost): bool => null === $cost));
@@ -150,38 +141,25 @@ final class ReferenceCostProvider implements ResetInterface
     }
 
     /**
-     * Whether the shop stores a purchase price on its combinations (the column ships apart from the suppliers).
-     */
-    public function hasPurchasePriceColumn(): bool
-    {
-        return $this->purchasePriceColumn
-            ?? ProductSaleElementsTableMap::getTableMap()->hasColumn(self::PURCHASE_PRICE_COLUMN);
-    }
-
-    /**
-     * Read in SQL: the generated model has no getter for a column it may not know.
-     *
      * @param list<int> $ids
      *
      * @return array<int, string> the sale elements that have a purchase price
      */
     private function purchasePrices(array $ids): array
     {
-        $connection = Propel::getServiceContainer()->getReadConnection(ProductSaleElementsTableMap::DATABASE_NAME);
-        $statement = $connection->prepare(\sprintf(
-            'SELECT `id`, `%s` FROM `%s` WHERE `id` IN (%s) AND `%1$s` IS NOT NULL',
-            self::PURCHASE_PRICE_COLUMN,
-            ProductSaleElementsTableMap::TABLE_NAME,
-            implode(', ', $ids),
-        ));
-        $statement->execute();
+        /** @var array<int|string, float|string> $stored */
+        $stored = ProductSaleElementsQuery::create()
+            ->filterById($ids, Criteria::IN)
+            ->filterByPurchasePrice(null, Criteria::ISNOTNULL)
+            ->select([ProductSaleElementsTableMap::COL_ID, ProductSaleElementsTableMap::COL_PURCHASE_PRICE])
+            ->find()
+            ->toKeyValue(ProductSaleElementsTableMap::COL_ID, ProductSaleElementsTableMap::COL_PURCHASE_PRICE);
 
         $prices = [];
 
-        /** @var array{0: int|string, 1: int|float|string} $row */
-        foreach ($statement->fetchAll(\PDO::FETCH_NUM) as $row) {
+        foreach ($stored as $id => $purchasePrice) {
             // A DECIMAL(16,6) comes back as its exact string; a float would round it.
-            $prices[(int) $row[0]] = \is_string($row[1]) ? $row[1] : self::decimal((float) $row[1]);
+            $prices[(int) $id] = \is_string($purchasePrice) ? $purchasePrice : self::decimal($purchasePrice);
         }
 
         return $prices;

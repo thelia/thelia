@@ -55,7 +55,7 @@ final class BulkPriceFromCostTest extends IntegrationTestCase
         // The real handler of the price update, so the prices are really written.
         $dispatcher->addListener(TheliaEvents::PRODUCT_UPDATE_PRODUCT_SALE_ELEMENT, [$this->getService(ProductSaleElement::class), 'update'], 128);
 
-        $this->bulk = new BulkPriceFromCost(new ReferenceCostProvider(new CurrencyConverter(), false), $dispatcher);
+        $this->bulk = new BulkPriceFromCost(new ReferenceCostProvider(new CurrencyConverter()), $dispatcher);
     }
 
     public function testThePreviewShowsOldAndNewPricesAndLeavesAsideTheArticlesWithoutCost(): void
@@ -156,7 +156,7 @@ final class BulkPriceFromCostTest extends IntegrationTestCase
         $this->costOf($example['lockProduct'], '7');
         // A cost on the combination of the bundle itself is not its cost.
         $this->costOf($example['bundle'], '5');
-        $bulk = new BulkPriceFromCost(new ReferenceCostProvider(new CurrencyConverter(), false), new EventDispatcher(), $this->getService(BundleCompositionResolver::class));
+        $bulk = new BulkPriceFromCost(new ReferenceCostProvider(new CurrencyConverter()), new EventDispatcher(), $this->getService(BundleCompositionResolver::class));
 
         $preview = $bulk->preview($this->ids($example['bundle']), new PriceTarget(PriceMode::Coefficient, '2'));
 

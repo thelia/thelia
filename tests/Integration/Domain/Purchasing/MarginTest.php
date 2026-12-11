@@ -114,7 +114,7 @@ final class MarginTest extends IntegrationTestCase
         self::assertSame('7.500000', $pack->getUnitCost());
         self::assertNull($unknown->getUnitCost(), 'A component without cost makes the cost of the pack unknown.');
         self::assertNull($component->getUnitCost(), 'The component line carries no cost: the pack line already counts it.');
-        self::assertNull((new ReferenceCostProvider(new CurrencyConverter(), false))->forComposition([]));
+        self::assertNull((new ReferenceCostProvider(new CurrencyConverter()))->forComposition([]));
 
         // The costs read once for the whole order give the same pack cost, without a read per line.
         $knownCosts = (new OrderProductFactory(new TranslationProvider()))->costsOf([(int) $first->getId(), (int) $second->getId(), (int) $priceless->getId()]);
