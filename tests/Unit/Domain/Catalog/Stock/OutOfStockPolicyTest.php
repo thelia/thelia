@@ -24,6 +24,25 @@ final class OutOfStockPolicyTest extends TestCase
         self::assertSame(OutOfStockPolicy::Refuse, OutOfStockPolicy::fromStored(0));
         self::assertSame(OutOfStockPolicy::Unlimited, OutOfStockPolicy::fromStored(1));
         self::assertSame(OutOfStockPolicy::Limited, OutOfStockPolicy::fromStored(2));
+        self::assertSame(OutOfStockPolicy::OrderFromSupplier, OutOfStockPolicy::fromStored(3));
+    }
+
+    public function testOnlyTheModesWithoutLimitSellWhateverTheStock(): void
+    {
+        self::assertFalse(OutOfStockPolicy::Refuse->sellsWithoutLimit());
+        self::assertTrue(OutOfStockPolicy::Unlimited->sellsWithoutLimit());
+        self::assertFalse(OutOfStockPolicy::Limited->sellsWithoutLimit());
+        self::assertTrue(OutOfStockPolicy::OrderFromSupplier->sellsWithoutLimit());
+    }
+
+    public function testTheSqlListOfTheModesWithoutLimitMatchesTheEnum(): void
+    {
+        $withoutLimit = array_values(array_map(
+            static fn (OutOfStockPolicy $policy): int => $policy->value,
+            array_filter(OutOfStockPolicy::cases(), static fn (OutOfStockPolicy $policy): bool => $policy->sellsWithoutLimit()),
+        ));
+
+        self::assertSame(implode(', ', $withoutLimit), OutOfStockPolicy::WITHOUT_LIMIT_SQL);
     }
 
     public function testAMissingOrUnknownValueRefusesTheSale(): void

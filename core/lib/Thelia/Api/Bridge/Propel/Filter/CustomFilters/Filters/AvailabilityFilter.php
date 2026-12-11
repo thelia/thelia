@@ -205,9 +205,9 @@ final readonly class AvailabilityFilter implements TheliaFilterInterface, Thelia
     private static function sellsBelowZeroClause(string $alias): string
     {
         return \sprintf(
-            '%1$s.out_of_stock_policy = %2$d OR (%1$s.out_of_stock_policy = %3$d AND ROUND(%1$s.quantity + %4$s, %5$d) > 0)',
+            '%1$s.out_of_stock_policy IN (%2$s) OR (%1$s.out_of_stock_policy = %3$d AND ROUND(%1$s.quantity + %4$s, %5$d) > 0)',
             $alias,
-            OutOfStockPolicy::Unlimited->value,
+            OutOfStockPolicy::WITHOUT_LIMIT_SQL,
             OutOfStockPolicy::Limited->value,
             SellableStock::allowedBelowZeroSql($alias),
             QuantityScale::MAXIMUM_DECIMALS,
@@ -238,9 +238,9 @@ final readonly class AvailabilityFilter implements TheliaFilterInterface, Thelia
         );
 
         return \sprintf(
-            '(%1$s.out_of_stock_policy = %2$d OR ROUND(%1$s.quantity + (%3$s) - %4$s, %5$d) > 0)',
+            '(%1$s.out_of_stock_policy IN (%2$s) OR ROUND(%1$s.quantity + (%3$s) - %4$s, %5$d) > 0)',
             $alias,
-            OutOfStockPolicy::Unlimited->value,
+            OutOfStockPolicy::WITHOUT_LIMIT_SQL,
             SellableStock::allowedBelowZeroSql($alias),
             $reserved,
             QuantityScale::MAXIMUM_DECIMALS,

@@ -49,6 +49,7 @@ use Thelia\Domain\Catalog\Quantity\UnitCode;
 use Thelia\Domain\Catalog\Stock\OutOfStockPolicy;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
 use Thelia\Model\ProductSaleElementsQuery;
+use Thelia\Model\ProductSaleElementsSupplierQuery;
 
 #[ApiResource(
     operations: [
@@ -372,8 +373,8 @@ class ProductSaleElements implements PropelResourceInterface
         Product::GROUP_FRONT_READ_SINGLE,
         Product::GROUP_FRONT_READ,
     ])]
-    #[ApiProperty(description: 'What happens when the combination is asked above its stock: 0 refuse the sale (default), 1 sell without limit, 2 sell up to preorderLimit units below zero.')]
-    #[Choice(choices: [0, 1, 2], groups: [self::GROUP_ADMIN_WRITE, Product::GROUP_ADMIN_WRITE])]
+    #[ApiProperty(description: 'What happens when the combination is asked above its stock: 0 refuse the sale (default), 1 sell without limit, 2 sell up to preorderLimit units below zero, 3 sell without limit and order the part the stock does not cover from the supplier once the order is paid (the combination needs a linked supplier).')]
+    #[Choice(choices: [0, 1, 2, 3], groups: [self::GROUP_ADMIN_WRITE, Product::GROUP_ADMIN_WRITE])]
     #[NotNull(groups: [self::GROUP_ADMIN_WRITE, Product::GROUP_ADMIN_WRITE])]
     public ?int $outOfStockPolicy = OutOfStockPolicy::Refuse->value;
 
@@ -908,6 +909,34 @@ class ProductSaleElements implements PropelResourceInterface
      * counted in) never reaches a cart that could not read it. Zero and below are left to
      * #[Positive].
      */
+    /**
+     * Ordering from the supplier at each sale needs a supplier to order from. A combination that
+     * already has this mode keeps it, as the back-office does.
+     */
+    #[Callback(groups: [self::GROUP_ADMIN_WRITE, Product::GROUP_ADMIN_WRITE])]
+    public function validateSupplierToOrderFrom(ExecutionContextInterface $context): void
+    {
+        if (OutOfStockPolicy::OrderFromSupplier->value !== $this->outOfStockPolicy) {
+            return;
+        }
+
+        if (null !== $this->id) {
+            $stored = ProductSaleElementsQuery::create()->filterById($this->id)->select('OutOfStockPolicy')->findOne();
+
+            if (null !== $stored && OutOfStockPolicy::OrderFromSupplier->value === (int) $stored) {
+                return;
+            }
+
+            if (ProductSaleElementsSupplierQuery::create()->filterByProductSaleElementsId($this->id)->exists()) {
+                return;
+            }
+        }
+
+        $context->buildViolation('A combination ordered from its supplier at each sale needs a linked supplier.')
+            ->atPath('outOfStockPolicy')
+            ->addViolation();
+    }
+
     #[Callback(groups: [self::GROUP_ADMIN_WRITE, Product::GROUP_ADMIN_WRITE])]
     public function validateQuantityRules(ExecutionContextInterface $context): void
     {

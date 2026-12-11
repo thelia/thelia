@@ -43,6 +43,12 @@ final class SellableStockTest extends TestCase
         self::assertNull(SellableStock::ceilingOf(-4.0, OutOfStockPolicy::Unlimited, 10.0));
     }
 
+    public function testTheModeThatOrdersFromTheSupplierHasNoCeiling(): void
+    {
+        self::assertNull(SellableStock::ceilingOf(0.0, OutOfStockPolicy::OrderFromSupplier, null));
+        self::assertNull(SellableStock::ceilingOf(-4.0, OutOfStockPolicy::OrderFromSupplier, 10.0));
+    }
+
     public function testTheReservationsOfOtherCartsAreTakenFromWhatMayBeSold(): void
     {
         $stock = new SellableStock($this->reserving(1.0));

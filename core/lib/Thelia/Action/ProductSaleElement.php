@@ -43,6 +43,7 @@ use Thelia\Domain\Catalog\Quantity\QuantityRule;
 use Thelia\Domain\Catalog\Quantity\QuantityScale;
 use Thelia\Domain\Catalog\Stock\OutOfStockPolicy;
 use Thelia\Domain\Catalog\Stock\StockLevelAnnouncer;
+use Thelia\Domain\Purchasing\Exception\NoSupplierToOrderFromException;
 use Thelia\Domain\Purchasing\SupplierOrder\RestockDateUpdater;
 use Thelia\Log\Tlog;
 use Thelia\Model\AttributeAvQuery;
@@ -62,6 +63,7 @@ use Thelia\Model\ProductSaleElementsProductImageQuery;
 use Thelia\Model\ProductSaleElementsProductVideo;
 use Thelia\Model\ProductSaleElementsProductVideoQuery;
 use Thelia\Model\ProductSaleElementsQuery;
+use Thelia\Model\ProductSaleElementsSupplierQuery;
 
 class ProductSaleElement extends BaseAction implements EventSubscriberInterface
 {
@@ -149,7 +151,9 @@ class ProductSaleElement extends BaseAction implements EventSubscriberInterface
         $written = false;
 
         if ($event->hasOutOfStockPolicy()) {
-            $salesElement->setOutOfStockPolicy(OutOfStockPolicy::fromStored($event->getOutOfStockPolicy())->value);
+            $policy = OutOfStockPolicy::fromStored($event->getOutOfStockPolicy());
+            self::refuseOrderingWithoutSupplier($salesElement, $policy);
+            $salesElement->setOutOfStockPolicy($policy->value);
             $written = true;
         }
 
@@ -179,6 +183,23 @@ class ProductSaleElement extends BaseAction implements EventSubscriberInterface
      *
      * @throws \InvalidArgumentException
      */
+    /**
+     * A sale element ordered from its supplier at each sale needs a supplier to order from. A
+     * sale element that already has this mode keeps it: nothing is changed behind the merchant.
+     */
+    private static function refuseOrderingWithoutSupplier(ProductSaleElements $salesElement, OutOfStockPolicy $policy): void
+    {
+        if (OutOfStockPolicy::OrderFromSupplier !== $policy || OutOfStockPolicy::OrderFromSupplier->value === $salesElement->getOutOfStockPolicy()) {
+            return;
+        }
+
+        $id = $salesElement->isNew() ? null : (int) $salesElement->getId();
+
+        if (null === $id || !ProductSaleElementsSupplierQuery::create()->filterByProductSaleElementsId($id)->exists()) {
+            throw NoSupplierToOrderFromException::forSaleElement($id);
+        }
+    }
+
     private static function refuseANegative(string $setting, ?float $value): void
     {
         if (null !== $value && $value < 0) {

@@ -100,6 +100,17 @@ final class StockDecrementerPreorderTest extends ActionIntegrationTestCase
         self::assertTrue($movement?->preorder);
     }
 
+    public function testTheModeThatOrdersFromTheSupplierSellsWhateverTheStock(): void
+    {
+        $saleElements = $this->saleElements(2, OutOfStockPolicy::OrderFromSupplier, null, '2027-03-01');
+
+        $movement = $this->decrement($saleElements, 5.0);
+
+        self::assertSame(-3.0, $this->quantityOf($saleElements));
+        self::assertTrue($movement?->preorder, 'The units sold below zero wait for the supplier, as a preorder.');
+        self::assertSame('2027-03-01', $movement->restockDate);
+    }
+
     public function testAnOrderTheStockCoversIsNotAPreorderWhateverTheMode(): void
     {
         $saleElements = $this->saleElements(10, OutOfStockPolicy::Limited, 10.0, '2027-02-01');
