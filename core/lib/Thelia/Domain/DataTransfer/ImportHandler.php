@@ -33,8 +33,10 @@ use Thelia\Domain\DataTransfer\Exception\HandlerUnavailableException;
 use Thelia\Domain\DataTransfer\Exception\JobRefusedException;
 use Thelia\Domain\DataTransfer\Exception\UploadRefusedException;
 use Thelia\Domain\DataTransfer\Import\AbstractImport;
+use Thelia\Domain\DataTransfer\Import\AdminScopedImportInterface;
 use Thelia\Log\Tlog;
 use Thelia\Messenger\JobFailureMessage;
+use Thelia\Model\Admin;
 use Thelia\Model\Import;
 use Thelia\Model\ImportCategory;
 use Thelia\Model\ImportCategoryQuery;
@@ -106,7 +108,7 @@ class ImportHandler
      * @param (\Closure(int): void)|null $onProgress told the number of rows read, every
      *                                               DataTransferProgress::STEP rows and once at the end
      */
-    public function import(Import $import, File $file, ?Lang $language = null, ?\Closure $onProgress = null): ImportEvent
+    public function import(Import $import, File $file, ?Lang $language = null, ?\Closure $onProgress = null, ?Admin $admin = null): ImportEvent
     {
         $archiver = $this->matchArchiverByExtension($file->getFilename());
         // The archiver and the folder an archive is extracted into, for an archive only.
@@ -124,7 +126,7 @@ class ImportHandler
                 $file = $this->extractInto($file, $extraction['archiver'], $extraction['directory']);
             }
 
-            return $this->importFile($import, $file, $language, $onProgress);
+            return $this->importFile($import, $file, $language, $onProgress, $admin);
         } finally {
             if (null !== $extraction) {
                 (new Filesystem())->remove($extraction['directory']);
@@ -132,7 +134,7 @@ class ImportHandler
         }
     }
 
-    private function importFile(Import $import, File $file, ?Lang $language, ?\Closure $onProgress): ImportEvent
+    private function importFile(Import $import, File $file, ?Lang $language, ?\Closure $onProgress, ?Admin $admin): ImportEvent
     {
         $serializer = $this->matchSerializerByExtension($file->getFilename());
 
@@ -152,6 +154,11 @@ class ImportHandler
         // Configure handle class
         $instance->setLang($language);
         $instance->setFile($file);
+
+        // The rights of the administrator who launched it, for an import whose rows depend on them.
+        if ($instance instanceof AdminScopedImportInterface) {
+            $instance->setAdmin($admin);
+        }
 
         // Process import
         $event = new ImportEvent($instance, $serializer);

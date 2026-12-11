@@ -14,9 +14,18 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Domain\Purchasing;
 
+use Symfony\Component\EventDispatcher\EventDispatcher;
+use Symfony\Component\HttpFoundation\File\File;
+use Thelia\Core\Event\ImportEvent;
+use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
+use Thelia\Core\Security\SecurityContext;
+use Thelia\Core\Serializer\Serializer\CSVSerializer;
 use Thelia\Domain\DataTransfer\Export\Type\SupplierLinksExport;
 use Thelia\Domain\DataTransfer\Import\Type\SupplierLinksImport;
+use Thelia\Domain\DataTransfer\ImportHandler;
+use Thelia\Domain\Purchasing\Supplier\ImportedSupplierLinksAnnouncer;
+use Thelia\Model\ImportQuery;
 use Thelia\Model\Lang;
 use Thelia\Model\Map\ProductSaleElementsSupplierTableMap;
 use Thelia\Model\ProductSaleElements;
@@ -38,7 +47,7 @@ final class SupplierLinksDataTransferTest extends IntegrationTestCase
         [$supplier, $sizes] = $this->tShirt();
         $before = $this->linkValues($supplier);
 
-        $import = new SupplierLinksImport();
+        $import = $this->import();
         foreach ($this->exportedRows($supplier) as $row) {
             self::assertNull($import->importData($row));
         }
@@ -57,7 +66,7 @@ final class SupplierLinksDataTransferTest extends IntegrationTestCase
         $rows[0]['price'] = '5.10';
         $rows[2]['price'] = '6,20';
 
-        $import = new SupplierLinksImport();
+        $import = $this->import();
         foreach ($rows as $row) {
             self::assertNull($import->importData($row));
         }
@@ -72,7 +81,7 @@ final class SupplierLinksDataTransferTest extends IntegrationTestCase
     public function testAnUnknownReferenceIsRefusedWithItsReasonAndTheOtherRowsGoThrough(): void
     {
         [$supplier, $sizes] = $this->tShirt();
-        $import = new SupplierLinksImport();
+        $import = $this->import();
 
         $refusal = $import->importData(['ref' => 'NO-SUCH-REF', 'supplier_id' => $supplier->getId(), 'price' => '1']);
         $accepted = $import->importData(['ref' => $sizes[1]->getRef(), 'supplier_id' => $supplier->getId(), 'price' => '7']);
@@ -88,7 +97,7 @@ final class SupplierLinksDataTransferTest extends IntegrationTestCase
     {
         [$supplier, $sizes] = $this->tShirt();
 
-        $refusal = (new SupplierLinksImport())->importData(['ref' => $sizes[0]->getRef(), 'supplier_id' => $supplier->getId(), 'price' => 'cheap']);
+        $refusal = $this->import()->importData(['ref' => $sizes[0]->getRef(), 'supplier_id' => $supplier->getId(), 'price' => 'cheap']);
 
         self::assertNotNull($refusal);
         self::assertStringContainsString('cheap', $refusal);
@@ -99,11 +108,123 @@ final class SupplierLinksDataTransferTest extends IntegrationTestCase
         [$supplier, $sizes] = $this->tShirt();
         $other = $this->supplier(['name' => 'Second']);
 
-        self::assertNull((new SupplierLinksImport())->importData(['ref' => $sizes[0]->getRef(), 'supplier_id' => $other->getId(), 'supplier_ref' => 'B-1', 'price' => '3']));
+        self::assertNull($this->import()->importData(['ref' => $sizes[0]->getRef(), 'supplier_id' => $other->getId(), 'supplier_ref' => 'B-1', 'price' => '3']));
 
         $link = ProductSaleElementsSupplierQuery::create()->filterBySupplierId($other->getId())->findOneByProductSaleElementsId($sizes[0]->getId());
         self::assertSame('B-1', $link?->getSupplierRef());
         self::assertSame(0, (int) $link?->getIsMain());
+    }
+
+    public function testTheConsoleMayWriteThePrices(): void
+    {
+        [$supplier, $sizes] = $this->tShirt();
+        $import = new SupplierLinksImport();
+        $import->setAdmin(null);
+        $this->announcer()->onImportBegin($this->event($import));
+
+        self::assertNull($import->importData(['ref' => $sizes[0]->getRef(), 'supplier_id' => $supplier->getId(), 'price' => '9']));
+
+        self::assertSame('9.000000', $this->linkValues($supplier)[$sizes[0]->getRef()]['price']);
+    }
+
+    public function testWithTheRightOnThePurchasePricesThePricesAreWritten(): void
+    {
+        [$supplier, $sizes] = $this->tShirt();
+        $import = new SupplierLinksImport();
+        $import->setAdmin($this->createFixtureFactory()->restrictedAdmin([AdminResources::PURCHASE_PRICE => [AccessManager::VIEW, AccessManager::UPDATE]]));
+        $this->announcer()->onImportBegin($this->event($import));
+
+        self::assertNull($import->importData(['ref' => $sizes[0]->getRef(), 'supplier_id' => $supplier->getId(), 'price' => '9']));
+
+        self::assertSame('9.000000', $this->linkValues($supplier)[$sizes[0]->getRef()]['price']);
+    }
+
+    public function testWithoutTheRightOnThePurchasePricesThePricesOfTheFileAreIgnoredAndSaidOnce(): void
+    {
+        [$supplier, $sizes] = $this->tShirt();
+        $before = $this->linkValues($supplier);
+        $import = new SupplierLinksImport();
+        // Seeing the prices is not writing them.
+        $import->setAdmin($this->createFixtureFactory()->restrictedAdmin([AdminResources::SUPPLIER => [AccessManager::VIEW, AccessManager::UPDATE], AdminResources::PURCHASE_PRICE => [AccessManager::VIEW]]));
+        $event = $this->event($import);
+        $this->announcer()->onImportBegin($event);
+
+        foreach ($sizes as $size) {
+            self::assertNull($import->importData(['ref' => $size->getRef(), 'supplier_id' => $supplier->getId(), 'supplier_ref' => 'NEW', 'price' => '0.01']));
+        }
+        $event->setErrors([]);
+        $this->announcer()->onImportFinished($event);
+
+        $after = $this->linkValues($supplier);
+        foreach ($sizes as $size) {
+            self::assertSame($before[$size->getRef()]['price'], $after[$size->getRef()]['price'], 'The price of the file is never written.');
+            self::assertSame('NEW', $after[$size->getRef()]['supplier_ref'], 'The other columns are.');
+        }
+        self::assertSame(3, $import->getImportedRows());
+        self::assertCount(1, $event->getErrors(), 'One line for the file, not one per row.');
+        self::assertStringContainsString('purchase prices', $event->getErrors()[0]);
+    }
+
+    public function testTheImportHandlerHandsTheAdministratorWhoLaunchedIt(): void
+    {
+        [$supplier, $sizes] = $this->tShirt();
+        $before = $this->linkValues($supplier);
+        $file = sys_get_temp_dir().'/supplier_links_'.uniqid('', false).'.csv';
+        $rows = "ref,supplier_id,supplier_ref,price\n";
+        foreach ($sizes as $size) {
+            $rows .= $size->getRef().','.$supplier->getId().",HANDLED,0.01\n";
+        }
+        file_put_contents($file, $rows);
+        $admin = $this->createFixtureFactory()->restrictedAdmin([AdminResources::SUPPLIER => [AccessManager::VIEW, AccessManager::UPDATE]]);
+
+        try {
+            /** @var ImportHandler $handler */
+            $handler = $this->getService('thelia.import.handler');
+            $event = $handler->import(ImportQuery::create()->findOneByRef('thelia.import.supplier_links') ?? throw new \LogicException('The import is not declared.'), new File($file), null, null, $admin);
+        } finally {
+            @unlink($file);
+        }
+
+        $after = $this->linkValues($supplier);
+        self::assertSame('HANDLED', $after[$sizes[0]->getRef()]['supplier_ref']);
+        self::assertSame($before[$sizes[0]->getRef()]['price'], $after[$sizes[0]->getRef()]['price']);
+        self::assertCount(1, $event->getErrors());
+    }
+
+    public function testAFileWithoutPricesSaysNothingAboutThem(): void
+    {
+        [$supplier, $sizes] = $this->tShirt();
+        $import = new SupplierLinksImport();
+        $import->setAdmin($this->createFixtureFactory()->restrictedAdmin([AdminResources::SUPPLIER => [AccessManager::VIEW]]));
+        $event = $this->event($import);
+        $this->announcer()->onImportBegin($event);
+
+        self::assertNull($import->importData(['ref' => $sizes[0]->getRef(), 'supplier_id' => $supplier->getId(), 'supplier_ref' => 'X']));
+        $event->setErrors([]);
+        $this->announcer()->onImportFinished($event);
+
+        self::assertSame([], $event->getErrors());
+    }
+
+    /**
+     * An import as the console runs it: the prices may be written.
+     */
+    private function import(): SupplierLinksImport
+    {
+        $import = new SupplierLinksImport();
+        $import->allowPrices(true);
+
+        return $import;
+    }
+
+    private function announcer(): ImportedSupplierLinksAnnouncer
+    {
+        return new ImportedSupplierLinksAnnouncer(new EventDispatcher(), $this->getService(SecurityContext::class));
+    }
+
+    private function event(SupplierLinksImport $import): ImportEvent
+    {
+        return new ImportEvent($import, new CSVSerializer());
     }
 
     /**
