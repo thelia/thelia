@@ -78,7 +78,7 @@ final class ProductPurchasePriceApiTest extends ApiTestCase
         self::assertStringNotContainsString('purchasePrice', (string) $product->getContent());
     }
 
-    public function testWithoutThePurchasePriceRightThePriceIsNeitherReadNorWritten(): void
+    public function testWithoutThePurchasePriceRightThePriceIsNotReadAndWritingItIsRefused(): void
     {
         $combination = $this->combination();
         $combination->setPurchasePrice('12.5')->save();
@@ -88,12 +88,15 @@ final class ProductPurchasePriceApiTest extends ApiTestCase
         self::assertJsonResponseSuccessful($read);
         self::assertArrayNotHasKey('purchasePrice', self::decodeJson($read));
 
-        $written = $this->jsonRequest('PATCH', '/api/admin/product_sale_elements/'.$combination->getId(), ['purchasePrice' => 1, 'ref' => 'RENAMED-'.$combination->getId()], $token, 'merge-patch+json');
-        self::assertJsonResponseSuccessful($written);
+        $refused = $this->jsonRequest('PATCH', '/api/admin/product_sale_elements/'.$combination->getId(), ['purchasePrice' => 1, 'ref' => 'RENAMED-'.$combination->getId()], $token, 'merge-patch+json');
+        self::assertSame(403, $refused->getStatusCode(), (string) $refused->getContent());
         ProductSaleElementsTableMap::clearInstancePool();
         $stored = ProductSaleElementsQuery::create()->findPk($combination->getId());
-        self::assertSame('RENAMED-'.$combination->getId(), $stored?->getRef(), 'the rest of the combination is written');
         self::assertSame('12.500000', (string) $stored?->getPurchasePrice());
+        self::assertNotSame('RENAMED-'.$combination->getId(), $stored?->getRef(), 'a refused request writes nothing');
+
+        $withoutThePrice = $this->jsonRequest('PATCH', '/api/admin/product_sale_elements/'.$combination->getId(), ['ref' => 'RENAMED-'.$combination->getId()], $token, 'merge-patch+json');
+        self::assertJsonResponseSuccessful($withoutThePrice);
     }
 
     public function testWithThePurchasePriceRightThePriceIsRead(): void

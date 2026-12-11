@@ -9,7 +9,7 @@ A combination (`product_sale_elements`) carries its unit cost in `purchase_price
 | Currency | The currency of the shop accounts. The column holds one figure per combination, not one per currency. |
 | Value | The current cost only, without history. An order line freezes the cost it had when the order was placed (`order_product.unit_cost`). |
 | Front | Never exposed. The property `purchasePrice` of the `ProductSaleElements` API resource is in the admin groups only. |
-| Right | `admin.purchase-price` (`PurchasePriceVoter`). An administrator without it neither reads nor writes `purchasePrice` in the admin API: the property is left out of the answer, and a value sent is not written while the rest of the combination is. |
+| Right | `admin.purchase-price` (`PurchasePriceVoter`). An administrator without it neither reads nor writes `purchasePrice` in the admin API: the property is left out of the answer, and a `PUT` or `PATCH` of a combination that sends it is refused with a 403, nothing written. |
 
 ## Reading it
 
