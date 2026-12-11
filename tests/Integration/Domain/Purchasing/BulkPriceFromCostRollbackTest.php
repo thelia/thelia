@@ -23,11 +23,13 @@ use Thelia\Domain\Purchasing\Cost\ReferenceCostProvider;
 use Thelia\Domain\Purchasing\Enum\PriceMode;
 use Thelia\Domain\Purchasing\Margin\BulkPriceFromCost;
 use Thelia\Domain\Purchasing\Margin\PriceTarget;
+use Thelia\Model\Category;
 use Thelia\Model\Currency;
 use Thelia\Model\Product;
 use Thelia\Model\ProductPriceQuery;
 use Thelia\Model\ProductSaleElementsSupplierQuery;
 use Thelia\Model\SupplierQuery;
+use Thelia\Model\TaxRule;
 use Thelia\Test\IntegrationTestCase;
 
 /**
@@ -47,6 +49,11 @@ final class BulkPriceFromCostRollbackTest extends IntegrationTestCase
     /** @var list<int> */
     private array $supplierIds = [];
 
+    /** The category and the tax rule of the products: committed too, so a later test does not see them. */
+    private ?Category $category = null;
+
+    private ?TaxRule $taxRule = null;
+
     protected function tearDown(): void
     {
         foreach ($this->products as $product) {
@@ -54,6 +61,8 @@ final class BulkPriceFromCostRollbackTest extends IntegrationTestCase
             $product->delete();
         }
         SupplierQuery::create()->filterById($this->supplierIds)->delete();
+        $this->category?->delete();
+        $this->taxRule?->delete();
 
         parent::tearDown();
     }
@@ -61,8 +70,8 @@ final class BulkPriceFromCostRollbackTest extends IntegrationTestCase
     public function testAFailedWriteCancelsTheWholeBatch(): void
     {
         $factory = $this->createFixtureFactory();
-        $category = $factory->category();
-        $taxRule = $factory->taxRule();
+        $category = $this->category = $factory->category();
+        $taxRule = $this->taxRule = $factory->taxRule();
         $seen = 0;
 
         for ($i = 0; $i < 3; ++$i) {
