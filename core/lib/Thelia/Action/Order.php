@@ -41,6 +41,7 @@ use Thelia\Domain\Customer\Service\CustomerGroupPaymentPolicy;
 use Thelia\Domain\Module\Payment\PaymentCartContext;
 use Thelia\Domain\Order\Exception\OrderStatusChangeConflictException;
 use Thelia\Domain\Order\Exception\OrderStatusTransitionRefusedException;
+use Thelia\Domain\Order\Exception\StockShortageException;
 use Thelia\Domain\Order\OrderFacade;
 use Thelia\Domain\Order\Service\GuestOrderAccessService;
 use Thelia\Domain\Order\Service\OrderStatusTransitionGuard;
@@ -506,7 +507,7 @@ class Order extends BaseAction implements EventSubscriberInterface
 
             $operation = null === $stockPlan || null === $order->getId()
                 ? null
-                : $stockPlan->operationFor($currentStatusId, $statusIdAsRead, $newStatus);
+                : $stockPlan->operationFor($currentStatusId, $statusIdAsRead, $newStatus, $order);
 
             $stockChanges = $this->updateQuantity($order, $newStatus, $dispatcher, $operation);
 
@@ -523,6 +524,10 @@ class Order extends BaseAction implements EventSubscriberInterface
             $con->commit();
         } catch (\Throwable $exception) {
             $con->rollBack();
+            // The stock and the lines written before the failure are rolled back in the
+            // database, not in the instances Propel keeps: a later read would meet them.
+            ProductSaleElementsTableMap::clearInstancePool();
+            OrderProductTableMap::clearInstancePool();
 
             throw $this->conflictOr($exception);
         }
@@ -710,7 +715,7 @@ class Order extends BaseAction implements EventSubscriberInterface
      *
      * @return StockMovement|null what the change did to the stock, null when it moved nothing
      *
-     * @throws TheliaProcessException when the sale element has not enough stock left to take the order
+     * @throws StockShortageException when the sale element has not enough stock left to take the order
      * @throws PropelException
      */
     private function updateNationalQuantity(
@@ -738,7 +743,7 @@ class Order extends BaseAction implements EventSubscriberInterface
 
             /* Check if we have enough stock: what the sale element may still sell, below zero included when it sells there */
             if ($checkAvailableStock && null !== $ceiling && $quantity > SellableStock::leftOf($ceiling, $reservedByOtherCarts)) {
-                throw new TheliaProcessException($productSaleElements->getRef().' : Not enough stock 2');
+                throw new StockShortageException($productSaleElements->getRef(), message: $productSaleElements->getRef().' : Not enough stock');
             }
 
             $offset = -$quantity;
@@ -809,7 +814,7 @@ class Order extends BaseAction implements EventSubscriberInterface
     /**
      * @return StockMovement|null what an increase or a decrease did to the stock of the unit
      *
-     * @throws TheliaProcessException when the sale unit has not enough stock left to take the order again
+     * @throws StockShortageException when the sale unit has not enough stock left to take the order again
      */
     private function updateSaleUnitQuantity(
         ModelOrder $order,
@@ -850,7 +855,7 @@ class Order extends BaseAction implements EventSubscriberInterface
                 reservedByOtherCarts: $checkAvailableStock ? $reservedByOtherCarts : 0.0,
             );
         } catch (TheliaProcessException $shortage) {
-            throw new TheliaProcessException($orderProduct->getProductSaleElementsRef().' : Not enough stock 2', previous: $shortage);
+            throw new StockShortageException($orderProduct->getProductSaleElementsRef(), $shortage, $orderProduct->getProductSaleElementsRef().' : Not enough stock');
         }
     }
 
