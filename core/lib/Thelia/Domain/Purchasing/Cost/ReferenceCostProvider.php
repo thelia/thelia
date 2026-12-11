@@ -16,6 +16,7 @@ namespace Thelia\Domain\Purchasing\Cost;
 
 use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Propel;
+use Symfony\Contracts\Service\ResetInterface;
 use Thelia\Domain\Pricing\CurrencyConverter;
 use Thelia\Model\Currency;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
@@ -29,8 +30,11 @@ use Thelia\Model\ProductSaleElementsSupplierQuery;
  * An unknown cost is never zero: the readers leave the line out instead.
  *
  * Replenishment, overstock and margin read the cost here and nowhere else.
+ *
+ * Whether any main supplier price exists is read once and kept until the service is reset,
+ * so a shop with no supplier price at all reads nothing on each order beyond that one test.
  */
-final readonly class ReferenceCostProvider
+final class ReferenceCostProvider implements ResetInterface
 {
     private const string PURCHASE_PRICE_COLUMN = 'purchase_price';
 
@@ -38,10 +42,17 @@ final readonly class ReferenceCostProvider
      * @param bool|null $purchasePriceColumn whether product_sale_elements has a purchase price;
      *                                       null reads it from the Propel table map
      */
+    private ?bool $mainSupplierPriceExists = null;
+
     public function __construct(
-        private CurrencyConverter $currencyConverter,
-        private ?bool $purchasePriceColumn = null,
+        private readonly CurrencyConverter $currencyConverter,
+        private readonly ?bool $purchasePriceColumn = null,
     ) {
+    }
+
+    public function reset(): void
+    {
+        $this->mainSupplierPriceExists = null;
     }
 
     /**
@@ -66,7 +77,7 @@ final readonly class ReferenceCostProvider
 
         $withoutCost = array_keys(array_filter($costs, static fn (?string $cost): bool => null === $cost));
 
-        if ([] !== $withoutCost) {
+        if ([] !== $withoutCost && $this->hasMainSupplierPrice()) {
             foreach ($this->mainSupplierPrices($withoutCost) as $id => $price) {
                 $costs[$id] = $price;
             }
@@ -174,6 +185,14 @@ final readonly class ReferenceCostProvider
         }
 
         return $prices;
+    }
+
+    private function hasMainSupplierPrice(): bool
+    {
+        return $this->mainSupplierPriceExists ??= ProductSaleElementsSupplierQuery::create()
+            ->filterByIsMain(1)
+            ->filterByPrice(null, Criteria::ISNOTNULL)
+            ->exists();
     }
 
     /**
