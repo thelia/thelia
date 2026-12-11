@@ -95,7 +95,21 @@ final readonly class ReferenceCostProvider
             return null;
         }
 
-        $costs = $this->forSaleElements(array_keys($quantitiesBySaleElementId));
+        return self::sumOf($quantitiesBySaleElementId, $this->forSaleElements(array_keys($quantitiesBySaleElementId)));
+    }
+
+    /**
+     * The same sum, on costs already read: null as soon as one component has none.
+     *
+     * @param array<int, float>       $quantitiesBySaleElementId
+     * @param array<int, string|null> $costs                     by sale element id
+     */
+    public static function sumOf(array $quantitiesBySaleElementId, array $costs): ?string
+    {
+        if ([] === $quantitiesBySaleElementId) {
+            return null;
+        }
+
         $total = 0;
 
         foreach ($quantitiesBySaleElementId as $saleElementsId => $quantity) {

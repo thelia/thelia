@@ -111,6 +111,11 @@ final class MarginTest extends IntegrationTestCase
         self::assertNull($unknown->getUnitCost(), 'A component without cost makes the cost of the pack unknown.');
         self::assertNull($component->getUnitCost(), 'The component line carries no cost: the pack line already counts it.');
         self::assertNull((new ReferenceCostProvider(new CurrencyConverter(), false))->forComposition([]));
+
+        // The costs read once for the whole order give the same pack cost, without a read per line.
+        $knownCosts = (new OrderProductFactory(new TranslationProvider()))->costsOf([(int) $first->getId(), (int) $second->getId(), (int) $priceless->getId()]);
+        self::assertSame('7.500000', $this->placeBundleLine($order, $first, 2.0, [(int) $first->getId() => 4.0, (int) $second->getId() => 2.0], $knownCosts)->getUnitCost());
+        self::assertNull($this->placeBundleLine($order, $first, 1.0, [(int) $first->getId() => 1.0, (int) $priceless->getId() => 1.0], $knownCosts)->getUnitCost());
     }
 
     public function testAGiftWrappingLineHasNoCostAndStaysOutOfTheMargin(): void
@@ -278,9 +283,10 @@ final class MarginTest extends IntegrationTestCase
     }
 
     /**
-     * @param array<int, float> $componentQuantities
+     * @param array<int, float>            $componentQuantities
+     * @param array<int, string|null>|null $knownCosts
      */
-    private function placeBundleLine(Order $order, ProductSaleElements $saleElements, float $packs, array $componentQuantities): OrderProduct
+    private function placeBundleLine(Order $order, ProductSaleElements $saleElements, float $packs, array $componentQuantities, ?array $knownCosts = null): OrderProduct
     {
         $product = $saleElements->getProduct();
         $cartItem = $this->factory->cartItem($this->factory->cart(), $product, $saleElements);
@@ -296,6 +302,7 @@ final class MarginTest extends IntegrationTestCase
             new TaxRuleI18n(),
             $this->connection(),
             componentQuantities: $componentQuantities,
+            knownCosts: $knownCosts,
         );
     }
 
