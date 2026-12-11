@@ -154,7 +154,8 @@ INSERT INTO `config` (`id`, `name`, `value`, `secured`, `hidden`, `created_at`, 
 (144, 'supplier_order_ref_format', 'PO%08d', 0, 0, NOW(), NOW()),
 (145, 'replenishment_forecast_days', '90', 0, 0, NOW(), NOW()),
 (146, 'replenishment_coverage_days', '30', 0, 0, NOW(), NOW()),
-(147, 'sales_forecast_mode', 'simple', 0, 0, NOW(), NOW())
+(147, 'sales_forecast_mode', 'simple', 0, 0, NOW(), NOW()),
+(148, 'overstock_coverage_days', '180', 0, 0, NOW(), NOW())
 
 ;
 

@@ -29,9 +29,11 @@ final readonly class ReplenishmentSettings
     public const string FORECAST_DAYS = 'replenishment_forecast_days';
     public const string COVERAGE_DAYS = 'replenishment_coverage_days';
     public const string FORECAST_MODE = 'sales_forecast_mode';
+    public const string OVERSTOCK_COVERAGE_DAYS = 'overstock_coverage_days';
 
     public const int DEFAULT_FORECAST_DAYS = 90;
     public const int DEFAULT_COVERAGE_DAYS = 30;
+    public const int DEFAULT_OVERSTOCK_COVERAGE_DAYS = 180;
 
     /** Ten years: past it, a forecast or a coverage means nothing and only slows the screen down. */
     public const int MAXIMUM_DAYS = 3650;
@@ -44,6 +46,15 @@ final readonly class ReplenishmentSettings
     public function coverageDays(): int
     {
         return self::read(self::COVERAGE_DAYS, self::DEFAULT_COVERAGE_DAYS);
+    }
+
+    /**
+     * The days of forecast sales an item may cover before the overstock report lists it, 1 to
+     * MAXIMUM_DAYS; a stored value outside of that reads as the default.
+     */
+    public function overstockCoverageDays(): int
+    {
+        return self::read(self::OVERSTOCK_COVERAGE_DAYS, self::DEFAULT_OVERSTOCK_COVERAGE_DAYS);
     }
 
     public function forecastMode(): SalesForecastMode
