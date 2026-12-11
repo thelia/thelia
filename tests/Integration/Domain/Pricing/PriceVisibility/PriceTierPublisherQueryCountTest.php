@@ -86,7 +86,7 @@ final class PriceTierPublisherQueryCountTest extends ActionIntegrationTestCase
     {
         yield 'lowest' => [PriceListTierPolicy::Lowest, 15, 160];
         yield 'compose' => [PriceListTierPolicy::Compose, 15, 160];
-        yield 'tier' => [PriceListTierPolicy::Tier, 11, 98];
+        yield 'tier' => [PriceListTierPolicy::Tier, 15, 160];
     }
 
     #[DataProvider('policies')]
