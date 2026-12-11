@@ -2210,4 +2210,19 @@ INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description
     (@sales_forecast_mode_config_id, 'nl_NL', 'Methode van de verkoopprognose voor aanvulling: simple (gemiddelde van de laatste dagen) of seasonal (dezelfde periode vorig jaar, gecorrigeerd met de trend), simple indien ongeldig', NULL, NULL, NULL),
     (@sales_forecast_mode_config_id, 'ru_RU', 'Метод прогноза продаж для пополнения: simple (среднее за последние дни) или seasonal (тот же период прошлого года с поправкой на динамику), simple, если значение недопустимо', NULL, NULL, NULL);
 
+INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`, `updated_at`) VALUES
+    ('overstock_coverage_days', '180', 0, 0, NOW(), NOW());
+
+SET @overstock_coverage_days_config_id := (SELECT `id` FROM `config` WHERE `name` = 'overstock_coverage_days');
+
+INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`) VALUES
+    (@overstock_coverage_days_config_id, 'cs_CZ', 'Počet dní předpokládaných prodejů, které smí zásoba pokrýt, než ji zpráva o nadměrných zásobách uvede (180, pokud je neplatný)', NULL, NULL, NULL),
+    (@overstock_coverage_days_config_id, 'de_DE', 'Anzahl der prognostizierten Verkaufstage, die ein Bestand abdecken darf, bevor ihn der Überbestandsbericht auflistet (180, wenn ungültig)', NULL, NULL, NULL),
+    (@overstock_coverage_days_config_id, 'en_US', 'Days of forecast sales a stock may cover before the overstock report lists it (180 when invalid)', NULL, NULL, NULL),
+    (@overstock_coverage_days_config_id, 'es_ES', 'Días de ventas previstas que un stock puede cubrir antes de que el informe de sobrestock lo incluya (180 si no es válido)', NULL, NULL, NULL),
+    (@overstock_coverage_days_config_id, 'fr_FR', 'Nombre de jours de ventes prévues qu''un stock peut couvrir avant d''être listé par le rapport de surstock (180 si invalide)', NULL, NULL, NULL),
+    (@overstock_coverage_days_config_id, 'it_IT', 'Giorni di vendite previste che una scorta può coprire prima di essere elencata dal rapporto sulle eccedenze (180 se non valido)', NULL, NULL, NULL),
+    (@overstock_coverage_days_config_id, 'nl_NL', 'Aantal dagen verwachte verkoop dat een voorraad mag dekken voordat het overvoorraadrapport hem vermeldt (180 indien ongeldig)', NULL, NULL, NULL),
+    (@overstock_coverage_days_config_id, 'ru_RU', 'Число дней прогнозных продаж, которое может покрывать запас, прежде чем его укажет отчёт об избытке запасов (180, если значение недопустимо)', NULL, NULL, NULL);
+
 SET FOREIGN_KEY_CHECKS = 1;
