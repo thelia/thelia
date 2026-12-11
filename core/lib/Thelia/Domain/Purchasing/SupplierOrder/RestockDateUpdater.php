@@ -65,5 +65,10 @@ final readonly class RestockDateUpdater
             ExpectedQuantityReader::NOTHING,
             OutOfStockPolicy::Refuse->value,
         ));
+
+        // Written in SQL: a sale element the request already loaded would show its old date.
+        foreach ($ids as $id) {
+            ProductSaleElementsTableMap::removeInstanceFromPool($id);
+        }
     }
 }

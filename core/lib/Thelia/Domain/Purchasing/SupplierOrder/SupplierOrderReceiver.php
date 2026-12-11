@@ -30,6 +30,7 @@ use Thelia\Domain\Purchasing\SupplierOrder\Exception\SupplierOrderRefusedExcepti
 use Thelia\Model\Currency;
 use Thelia\Model\CurrencyQuery;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
+use Thelia\Model\Map\SupplierOrderLineTableMap;
 use Thelia\Model\Map\SupplierOrderTableMap;
 use Thelia\Model\SupplierOrder;
 use Thelia\Model\SupplierOrderLine;
@@ -281,6 +282,11 @@ final readonly class SupplierOrderReceiver
         ));
         $statement->execute($parameters);
 
+        // Written in SQL: a sale element the request already loaded would read its old stock.
+        foreach (array_keys($bySaleElements) as $saleElementsId) {
+            ProductSaleElementsTableMap::removeInstanceFromPool($saleElementsId);
+        }
+
         $after = [];
 
         foreach ($connection->query(\sprintf('SELECT `id`, `quantity` FROM `%s` WHERE `id` IN (%s)', ProductSaleElementsTableMap::TABLE_NAME, $ids))->fetchAll(\PDO::FETCH_NUM) as [$saleElementsId, $quantity]) {
@@ -308,6 +314,11 @@ final readonly class SupplierOrderReceiver
             implode(', ', array_map(intval(...), array_keys($quantitiesByLineId))),
         ));
         $statement->execute($parameters);
+
+        // Written in SQL: the lines are read again for the state of the order, never from the pool.
+        foreach (array_keys($quantitiesByLineId) as $lineId) {
+            SupplierOrderLineTableMap::removeInstanceFromPool((int) $lineId);
+        }
     }
 
     /**
