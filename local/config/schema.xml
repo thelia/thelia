@@ -364,8 +364,8 @@
     <column defaultValue="0" description="what happens at zero stock: 0 refuse the sale, 1 sell without limit, 2 sell up to preorder_limit units below zero" name="out_of_stock_policy" required="true" type="TINYINT" />
     <column description="units that can be sold below zero stock when out_of_stock_policy is 2" name="preorder_limit" type="DOUBLE" />
     <column description="date the stock is expected again, shown on preorders" name="restock_date" type="DATE" />
-    <column description="restock date the merchant entered; restock_date shows it again once no sent supplier order expects the combination" name="entered_restock_date" type="DATE" />
     <column description="stock level at or under which the shop owner is alerted; null: the shop-wide threshold" name="low_stock_threshold" type="DOUBLE" />
+    <column description="restock date the merchant entered; restock_date shows it again once no sent supplier order expects the combination" name="entered_restock_date" type="DATE" />
     <column defaultValue="1" description="the smallest quantity a cart line of this combination may hold" name="min_quantity" required="true" scale="6" size="16" type="DECIMAL" />
     <column defaultValue="1" description="the quantity of a cart line is a multiple of this step" name="quantity_step" required="true" scale="6" size="16" type="DECIMAL" />
     <column defaultValue="0" description="how many decimals a quantity may carry: 0 sells by the piece, more sells by measure" name="quantity_decimals" required="true" type="TINYINT" />
