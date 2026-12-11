@@ -19,6 +19,7 @@ use Thelia\Core\Template\Helper\FormatService;
 use Thelia\Core\Translation\Translator;
 use Thelia\Domain\DataTransfer\Exception\DataTransferNoDataFoundException;
 use Thelia\Domain\DataTransfer\Export\ArrayAbstractExport;
+use Thelia\Domain\DataTransfer\Export\CustomerPortfolioScopedExportInterface;
 use Thelia\Domain\DataTransfer\Export\MailableReportInterface;
 use Thelia\Domain\DataTransfer\Export\ReportSummaryLine;
 use Thelia\Domain\DataTransfer\Export\SaleUnitScopedExportInterface;
@@ -39,7 +40,7 @@ use Thelia\Model\OrderQuery;
  * orders are narrowed to the sale units of the administrator who runs the export, when it is
  * restricted to some.
  */
-abstract class AbstractSalesReportExport extends ArrayAbstractExport implements MailableReportInterface, SaleUnitScopedExportInterface
+abstract class AbstractSalesReportExport extends ArrayAbstractExport implements MailableReportInterface, SaleUnitScopedExportInterface, CustomerPortfolioScopedExportInterface
 {
     public const USE_RANGE_DATE = true;
 
@@ -61,6 +62,14 @@ abstract class AbstractSalesReportExport extends ArrayAbstractExport implements 
         return $this->saleUnitIds;
     }
 
+    /** The administrator whose customer portfolio bounds the figures (none: every order). */
+    private ?int $portfolioOfAdminId = null;
+
+    public function restrictToPortfolioOf(?int $adminId): void
+    {
+        $this->portfolioOfAdminId = $adminId;
+    }
+
     protected function calculator(): SalesReportCalculator
     {
         return new SalesReportCalculator();
@@ -75,7 +84,7 @@ abstract class AbstractSalesReportExport extends ArrayAbstractExport implements 
             throw self::noData();
         }
 
-        return new SalesReportCriteria($from, $to, $this->scope(), $this->saleUnitIds);
+        return new SalesReportCriteria($from, $to, $this->scope(), $this->saleUnitIds, $this->portfolioOfAdminId);
     }
 
     /**

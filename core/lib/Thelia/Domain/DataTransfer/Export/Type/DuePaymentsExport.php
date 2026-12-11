@@ -22,6 +22,7 @@ use Thelia\Domain\Credit\DTO\DuePaymentsFilter;
 use Thelia\Domain\Credit\Service\DuePaymentsReader;
 use Thelia\Domain\Credit\Service\OutstandingCalculator;
 use Thelia\Domain\DataTransfer\Export\ArrayAbstractExport;
+use Thelia\Domain\DataTransfer\Export\CustomerPortfolioScopedExportInterface;
 use Thelia\Domain\DataTransfer\Export\FilterableExportInterface;
 use Thelia\Domain\DataTransfer\Export\ResourceRestrictedExportInterface;
 use Thelia\Domain\DataTransfer\Export\SpreadsheetFormulaGuard;
@@ -34,7 +35,7 @@ use Thelia\Domain\DataTransfer\Export\SpreadsheetFormulaGuard;
  * Launched from the due payments screen it carries the filters of the screen (customer, company,
  * bracket of lateness) and lists the same orders; launched without any, it lists them all.
  */
-class DuePaymentsExport extends ArrayAbstractExport implements ResourceRestrictedExportInterface, FilterableExportInterface
+class DuePaymentsExport extends ArrayAbstractExport implements ResourceRestrictedExportInterface, FilterableExportInterface, CustomerPortfolioScopedExportInterface
 {
     public const FILE_NAME = 'due_payments';
 
@@ -45,6 +46,9 @@ class DuePaymentsExport extends ArrayAbstractExport implements ResourceRestricte
     public const FILTER_BRACKET = 'bracket';
 
     private ?DuePaymentsFilter $filter = null;
+
+    /** The administrator whose customer portfolio bounds the orders listed (none: every order). */
+    private ?int $portfolioOfAdminId = null;
 
     /** @var array<string, string> */
     protected array $orderAndAliases = [
@@ -82,6 +86,11 @@ class DuePaymentsExport extends ArrayAbstractExport implements ResourceRestricte
         );
     }
 
+    public function restrictToPortfolioOf(?int $adminId): void
+    {
+        $this->portfolioOfAdminId = $adminId;
+    }
+
     public function beforeSerialize(array $data): array
     {
         // Names typed by customers: a value that starts like a formula is not run by a spreadsheet.
@@ -92,7 +101,10 @@ class DuePaymentsExport extends ArrayAbstractExport implements ResourceRestricte
     {
         $rows = [];
 
-        foreach ((new DuePaymentsReader(new OutstandingCalculator()))->each($this->filter ?? new DuePaymentsFilter()) as $due) {
+        $filter = $this->filter ?? new DuePaymentsFilter();
+        $filter = new DuePaymentsFilter($filter->customerId, $filter->companyId, $filter->bracket, $this->portfolioOfAdminId);
+
+        foreach ((new DuePaymentsReader(new OutstandingCalculator()))->each($filter) as $due) {
             $rows[] = self::row($due);
         }
 

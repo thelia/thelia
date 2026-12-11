@@ -16,7 +16,8 @@ namespace Thelia\Domain\Credit\DTO;
 
 /**
  * What narrows the orders still to be settled: a customer, a company (the orders placed for it) and
- * a bracket of ageing. No field set: every order that counts in an outstanding.
+ * a bracket of ageing, and the portfolio of a sales representative (the id of their administrator: only
+ * the orders of the customers they see). No field set: every order that counts in an outstanding.
  */
 final readonly class DuePaymentsFilter
 {
@@ -24,6 +25,7 @@ final readonly class DuePaymentsFilter
         public ?int $customerId = null,
         public ?int $companyId = null,
         public ?AgeingBracket $bracket = null,
+        public ?int $portfolioOfAdminId = null,
     ) {
     }
 }

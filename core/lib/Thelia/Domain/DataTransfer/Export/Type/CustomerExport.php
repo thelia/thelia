@@ -16,7 +16,9 @@ namespace Thelia\Domain\DataTransfer\Export\Type;
 
 use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Propel\Runtime\Propel;
+use Thelia\Domain\DataTransfer\Export\CustomerPortfolioScopedExportInterface;
 use Thelia\Domain\DataTransfer\Export\JsonFileAbstractExport;
+use Thelia\Domain\Report\ReportQuery;
 
 /**
  * Class CustomerExport.
@@ -25,7 +27,7 @@ use Thelia\Domain\DataTransfer\Export\JsonFileAbstractExport;
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
  * @author Florian Bernard <fbernard@openstudio.fr>
  */
-class CustomerExport extends JsonFileAbstractExport
+class CustomerExport extends JsonFileAbstractExport implements CustomerPortfolioScopedExportInterface
 {
     public const FILE_NAME = 'customer';
 
@@ -50,6 +52,14 @@ class CustomerExport extends JsonFileAbstractExport
         'address_phone' => 'phone',
         'address_cellphone' => 'cellphone',
     ];
+
+    /** The administrator whose customer portfolio bounds the file (none: every customer). */
+    private ?int $portfolioOfAdminId = null;
+
+    public function restrictToPortfolioOf(?int $adminId): void
+    {
+        $this->portfolioOfAdminId = $adminId;
+    }
 
     protected function getData(): array|string|ModelCriteria
     {
@@ -83,6 +93,7 @@ class CustomerExport extends JsonFileAbstractExport
                     LEFT JOIN address ON address.customer_id = customer.id AND address.is_default = 1
                     LEFT JOIN country_i18n ON address.country_id = country_i18n.id AND country_i18n.locale = :locale
                     LEFT JOIN newsletter ON newsletter.email = customer.email AND newsletter.unsubscribed = 0
+                    WHERE '.ReportQuery::portfolioCondition('customer.id', $this->portfolioOfAdminId).'
                     GROUP BY customer.id';
         $stmt = $con->prepare($query);
         $stmt->bindValue('locale', $locale);

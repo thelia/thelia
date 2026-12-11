@@ -19,7 +19,9 @@ namespace Thelia\Domain\Report\Sales;
  * read to the second, in the given status scope. The sale units narrow the orders to the
  * ones placed on them, as the back office narrows the orders an administrator reaches: an
  * order placed on no sale unit (a national order) is then left out, and an empty list
- * reaches no order at all. Null narrows nothing.
+ * reaches no order at all. Null narrows nothing. The portfolio narrows them to the orders of the
+ * customers of a sales representative, given by the id of their administrator: the scope is a value
+ * the caller sets, never read from a session, as reports also run from the console and the queue.
  */
 final readonly class SalesReportCriteria
 {
@@ -29,6 +31,7 @@ final readonly class SalesReportCriteria
         public \DateTimeImmutable $to,
         public StatusScope $scope = StatusScope::All,
         public ?array $saleUnitIds = null,
+        public ?int $portfolioOfAdminId = null,
     ) {
         if ($from > $to) {
             throw new \InvalidArgumentException(\sprintf('A sales report period cannot end (%s) before it starts (%s).', $to->format('Y-m-d H:i:s'), $from->format('Y-m-d H:i:s')));
@@ -43,7 +46,7 @@ final readonly class SalesReportCriteria
     {
         $previousTo = $this->from->modify('-1 second');
 
-        return new self($this->previousFrom($previousTo), $previousTo, $this->scope, $this->saleUnitIds);
+        return new self($this->previousFrom($previousTo), $previousTo, $this->scope, $this->saleUnitIds, $this->portfolioOfAdminId);
     }
 
     /**

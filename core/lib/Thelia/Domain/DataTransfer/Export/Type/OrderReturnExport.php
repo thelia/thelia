@@ -16,8 +16,10 @@ namespace Thelia\Domain\DataTransfer\Export\Type;
 
 use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Propel\Runtime\Propel;
+use Thelia\Domain\DataTransfer\Export\CustomerPortfolioScopedExportInterface;
 use Thelia\Domain\DataTransfer\Export\JsonFileAbstractExport;
 use Thelia\Domain\DataTransfer\Export\SpreadsheetFormulaGuard;
+use Thelia\Domain\Report\ReportQuery;
 use Thelia\Model\OrderReturn;
 use Thelia\Model\OrderReturnStatus;
 
@@ -33,7 +35,7 @@ use Thelia\Model\OrderReturnStatus;
  * wished exchange is only given under an exchange, and "settled" is 1 once the
  * effective status of the return is settled.
  */
-class OrderReturnExport extends JsonFileAbstractExport
+class OrderReturnExport extends JsonFileAbstractExport implements CustomerPortfolioScopedExportInterface
 {
     public const FILE_NAME = 'order_return';
     public const USE_RANGE_DATE = true;
@@ -59,6 +61,14 @@ class OrderReturnExport extends JsonFileAbstractExport
             parent::beforeSerialize($data),
             ['product_title', 'combination', 'combination_ref', 'reason', 'expected_exchange', 'comment'],
         );
+    }
+
+    /** The administrator whose customer portfolio bounds the file (none: every return). */
+    private ?int $portfolioOfAdminId = null;
+
+    public function restrictToPortfolioOf(?int $adminId): void
+    {
+        $this->portfolioOfAdminId = $adminId;
     }
 
     protected function getData(): array|string|ModelCriteria
@@ -126,6 +136,11 @@ class OrderReturnExport extends JsonFileAbstractExport
 
         foreach (array_keys($this->getDateRangeBounds()) as $bound) {
             $conditions[] = 'order_return.created_at '.$comparisons[$bound].' :'.$bound;
+        }
+
+        // The returns of the orders of the customers of the administrator's portfolio.
+        if (null !== $this->portfolioOfAdminId) {
+            $conditions[] = ReportQuery::portfolioCondition('`order`.customer_id', $this->portfolioOfAdminId);
         }
 
         return [] === $conditions ? '' : 'WHERE '.implode(' AND ', $conditions);
