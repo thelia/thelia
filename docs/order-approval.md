@@ -16,6 +16,8 @@ erDiagram
     customer ||--o{ order_approval_request : "customer_id, the buyer who asked"
     order_approval_request ||--o{ order_approval_request_item : "frozen lines"
     order_approval_request ||--o{ order_approval_request_event : "history"
+    order_approval_request ||--o{ order_approval_request_coupon : "frozen coupons"
+    coupon |o--o{ order_approval_request_coupon : "coupon_id, NULL once deleted"
     order_approval_request |o--o| order : "order_id, one at most"
     order_approval_request ||--o{ cart : "cart.order_approval_request_id, the rebuilt cart"
 
@@ -44,6 +46,11 @@ erDiagram
         decimal promo_price
         decimal taxed_price "what the buyer is charged for one unit"
         text taxes "JSON: the tax lines of one unit"
+    }
+    order_approval_request_coupon {
+        int coupon_id "NULL once the coupon is deleted"
+        string code
+        decimal amount "what the coupon took off the frozen cart"
     }
     order_approval_request_event {
         string action "created, commented, accepted, rejected, expired, cancelled, extended, reminded, resumed, ordered"
@@ -109,8 +116,24 @@ a theme that does not know about approvals shows the message. The front API and 
 `202 Accepted` with `approvalRequestId`, `status`, `expiresAt` and `message`; the express module is told nothing was placed.
 
 The freeze copies the lines (offered lines left out), their taxes as the order would compute them, the total, the
-currency, the addresses, the carrier, the payment module and the delivery choices, then empties the cart and gives back
-the stock it held, in one transaction. The stock is not held while the request waits.
+currency, the addresses, the carrier, the payment module, the delivery choices and the coupons kept for the cart, then
+empties the cart and gives back the stock it held, in one transaction. The stock is not held while the request waits.
+
+Once a rule triggers, and before the cart is frozen, the gate prices the promotions of the cart one last time, as
+`ORDER_PAY` does before an order is written, and asks the rules again on the new amount: a coupon used up, expired or
+disabled since the cart was priced gives no discount to the request.
+
+## Coupons
+
+A coupon is not played again when the cart is rebuilt: the discount the approver saw is frozen with the request, and the
+coupons it comes from are kept in `order_approval_request_coupon` with their amounts. The coupons in the session of the
+buyer are let go once the cart is frozen, as after an order, and a coupon typed in later does not apply to the rebuilt cart.
+
+A request pending and not past its delay, or accepted and not ordered yet, holds a usage of each limited coupon it froze,
+as an unpaid order does (`Coupon::getUsagesLeftForANewOrder()`): a single-use coupon serves one request, and another cart
+cannot spend it meanwhile. A request rejected, expired or closed gives the usage back. The order placed from the request
+writes the frozen coupons on `order_coupon` at their frozen amounts; their usage is counted when the order is paid, like
+the coupons of any other order. An accepted request never ordered keeps its usage until the shop closes it.
 
 ## Decisions
 
@@ -157,9 +180,14 @@ else. Any fault — altered, expired, another buyer's request, a request not acc
 The cart is rebuilt once: followed again, the link hands back the same cart while it still holds what was approved. Its
 lines keep the frozen prices (`CartLinePricer` leaves a cart naming a request alone) and the rules are not asked again.
 The order is written in the currency of the request with the frozen taxes of each line, the frozen postage (whatever the
-carrier quotes for the rebuilt cart) and the frozen gift wrapping line, and claims the request inside its
-own transaction (`order_id` set only while empty): a second order of the same request is rolled back, whatever the server.
-A cart the buyer changed since loses its request and is priced and judged like any other.
+carrier quotes for the rebuilt cart), the frozen gift wrapping line and the frozen discount, and claims the request inside
+its own transaction (`order_id` set only while empty): a second order of the same request is rolled back, whatever the
+server.
+
+The rebuilt cart stays approved while it holds the frozen lines at the frozen prices, in the frozen currency, shipped by
+the frozen carrier to the frozen delivery address (compared field by field: another address of the book or an address
+edited since both count as a change). A cart the buyer changed since loses its request and is priced and judged like any
+other: the approval is asked again when a rule still triggers, and the accepted request stays unordered.
 
 ## For a theme
 
@@ -212,6 +240,7 @@ buyer, and the name of the buyer in the history of every request; the amounts an
 
 - `tests/Unit/Domain/OrderApproval/`: the four rules alone and together, the signed link, amounts and text.
 - `tests/Integration/OrderApproval/`: the walk of the US, concurrent decisions, double resume, links refused alike,
-  departure from the company, frozen amounts across a change of currency and taxes, two companies, expiry, command,
+  departure from the company, frozen amounts across a change of currency and taxes, a rebuilt cart sent to another
+  address or carrier, a limited coupon frozen once (`OrderApprovalCouponTest`), two companies, expiry, command,
   back office, comment, anonymization, and a customer without a company placed without any statement of the approval.
 - `tests/Integration/Company/OrderSpendingLimitStepTest.php`, `OrderSpendingCheckoutTest.php`: the limits as triggers.
