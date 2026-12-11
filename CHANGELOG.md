@@ -2,6 +2,10 @@
 
 Not released yet.
 
+## Back-office hooks
+
+- The install and the 3.5.0 update seed `main.top-menu-pricing`, the hook through which a module adds a link to the Prices and promotions section of the back-office menu. A module listens to a hook only if the hook has a row in the `hook` table. `main.top-menu-reports` and `main.top-menu-pricing` now have a label in the hook list of the back office.
+
 ## Customer cohorts, lifetime value and segments
 
 - `CustomerLifetimeCalculator` (`Thelia\Domain\Report\Customer`) computes what customers bring over their life with the shop, on the orders of a `SalesReportCriteria` (status scope and sale units): `cohorts()` gives the cohort table (a row per month or quarter of first order, `CohortGranularity`, a cell per month or quarter elapsed since with the customers who ordered in it, their share of the cohort and the cumulated value per customer, null for a period that has not come yet), `lifetime()` the average lifetime value, lifespan in days and repeat rate (share of customers with more than one order) of the customers whose first order falls in the period, and `segments()` puts every customer who ordered up to the end of a period in one segment, dormant when their last order is older than the threshold at the end of the period (even if they ordered earlier in a longer period), otherwise new, returning or lapsing (no order in the period, not dormant yet), with their revenue of the period and since their first order, whose shares add up to the whole. A customer belongs to the cohort of their first order, looked for in the whole history of the shop, not of their sign-up: an account without an order is in no cohort, and an anonymized customer keeps their cohort and amounts. Cancelled and refunded orders, custom statuses standing for them included, are left out of both status scopes, as the total spent of the customer list leaves them out; the sales reports of every order still count them. Each order is totalled as it was charged by its rounding rule (`OrderAmountSql`), currencies summed without conversion as in the sales reports; the figures are revenue, not margin.

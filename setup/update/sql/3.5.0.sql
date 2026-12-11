@@ -1718,4 +1718,30 @@ INSERT IGNORE INTO `message_i18n` (`id`, `locale`, `title`, `subject`) VALUES
     (@order_approval_reminder_message_id, 'nl_NL', 'Herinnering aan de goedkeurders van een bedrijf voordat een verzoek om goedkeuring van een bestelling verloopt', 'Een verzoek om goedkeuring van een bestelling bij {{ config("store_name") }} verloopt binnenkort'),
     (@order_approval_reminder_message_id, 'ru_RU', 'Напоминание утверждающим компании перед истечением срока запроса на утверждение заказа', 'Срок запроса на утверждение заказа в {{ config("store_name") }} скоро истекает');
 
+-- ---------------------------------------------------------------------
+-- Back-office hook of the Prices and promotions section of the menu
+-- ---------------------------------------------------------------------
+-- The back-office theme renders `main.top-menu-pricing` in the Prices and
+-- promotions section of the menu, so that a module adds a link to it. A module
+-- listens to a hook only if the hook has a row: without this one, the link never
+-- shows. The hook goes in only when no back-office hook has its code, its English
+-- title only for the languages it has none in. The script can be replayed.
+-- ---------------------------------------------------------------------
+
+INSERT INTO `hook` (`code`, `type`, `by_module`, `block`, `native`, `activate`, `position`, `created_at`, `updated_at`)
+SELECT `missing`.`code`, 2, 0, `missing`.`block`, 1, 1, 1, NOW(), NOW()
+FROM (
+    SELECT 'main.top-menu-pricing' AS `code`, 1 AS `block`
+) AS `missing`
+WHERE NOT EXISTS (SELECT 1 FROM `hook` WHERE `hook`.`code` = `missing`.`code` AND `hook`.`type` = 2);
+
+INSERT INTO `hook_i18n` (`id`, `locale`, `title`, `chapo`, `description`)
+SELECT `hook`.`id`, `lang`.`locale`, IF(`lang`.`locale` = 'en_US', `missing`.`title`, NULL), NULL, NULL
+FROM (
+    SELECT 'main.top-menu-pricing' AS `code`, 'Main - top menu pricing' AS `title`
+) AS `missing`
+JOIN `hook` ON `hook`.`code` = `missing`.`code` AND `hook`.`type` = 2
+JOIN (SELECT DISTINCT `locale` FROM `lang`) AS `lang`
+WHERE NOT EXISTS (SELECT 1 FROM `hook_i18n` WHERE `hook_i18n`.`id` = `hook`.`id` AND `hook_i18n`.`locale` = `lang`.`locale`);
+
 SET FOREIGN_KEY_CHECKS = 1;
