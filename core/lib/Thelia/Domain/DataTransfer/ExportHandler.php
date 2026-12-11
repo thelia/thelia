@@ -28,8 +28,11 @@ use Thelia\Domain\DataTransfer\Export\AbstractExport;
 use Thelia\Domain\DataTransfer\Export\ExportPeriod;
 use Thelia\Domain\DataTransfer\Export\ExportStorage;
 use Thelia\Domain\DataTransfer\Export\FilterableExportInterface;
+use Thelia\Domain\DataTransfer\Export\PurchasePriceScopedExportInterface;
 use Thelia\Domain\DataTransfer\Export\SaleUnitScopedExportInterface;
+use Thelia\Domain\DataTransfer\Export\Type\OverstockExport;
 use Thelia\Domain\DataTransfer\Service\ExportCachePurger;
+use Thelia\Domain\Purchasing\Replenishment\OverstockCalculator;
 use Thelia\Log\Tlog;
 use Thelia\Messenger\JobFailureMessage;
 use Thelia\Model\Export;
@@ -54,6 +57,7 @@ class ExportHandler
     public function __construct(
         protected EventDispatcherInterface $eventDispatcher,
         protected ExportCachePurger $exportCachePurger,
+        private readonly ?OverstockCalculator $overstockCalculator = null,
     ) {
     }
 
@@ -101,12 +105,13 @@ class ExportHandler
         ?\Closure $onProgress = null,
         ?array $saleUnitIds = null,
         ?array $filters = null,
+        bool $purchasePrices = false,
     ): ExportEvent {
         if (!$export->isHandlerAvailable()) {
             throw new HandlerUnavailableException(Translator::getInstance()->trans('The export "%ref" cannot be run: its handler class "%class" is not available. The module that provided it has probably been removed.', ['%ref' => $export->getRef(), '%class' => $export->getHandleClass()]));
         }
 
-        $instance = $this->configuredInstance($export, $archiver, $language, $includeImages, $includeDocuments, $rangeDate, $saleUnitIds, $filters);
+        $instance = $this->configuredInstance($export, $archiver, $language, $includeImages, $includeDocuments, $rangeDate, $saleUnitIds, $filters, $purchasePrices);
         $event = new ExportEvent($instance, $serializer, $archiver);
 
         $this->eventDispatcher->dispatch($event, TheliaEvents::EXPORT_BEGIN);
@@ -161,7 +166,8 @@ class ExportHandler
     /**
      * @param array{start?: mixed, end?: mixed}|null $rangeDate
      * @param list<int>|null                         $saleUnitIds
-     * @param array<string, scalar>|null             $filters     the filters of the screen the export was launched from
+     * @param array<string, scalar>|null             $filters        the filters of the screen the export was launched from
+     * @param bool                                   $purchasePrices whether the administrator who asked for it may read the purchase prices: the cost columns of an export that has some are left out otherwise
      */
     private function configuredInstance(
         Export $export,
@@ -172,6 +178,7 @@ class ExportHandler
         ?array $rangeDate,
         ?array $saleUnitIds,
         ?array $filters,
+        bool $purchasePrices,
     ): AbstractExport {
         $instance = $export->getHandleClassInstance();
         $instance->setLang($language);
@@ -198,6 +205,14 @@ class ExportHandler
 
         if ($instance instanceof FilterableExportInterface && null !== $filters) {
             $instance->filterWith($filters);
+        }
+
+        if ($instance instanceof PurchasePriceScopedExportInterface) {
+            $instance->allowPurchasePrices($purchasePrices);
+        }
+
+        if ($instance instanceof OverstockExport && null !== $this->overstockCalculator) {
+            $instance->useCalculator($this->overstockCalculator);
         }
 
         return $instance;
