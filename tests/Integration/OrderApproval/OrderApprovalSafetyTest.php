@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\OrderApproval;
 
+use Propel\Runtime\ActiveQuery\Criteria;
 use Symfony\Component\HttpFoundation\UriSigner;
 use Symfony\Component\Lock\LockFactory;
 use Thelia\Domain\Checkout\Service\GiftWrappingProvider;
@@ -36,7 +37,10 @@ use Thelia\Model\Cart;
 use Thelia\Model\CartItemQuery;
 use Thelia\Model\CartQuery;
 use Thelia\Model\ConfigQuery;
+use Thelia\Model\Customer;
 use Thelia\Model\GiftWrapping;
+use Thelia\Model\ModuleQuery;
+use Thelia\Model\OrderApprovalRequest;
 use Thelia\Model\OrderApprovalRequestEventQuery;
 use Thelia\Model\OrderApprovalRequestItemQuery;
 use Thelia\Model\OrderProduct;
@@ -44,6 +48,7 @@ use Thelia\Model\OrderProductQuery;
 use Thelia\Model\OrderProductTaxQuery;
 use Thelia\Model\OrderQuery;
 use Thelia\Model\ProductSaleElementsQuery;
+use Thelia\Module\BaseModule;
 
 /**
  * The cases the US lists for the developers: two decisions at once, a link used twice, a link
@@ -376,5 +381,61 @@ final class OrderApprovalSafetyTest extends OrderApprovalTestCase
         self::assertNotSame((int) $request->getId(), (int) $second->getId(), 'A cart that no longer holds what was approved is sent to an approver again.');
         self::assertSame(OrderApprovalStatus::Accepted->value, $this->fresh($request)->getStatus());
         self::assertNull($this->fresh($request)->getOrderId());
+    }
+
+    public function testARebuiltCartShippedToAnotherAddressGoesToAnApproverAgain(): void
+    {
+        [$buyer, $approver] = $this->buyerAndApprover();
+        $request = $this->submit($this->readyCart($buyer, '300'), $buyer);
+        $this->accept($request, $approver);
+        $cart = $this->resume($request, $buyer);
+        self::assertTrue($this->getService(OrderApprovalPlacement::class)->isStillApproved($cart), 'The rebuilt cart is approved as it stands: without that this proves nothing.');
+
+        $frozen = $cart->getCartAddressRelatedByAddressDeliveryId();
+        $elsewhere = $this->fixtures->cartAddress(null, $frozen?->getCountry(), overrides: ['address1' => '1 Somewhere Else Street', 'city' => 'Lyon', 'zipcode' => '69001']);
+        $cart->setAddressDeliveryId((int) $elsewhere->getId())->save($this->getPropelConnection());
+
+        $this->assertSentToAnApproverAgain($request, $cart, $buyer);
+    }
+
+    public function testARebuiltCartWhoseDeliveryAddressWasEditedGoesToAnApproverAgain(): void
+    {
+        [$buyer, $approver] = $this->buyerAndApprover();
+        $request = $this->submit($this->readyCart($buyer, '300'), $buyer);
+        $this->accept($request, $approver);
+        $cart = $this->resume($request, $buyer);
+
+        $cart->getCartAddressRelatedByAddressDeliveryId()?->setAddress1('1 Somewhere Else Street')->save($this->getPropelConnection());
+
+        $this->assertSentToAnApproverAgain($request, $cart, $buyer);
+    }
+
+    public function testARebuiltCartShippedByAnotherCarrierGoesToAnApproverAgain(): void
+    {
+        [$buyer, $approver] = $this->buyerAndApprover();
+        $request = $this->submit($this->readyCart($buyer, '300'), $buyer);
+        $this->accept($request, $approver);
+        $cart = $this->resume($request, $buyer);
+
+        $otherCarrier = ModuleQuery::create()
+            ->filterByType(BaseModule::DELIVERY_MODULE_TYPE)
+            ->filterById((int) $cart->getDeliveryModuleId(), Criteria::NOT_EQUAL)
+            ->findOne() ?? self::markTestSkipped('A second delivery module is needed.');
+        $cart->setDeliveryModuleId((int) $otherCarrier->getId())->save($this->getPropelConnection());
+
+        self::assertFalse($this->getService(OrderApprovalPlacement::class)->isStillApproved($cart), 'The frozen postage was quoted by the carrier the approver saw.');
+    }
+
+    private function assertSentToAnApproverAgain(OrderApprovalRequest $request, Cart $cart, Customer $buyer): void
+    {
+        $cart = CartQuery::create()->findPk($cart->getId()) ?? $cart;
+        self::assertFalse($this->getService(OrderApprovalPlacement::class)->isStillApproved($cart), 'The approver saw another delivery address.');
+
+        $second = $this->submit($cart, $buyer);
+
+        self::assertNotSame((int) $request->getId(), (int) $second->getId(), 'The approval is asked again for the new address.');
+        self::assertStringContainsString('1 Somewhere Else Street', (string) $second->getDeliveryAddress());
+        self::assertSame(OrderApprovalStatus::Accepted->value, $this->fresh($request)->getStatus());
+        self::assertNull($this->fresh($request)->getOrderId(), 'The accepted request is not consumed by an order it did not approve.');
     }
 }

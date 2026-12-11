@@ -36,13 +36,15 @@ use Thelia\Model\OrderApprovalRequestQuery;
  *
  * A cart that names no request — every cart but those — costs nothing here: the column is read
  * off the cart already loaded. A cart that names one is still approved while it holds exactly the
- * frozen lines, at the frozen prices, in the frozen currency, and while the request is accepted
- * and not ordered yet. Its order is then written in the frozen currency with the frozen taxes,
+ * frozen lines, at the frozen prices, in the frozen currency, shipped by the frozen carrier to the
+ * frozen delivery address, and while the request is accepted and not ordered yet. Its order is then written in the frozen currency with the frozen taxes,
  * and claims the request inside its own transaction: a second order of the same request is
  * refused by the database, whatever the server it runs on.
  *
  * A cart the buyer changed since is no longer approved: it loses the request and is ordered
- * like any other cart, its prices settled again and the limits of the buyer judged again.
+ * like any other cart, its prices settled again and the limits of the buyer judged again. The
+ * delivery counts as much as the lines: the approver decided on where the order goes, and the
+ * frozen postage and taxes were quoted for that address and that carrier.
  */
 final readonly class OrderApprovalPlacement
 {
@@ -155,11 +157,42 @@ final readonly class OrderApprovalPlacement
             || null !== $request->getOrderId()
             || (int) $request->getCustomerId() !== (int) $cart->getCustomerId()
             || (int) $request->getCurrencyId() !== (int) $cart->getCurrencyId()
+            || (int) $request->getDeliveryModuleId() !== (int) $cart->getDeliveryModuleId()
+            || !$this->isShippedToTheFrozenAddress($cart, $request)
         ) {
             return null;
         }
 
         return $this->holdsTheFrozenLines($cart, $this->itemsOf($request)) ? $request : null;
+    }
+
+    /**
+     * Compared field by field, as the request froze it: a cart pointed to another address of the
+     * book, or whose address was edited, is no longer shipped where the approver saw. The link to
+     * the address of the book is left out: the copy of the rebuilt cart loses it once that address
+     * is deleted, and the address itself has not moved.
+     */
+    private function isShippedToTheFrozenAddress(Cart $cart, OrderApprovalRequest $request): bool
+    {
+        return self::comparableAddress(OrderApprovalSubmitter::snapshot($cart->getCartAddressRelatedByAddressDeliveryId()))
+            === self::comparableAddress($request->getDeliveryAddress());
+    }
+
+    /**
+     * @return array<string, string|null>|null
+     */
+    private static function comparableAddress(?string $snapshot): ?array
+    {
+        $fields = null === $snapshot ? null : json_decode($snapshot, true);
+
+        if (!\is_array($fields)) {
+            return null;
+        }
+
+        unset($fields['address_id']);
+        ksort($fields);
+
+        return array_map(static fn (mixed $value): ?string => null === $value || '' === $value ? null : (string) $value, $fields);
     }
 
     /**
