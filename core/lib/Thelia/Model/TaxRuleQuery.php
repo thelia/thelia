@@ -65,7 +65,7 @@ class TaxRuleQuery extends BaseTaxRuleQuery
             $taxRuleQuery->filterByCountry($country, Criteria::EQUAL);
         }
 
-        $synthetizedSateId = $state;
+        $synthetizedSateId = ($state instanceof State) ? $state->getId() : null;
 
         if ($state instanceof State) {
             $taxRuleCount = clone $taxRuleQuery;
