@@ -64,6 +64,7 @@ final class SupplierOrderApiTest extends ApiTestCase
 
         $patched = $this->jsonRequest('PATCH', '/api/admin/supplier_order_lines/'.$firstLine['id'], ['quantity' => 8, 'unitPrice' => '4.25'], $token, 'merge-patch+json');
         self::assertSame(200, $patched->getStatusCode(), (string) $patched->getContent());
+        self::assertEquals(12, json_decode((string) $patched->getContent(), true, flags: \JSON_THROW_ON_ERROR)['quantity'], 'eight on packs of six becomes twelve');
 
         $sent = $this->jsonRequest('POST', '/api/admin/supplier_orders/'.$orderId.'/mark-sent', token: $token, format: 'json');
         self::assertSame(200, $sent->getStatusCode(), (string) $sent->getContent());
@@ -97,7 +98,7 @@ final class SupplierOrderApiTest extends ApiTestCase
         $read = $this->jsonRequest('GET', '/api/admin/supplier_orders/'.$orderId, token: $token, format: 'json');
         $single = json_decode((string) $read->getContent(), true, flags: \JSON_THROW_ON_ERROR);
         self::assertCount(1, $single['lines']);
-        self::assertSame('34.000000', $single['totalExcludingTaxes'], 'what was ordered, eight at 4.25');
+        self::assertSame('51.000000', $single['totalExcludingTaxes'], 'what was ordered, twelve at 4.25');
         self::assertSame('AR-1', $single['acknowledgementRef']);
         self::assertFalse($single['late']);
 
