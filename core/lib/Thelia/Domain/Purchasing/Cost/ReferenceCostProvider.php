@@ -80,7 +80,10 @@ final readonly class ReferenceCostProvider
         return $this->forSaleElements([$id])[$id] ?? null;
     }
 
-    private function hasPurchasePriceColumn(): bool
+    /**
+     * Whether the shop stores a purchase price on its combinations (the column ships apart from the suppliers).
+     */
+    public function hasPurchasePriceColumn(): bool
     {
         return $this->purchasePriceColumn
             ?? ProductSaleElementsTableMap::getTableMap()->hasColumn(self::PURCHASE_PRICE_COLUMN);
