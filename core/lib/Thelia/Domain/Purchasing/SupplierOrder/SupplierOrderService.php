@@ -154,6 +154,11 @@ final readonly class SupplierOrderService
                 throw SupplierOrderRefusedException::lineReceived($lineId);
             }
 
+            // The supplier did not confirm the new quantity: what it confirmed for the old one goes.
+            if (abs($quantity - (float) $line->getQuantity()) > ExpectedQuantityReader::NOTHING) {
+                $line->setConfirmedQuantity(null)->setConfirmedOn(null);
+            }
+
             $line
                 ->setQuantity($quantity)
                 ->setUnitPrice(null === $unitPrice ? null : self::decimal($unitPrice))

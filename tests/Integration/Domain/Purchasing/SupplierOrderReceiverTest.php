@@ -216,6 +216,38 @@ final class SupplierOrderReceiverTest extends IntegrationTestCase
         self::assertSame(SupplierOrderState::Received->value, $this->freshOrder($order)->getState());
     }
 
+    public function testChangingTheQuantityOfAConfirmedLineDropsWhatTheSupplierConfirmedForIt(): void
+    {
+        [$saleElements] = $this->stocked([0.0]);
+        [$order, $lines] = $this->sentOrderOf([[$saleElements, 6.0]]);
+        $this->service->confirm($order->getId(), new SupplierAcknowledgement(new \DateTimeImmutable('2026-12-01'), 'AR-1', [$lines[0]->getId() => ['quantity' => 6.0, 'date' => new \DateTimeImmutable('2026-12-20')]]));
+
+        $this->service->updateLine($lines[0]->getId(), 7.0, null);
+
+        $line = $this->freshLine($lines[0]);
+        self::assertNull($line->getConfirmedQuantity());
+        self::assertNull($line->getConfirmedOn());
+        self::assertSame('AR-1', $this->freshOrder($order)->getAcknowledgementRef(), 'the acknowledgement of the order stays');
+
+        $this->receiver->receive($order->getId(), [$lines[0]->getId() => 6.0], null);
+        self::assertSame(SupplierOrderState::PartiallyReceived->value, $this->freshOrder($order)->getState(), 'six of the seven ordered');
+
+        $this->receiver->receiveAll($order->getId(), null);
+        self::assertSame(7.0, $this->stockOf($saleElements));
+        self::assertSame(SupplierOrderState::Received->value, $this->freshOrder($order)->getState());
+    }
+
+    public function testTheSameQuantityKeepsWhatTheSupplierConfirmed(): void
+    {
+        [$saleElements] = $this->stocked([0.0]);
+        [$order, $lines] = $this->sentOrderOf([[$saleElements, 6.0]]);
+        $this->service->confirm($order->getId(), new SupplierAcknowledgement(null, null, [$lines[0]->getId() => ['quantity' => 4.0]]));
+
+        $this->service->updateLine($lines[0]->getId(), 6.0, '3');
+
+        self::assertSame(4.0, (float) $this->freshLine($lines[0])->getConfirmedQuantity());
+    }
+
     public function testTheLineOfADeletedArticleIsNotReceivedAndTheOrderIsClosed(): void
     {
         [$kept, $deleted] = $this->stocked([0.0, 0.0]);
