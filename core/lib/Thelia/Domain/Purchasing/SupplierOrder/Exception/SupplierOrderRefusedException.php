@@ -1,0 +1,113 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * This file is part of the Thelia package.
+ * http://www.thelia.net
+ *
+ * (c) OpenStudio <info@thelia.net>
+ *
+ * For the full copyright and license information, please view the LICENSE
+ * file that was distributed with this source code.
+ */
+
+namespace Thelia\Domain\Purchasing\SupplierOrder\Exception;
+
+use Thelia\Domain\Purchasing\Enum\SupplierOrderState;
+
+/**
+ * A change of a supplier order that its state, or its lines, do not allow. The reason is a stable
+ * code the back office and the API translate; the message is for the logs.
+ */
+final class SupplierOrderRefusedException extends \DomainException
+{
+    public const string NOT_FOUND = 'not_found';
+    public const string SUPPLIER_NOT_FOUND = 'supplier_not_found';
+    public const string TRANSITION_REFUSED = 'transition_refused';
+    public const string NOT_EDITABLE = 'not_editable';
+    public const string LINE_NOT_FOUND = 'line_not_found';
+    public const string SALE_ELEMENT_NOT_FOUND = 'sale_element_not_found';
+    public const string INVALID_QUANTITY = 'invalid_quantity';
+    public const string INVALID_PRICE = 'invalid_price';
+    public const string LINE_RECEIVED = 'line_received';
+    public const string NOTHING_TO_RECEIVE = 'nothing_to_receive';
+    public const string SALE_ELEMENT_DELETED = 'sale_element_deleted';
+    public const string NO_RECEPTION = 'no_reception';
+    public const string EMPTY_ORDER = 'empty_order';
+
+    private function __construct(private readonly string $reason, string $message)
+    {
+        parent::__construct($message);
+    }
+
+    public static function notFound(int $supplierOrderId): self
+    {
+        return new self(self::NOT_FOUND, \sprintf('Supplier order %d does not exist.', $supplierOrderId));
+    }
+
+    public static function supplierNotFound(int $supplierId): self
+    {
+        return new self(self::SUPPLIER_NOT_FOUND, \sprintf('Supplier %d does not exist.', $supplierId));
+    }
+
+    public static function transitionRefused(SupplierOrderState $from, SupplierOrderState $to): self
+    {
+        return new self(self::TRANSITION_REFUSED, \sprintf('A supplier order cannot go from %s to %s.', $from->value, $to->value));
+    }
+
+    public static function notEditable(SupplierOrderState $state): self
+    {
+        return new self(self::NOT_EDITABLE, \sprintf('A supplier order in state %s cannot be changed.', $state->value));
+    }
+
+    public static function lineNotFound(int $lineId): self
+    {
+        return new self(self::LINE_NOT_FOUND, \sprintf('Supplier order line %d does not exist on this order.', $lineId));
+    }
+
+    public static function saleElementNotFound(int $productSaleElementsId): self
+    {
+        return new self(self::SALE_ELEMENT_NOT_FOUND, \sprintf('Product sale element %d does not exist.', $productSaleElementsId));
+    }
+
+    public static function invalidQuantity(float $quantity): self
+    {
+        return new self(self::INVALID_QUANTITY, \sprintf('A quantity must be a finite number above zero, %s given.', $quantity));
+    }
+
+    public static function invalidPrice(string $price): self
+    {
+        return new self(self::INVALID_PRICE, \sprintf('A unit price must be a decimal of zero or more, "%s" given.', $price));
+    }
+
+    public static function lineReceived(int $lineId): self
+    {
+        return new self(self::LINE_RECEIVED, \sprintf('Supplier order line %d was received and cannot be removed or lowered under what was received.', $lineId));
+    }
+
+    public static function nothingToReceive(int $supplierOrderId): self
+    {
+        return new self(self::NOTHING_TO_RECEIVE, \sprintf('Supplier order %d has nothing left to receive.', $supplierOrderId));
+    }
+
+    public static function saleElementDeleted(int $lineId): self
+    {
+        return new self(self::SALE_ELEMENT_DELETED, \sprintf('The product sale element of supplier order line %d was deleted: the line cannot be received.', $lineId));
+    }
+
+    public static function noReception(int $supplierOrderId): self
+    {
+        return new self(self::NO_RECEPTION, \sprintf('Supplier order %d has no reception to cancel.', $supplierOrderId));
+    }
+
+    public static function emptyOrder(int $supplierOrderId): self
+    {
+        return new self(self::EMPTY_ORDER, \sprintf('Supplier order %d has no line.', $supplierOrderId));
+    }
+
+    public function getReason(): string
+    {
+        return $this->reason;
+    }
+}
