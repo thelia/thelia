@@ -303,6 +303,9 @@ final class ReplenishmentCalculatorTest extends IntegrationTestCase
         $atEachSale->setOutOfStockPolicy(OutOfStockPolicy::OrderFromSupplier->value)->save($this->getPropelConnection());
         $notAgain = $this->stocked(0.0);
         $this->link($this->supplier(), $notAgain, ['isMain' => 1, 'doNotReorder' => 1]);
+        $inactiveThenNotAgain = $this->stocked(0.0);
+        $this->link($this->supplier(['active' => 0]), $inactiveThenNotAgain, ['isMain' => 1]);
+        $this->link($this->supplier(), $inactiveThenNotAgain, ['position' => 1, 'doNotReorder' => 1]);
         $kept = $this->stocked(0.0);
 
         $plan = $this->plan();
@@ -310,6 +313,7 @@ final class ReplenishmentCalculatorTest extends IntegrationTestCase
         self::assertNull($plan->item($offline->getId()), 'a product off line');
         self::assertNull($plan->item($atEachSale->getId()), 'ordered at each sale: its stock below zero is expected');
         self::assertNull($plan->item($notAgain->getId()), 'its only supplier is not ordered from again');
+        self::assertContains($inactiveThenNotAgain->getId(), $this->idsOf($plan, null), 'an inactive main supplier and the other one not ordered from again: listed without a supplier');
         self::assertNotNull($plan->item($kept->getId()), 'no supplier at all: listed without one');
     }
 

@@ -36,9 +36,9 @@ use Thelia\Model\SupplierQuery;
  * the minimum of the supplier, then rounded up to its pack, the need never rounded before.
  *
  * Left out: the products off line, the bundles and the virtual products, the items ordered from
- * the supplier at each sale, and the items with no supplier to order from when one of their
- * suppliers is marked not to order from again. An item whose suppliers are all inactive, or that
- * has none, goes in the group without a supplier.
+ * the supplier at each sale, and the items whose suppliers are all marked not to order from again.
+ * An item with no active supplier still ordered from, or with none at all, goes in the group
+ * without a supplier.
  */
 final readonly class ReplenishmentCalculator
 {
@@ -65,7 +65,7 @@ final readonly class ReplenishmentCalculator
         $candidates = [];
 
         foreach ($this->candidates->candidates() as $candidate) {
-            if (null === $candidate->supplierId && $candidate->hasDoNotReorder) {
+            if ($candidate->notReordered) {
                 continue;
             }
 
