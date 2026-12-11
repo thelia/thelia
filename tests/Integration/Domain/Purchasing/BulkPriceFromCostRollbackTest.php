@@ -89,7 +89,7 @@ final class BulkPriceFromCostRollbackTest extends IntegrationTestCase
             }
         }, 1000);
         $dispatcher->addListener(TheliaEvents::PRODUCT_UPDATE_PRODUCT_SALE_ELEMENT, [$this->getService(ProductSaleElement::class), 'update'], 128);
-        $bulk = new BulkPriceFromCost(new ReferenceCostProvider(new CurrencyConverter(), false), $dispatcher);
+        $bulk = new BulkPriceFromCost(new ReferenceCostProvider(new CurrencyConverter()), $dispatcher);
         $preview = $bulk->preview(array_map(static fn (Product $product): int => (int) $product->getId(), $this->products), new PriceTarget(PriceMode::Coefficient, '3'));
 
         try {

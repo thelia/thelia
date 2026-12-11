@@ -49,18 +49,11 @@ use Thelia\Model\SupplierOrderReceptionQuery;
  */
 final readonly class SupplierOrderReceiver
 {
-    private const string PURCHASE_PRICE_COLUMN = 'purchase_price';
-
-    /**
-     * @param bool|null $purchasePriceColumn whether product_sale_elements has a purchase price;
-     *                                       null reads it from the Propel table map
-     */
     public function __construct(
         private StockLevelAnnouncer $stockLevelAnnouncer,
         private RestockDateUpdater $restockDateUpdater,
         private CurrencyConverter $currencyConverter,
         private EventDispatcherInterface $dispatcher,
-        private ?bool $purchasePriceColumn = null,
     ) {
     }
 
@@ -365,17 +358,13 @@ final readonly class SupplierOrderReceiver
 
     /**
      * The purchase price of each sale element received takes the price of its line, converted
-     * to the default currency at today's rate. Only where the shop has a purchase price column.
+     * to the default currency at today's rate.
      *
      * @param array<int, SupplierOrderLine> $lines
      * @param array<int, float>             $quantitiesByLineId
      */
     private function updatePurchasePrices(SupplierOrder $order, array $lines, array $quantitiesByLineId, ConnectionInterface $connection): void
     {
-        if (!$this->hasPurchasePriceColumn()) {
-            return;
-        }
-
         /** @var Currency|null $currency */
         $currency = CurrencyQuery::create()->findPk($order->getCurrencyId(), $connection);
 
@@ -408,19 +397,17 @@ final readonly class SupplierOrderReceiver
         [$case, $parameters] = self::caseOf($prices);
         $connection
             ->prepare(\sprintf(
-                'UPDATE `%s` SET `%s` = (CASE `id` %s END) WHERE `id` IN (%s)',
+                'UPDATE `%s` SET `purchase_price` = (CASE `id` %s END) WHERE `id` IN (%s)',
                 ProductSaleElementsTableMap::TABLE_NAME,
-                self::PURCHASE_PRICE_COLUMN,
                 $case,
                 implode(', ', array_keys($prices)),
             ))
             ->execute($parameters);
-    }
 
-    private function hasPurchasePriceColumn(): bool
-    {
-        return $this->purchasePriceColumn
-            ?? ProductSaleElementsTableMap::getTableMap()->hasColumn(self::PURCHASE_PRICE_COLUMN);
+        // Written in SQL: a sale element the request already loaded would read its old price.
+        foreach (array_keys($prices) as $saleElementsId) {
+            ProductSaleElementsTableMap::removeInstanceFromPool($saleElementsId);
+        }
     }
 
     /**

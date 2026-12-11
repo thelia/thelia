@@ -197,7 +197,7 @@ final class SupplierServiceTest extends IntegrationTestCase
         ProductSaleElementsSupplierTableMap::clearInstancePool();
         self::assertSame(1, (int) ProductSaleElementsSupplierQuery::create()->findPk($second->getId())?->getIsMain());
         self::assertSame(0, (int) ProductSaleElementsSupplierQuery::create()->findPk($third->getId())?->getIsMain());
-        self::assertSame('5.000000', (new ReferenceCostProvider(new CurrencyConverter(), false))->forSaleElement((int) $saleElements->getId()), 'The reference cost follows the new main supplier.');
+        self::assertSame('5.000000', (new ReferenceCostProvider(new CurrencyConverter()))->forSaleElement((int) $saleElements->getId()), 'The reference cost follows the new main supplier.');
         self::assertSame(0, ProductSaleElementsSupplierQuery::create()->filterByProductSaleElementsId($alone->getId())->count());
     }
 
