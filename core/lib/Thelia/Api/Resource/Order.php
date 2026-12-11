@@ -37,9 +37,11 @@ use Thelia\Api\Bridge\Propel\Filter\OrderFilter;
 use Thelia\Api\Bridge\Propel\Filter\RangeFilter;
 use Thelia\Api\Bridge\Propel\Filter\SearchFilter;
 use Thelia\Api\Security\CompanyVoter;
+use Thelia\Api\Security\PurchasePriceVoter;
 use Thelia\Api\Security\SaleUnitScopeVoter;
 use Thelia\Api\State\Processor\OrderProcessor;
 use Thelia\Api\State\Provider\GuestOrderProvider;
+use Thelia\Domain\Purchasing\Margin\MarginCalculator;
 use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\Order as OrderModel;
 use Thelia\Model\OrderQuery;
@@ -260,6 +262,24 @@ class Order implements PropelResourceInterface
     #[Groups([self::GROUP_ADMIN_READ_SINGLE, self::GROUP_ADMIN_WRITE, self::GROUP_FRONT_READ_SINGLE])]
     public ?string $invoiceRef = null;
 
+    /**
+     * The margin of the order excluding taxes, in the default currency, postage left out:
+     * what the lines with a known cost sold, net of the discount and the refunds, less their
+     * cost net of the resellable returns; the lines without cost are counted apart. Read on
+     * the single order only, for the administrators who hold the right on the purchase prices
+     * and margins.
+     *
+     * @var array{revenue: string, cost: string, amount: string|null, markupRate: string|null, coefficient: string|null, revenueWithoutCost: string, linesWithoutCost: int}|null
+     */
+    #[Groups([self::GROUP_ADMIN_READ_SINGLE])]
+    #[ApiProperty(
+        readable: true,
+        writable: false,
+        description: 'Margin of the order excluding taxes, in the default currency, postage left out: revenue and cost of the lines with a known cost, amount, markupRate (percent), coefficient, and the revenue and count of the lines without cost. Needs the right on the purchase prices and margins.',
+        security: 'is_granted("'.PurchasePriceVoter::VIEW.'")',
+    )]
+    public ?array $margin = null;
+
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_FRONT_READ])]
     public ?float $totalAmount = null;
 
@@ -405,6 +425,16 @@ class Order implements PropelResourceInterface
     #[NotBlank(groups: [self::GROUP_ADMIN_WRITE])]
     #[Groups([self::GROUP_ADMIN_READ_SINGLE, self::GROUP_ADMIN_WRITE])]
     public int $cartId;
+
+    /**
+     * @return array{revenue: string, cost: string, amount: string|null, markupRate: string|null, coefficient: string|null, revenueWithoutCost: string, linesWithoutCost: int}|null
+     */
+    public function getMargin(): ?array
+    {
+        $id = $this->orderModel()?->getId();
+
+        return null === $id ? null : (new MarginCalculator())->forOrder((int) $id)->toArray();
+    }
 
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_FRONT_READ])]
     public function getTotalAmount(): ?float

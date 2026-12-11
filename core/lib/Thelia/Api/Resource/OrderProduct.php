@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Api\Resource;
 
 use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -30,6 +31,7 @@ use Symfony\Component\Validator\Constraints\Type;
 use Thelia\Api\Bridge\Propel\Attribute\Relation;
 use Thelia\Api\Bridge\Propel\Filter\BooleanFilter;
 use Thelia\Api\Bridge\Propel\Filter\SearchFilter;
+use Thelia\Api\Security\PurchasePriceVoter;
 use Thelia\Model\AttributeCombination;
 use Thelia\Model\AttributeCombinationQuery;
 use Thelia\Model\Map\OrderProductTableMap;
@@ -337,6 +339,19 @@ class OrderProduct implements PropelResourceInterface
         self::GROUP_FRONT_READ_SINGLE,
     ])]
     public ?string $mpn = null;
+
+    /**
+     * The unit cost excluding taxes, in the default currency, frozen when the order was
+     * placed; null when unknown, never zero. Read only, for the administrators who hold the
+     * right on the purchase prices and margins: no customer group ever carries it.
+     */
+    #[Groups([self::GROUP_ADMIN_READ, Order::GROUP_ADMIN_READ_SINGLE])]
+    #[ApiProperty(
+        description: 'Unit cost excluding taxes in the default currency, frozen when the order was placed. Null: unknown. Needs the right on the purchase prices and margins.',
+        writable: false,
+        security: 'is_granted("'.PurchasePriceVoter::VIEW.'")',
+    )]
+    public ?string $unitCost = null;
 
     /** Whether the line was sold above the physical stock. Read only: frozen when the order is placed. */
     #[Groups([
@@ -727,6 +742,18 @@ class OrderProduct implements PropelResourceInterface
     public function setRestockDate(?\DateTime $restockDate): self
     {
         $this->restockDate = $restockDate;
+
+        return $this;
+    }
+
+    public function getUnitCost(): ?string
+    {
+        return $this->unitCost;
+    }
+
+    public function setUnitCost(?string $unitCost): self
+    {
+        $this->unitCost = $unitCost;
 
         return $this;
     }
