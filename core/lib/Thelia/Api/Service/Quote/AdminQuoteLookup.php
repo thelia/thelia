@@ -15,15 +15,21 @@ declare(strict_types=1);
 namespace Thelia\Api\Service\Quote;
 
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Thelia\Domain\Sales\Service\PortfolioResolver;
 use Thelia\Model\Quote;
 use Thelia\Model\QuoteQuery;
 
 /**
  * The quote the uri of an administration operation names. A quote nobody wrote answers 404: who
- * may ask at all was settled before this runs, by the right on the quotes.
+ * may ask at all was settled before this runs, by the right on the quotes. The quote of a customer
+ * out of the portfolio of a sales representative is one nobody wrote, for them.
  */
 final readonly class AdminQuoteLookup
 {
+    public function __construct(private PortfolioResolver $portfolio)
+    {
+    }
+
     /**
      * @param array<string, mixed> $uriVariables
      *
@@ -33,7 +39,12 @@ final readonly class AdminQuoteLookup
     {
         $quoteId = filter_var($uriVariables['id'] ?? null, \FILTER_VALIDATE_INT);
 
-        return (false === $quoteId || $quoteId < 1 ? null : QuoteQuery::create()->findPk($quoteId))
-            ?? throw new NotFoundHttpException('No such quote.');
+        $quote = false === $quoteId || $quoteId < 1 ? null : QuoteQuery::create()->findPk($quoteId);
+
+        if (null === $quote || !$this->portfolio->reaches((int) $quote->getCustomerId())) {
+            throw new NotFoundHttpException('No such quote.');
+        }
+
+        return $quote;
     }
 }

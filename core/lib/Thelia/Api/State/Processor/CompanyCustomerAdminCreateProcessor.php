@@ -25,6 +25,7 @@ use Thelia\Api\Resource\CompanyCustomer as CompanyCustomerResource;
 use Thelia\Api\Service\Company\CompanyCustomerLookupLimiter;
 use Thelia\Api\Service\Company\CompanyExceptionTranslator;
 use Thelia\Domain\Company\CompanyFacade;
+use Thelia\Domain\Sales\Service\PortfolioResolver;
 use Thelia\Model\CompanyCustomerQuery;
 use Thelia\Model\CompanyQuery;
 use Thelia\Model\Customer;
@@ -42,6 +43,7 @@ final readonly class CompanyCustomerAdminCreateProcessor implements ProcessorInt
         private CompanyCustomerLookupLimiter $lookupLimiter,
         private Security $security,
         private ApiResourcePropelTransformerService $transformer,
+        private PortfolioResolver $portfolio,
     ) {
     }
 
@@ -53,6 +55,11 @@ final readonly class CompanyCustomerAdminCreateProcessor implements ProcessorInt
 
         $company = CompanyQuery::create()->findPk($data->getCompanyId()) ?? throw new NotFoundHttpException('Company not found.');
         $customer = $this->customerOf($data);
+
+        // An account out of the portfolio of a sales representative reads as absent, like an id that matches none.
+        if (!$this->portfolio->reaches((int) $customer->getId())) {
+            throw new NotFoundHttpException('Account not found.');
+        }
 
         $buyer = CompanyExceptionTranslator::translating(fn () => $this->facade->attach(
             $company,
