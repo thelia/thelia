@@ -44,11 +44,11 @@ final class PriceFromCost
 
         $costMicro = self::cost($cost);
 
-        if ($coefficientMicro > 1_000_000 * MarginDecimal::SCALE || $costMicro > intdiv(\PHP_INT_MAX, 4 * $coefficientMicro)) {
+        if ($coefficientMicro > 1_000_000 * MarginDecimal::SCALE) {
             throw new InvalidPriceTargetException('The price is too large to be computed.');
         }
 
-        return self::cents($costMicro * $coefficientMicro, MarginDecimal::SCALE);
+        return self::cents($costMicro, $coefficientMicro, MarginDecimal::SCALE);
     }
 
     /**
@@ -64,14 +64,9 @@ final class PriceFromCost
             throw new InvalidPriceTargetException('A markup rate must be at least 0 % and below 100 %.');
         }
 
-        $costMicro = self::cost($cost);
         $hundred = 100 * MarginDecimal::SCALE;
 
-        if ($costMicro > intdiv(\PHP_INT_MAX, 4 * $hundred)) {
-            throw new InvalidPriceTargetException('The price is too large to be computed.');
-        }
-
-        return self::cents($costMicro * $hundred, $hundred - $rateMicro);
+        return self::cents(self::cost($cost), $hundred, $hundred - $rateMicro);
     }
 
     /**
@@ -114,13 +109,30 @@ final class PriceFromCost
     }
 
     /**
-     * numerator / denominator on millionths, rounded to the cent half away from zero, as a decimal of scale 6.
+     * factor × multiplier / divisor, on millionths, rounded once to the cent, half away from zero,
+     * as a decimal of scale 6. The factor is divided first (factor = quotient × divisor + remainder),
+     * so no intermediate product overflows while the price itself fits.
+     *
+     * @throws InvalidPriceTargetException when the price is too large to be computed
      */
-    private static function cents(int $numerator, int $denominator): string
+    private static function cents(int $factor, int $multiplier, int $divisor): string
     {
-        $micro = intdiv(2 * $numerator + $denominator, 2 * $denominator);
-        $rounded = intdiv(2 * $micro + self::CENT, 2 * self::CENT) * self::CENT;
+        $quotient = intdiv($factor, $divisor);
 
-        return MarginDecimal::fromMicro($rounded);
+        if ($quotient > intdiv(\PHP_INT_MAX >> 2, $multiplier)) {
+            throw new InvalidPriceTargetException('The price is too large to be computed.');
+        }
+
+        // remainder < divisor (at most 10^8) and multiplier at most 10^12: the product stays below 10^18.
+        $rest = ($factor % $divisor) * $multiplier;
+        $micro = $quotient * $multiplier + intdiv($rest, $divisor);
+        $cents = intdiv($micro, self::CENT);
+
+        // What is left under the cent, millionths and their fraction, compared with half a cent.
+        if (2 * (($micro % self::CENT) * $divisor + $rest % $divisor) >= self::CENT * $divisor) {
+            ++$cents;
+        }
+
+        return MarginDecimal::fromMicro($cents * self::CENT);
     }
 }
