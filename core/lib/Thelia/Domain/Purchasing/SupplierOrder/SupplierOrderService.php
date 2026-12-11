@@ -273,6 +273,9 @@ final readonly class SupplierOrderService
                 $line->save($connection);
             }
 
+            // The dates the supplier confirmed move the date the order is expected.
+            self::expectTheLatest($order, $lines);
+
             $order
                 ->setAcknowledgedOn($acknowledgement->date)
                 ->setAcknowledgementRef(null === $acknowledgement->ref || '' === trim($acknowledgement->ref) ? null : mb_substr(trim($acknowledgement->ref), 0, 255));
