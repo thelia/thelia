@@ -1675,6 +1675,7 @@ return [
     'Days of past sales the replenishment forecast averages (90 when invalid)' => 'Jours de ventes passées dont la prévision de réapprovisionnement fait la moyenne (90 si invalide)',
     'Days of sales a replenishment order covers after its delivery (30 when invalid)' => 'Jours de ventes qu\'une commande de réapprovisionnement couvre après sa livraison (30 si invalide)',
     'How the replenishment forecasts the sales: simple (the average of the last days) or seasonal (the same period a year earlier, scaled by the trend), simple when invalid' => 'Méthode de prévision des ventes du réapprovisionnement : simple (moyenne des derniers jours) ou seasonal (même période l\'an dernier, corrigée de l\'évolution), simple si invalide',
+    'Days of forecast sales a stock may cover before the overstock report lists it (180 when invalid)' => 'Nombre de jours de ventes prévues qu\'un stock peut couvrir avant d\'être listé par le rapport de surstock (180 si invalide)',
     'Purchase order sent to a supplier' => 'Bon de commande envoyé à un fournisseur',
     'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}' => 'Bon de commande {{ supplier_order_ref }} de {{ config("store_name") }}',
 ];

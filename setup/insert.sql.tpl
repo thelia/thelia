@@ -2477,7 +2477,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (144, '{{ locale }}', {{ intl('Format of the reference of a supplier order, a printf pattern for its sequence number (PO%08d when invalid)', locale) }}, NULL, NULL, NULL),
     (145, '{{ locale }}', {{ intl('Days of past sales the replenishment forecast averages (90 when invalid)', locale) }}, NULL, NULL, NULL),
     (146, '{{ locale }}', {{ intl('Days of sales a replenishment order covers after its delivery (30 when invalid)', locale) }}, NULL, NULL, NULL),
-    (147, '{{ locale }}', {{ intl('How the replenishment forecasts the sales: simple (the average of the last days) or seasonal (the same period a year earlier, scaled by the trend), simple when invalid', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
+    (147, '{{ locale }}', {{ intl('How the replenishment forecasts the sales: simple (the average of the last days) or seasonal (the same period a year earlier, scaled by the trend), simple when invalid', locale) }}, NULL, NULL, NULL),
+    (148, '{{ locale }}', {{ intl('Days of forecast sales a stock may cover before the overstock report lists it (180 when invalid)', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
 
 {% endfor %}
 ;
