@@ -105,6 +105,7 @@ use Thelia\Api\Resource\ProductVideo;
 use Thelia\Api\Resource\Quote;
 use Thelia\Api\Resource\QuoteItem;
 use Thelia\Api\Resource\QuoteRevision;
+use Thelia\Api\Resource\ReplenishmentLine;
 use Thelia\Api\Resource\Sale;
 use Thelia\Api\Resource\SaleUnit;
 use Thelia\Api\Resource\SaleUnitConfig;
@@ -174,6 +175,8 @@ final readonly class AdminApiResourcePermissions
         Subscription::class => AdminResources::SUBSCRIPTION,
         SupplierOrder::class => AdminResources::SUPPLIER_ORDER,
         SupplierOrderLine::class => AdminResources::SUPPLIER_ORDER,
+        // What to order again answers to the supplier orders it creates.
+        ReplenishmentLine::class => AdminResources::SUPPLIER_ORDER,
         SubscriptionPlan::class => AdminResources::SUBSCRIPTION,
         // A supplier, its contacts, its closures and its links: the right on the suppliers. The price of a
         // link needs the right on the purchase prices on top of it (PurchasePriceVoter).
