@@ -161,6 +161,18 @@ Not released yet.
 - `WebIntegrationTestCase::tearDown()` (so `ApiTestCase` too) turns Propel's instance pool back on, as `IntegrationTestCase::tearDown()` already did: a test that turned it off no longer makes a later test that counts the statements of a request read the relations row by row, depending on the order the test files run in.
 - The core sets the API Platform settings it relies on itself (`standard_put`, `rfc_7807_compliant_errors` and `deduplicate_resource_short_names` under `defaults.extra_properties`, and the `Vary` headers), so a new one no longer asks for an edit of `config/packages/api_platform.yaml` (#4053). That file only carries what the project changes, and a key written there still wins. Under `defaults.extra_properties` and `defaults.cache_headers`, a project that writes one key keeps the other keys of the core. The file the recipe wrote can stay as it is.
 
+# 3.4.2
+
+Patch release of the 3.4 line. Installs without a lock file stopped on 10 December: the core accepted API Platform 4.3 only, and Composer now refuses every 4.3 release because of security advisories that API Platform fixes in 4.4 only ([#4448](https://github.com/thelia/thelia/issues/4448)). It ships `setup/update/sql/3.4.2.sql`, which records the version.
+
+## Dependencies
+
+- `thelia/core` requires `api-platform/symfony` `^4.4.11` and no longer conflicts with the 4.4 packages. The conflict dated from 3.2: API Platform 4.4.0 registered its `api:upgrade-filter` command, which needs Doctrine, and broke the console. API Platform loads that command only when `api-platform/doctrine-common` is installed since 4.4.x. A shop updated with `composer update` moves to API Platform 4.4.11 or later, which fixes the advisories GHSA-xmq6-3c6q-fr8m, GHSA-35f3-vw58-447m and GHSA-74mw-9v8j-74g2, among others.
+
+## Deprecations
+
+- API Platform 4.4 deprecates the `#[ApiFilter]` attribute in favour of `#[QueryParameter]` (removal planned for API Platform 6.0). The core and a module declaring their filters with `#[ApiFilter]` keep working; the deprecation shows in the logs when the container is built.
+
 # 3.4.1
 
 Patch release of the 3.4 line. It stops the e-mails from building their links on a host the shop does not declare, which let a forged request send a password reset link pointing elsewhere, lets `bin/install` write the address of the shop, and seeds two back-office hooks that the combinations tab offers to modules. It ships `setup/update/sql/3.4.1.sql`, which seeds those hooks and records the version.
