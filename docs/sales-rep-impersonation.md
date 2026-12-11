@@ -137,6 +137,18 @@ the request. The order is counted on the impersonation's log line, and the custo
 receives the `order_placed_by_sales_rep` e-mail (variables `order_id`, `order_ref`,
 `sales_rep_name`) unless `impersonation_notify_customer` is `0`.
 
+### What a theme shows
+
+The default front-office theme renders a banner on every page while an impersonation runs,
+outside of any block a page could override, with no way to close it: the name of the
+customer and a form that posts to `impersonation.stop`. It reads
+`ImpersonationService::current()`, which costs no query. Its `acting_on_behalf()` Twig
+function hides the forms the guard refuses. A theme of its own must show the same banner:
+the guard refuses the actions, the banner is the one sign the administrator sees.
+
+The default e-mail theme ships `order_placed_by_sales_rep.html.twig` and
+`order_placed_by_sales_rep.txt.twig`.
+
 ## The log
 
 `impersonation_log` keeps one line per impersonation: the administrator (id and login,
