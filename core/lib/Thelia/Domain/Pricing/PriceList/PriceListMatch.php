@@ -27,9 +27,10 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 final readonly class PriceListMatch
 {
     /**
-     * @param string|null                                               $untaxedPrice the price without taxes at the quantity asked, six decimals ('80.000000'); null when not purchasable
-     * @param int                                                       $minQuantity  the minimum quantity of the line retained, 0 when not purchasable
-     * @param array<int, array{minQuantity: int, untaxedPrice: string}> $tiers        every tier of the list retained for the sale element, the smallest minimum quantity first
+     * @param string|null                                               $untaxedPrice    the price without taxes at the quantity asked, six decimals ('80.000000'); null when not purchasable
+     * @param int                                                       $minQuantity     the minimum quantity of the line retained, 0 when not purchasable
+     * @param array<int, array{minQuantity: int, untaxedPrice: string}> $tiers           every tier of the list retained for the sale element, the smallest minimum quantity first
+     * @param string|null                                               $discountPercent the % of the catalog price the retained line takes off ('15.000000'); null when the line holds a price of its own
      */
     public function __construct(
         public int $priceListId,
@@ -38,6 +39,7 @@ final readonly class PriceListMatch
         public bool $purchasable,
         public int $minQuantity,
         public array $tiers,
+        public ?string $discountPercent = null,
     ) {
     }
 }

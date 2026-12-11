@@ -26,8 +26,10 @@ use Thelia\Domain\Pricing\EffectivePrice;
 use Thelia\Domain\Pricing\EffectivePriceCatalog;
 use Thelia\Domain\Pricing\PriceList\PriceListMatch;
 use Thelia\Domain\Pricing\PriceList\PriceListResolverInterface;
+use Thelia\Domain\Pricing\PriceList\PriceListTierPolicy;
 use Thelia\Domain\Pricing\Rule\Storage\BasePriceLoader;
 use Thelia\Domain\Pricing\Rule\Storage\BasePrices;
+use Thelia\Model\ConfigQuery;
 use Thelia\Model\Currency;
 use Thelia\Model\Customer;
 use Thelia\Model\CustomerGroup;
@@ -50,6 +52,12 @@ final class CustomerPriceContextPriceListTest extends TestCase
     {
         $this->currency = new Currency();
         $this->currency->setId(1);
+        ConfigQuery::initCache([PriceListTierPolicy::CONFIG_KEY => PriceListTierPolicy::Tier->value]);
+    }
+
+    protected function tearDown(): void
+    {
+        ConfigQuery::resetCache();
     }
 
     public function testAPriceListLineIsTheFinalPriceWhateverTheRuleTheGroupAndTheCustomerSay(): void

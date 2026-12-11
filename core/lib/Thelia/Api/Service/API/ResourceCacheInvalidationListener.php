@@ -21,6 +21,7 @@ use Symfony\Component\Messenger\Event\WorkerMessageFailedEvent;
 use Symfony\Component\Messenger\Event\WorkerMessageHandledEvent;
 use Thelia\Api\Bridge\Propel\Event\ResourcePersistedEvent;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Domain\Pricing\PriceList\PriceListTierPolicy;
 use Thelia\Domain\Pricing\PriceVisibility\PriceDisplayMode;
 use Thelia\Domain\Pricing\PriceVisibility\PriceDisplayModeChanges;
 use Thelia\Model\CatalogRestriction;
@@ -219,7 +220,7 @@ class ResourceCacheInvalidationListener implements EventSubscriberInterface
         /** @var Config $configModel */
         $configModel = $event->getModel();
 
-        if (PriceDisplayMode::CONFIG_KEY === $configModel->getName()) {
+        if (\in_array($configModel->getName(), [PriceDisplayMode::CONFIG_KEY, PriceListTierPolicy::CONFIG_KEY], true)) {
             $this->clear();
         }
     }

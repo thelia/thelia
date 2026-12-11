@@ -27,16 +27,19 @@ use Thelia\Model\Map\PriceListTableMap;
  * statement per customer, group and currency, remembered for the request, and none while
  * no price list is turned on (the shop-wide probe answers that for free).
  *
- * A list applies when it is on, inside its period (a missing bound is open), and assigned to
+ * A list applies when it is on, inside its period (a missing bound is open), and either
+ * open to everyone (visitor, guest, customer of any group, groups created later) or assigned to
  * the customer or to their group, in the currency asked. An exclusive list applies in every
  * currency: the sale elements it holds are the ones its customer may buy, whatever currency
- * they browse in, and it prices them only in its own. The group is the one
+ * they browse in, and it prices them only in its own. An exclusive list open to everyone
+ * closes, for every buyer, the sale elements it does not hold, as an assigned one does for its
+ * customers. The group is the one
  * {@see CustomerGroupResolver} reads back from the database: a visitor, a console command
  * and a guest account belong to the default group, and a guest has no list of their own
  * either, a guest row being reusable by e-mail.
  *
  * The rank is the priority, the smallest first; a tie goes to the list assigned to the
- * customer rather than to their group, then to the oldest list.
+ * customer rather than to their group or to everyone, then to the oldest list.
  */
 final class ApplicablePriceLists implements ResetInterface
 {
@@ -100,12 +103,13 @@ final class ApplicablePriceLists implements ResetInterface
                     price_list.priority AS priority, price_list.currency_id AS currency_id,
                     MAX(assignment.customer_id IS NOT NULL) AS by_customer
              FROM `price_list` price_list
-             INNER JOIN `price_list_assignment` assignment ON assignment.price_list_id = price_list.id
+             LEFT JOIN `price_list_assignment` assignment ON assignment.price_list_id = price_list.id
+                AND (assignment.customer_group_id = :group_id OR assignment.customer_id = :customer_id)
              WHERE price_list.active = 1
                AND (price_list.currency_id = :currency_id OR price_list.exclusive = 1)
                AND (price_list.starts_at IS NULL OR price_list.starts_at <= :starts_before)
                AND (price_list.ends_at IS NULL OR price_list.ends_at > :ends_after)
-               AND (assignment.customer_group_id = :group_id OR assignment.customer_id = :customer_id)
+               AND (price_list.for_everyone = 1 OR assignment.price_list_id IS NOT NULL)
              GROUP BY price_list.id, price_list.code, price_list.exclusive, price_list.priority, price_list.currency_id
              ORDER BY price_list.priority ASC, by_customer DESC, price_list.id ASC'
         );
