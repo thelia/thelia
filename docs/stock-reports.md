@@ -8,7 +8,7 @@ The back office answers three questions about the stock on one screen, **Reports
 | Rotation | `/admin/reports/stock/rotation` | the period picker, as the other reports | `thelia.export.stock_rotation` |
 | Dormant stock | `/admin/reports/stock/dormant` | the last N days (`days`) | `thelia.export.dormant_stock` |
 
-The exports are schedulable like the others and sit under the existing `admin.export` right. The Export button of the screen sends the figures of the tab on display. The cost and the value at cost need `admin.purchase-price` on top: without it, the screen values the stock at the selling price only, and the exports leave out their `cost` and `value` columns (so does a report sent by e-mail).
+The exports are schedulable like the others and sit under the existing `admin.export` right. The Export button of the screen sends the figures of the tab on display. The cost and the value at cost need `admin.purchase-price` on top: without it, the screen values the stock at the selling price only, and the exports leave out their `cost` and `value` columns, and the valuation file is then sorted by the value at the selling price, so that its order does not tell the costs (so does a report sent by e-mail).
 
 ## Valuation
 
