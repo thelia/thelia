@@ -173,60 +173,57 @@ final class StockReportExportsTest extends TestCase
         self::assertLessThanOrEqual($after, strtotime($this->bound[1][1]));
     }
 
-    public function testTheDaysOfTheScreenReplaceThePeriodOfTheJob(): void
+    public function testTheDaysOfTheScreenAreTheDaysWithoutSale(): void
     {
         foreach ([1, 30, DormantStockExport::DAYS_MAX] as $days) {
             $export = new DormantStockExport();
-            $before = new \DateTimeImmutable();
             $export->filterWith([DormantStockExport::FILTER_DAYS => (string) $days]);
-            $after = new \DateTimeImmutable();
 
-            $range = $export->getRangeDate();
-            self::assertIsArray($range);
-            self::assertSame(['start', 'end'], array_keys($range));
-            self::assertGreaterThanOrEqual($before, $range['end']);
-            self::assertLessThanOrEqual($after, $range['end']);
-            self::assertEquals($range['end']->modify('-'.$days.' days'), $range['start']);
+            self::assertSame($days, $export->days());
         }
     }
 
-    public function testTheDaysOfTheScreenAreReadAsAnInteger(): void
+    public function testThePeriodOfAJobIsNotTheDaysWithoutSale(): void
     {
+        $this->bound = [];
         $export = new DormantStockExport();
-        $export->filterWith([DormantStockExport::FILTER_DAYS => '30 days']);
+        $language = new Lang();
+        $language->setLocale('fr_FR');
+        (new \ReflectionProperty(AbstractExport::class, 'language'))->setValue($export, $language);
+        $export->setRangeDate(['start' => new \DateTime('2001-01-01'), 'end' => new \DateTime('2001-03-31')]);
+        $export->filterWith([DormantStockExport::FILTER_DAYS => '30']);
+        $before = (new \DateTimeImmutable('-30 days'))->getTimestamp();
 
-        $range = $export->getRangeDate();
-        self::assertIsArray($range);
-        self::assertEquals($range['end']->modify('-30 days'), $range['start']);
+        (new \ReflectionMethod($export, 'getData'))->invoke($export);
+
+        self::assertGreaterThanOrEqual($before, strtotime($this->bound[1][1]), 'the start is 30 days ago, not 2001');
     }
 
     /**
      * @return iterable<string, array{array<string, mixed>}>
      */
-    public static function filtersThatLeaveThePeriodAlone(): iterable
+    public static function filtersThatFallBackToTheDefaultDays(): iterable
     {
         yield 'no filter' => [[]];
         yield 'zero' => [[DormantStockExport::FILTER_DAYS => '0']];
         yield 'negative' => [[DormantStockExport::FILTER_DAYS => '-5']];
         yield 'over the maximum' => [[DormantStockExport::FILTER_DAYS => (string) (DormantStockExport::DAYS_MAX + 1)]];
         yield 'not a number' => [[DormantStockExport::FILTER_DAYS => 'abc']];
+        yield 'a number followed by text' => [[DormantStockExport::FILTER_DAYS => '30 days']];
     }
 
     /**
      * @param array<string, mixed> $filters
      */
-    #[DataProvider('filtersThatLeaveThePeriodAlone')]
-    public function testAFilterOutOfRangeLeavesThePeriodOfTheJob(array $filters): void
+    #[DataProvider('filtersThatFallBackToTheDefaultDays')]
+    public function testAFilterOutOfRangeFallsBackToTheDefaultDays(array $filters): void
     {
         $export = new DormantStockExport();
+        $export->filterWith([DormantStockExport::FILTER_DAYS => '30']);
         $export->filterWith($filters);
 
-        self::assertNull($export->getRangeDate());
-
-        $kept = ['start' => new \DateTime('2024-01-02')];
-        $export->setRangeDate($kept);
-        $export->filterWith($filters);
-        self::assertSame($kept, $export->getRangeDate());
+        self::assertSame(DormantStockExport::DAYS_DEFAULT, $export->days());
+        self::assertNull(DormantStockExport::validDays($filters[DormantStockExport::FILTER_DAYS] ?? null));
     }
 
     public function testAmountsAreWrittenAsNumbersWithTwoDecimalsAtMost(): void
