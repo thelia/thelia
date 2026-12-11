@@ -209,7 +209,7 @@ final class MarginTest extends IntegrationTestCase
         self::assertNull($refundedMargin->margin->markupRate, 'No revenue: no markup rate, never a division by zero.');
     }
 
-    public function testTheReportOfThePeriodIsTheSumOfItsOrdersCancelledOnesLeftOut(): void
+    public function testTheReportOfThePeriodIsTheSumOfItsPaidOrdersOnly(): void
     {
         $category = $this->factory->category();
         $product = $this->factory->product($category, $this->factory->taxRule(), $this->factory->currency());
@@ -219,11 +219,15 @@ final class MarginTest extends IntegrationTestCase
         $first = $this->datedOrder('2031-03-05 10:00:00', 'paid');
         $this->line($first, '25.000000', 1.0, '10.000000', $product->getRef());
         $this->line($first, '20.000000', 1.0, null, $product->getRef());
-        $second = $this->datedOrder('2031-03-20 10:00:00', 'not_paid');
+        $second = $this->datedOrder('2031-03-20 10:00:00', 'processing');
         $this->line($second, '40.000000', 2.0, '12.000000', $product->getRef());
         $second->setDiscount('8.000000')->save($this->getPropelConnection());
         $cancelled = $this->datedOrder('2031-03-21 10:00:00', 'canceled');
         $this->line($cancelled, '99.000000', 1.0, '1.000000', $product->getRef());
+        $notPaid = $this->datedOrder('2031-03-22 10:00:00', 'not_paid');
+        $this->line($notPaid, '99.000000', 1.0, '1.000000', $product->getRef());
+        $refunded = $this->datedOrder('2031-03-23 10:00:00', 'refunded');
+        $this->line($refunded, '99.000000', 1.0, '1.000000', $product->getRef());
         $outside = $this->datedOrder('2031-04-01 10:00:00', 'paid');
         $this->line($outside, '99.000000', 1.0, '1.000000', $product->getRef());
 
