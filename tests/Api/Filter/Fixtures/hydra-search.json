@@ -3187,6 +3187,34 @@
             ]
         }
     },
+    "/api/admin/product_sale_elements_suppliers": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.id",
+                    "property": "productSaleElements.id",
+                    "required": false
+                },
+                {
+                    "variable": "supplier.id",
+                    "property": "supplier.id",
+                    "required": false
+                }
+            ]
+        }
+    },
     "/api/admin/product_videos": {
         "status": 200,
         "search": {
@@ -4008,6 +4036,95 @@
                 {
                     "variable": "status[]",
                     "property": "status",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/supplier_closures": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "supplier.id",
+                    "property": "supplier.id",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/supplier_contacts": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "supplier.id",
+                    "property": "supplier.id",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/suppliers": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "active",
+                    "property": "active",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "name",
+                    "property": "name",
+                    "required": false
+                },
+                {
+                    "variable": "name[]",
+                    "property": "name",
+                    "required": false
+                },
+                {
+                    "variable": "order[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[name]",
+                    "property": "name",
                     "required": false
                 }
             ]
