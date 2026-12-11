@@ -14,6 +14,13 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Api\Filter;
 
+use Thelia\Domain\Company\CompanyFacade;
+use Thelia\Domain\Company\CompanyRoleCode;
+use Thelia\Domain\OrderReturn\Service\ReturnEligibilityChecker;
+use Thelia\Model\Company;
+use Thelia\Model\ConfigQuery;
+use Thelia\Model\Map\ConfigTableMap;
+use Thelia\Model\OrderReturnStatusQuery;
 use Thelia\Test\ApiTestCase;
 
 /**
@@ -31,9 +38,49 @@ final class FilterDocumentationSnapshotTest extends ApiTestCase
 {
     private const UPDATE_VARIABLE = 'THELIA_UPDATE_FILTER_SNAPSHOT';
 
+    /**
+     * The collections the documentation lists and that no caller can read today, frozen with their 404
+     * until they are fixed (their hydra:search is then written in the reference, which will differ):
+     *  - the two Country resources and /api/admin/states declare a resource-level `uriVariables` (an
+     *    `id` link) that API Platform applies to their GetCollection too: "Invalid identifier value or
+     *    configuration". Removing it from Country.php and State.php makes the three answer 200.
+     *  - FilterValue and PickupLocationAddress are bare `#[ApiResource]` classes, serialised inside
+     *    other resources, with no provider: their generated collection routes answer 404 "Not Found".
+     */
+    private const KNOWN_REFUSALS = [
+        '/api/admin/countries',
+        '/api/admin/states',
+        '/api/filter_values',
+        '/api/front/countries',
+        '/api/pickup_location_addresses',
+    ];
+
     private const OPENAPI_REFERENCE = __DIR__.'/Fixtures/openapi-collection-parameters.json';
 
     private const HYDRA_REFERENCE = __DIR__.'/Fixtures/hydra-search.json';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // The returns collections answer 404 on a shop that did not turn the feature on: they are read
+        // as a shop that did, or their hydra:search would never be frozen.
+        ConfigQuery::write(ReturnEligibilityChecker::ENABLED_CONFIG_KEY, '1');
+    }
+
+    protected function tearDown(): void
+    {
+        // ConfigQuery keeps a static cache the transaction rollback cannot reach.
+        ConfigQuery::resetCache();
+        OrderReturnStatusQuery::resetCache();
+
+        try {
+            parent::tearDown();
+        } finally {
+            ConfigTableMap::clearInstancePool();
+            ConfigQuery::resetCache();
+        }
+    }
 
     public function testTheOpenApiParametersOfTheCollectionsAreUnchanged(): void
     {
@@ -49,6 +96,11 @@ final class FilterDocumentationSnapshotTest extends ApiTestCase
         $actual = $this->hydraSearches(array_keys($this->openApiParameters()));
 
         self::assertGreaterThan(50, \count($actual), 'The documentation should list the collections of the API.');
+        self::assertSame(
+            self::KNOWN_REFUSALS,
+            array_keys(array_filter($actual, static fn (array $search): bool => 200 !== $search['status'])),
+            'Only the known collections may be refused to the caller they are meant for.',
+        );
 
         $this->compareWithReference(self::HYDRA_REFERENCE, $actual);
     }
@@ -119,9 +171,15 @@ final class FilterDocumentationSnapshotTest extends ApiTestCase
     }
 
     /**
-     * What each collection answers in `hydra:search`, read with a page of one item. The back office
-     * collections are read as an administrator, the others anonymously: a collection that does not
-     * answer 200 to that is recorded by its status, so the answer a caller gets stays frozen too.
+     * What each collection answers in `hydra:search`, read with a page of one item, by the caller the
+     * collection is meant for: an administrator on `/api/admin/*`, a customer on `/api/front/account/*`
+     * (a company administrator on the company ones, which refuse any other customer with 403), nobody
+     * on the rest. A collection that does not answer 200 to that is recorded by its status, so the
+     * answer a caller gets stays frozen too (see KNOWN_REFUSALS).
+     *
+     * The anonymous reads come first, before any sign-in: a client that has signed in keeps a session
+     * the open payment collections then refuse with 400 ("Session has not been set"), which no
+     * storefront visitor meets.
      *
      * @param list<string> $paths
      *
@@ -129,30 +187,65 @@ final class FilterDocumentationSnapshotTest extends ApiTestCase
      */
     private function hydraSearches(array $paths): array
     {
-        $adminToken = $this->authenticateAsAdmin();
+        $paths = array_values(array_filter($paths, static fn (string $path): bool => !str_contains($path, '{')));
         $searches = [];
 
         foreach ($paths as $path) {
-            if (str_contains($path, '{')) {
+            if (!str_starts_with($path, '/api/admin/') && !str_starts_with($path, '/api/front/account/')) {
+                $searches[$path] = $this->hydraSearchOf($path, null);
+            }
+        }
+
+        $adminToken = $this->authenticateAsAdmin();
+        $customerToken = $this->authenticateAsCustomer();
+        $companyAdministratorToken = $this->authenticateAsCustomer($this->companyAdministrator());
+
+        foreach ($paths as $path) {
+            if (isset($searches[$path])) {
                 continue;
             }
 
-            $response = $this->jsonRequest('GET', $path.'?itemsPerPage=1', token: str_starts_with($path, '/api/admin/') ? $adminToken : null);
-
-            if (200 !== $response->getStatusCode()) {
-                $searches[$path] = ['status' => $response->getStatusCode()];
-
-                continue;
-            }
-
-            $search = json_decode((string) $response->getContent(), true, flags: \JSON_THROW_ON_ERROR)['hydra:search'] ?? null;
-
-            $searches[$path] = ['status' => 200, 'search' => null === $search ? null : self::normalizeSearch($search)];
+            $searches[$path] = $this->hydraSearchOf($path, match (true) {
+                str_starts_with($path, '/api/admin/') => $adminToken,
+                str_starts_with($path, '/api/front/account/company/') => $companyAdministratorToken,
+                default => $customerToken,
+            });
         }
 
         ksort($searches);
 
         return self::roundTrip($searches);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function hydraSearchOf(string $path, ?string $token): array
+    {
+        $response = $this->jsonRequest('GET', $path.'?itemsPerPage=1', token: $token);
+
+        if (200 !== $response->getStatusCode()) {
+            return ['status' => $response->getStatusCode()];
+        }
+
+        $search = json_decode((string) $response->getContent(), true, flags: \JSON_THROW_ON_ERROR)['hydra:search'] ?? null;
+
+        return ['status' => 200, 'search' => null === $search ? null : self::normalizeSearch($search)];
+    }
+
+    private function companyAdministrator(): \Thelia\Model\Customer
+    {
+        $factory = $this->createFixtureFactory();
+        $customer = $factory->customer($factory->customerTitle());
+        $customer->setEnable(1)->save($this->getPropelConnection());
+
+        $company = new Company();
+        $company->setName('Snapshot');
+        $company->save($this->getPropelConnection());
+
+        $this->getService(CompanyFacade::class)->attach($company, $customer, CompanyRoleCode::ADMINISTRATOR, null, null, null);
+
+        return $customer;
     }
 
     /**
