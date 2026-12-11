@@ -275,15 +275,15 @@ test.describe('Stock v2: sellable figure, preorder filter, follow-up screen, che
 
   // ------------------------------------------------------------------ 3. D15: preorder follow-up screen
 
-  test('3. /admin/preorders: worked example (stock -5 = 5 to order), restock date, sort, Catalog menu entry', async ({ browser }) => {
+  test('3. /admin/preorders: worked example (stock -5 = 5 to order), restock date, sort, Orders menu entry', async ({ browser }) => {
     expect(await physicalStock(example.saleElementsId), 'stock 3 - 2 - 4 - 2').toBe(-5);
 
     const admin = await adminPage(browser);
-    // The menu entry, under Catalog, shown to an administrator who can see the products.
+    // The menu entry, under Orders, shown to an administrator who can see the products.
     await admin.goto('/admin');
     const entry = admin.getByTestId('bo-nav-catalog-preorders');
-    if (!(await entry.isVisible())) await admin.getByTestId('bo-nav-catalog').locator('a.bo-side-nav__toggle').click();
-    await expect(entry, 'the Catalog menu carries the follow-up').toBeVisible();
+    if (!(await entry.isVisible())) await admin.getByTestId('bo-nav-order').locator('button.bo-side-nav__toggle').click();
+    await expect(entry, 'the Orders menu carries the follow-up').toBeVisible();
     await Promise.all([admin.waitForURL(/\/admin\/preorders/), entry.click()]);
     await expect(admin.getByTestId('preorder-tracking-page')).toBeVisible();
 

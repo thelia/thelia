@@ -70,9 +70,9 @@ test.describe('Companies: back-office', () => {
 
   test('the Customers menu leads to the companies screen, empty or not', async () => {
     await admin.goto('/admin/customers');
-    const menu = admin.getByTestId('bo-nav-customer');
-    await menu.locator('> a').first().click();
     const entry = admin.getByTestId('bo-nav-customer-companies');
+    // The Customers section is open on a customer screen; open it otherwise.
+    if (!(await entry.isVisible())) await admin.getByTestId('bo-nav-customer').locator('button.bo-side-nav__toggle').click();
     await expect(entry).toBeVisible();
     await Promise.all([admin.waitForURL(/\/admin\/companies/), entry.click()]);
     await expect(admin.getByTestId('companies-page')).toBeVisible();
