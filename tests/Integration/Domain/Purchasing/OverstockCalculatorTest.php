@@ -179,6 +179,33 @@ final class OverstockCalculatorTest extends IntegrationTestCase
         self::assertEqualsWithDelta(2000.0 - 455.0 / 365.0 * 730, $row->surplus, 0.01);
     }
 
+    public function testTheSurplusIsInWholeUnitsAndTheValueFollowsIt(): void
+    {
+        // 91 sold over 90 days, 100 days allowed: 101.11 sold expected, 300 in stock leaves 198.89.
+        $item = $this->stocked(300.0);
+        $this->sold($item, 91.0, 10);
+        $this->link($this->supplier(), $item, ['isMain' => 1, 'price' => '2.000000']);
+
+        $row = $this->rowOf($item, 100);
+
+        self::assertSame(198.0, $row?->surplus, 'rounded down to the piece');
+        self::assertSame('396.000000', $row?->surplusValue, '198 at 2, not 198.89');
+
+        $almost = $this->stocked(102.0);
+        $this->sold($almost, 91.0, 10);
+
+        self::assertNull($this->rowOf($almost, 100), 'a surplus under one piece is no surplus');
+    }
+
+    public function testAnItemCountedByWeightKeepsTheDecimalsOfItsStock(): void
+    {
+        $item = $this->stocked(300.0);
+        $item->setQuantityDecimals(3)->save($this->getPropelConnection());
+        $this->sold($item, 91.0, 10);
+
+        self::assertEqualsWithDelta(198.888, $this->rowOf($item, 100)?->surplus, 0.0001, 'rounded down to the gram');
+    }
+
     public function testBundlesVirtualProductsAndItemsOrderedAtEachSaleAreLeftOut(): void
     {
         $virtual = $this->selling(400.0);
