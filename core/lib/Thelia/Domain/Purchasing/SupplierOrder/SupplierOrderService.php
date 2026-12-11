@@ -123,6 +123,8 @@ final readonly class SupplierOrderService
                 return [null, [], []];
             }
 
+            // Every line checked before anything is written.
+            array_map(self::assertQuantity(...), $quantities);
             $saleElements = ProductSaleElementsQuery::create()->filterById(array_keys($quantities), Criteria::IN)->orderById()->find($connection);
 
             $order = new SupplierOrder();
@@ -136,7 +138,6 @@ final readonly class SupplierOrderService
                 ->save($connection);
 
             foreach ($saleElements as $each) {
-                self::assertQuantity($quantities[(int) $each->getId()]);
                 self::putLine($order, $each, $quantities[(int) $each->getId()], $locale, $connection);
             }
 

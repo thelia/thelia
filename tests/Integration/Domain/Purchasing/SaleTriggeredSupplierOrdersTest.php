@@ -26,6 +26,7 @@ use Thelia\Domain\Purchasing\Enum\SupplierOrderState;
 use Thelia\Domain\Purchasing\Enum\SupplierSendingMode;
 use Thelia\Domain\Purchasing\SupplierOrder\SaleTriggeredSupplierOrders;
 use Thelia\Domain\Purchasing\SupplierOrder\SaleTriggeredSupplierOrdersListener;
+use Thelia\Domain\Purchasing\SupplierOrder\Exception\SupplierOrderRefusedException;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Map\OrderTableMap;
@@ -278,6 +279,26 @@ final class SaleTriggeredSupplierOrdersTest extends ActionIntegrationTestCase
         $draft = $this->onlySupplierOrderOf($order, $supplier);
         self::assertSame(SupplierOrderAlert::SupplierInactive->value, $draft->getAlert(), 'Told to the merchant, never only logged.');
         self::assertSame([(int) $saleElements->getId() => 1.0], $this->linesOf($draft));
+    }
+
+    public function testADraftWhoseLineFailsIsNotWrittenAtAll(): void
+    {
+        $supplier = $this->supplier();
+        [$first, $second] = $this->saleElements($this->factory, 2);
+        $order = $this->orderOf([[$first, 1.0], [$second, 1.0]]);
+
+        try {
+            $this->getService(SupplierOrderService::class)->createDraftWithLines(
+                (int) $supplier->getId(),
+                (int) $order->getId(),
+                static fn (): array => [(int) $first->getId() => 1.0, (int) $second->getId() => \INF],
+                'en_US',
+            );
+            self::fail('A line that cannot be written refuses the draft.');
+        } catch (SupplierOrderRefusedException) {
+        }
+
+        self::assertSame(0, SupplierOrderQuery::create()->filterByOrderId($order->getId())->count(), 'No draft left without its lines.');
     }
 
     public function testAnOrderTheStockCoversOrdersNothing(): void
