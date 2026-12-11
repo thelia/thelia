@@ -97,16 +97,16 @@ final class SalesForecastTest extends IntegrationTestCase
         self::assertEqualsWithDelta(0.1, $forecasts[$other->getId()]->perDay, 0.000001, 'a unit without a stock of its own for this element sells the general one');
     }
 
-    public function testADurationOfZeroDaysOrLessIsRefusedAndReadsAsTheDefault(): void
+    public function testADurationOutOfOneToTenYearsIsRefusedAndReadsAsTheDefault(): void
     {
         $settings = $this->getService(ReplenishmentSettings::class);
 
-        foreach ([[0, 30], [90, -1]] as [$forecastDays, $coverageDays]) {
+        foreach ([[0, 30], [90, -1], [ReplenishmentSettings::MAXIMUM_DAYS + 1, 30], [90, ReplenishmentSettings::MAXIMUM_DAYS + 1]] as [$forecastDays, $coverageDays]) {
             try {
                 $settings->save($forecastDays, $coverageDays);
                 self::fail(\sprintf('%d and %d are refused', $forecastDays, $coverageDays));
             } catch (InvalidReplenishmentSettingException $exception) {
-                self::assertSame(0 === $forecastDays ? ReplenishmentSettings::FORECAST_DAYS : ReplenishmentSettings::COVERAGE_DAYS, $exception->getSetting());
+                self::assertSame(90 !== $forecastDays ? ReplenishmentSettings::FORECAST_DAYS : ReplenishmentSettings::COVERAGE_DAYS, $exception->getSetting());
             }
         }
 
@@ -114,6 +114,11 @@ final class SalesForecastTest extends IntegrationTestCase
 
         $settings->save(60, 15);
         self::assertSame([60, 15], [$settings->forecastDays(), $settings->coverageDays()]);
+        $settings->save(1, ReplenishmentSettings::MAXIMUM_DAYS);
+        self::assertSame([1, ReplenishmentSettings::MAXIMUM_DAYS], [$settings->forecastDays(), $settings->coverageDays()], 'both bounds taken');
+
+        ConfigQuery::write(ReplenishmentSettings::FORECAST_DAYS, '3651');
+        self::assertSame(ReplenishmentSettings::DEFAULT_FORECAST_DAYS, $settings->forecastDays(), 'over the maximum, written through the configuration API: the default');
 
         ConfigQuery::write(ReplenishmentSettings::COVERAGE_DAYS, '0');
         self::assertSame(ReplenishmentSettings::DEFAULT_COVERAGE_DAYS, $settings->coverageDays(), 'a zero written by hand reads as the default');
