@@ -28,9 +28,9 @@ use Thelia\Domain\DataTransfer\Export\AbstractExport;
 use Thelia\Domain\DataTransfer\Export\ExportPeriod;
 use Thelia\Domain\DataTransfer\Export\ExportStorage;
 use Thelia\Domain\DataTransfer\Export\FilterableExportInterface;
+use Thelia\Domain\DataTransfer\Export\OverstockCalculatorAwareInterface;
 use Thelia\Domain\DataTransfer\Export\PurchasePriceScopedExportInterface;
 use Thelia\Domain\DataTransfer\Export\SaleUnitScopedExportInterface;
-use Thelia\Domain\DataTransfer\Export\Type\OverstockExport;
 use Thelia\Domain\DataTransfer\Service\ExportCachePurger;
 use Thelia\Domain\Purchasing\Replenishment\OverstockCalculator;
 use Thelia\Log\Tlog;
@@ -211,7 +211,7 @@ class ExportHandler
             $instance->allowPurchasePrices($purchasePrices);
         }
 
-        if ($instance instanceof OverstockExport && null !== $this->overstockCalculator) {
+        if ($instance instanceof OverstockCalculatorAwareInterface && null !== $this->overstockCalculator) {
             $instance->useCalculator($this->overstockCalculator);
         }
 

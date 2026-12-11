@@ -28,9 +28,11 @@ use Thelia\Domain\DataTransfer\Job\ExportJobLauncher;
 use Thelia\Domain\DataTransfer\Job\JobLifecycle;
 use Thelia\Domain\DataTransfer\Job\JobStatus;
 use Thelia\Domain\DataTransfer\Job\RunExportJobHandler;
+use Thelia\Domain\Purchasing\Replenishment\OverstockCalculator;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
 use Thelia\Domain\SaleUnit\Access\AdminSaleUnitScope;
 use Thelia\Model\ConfigQuery;
+use Thelia\Model\Export;
 use Thelia\Model\ExportJob;
 use Thelia\Model\ExportQuery;
 use Thelia\Model\LangQuery;
@@ -40,6 +42,7 @@ use Thelia\Model\ProductSaleElements;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\IntegrationTestCase;
 use Thelia\Tests\Integration\Domain\Purchasing\PurchasingFixtures;
+use Thelia\Tests\Support\DataTransfer\CalculatorProbeExport;
 
 /**
  * The overstock report is a report like the sales ones, exported, mailed and scheduled, open to
@@ -203,6 +206,21 @@ final class OverstockExportTest extends IntegrationTestCase
 
         self::assertLessThan($position($with, $longer), $position($with, $dearer), 'with the right: the larger value of surplus first');
         self::assertLessThan($position($without, $dearer), $position($without, $longer), 'without it: the longer coverage first');
+    }
+
+    public function testTheHandlerHandsTheContainerCalculatorToAnExportThatAsksForIt(): void
+    {
+        CalculatorProbeExport::$received = null;
+        $export = (new Export())
+            ->setRef('test.calculator_probe')
+            ->setHandleClass(CalculatorProbeExport::class)
+            ->setExportCategoryId(ExportQuery::create()->findOneByRef(self::REF)?->getExportCategoryId());
+        $export->save($this->getPropelConnection());
+
+        $event = $this->getService(ExportHandler::class)->export($export, $this->getService(SerializerManager::class)->get('thelia.csv'), null, LangQuery::create()->findOneByLocale('en_US'));
+        $this->files[] = $event->getFilePath();
+
+        self::assertSame($this->getService(OverstockCalculator::class), CalculatorProbeExport::$received);
     }
 
     public function testAHandlerBuiltWithoutASecurityContextGivesAnAdministratorNoCost(): void

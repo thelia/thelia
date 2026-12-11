@@ -16,6 +16,7 @@ namespace Thelia\Domain\DataTransfer\Export\Type;
 
 use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Domain\DataTransfer\Export\FilterableExportInterface;
+use Thelia\Domain\DataTransfer\Export\OverstockCalculatorAwareInterface;
 use Thelia\Domain\DataTransfer\Export\PurchasePriceScopedExportInterface;
 use Thelia\Domain\DataTransfer\Export\ReportSummaryLine;
 use Thelia\Domain\DataTransfer\Export\SpreadsheetFormulaGuard;
@@ -46,7 +47,7 @@ use Thelia\Domain\Purchasing\SupplierOrder\OpenSupplierOrderReader;
  * purchase prices and margins; a report scheduled by e-mail, which has no administrator behind it,
  * leaves them out. An item whose cost is unknown has an empty value, never zero.
  */
-class OverstockExport extends AbstractSalesReportExport implements FilterableExportInterface, PurchasePriceScopedExportInterface
+class OverstockExport extends AbstractSalesReportExport implements FilterableExportInterface, OverstockCalculatorAwareInterface, PurchasePriceScopedExportInterface
 {
     public const FILE_NAME = 'overstock';
 
@@ -205,7 +206,7 @@ class OverstockExport extends AbstractSalesReportExport implements FilterableExp
             return $this->rows;
         }
 
-        $rows = $this->overstockCalculator()->compute($this->days(), $this->saleUnits(), $this->locale());
+        $rows = $this->overstockCalculator()->compute($this->days(), $this->restrictedSaleUnitIds(), $this->locale());
 
         // The calculator puts the largest value first: the order of the values is a figure of its own, kept from
         // an administrator who may not read the costs, who gets the longest coverage first.
