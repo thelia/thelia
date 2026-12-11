@@ -27,8 +27,8 @@ use Thelia\Model\SupplierQuery;
 
 /**
  * E-mails the purchase order to the address the supplier takes its orders at, the PDF attached,
- * the shop in copy if it asks, then marks the order as sent. A draft, or a sent order changed
- * since, can be sent; whatever fails leaves the order as it was.
+ * the shop in copy if it asks. The order is marked as sent and dated before the document is
+ * written, in the same transaction: whatever fails leaves the order as it was.
  */
 final readonly class SupplierOrderSender
 {
@@ -90,30 +90,39 @@ final readonly class SupplierOrderSender
         $customMessage = null === $customMessage ? null : trim(str_replace("\r\n", "\n", $customMessage));
         $customMessage = '' === $customMessage ? null : $customMessage;
 
-        try {
-            $pdf = $this->pdfService->render($order, $locale);
-        } catch (SupplierOrderDocumentUnavailableException $exception) {
-            throw SupplierOrderNotSentException::documentNotRendered($exception);
-        }
+        // The order is held and dated first, in the transaction that marks it as sent: the supplier
+        // reads its state, the day it was sent and the date of every line. A document or an e-mail
+        // that fails takes all of it back.
+        return $this->service->markSent(
+            $id,
+            new \DateTimeImmutable(),
+            true,
+            $customMessage,
+            function (SupplierOrder $order) use ($locale, $customMessage, $storeEmail, $to, $supplier, $copies): void {
+                try {
+                    $pdf = $this->pdfService->render($order, $locale);
+                } catch (SupplierOrderDocumentUnavailableException $exception) {
+                    throw SupplierOrderNotSentException::documentNotRendered($exception);
+                }
 
-        try {
-            $email = $this->mailer->createEmailMessage(
-                self::MESSAGE_CODE,
-                [$storeEmail => (string) ConfigQuery::getStoreName()],
-                [$to => (string) $supplier?->getName()],
-                $this->context->build($order, $locale, $customMessage),
-                $locale,
-                $copies,
-                [],
-                [$storeEmail => (string) ConfigQuery::getStoreName()],
-            );
-            $email->attach($pdf, $order->getRef().'.pdf', 'application/pdf');
-            $this->mailer->sendNow($email);
-        } catch (\Throwable $exception) {
-            throw SupplierOrderNotSentException::mailFailed($exception);
-        }
-
-        return $this->service->markSent($id, new \DateTimeImmutable(), true, $customMessage);
+                try {
+                    $email = $this->mailer->createEmailMessage(
+                        self::MESSAGE_CODE,
+                        [$storeEmail => (string) ConfigQuery::getStoreName()],
+                        [$to => (string) $supplier?->getName()],
+                        $this->context->build($order, $locale, $customMessage),
+                        $locale,
+                        $copies,
+                        [],
+                        [$storeEmail => (string) ConfigQuery::getStoreName()],
+                    );
+                    $email->attach($pdf, $order->getRef().'.pdf', 'application/pdf');
+                    $this->mailer->sendNow($email);
+                } catch (\Throwable $exception) {
+                    throw SupplierOrderNotSentException::mailFailed($exception);
+                }
+            },
+        );
     }
 
     /**
