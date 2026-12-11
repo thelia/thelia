@@ -30,6 +30,7 @@ use Thelia\Model\Content as ContentModel;
 use Thelia\Model\ContentFolderQuery;
 use Thelia\Model\ContentQuery;
 use Thelia\Model\FolderQuery;
+use Thelia\Model\Map\ContentFolderTableMap;
 use Thelia\Model\Map\ContentTableMap;
 use Thelia\Type\BooleanOrBothType;
 use Thelia\Type\EnumListType;
@@ -147,6 +148,8 @@ class Content extends BaseI18nLoop implements PropelSearchLoopInterface, SearchL
                 ->filterByFolderId($folderDefault, Criteria::IN)
                 ->endUse();
 
+            $this->keepOneFolderRowPerContent($search, $folderDefault, true);
+
             // We can only sort by position if we have a single folder ID
             $manualOrderAllowed = (1 === \count($folderDefault));
         } elseif (null !== $folderIdList = $this->getFolder()) {
@@ -160,12 +163,16 @@ class Content extends BaseI18nLoop implements PropelSearchLoopInterface, SearchL
                 ->filterByFolderId($allFolderIDs, Criteria::IN)
                 ->endUse();
 
+            $this->keepOneFolderRowPerContent($search, $allFolderIDs, false);
+
             // We can only sort by position if we have a single folder ID, with a depth of 1
             $manualOrderAllowed = (1 === (int) $depth && 1 === \count($folderIdList));
         } else {
             $search
                 ->leftJoinContentFolder('FolderSelect')
                 ->addJoinCondition('FolderSelect', '`FolderSelect`.DEFAULT_FOLDER = 1');
+
+            $this->keepOneFolderRowPerContent($search, null, true);
         }
 
         $search->withColumn(
@@ -183,16 +190,20 @@ class Content extends BaseI18nLoop implements PropelSearchLoopInterface, SearchL
             $search->filterById($this->requestParameter('content_id'), Criteria::NOT_IN);
         }
 
+        // Filters on one row of content_folder, read in an EXISTS: joined, they returned
+        // the content once per matching folder.
+        $folderFilters = [];
+
         $current_folder = $this->getCurrentFolder();
 
         if (true === $current_folder) {
             $current = ContentQuery::create()->findPk($this->requestParameter('content_id'));
 
-            $search->filterByFolder($current->getFolders(), Criteria::IN);
+            $folderFilters[] = [$current->getFolders(), Criteria::IN];
         } elseif (false === $current_folder) {
             $current = ContentQuery::create()->findPk($this->requestParameter('content_id'));
 
-            $search->filterByFolder($current->getFolders(), Criteria::NOT_IN);
+            $folderFilters[] = [$current->getFolders(), Criteria::NOT_IN];
         }
 
         $visible = $this->getVisible();
@@ -224,13 +235,24 @@ class Content extends BaseI18nLoop implements PropelSearchLoopInterface, SearchL
         $exclude_folder = $this->getExcludeFolder();
 
         if (null !== $exclude_folder) {
-            $search->filterByFolder(
+            $folderFilters[] = [
                 FolderQuery::create()->filterById($exclude_folder, Criteria::IN)->find(),
                 Criteria::NOT_IN,
-            );
+            ];
+        }
+
+        if ([] !== $folderFilters) {
+            $folderFilterQuery = $search->useContentFolderExistsQuery('FolderFilter');
+
+            foreach ($folderFilters as [$folders, $comparison]) {
+                $folderFilterQuery->filterByFolder($folders, $comparison);
+            }
+
+            $folderFilterQuery->endUse();
         }
 
         $orders = $this->getOrder();
+        $random = false;
 
         foreach ($orders as $order) {
             switch ($order) {
@@ -282,6 +304,7 @@ class Content extends BaseI18nLoop implements PropelSearchLoopInterface, SearchL
                 case 'random':
                     $search->clearOrderByColumns();
                     $search->addAscendingOrderByColumn('RAND()');
+                    $random = true;
                     break 2;
                 case 'created':
                     $search->addAscendingOrderByColumn('created_at');
@@ -304,9 +327,51 @@ class Content extends BaseI18nLoop implements PropelSearchLoopInterface, SearchL
             }
         }
 
-        $search->groupById();
+        // One row per content comes from the joins themselves (see keepOneFolderRowPerContent()),
+        // not from a GROUP BY over columns the query does not aggregate, which a session keeping
+        // ONLY_FULL_GROUP_BY refuses. That GROUP BY also left the rows in id order before the
+        // ORDER BY: ties keep that order.
+        if (!$random) {
+            $search->addAscendingOrderByColumn(ContentTableMap::COL_ID);
+        }
 
         return $search;
+    }
+
+    /**
+     * Joined as FolderSelect, a content held by several of the folders the join keeps
+     * would come back once per folder: the join keeps the row of the one with the lowest
+     * id, where the GROUP BY this replaces let the server read any of them.
+     *
+     * @param list<int>|null $folderIds the folders the join is limited to, null for any
+     */
+    private function keepOneFolderRowPerContent(ContentQuery $search, ?array $folderIds, bool $defaultFolderOnly): void
+    {
+        $conditions = [];
+
+        if ($defaultFolderOnly) {
+            $conditions[] = '`folder_pick`.DEFAULT_FOLDER = 1';
+        }
+
+        if (null !== $folderIds) {
+            if ([] === $folderIds) {
+                // filterByFolderId() already keeps no row at all.
+                return;
+            }
+
+            $conditions[] = '`folder_pick`.FOLDER_ID IN ('.implode(',', array_map('intval', $folderIds)).')';
+        }
+
+        $conditions[] = '`folder_pick`.CONTENT_ID = `FolderSelect`.CONTENT_ID';
+
+        $search->addJoinCondition(
+            'FolderSelect',
+            \sprintf(
+                '`FolderSelect`.FOLDER_ID = (SELECT MIN(`folder_pick`.FOLDER_ID) FROM `%s` `folder_pick` WHERE %s)',
+                ContentFolderTableMap::TABLE_NAME,
+                implode(' AND ', $conditions),
+            ),
+        );
     }
 
     public function parseResults(LoopResult $loopResult): LoopResult
