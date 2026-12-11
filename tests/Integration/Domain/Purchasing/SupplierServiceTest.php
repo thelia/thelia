@@ -177,6 +177,20 @@ final class SupplierServiceTest extends IntegrationTestCase
         self::assertSame(0, ProductSaleElementsSupplierQuery::create()->filterByProductSaleElementsId($alone->getId())->count());
     }
 
+    public function testAnAmountTheColumnCannotHoldIsRefused(): void
+    {
+        $this->service->create(new SupplierData(name: 'Rich', minimumOrderAmount: '9999999999.99'));
+
+        try {
+            $this->service->create(new SupplierData(name: 'Too rich', freeShippingAmount: '10000000000'));
+            self::fail('The amount should be refused.');
+        } catch (InvalidSupplierDataException $refusal) {
+            self::assertSame('freeShippingAmount', $refusal->getField());
+        }
+
+        self::assertNull(SupplierQuery::create()->findOneByName('Too rich'));
+    }
+
     public function testAClosureCannotEndBeforeItStarts(): void
     {
         $supplier = $this->service->create(new SupplierData(name: 'Martin'));

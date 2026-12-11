@@ -22,6 +22,8 @@ use Thelia\Domain\Purchasing\Exception\InvalidSupplierDataException;
  */
 final class SupplierAmount
 {
+    public const float LIMIT = 1e10;
+
     public static function normalize(?string $value, string $field): ?string
     {
         $value = null === $value ? null : str_replace(',', '.', trim($value));
@@ -32,6 +34,11 @@ final class SupplierAmount
 
         if (!is_numeric($value) || (float) $value < 0) {
             throw new InvalidSupplierDataException('An amount must be a positive number.', $field);
+        }
+
+        // DECIMAL(16,6) holds ten digits before the point.
+        if ((float) $value >= self::LIMIT) {
+            throw new InvalidSupplierDataException('An amount must be under 10,000,000,000.', $field);
         }
 
         return number_format((float) $value, 6, '.', '');
