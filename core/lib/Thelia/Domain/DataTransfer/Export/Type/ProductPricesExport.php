@@ -17,6 +17,7 @@ namespace Thelia\Domain\DataTransfer\Export\Type;
 use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Propel\Runtime\Propel;
 use Thelia\Domain\DataTransfer\Export\JsonFileAbstractExport;
+use Thelia\Domain\DataTransfer\Export\PurchasePriceScopedExportInterface;
 use Thelia\Domain\DataTransfer\Export\SpreadsheetFormulaGuard;
 
 /**
@@ -29,7 +30,7 @@ use Thelia\Domain\DataTransfer\Export\SpreadsheetFormulaGuard;
  *
  * @author Florian Bernard <fbernard@openstudio.fr>
  */
-class ProductPricesExport extends JsonFileAbstractExport
+class ProductPricesExport extends JsonFileAbstractExport implements PurchasePriceScopedExportInterface
 {
     public const FILE_NAME = 'product_price';
 
@@ -53,6 +54,27 @@ class ProductPricesExport extends JsonFileAbstractExport
             parent::beforeSerialize($data),
             ['product_sale_elements_ean_code', 'product_sale_elements_mpn'],
         );
+    }
+
+    private bool $purchasePrices = false;
+
+    public function allowPurchasePrices(bool $allowed): void
+    {
+        $this->purchasePrices = $allowed;
+    }
+
+    /**
+     * The purchase price column is not in the file of an administrator without the right on the purchase prices.
+     */
+    public function applyOrderAndAliases(array $data): array
+    {
+        $line = parent::applyOrderAndAliases($data);
+
+        if (!$this->purchasePrices) {
+            unset($line[$this->orderAndAliases['product_sale_elements_purchase_price']]);
+        }
+
+        return $line;
     }
 
     protected function getData(): array|string|ModelCriteria

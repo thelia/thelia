@@ -110,6 +110,7 @@ final class ProductIdentifiersDataTransferTest extends IntegrationTestCase
         $uncosted = $this->combination();
 
         foreach ([new ProductPricesExport(), new ProductTaxedPricesExport()] as $export) {
+            $export->allowPurchasePrices(true);
             $rows = $this->exportedRows($export);
 
             self::assertEquals(7.5, $this->rowOfCombination($costed, $rows)['purchase_price'], $export::class);
@@ -117,6 +118,21 @@ final class ProductIdentifiersDataTransferTest extends IntegrationTestCase
             self::assertNotNull($zero, $export::class);
             self::assertEquals(0, $zero, $export::class);
             self::assertNull($this->rowOfCombination($uncosted, $rows)['purchase_price'], $export::class);
+        }
+    }
+
+    public function testBothPriceExportsLeaveThePurchasePriceOutUnlessTheyAreToldItMayBeRead(): void
+    {
+        $costed = $this->combination();
+        $costed->setPurchasePrice('7.5')->save($this->getPropelConnection());
+
+        foreach ([new ProductPricesExport(), new ProductTaxedPricesExport()] as $export) {
+            self::assertArrayNotHasKey('purchase_price', $this->rowOfCombination($costed, $this->exportedRows($export)), $export::class.' told nothing');
+        }
+
+        foreach ([new ProductPricesExport(), new ProductTaxedPricesExport()] as $export) {
+            $export->allowPurchasePrices(false);
+            self::assertArrayNotHasKey('purchase_price', $this->rowOfCombination($costed, $this->exportedRows($export)), $export::class.' refused');
         }
     }
 

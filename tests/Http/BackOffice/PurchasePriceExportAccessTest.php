@@ -29,8 +29,8 @@ use Thelia\Tests\Support\BackOffice\AdminSessionInjector;
 
 /**
  * The two price exports carry the purchase price of the combinations, a commercial figure: the
- * administrator who may export gets it, the one who may not, and a visitor, get neither the file
- * nor a job. The figure (7777.77) is one no other field can hold, and the administrator
+ * administrator who may export and see the purchase prices gets it, the one who may export only
+ * gets the file without it, the one who may not export, and a visitor, get neither the file nor a job. The figure (7777.77) is one no other field can hold, and the administrator
  * who may export is checked to receive it, so that a search which finds nothing is not blind.
  */
 final class PurchasePriceExportAccessTest extends WebIntegrationTestCase
@@ -38,6 +38,8 @@ final class PurchasePriceExportAccessTest extends WebIntegrationTestCase
     private AdminSessionInjector $injector;
 
     private FixtureFactory $factory;
+
+    private int $costedCombinationId = 0;
 
     protected function setUp(): void
     {
@@ -53,6 +55,7 @@ final class PurchasePriceExportAccessTest extends WebIntegrationTestCase
 
         $product = $this->factory->product($this->factory->category(), $this->factory->taxRule(), $this->factory->currency());
         $product->getDefaultSaleElements()->setPurchasePrice('7777.77')->save($this->getPropelConnection());
+        $this->costedCombinationId = (int) $product->getDefaultSaleElements()->getId();
     }
 
     protected function tearDown(): void
@@ -80,6 +83,19 @@ final class PurchasePriceExportAccessTest extends WebIntegrationTestCase
 
         self::assertSame(200, $this->client->getResponse()->getStatusCode());
         self::assertStringContainsString('7777.77', $body);
+    }
+
+    #[DataProvider('thePriceExports')]
+    public function testAnAdministratorWhoMayExportButNotSeeThePurchasePricesReceivesTheFileWithoutThem(string $ref): void
+    {
+        $restricted = $this->factory->restrictedAdmin([AdminResources::EXPORT => [AccessManager::VIEW, AccessManager::CREATE, AccessManager::UPDATE, AccessManager::DELETE]]);
+
+        $body = $this->exportAs($restricted, $ref);
+
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        self::assertStringContainsString("\n".$this->costedCombinationId.',', $body, 'the file holds the combination');
+        self::assertStringNotContainsString('7777', $body);
+        self::assertStringNotContainsString('purchase_price', $body);
     }
 
     #[DataProvider('thePriceExports')]
