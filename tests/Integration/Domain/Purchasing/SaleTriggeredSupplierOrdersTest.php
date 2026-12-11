@@ -16,6 +16,7 @@ namespace Thelia\Tests\Integration\Domain\Purchasing;
 
 use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Propel;
+use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\Payment\ManageStockOnCreationEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\Template\TemplateHelperInterface;
@@ -42,6 +43,7 @@ use Thelia\Model\SupplierOrderLineQuery;
 use Thelia\Model\SupplierOrderQuery;
 use Thelia\Test\ActionIntegrationTestCase;
 use Thelia\Tests\Support\Order\MovesOrders;
+use Thelia\Tests\Support\Order\PlacesBundleOrders;
 use Thelia\Tests\Support\Stock\TestCallerTransaction;
 
 /**
@@ -51,6 +53,7 @@ use Thelia\Tests\Support\Stock\TestCallerTransaction;
 final class SaleTriggeredSupplierOrdersTest extends ActionIntegrationTestCase
 {
     use MovesOrders;
+    use PlacesBundleOrders;
     use PurchasingFixtures;
 
     /** @var array{0: string, 1: callable}|null */
@@ -151,6 +154,117 @@ final class SaleTriggeredSupplierOrdersTest extends ActionIntegrationTestCase
 
         self::assertSame(-1.0, $this->stockOf($saleElements), 'The stock was taken once, at the creation.');
         self::assertSame([(int) $saleElements->getId() => 1.0], $this->linesOf($this->onlySupplierOrderOf($order, $supplier)));
+    }
+
+    public function testTwoOrdersPaidAtTheSameTimeOnTwoInStockOrderWhatBothLackedAndNoMore(): void
+    {
+        $supplier = $this->supplier();
+        $saleElements = $this->orderedFromSupplier($supplier, 2.0);
+        $first = $this->orderOf([[$saleElements, 3.0]]);
+        $second = $this->orderOf([[$saleElements, 3.0]]);
+
+        // The second payment runs whole while the first is on its way, before the first took its units.
+        $paidMeanwhile = false;
+        $meanwhile = function (OrderEvent $event) use ($first, $second, &$paidMeanwhile): void {
+            if (!$paidMeanwhile && (int) $event->getOrder()->getId() === (int) $first->getId()) {
+                $paidMeanwhile = true;
+                $this->moveOrderTo($second, OrderStatus::CODE_PAID);
+            }
+        };
+        $this->dispatcher->addListener(TheliaEvents::ORDER_UPDATE_STATUS, $meanwhile, 150);
+
+        try {
+            $this->moveOrderTo($first, OrderStatus::CODE_PAID);
+        } finally {
+            $this->dispatcher->removeListener(TheliaEvents::ORDER_UPDATE_STATUS, $meanwhile);
+        }
+
+        self::assertSame(-4.0, $this->stockOf($saleElements));
+        self::assertSame([(int) $saleElements->getId() => 1.0], $this->linesOf($this->onlySupplierOrderOf($second, $supplier)), 'The second found 2 and lacked 1.');
+        self::assertSame([(int) $saleElements->getId() => 3.0], $this->linesOf($this->onlySupplierOrderOf($first, $supplier)), 'The first found -1: its 3, the 1 already ordered counted.');
+    }
+
+    public function testWhatTheOpenSupplierOrdersExpectIsDeductedFromWhatASaleOrders(): void
+    {
+        $supplier = $this->supplier();
+        $saleElements = $this->saleElements($this->factory)[0];
+        $this->link($supplier, $saleElements, ['isMain' => 1])->setMinimumQuantity(10.0)->save();
+        $saleElements->setQuantity(0)->setOutOfStockPolicy(OutOfStockPolicy::OrderFromSupplier->value)->save();
+        $first = $this->orderOf([[$saleElements, 1.0]]);
+        $second = $this->orderOf([[$saleElements, 1.0]]);
+
+        $this->moveOrderTo($first, OrderStatus::CODE_PAID);
+        $this->moveOrderTo($second, OrderStatus::CODE_PAID);
+
+        self::assertSame([(int) $saleElements->getId() => 10.0], $this->linesOf($this->onlySupplierOrderOf($first, $supplier)), 'One sold, ten at least.');
+        self::assertSame(0, SupplierOrderQuery::create()->filterByOrderId($second->getId())->count(), 'The ten on their way cover the second sale.');
+    }
+
+    public function testTheOwnStockOfTheSaleUnitOfTheOrderIsTheOneCounted(): void
+    {
+        $supplier = $this->supplier();
+        // Ten in the national stock, none in the shop of the sale unit.
+        $saleElements = $this->orderedFromSupplier($supplier, 10.0);
+        $saleUnit = $this->factory->saleUnit();
+        $this->factory->saleUnitProductSaleElements($saleUnit, $saleElements, 0.0);
+        $order = $this->orderOf([[$saleElements, 2.0]]);
+        $order->setSaleUnitId($saleUnit->getId())->save();
+
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+
+        self::assertSame([(int) $saleElements->getId() => 2.0], $this->linesOf($this->onlySupplierOrderOf($order, $supplier)));
+    }
+
+    public function testAStockFlooredAtZeroWhenTheOrderWasPlacedStillOrdersWhatItLacked(): void
+    {
+        ConfigQuery::write('check-available-stock', '0');
+        ConfigQuery::write('allow_negative_stock', '0');
+        ConfigQuery::resetCache();
+        $this->stockIsManagedOnOrderCreation(true);
+        $supplier = $this->supplier();
+        $saleElements = $this->orderedFromSupplier($supplier, 2.0);
+        [$customer, $currency, $lang] = $this->aBuyer();
+        $cart = $this->aCart($customer, $currency);
+        $this->addSimpleLine($cart, $saleElements->getProduct(), 3.0);
+
+        $order = $this->placeOrder($cart, $customer, $currency, $lang);
+        self::assertSame(0.0, $this->stockOf($saleElements), 'The shop floors its stock at zero.');
+
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+
+        self::assertSame([(int) $saleElements->getId() => 1.0], $this->linesOf($this->onlySupplierOrderOf($order, $supplier)), 'Two found, three sold.');
+    }
+
+    public function testAnOrderPaidAgainAfterItsCancellationOrdersAgain(): void
+    {
+        $supplier = $this->supplier();
+        $saleElements = $this->orderedFromSupplier($supplier, 0.0);
+        $order = $this->orderOf([[$saleElements, 2.0]]);
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+        $this->moveOrderTo($order, OrderStatus::CODE_CANCELED);
+
+        $event = (new OrderEvent($order))->forceStatusTransition();
+        $event->setStatus($this->orderStatus(OrderStatus::CODE_PAID)->getId());
+        $this->dispatch($event, TheliaEvents::ORDER_UPDATE_STATUS);
+
+        SupplierOrderTableMap::clearInstancePool();
+        $states = SupplierOrderQuery::create()->filterByOrderId($order->getId())->orderById()->find()->getColumnValues('State');
+        self::assertSame([SupplierOrderState::Cancelled->value, SupplierOrderState::Draft->value], $states);
+        self::assertSame(1, SupplierOrderQuery::create()->filterByOrderId($order->getId())->filterByState(SupplierOrderState::Draft->value)->count());
+    }
+
+    public function testASupplierSetAsideSinceTheModeWasChosenStillGetsTheDraftFlagged(): void
+    {
+        $supplier = $this->supplier();
+        $saleElements = $this->orderedFromSupplier($supplier, 0.0);
+        ProductSaleElementsSupplierQuery::create()->filterByProductSaleElementsId($saleElements->getId())->update(['DoNotReorder' => 1]);
+        $order = $this->orderOf([[$saleElements, 1.0]]);
+
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+
+        $draft = $this->onlySupplierOrderOf($order, $supplier);
+        self::assertSame(SupplierOrderAlert::SupplierInactive->value, $draft->getAlert(), 'Told to the merchant, never only logged.');
+        self::assertSame([(int) $saleElements->getId() => 1.0], $this->linesOf($draft));
     }
 
     public function testAnOrderTheStockCoversOrdersNothing(): void

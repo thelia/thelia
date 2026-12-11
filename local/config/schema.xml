@@ -4357,7 +4357,7 @@
       <reference foreign="id" local="order_id" />
     </foreign-key>
     <unique name="uk_supplier_order_ref"><unique-column name="ref" /></unique>
-    <unique name="uk_supplier_order_order_id_supplier_id"><unique-column name="order_id" /><unique-column name="supplier_id" /></unique>
+    <index name="idx_supplier_order_order_id_supplier_id"><index-column name="order_id" /><index-column name="supplier_id" /></index>
     <index name="idx_supplier_order_supplier_id_state"><index-column name="supplier_id" /><index-column name="state" /></index>
     <index name="idx_supplier_order_state"><index-column name="state" /></index>
     <index name="idx_supplier_order_currency_id"><index-column name="currency_id" /></index>

@@ -7126,7 +7126,7 @@ CREATE TABLE `supplier_order`
     `updated_at` TIMESTAMP NULL,
     PRIMARY KEY (`id`),
     UNIQUE INDEX `uk_supplier_order_ref` (`ref`),
-    UNIQUE INDEX `uk_supplier_order_order_id_supplier_id` (`order_id`, `supplier_id`),
+    INDEX `idx_supplier_order_order_id_supplier_id` (`order_id`, `supplier_id`),
     INDEX `idx_supplier_order_supplier_id_state` (`supplier_id`, `state`),
     INDEX `idx_supplier_order_state` (`state`),
     INDEX `idx_supplier_order_currency_id` (`currency_id`),
