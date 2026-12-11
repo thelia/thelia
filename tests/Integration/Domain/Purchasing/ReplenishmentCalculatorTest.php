@@ -16,9 +16,11 @@ namespace Thelia\Tests\Integration\Domain\Purchasing;
 
 use Thelia\Domain\Catalog\Stock\OutOfStockPolicy;
 use Thelia\Domain\Purchasing\Replenishment\ReplenishmentCalculator;
+use Thelia\Domain\Purchasing\Replenishment\ReplenishmentCandidateReader;
 use Thelia\Domain\Purchasing\Replenishment\ReplenishmentDraftCreator;
 use Thelia\Domain\Purchasing\Replenishment\ReplenishmentItem;
 use Thelia\Domain\Purchasing\Replenishment\ReplenishmentPlan;
+use Thelia\Domain\Purchasing\Supplier\OrderingSupplierResolver;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\OrderProduct;
@@ -256,6 +258,43 @@ final class ReplenishmentCalculatorTest extends IntegrationTestCase
 
         self::assertSame('13.500000', $group?->total(), '3 at 4.5');
         self::assertSame('86.500000', $group?->remainingForFreeShipping());
+    }
+
+    public function testTheSupplierToOrderFromIsTheOneTheResolverChooses(): void
+    {
+        $items = $this->saleElements($this->factory, 5);
+        $inactive = $this->supplier(['active' => 0]);
+        [$first, $second, $third] = [$this->supplier(), $this->supplier(), $this->supplier()];
+        // Main inactive: the next by position.
+        $this->link($inactive, $items[0], ['isMain' => 1]);
+        $this->link($third, $items[0], ['position' => 2]);
+        $this->link($second, $items[0], ['position' => 1]);
+        // Main not ordered again: the next one.
+        $this->link($first, $items[1], ['isMain' => 1, 'doNotReorder' => 1]);
+        $this->link($second, $items[1]);
+        // Same position: the first link created.
+        $this->link($third, $items[2]);
+        $this->link($first, $items[2]);
+        // The main one wins over a better position.
+        $this->link($first, $items[3], ['position' => 0]);
+        $this->link($second, $items[3], ['isMain' => 1, 'position' => 5]);
+        // Nothing to order from.
+        $this->link($inactive, $items[4], ['isMain' => 1]);
+
+        $ids = array_map(static fn (ProductSaleElements $item): int => $item->getId(), $items);
+        $resolved = array_map(static fn ($link): int => $link->getSupplierId(), $this->getService(OrderingSupplierResolver::class)->forSaleElements($ids));
+        $read = [];
+
+        foreach ($this->getService(ReplenishmentCandidateReader::class)->candidates($ids) as $candidate) {
+            if (null !== $candidate->supplierId) {
+                $read[$candidate->productSaleElementsId] = $candidate->supplierId;
+            }
+        }
+
+        ksort($resolved);
+        ksort($read);
+        self::assertSame([$ids[0] => $second->getId(), $ids[1] => $second->getId(), $ids[2] => $third->getId(), $ids[3] => $second->getId()], $read);
+        self::assertSame($resolved, $read);
     }
 
     private function plan(): ReplenishmentPlan

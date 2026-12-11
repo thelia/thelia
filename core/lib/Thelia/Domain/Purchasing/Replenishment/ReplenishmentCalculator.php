@@ -14,17 +14,13 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Purchasing\Replenishment;
 
-use Propel\Runtime\ActiveQuery\Criteria;
 use Thelia\Domain\Purchasing\Forecast\SalesForecastInterface;
 use Thelia\Domain\Purchasing\Supplier\LeadTime;
-use Thelia\Domain\Purchasing\Supplier\OrderingSupplierResolver;
 use Thelia\Domain\Purchasing\Supplier\SupplierCalendar;
-use Thelia\Domain\Purchasing\SupplierOrder\ExpectedQuantity;
 use Thelia\Domain\Purchasing\SupplierOrder\ExpectedQuantityReader;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
-use Thelia\Model\ProductSaleElementsSupplier;
-use Thelia\Model\ProductSaleElementsSupplierQuery;
 use Thelia\Model\Supplier;
+use Thelia\Model\SupplierQuery;
 
 /**
  * What to order again, from whom and how much, computed when asked.
@@ -50,7 +46,6 @@ final readonly class ReplenishmentCalculator
 
     public function __construct(
         private ReplenishmentCandidateReader $candidates,
-        private OrderingSupplierResolver $resolver,
         private ExpectedQuantityReader $expectedQuantities,
         private SupplierCalendar $calendar,
         private SalesForecastInterface $forecast,
@@ -66,31 +61,29 @@ final readonly class ReplenishmentCalculator
         $today = $today->setTime(0, 0);
         $coverageDays = $this->settings->coverageDays();
 
-        /** @var array<int, array{candidate: ReplenishmentCandidate, link: ProductSaleElementsSupplier|null, expected: ExpectedQuantity}> $rows */
-        $rows = [];
+        /** @var array<int, ReplenishmentCandidate> $candidates */
+        $candidates = [];
 
-        foreach (array_chunk($this->candidates->candidates(), self::BATCH) as $batch) {
-            $ids = array_map(static fn (ReplenishmentCandidate $candidate): int => $candidate->productSaleElementsId, $batch);
-            $links = $this->resolver->forSaleElements($ids);
-            $expected = $this->expectedQuantities->forSaleElements($ids);
-
-            foreach ($batch as $candidate) {
-                $id = $candidate->productSaleElementsId;
-                $link = $links[$id] ?? null;
-
-                if (null === $link && $candidate->hasDoNotReorder) {
-                    continue;
-                }
-
-                if (null !== $supplierId && $link?->getSupplierId() !== $supplierId) {
-                    continue;
-                }
-
-                $rows[$id] = ['candidate' => $candidate, 'link' => $link, 'expected' => $expected[$id]];
+        foreach ($this->candidates->candidates() as $candidate) {
+            if (null === $candidate->supplierId && $candidate->hasDoNotReorder) {
+                continue;
             }
+
+            if (null !== $supplierId && $candidate->supplierId !== $supplierId) {
+                continue;
+            }
+
+            $candidates[$candidate->productSaleElementsId] = $candidate;
         }
 
-        [$leadTimes, $arrivals] = $this->arrivals($rows, $today);
+        $expected = [];
+
+        foreach (array_chunk(array_keys($candidates), self::BATCH) as $batch) {
+            $expected += $this->expectedQuantities->forSaleElements($batch);
+        }
+
+        $suppliers = $this->suppliers($candidates);
+        [$leadTimes, $arrivals] = $this->arrivals($candidates, $suppliers, $today);
 
         $horizons = [];
 
@@ -101,58 +94,48 @@ final readonly class ReplenishmentCalculator
         $forecasts = $this->forecast->forecast($horizons, $today);
         $proposals = [];
 
-        foreach ($rows as $id => ['candidate' => $candidate, 'link' => $link, 'expected' => $expected]) {
+        foreach ($candidates as $id => $candidate) {
             $forecast = $forecasts[$id];
             $daysToArrival = self::daysBetween($today, $arrivals[$id]);
             // A draft is not ordered yet: it does not stop an item from being to order, it only
             // lowers the quantity proposed, and the item stays on the screen with its draft.
-            $ordered = $candidate->stock + $expected->total - $expected->inDraft;
+            $ordered = $candidate->stock + $expected[$id]->total - $expected[$id]->inDraft;
 
             if ($ordered > $candidate->threshold && $ordered >= $forecast->perDay * $daysToArrival) {
                 continue;
             }
 
-            $minimum = null !== $link?->getMinimumQuantity() ? (float) $link->getMinimumQuantity() : null;
-            $pack = null !== $link?->getPackQuantity() ? (float) $link->getPackQuantity() : null;
             $need = $forecast->perDay * ($daysToArrival + $coverageDays);
-            $quantity = self::proposedQuantity($need, $candidate->stock, $expected->total, $candidate->threshold, $minimum, $pack, $candidate->quantityDecimals);
+            $quantity = self::proposedQuantity($need, $candidate->stock, $expected[$id]->total, $candidate->threshold, $candidate->minimumQuantity, $candidate->packQuantity, $candidate->quantityDecimals);
 
-            if ($quantity <= ExpectedQuantityReader::NOTHING && $expected->inDraft <= ExpectedQuantityReader::NOTHING) {
+            if ($quantity <= ExpectedQuantityReader::NOTHING && $expected[$id]->inDraft <= ExpectedQuantityReader::NOTHING) {
                 continue;
             }
 
-            $proposals[$id] = [
-                'link' => $link,
-                'expected' => $expected,
-                'need' => $need,
-                'quantity' => $quantity,
-                'minimum' => $minimum,
-                'pack' => $pack,
-            ];
+            $proposals[$id] = ['need' => $need, 'quantity' => $quantity];
         }
 
-        $linkedSuppliers = $this->linkedSuppliers(array_keys($proposals));
+        $linkedSuppliers = $this->candidates->linkedSuppliers(array_keys($proposals));
         $items = [];
 
-        foreach ($proposals as $id => $proposal) {
-            $link = $proposal['link'];
-            $candidate = $rows[$id]['candidate'];
+        foreach ($proposals as $id => ['need' => $need, 'quantity' => $quantity]) {
+            $candidate = $candidates[$id];
             $items[$id] = new ReplenishmentItem(
                 $id,
                 $candidate->productId,
                 $candidate->ref,
                 $candidate->stock,
                 $candidate->threshold,
-                $proposal['expected'],
+                $expected[$id],
                 $forecasts[$id],
                 $leadTimes[$id],
                 $arrivals[$id],
-                $proposal['need'],
-                $proposal['quantity'],
-                $proposal['minimum'],
-                $proposal['pack'],
-                $link?->getSupplierRef(),
-                null !== $link?->getPrice() ? number_format((float) $link->getPrice(), 6, '.', '') : null,
+                $need,
+                $quantity,
+                $candidate->minimumQuantity,
+                $candidate->packQuantity,
+                $candidate->supplierRef,
+                $candidate->price,
                 $linkedSuppliers[$id] ?? [],
             );
         }
@@ -161,7 +144,7 @@ final readonly class ReplenishmentCalculator
             $today,
             $this->settings->forecastDays(),
             $coverageDays,
-            $this->groups($items, $rows, $today),
+            $this->groups($items, $candidates, $suppliers, $today),
         );
     }
 
@@ -197,32 +180,50 @@ final readonly class ReplenishmentCalculator
     }
 
     /**
-     * @param array<int, array{candidate: ReplenishmentCandidate, link: ProductSaleElementsSupplier|null, expected: ExpectedQuantity}> $rows
+     * @param array<int, ReplenishmentCandidate> $candidates
      *
-     * @return array{0: array<int, LeadTime>, 1: array<int, \DateTimeImmutable>} the lead time and the arrival of each row
+     * @return array<int, Supplier> the suppliers to order from, by id
      */
-    private function arrivals(array $rows, \DateTimeImmutable $today): array
+    private function suppliers(array $candidates): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map(
+            static fn (ReplenishmentCandidate $candidate): ?int => $candidate->supplierId,
+            $candidates,
+        ))));
+
+        $suppliers = [];
+
+        foreach ([] === $ids ? [] : SupplierQuery::create()->findPks($ids) as $supplier) {
+            $suppliers[(int) $supplier->getId()] = $supplier;
+        }
+
+        return $suppliers;
+    }
+
+    /**
+     * @param array<int, ReplenishmentCandidate> $candidates
+     * @param array<int, Supplier>               $suppliers
+     *
+     * @return array{0: array<int, LeadTime>, 1: array<int, \DateTimeImmutable>} the lead time and the arrival of each item
+     */
+    private function arrivals(array $candidates, array $suppliers, \DateTimeImmutable $today): array
     {
         $leadTimes = [];
+        $arrivals = [];
         $bySupplier = [];
 
-        foreach ($rows as $id => ['link' => $link]) {
-            $supplier = $link?->getSupplier();
+        foreach ($candidates as $id => $candidate) {
+            $supplier = null === $candidate->supplierId ? null : ($suppliers[$candidate->supplierId] ?? null);
+            $arrivals[$id] = $today;
 
-            if (null === $link || null === $supplier) {
+            if (null === $supplier) {
                 $leadTimes[$id] = new LeadTime(0, false);
 
                 continue;
             }
 
-            $leadTimes[$id] = LeadTime::resolve($link->getLeadTimeDays(), $supplier->getLeadTimeDays());
+            $leadTimes[$id] = LeadTime::resolve($candidate->linkLeadTimeDays, $supplier->getLeadTimeDays());
             $bySupplier[(int) $supplier->getId()][$id] = $leadTimes[$id];
-        }
-
-        $arrivals = [];
-
-        foreach ($leadTimes as $id => $leadTime) {
-            $arrivals[$id] = $today;
         }
 
         foreach ($bySupplier as $supplierId => $supplierLeadTimes) {
@@ -235,64 +236,34 @@ final readonly class ReplenishmentCalculator
     }
 
     /**
-     * @param list<int> $ids
-     *
-     * @return array<int, array<int, string>> the active suppliers still ordered from, by item then supplier id, the ordering one first
-     */
-    private function linkedSuppliers(array $ids): array
-    {
-        $linked = [];
-
-        foreach (array_chunk($ids, self::BATCH) as $batch) {
-            $links = ProductSaleElementsSupplierQuery::create()
-                ->filterByProductSaleElementsId($batch, Criteria::IN)
-                ->filterByDoNotReorder(0)
-                ->useSupplierQuery()
-                    ->filterByActive(1)
-                ->endUse()
-                ->joinWithSupplier()
-                ->orderByProductSaleElementsId()
-                ->orderByIsMain(Criteria::DESC)
-                ->orderByPosition()
-                ->orderById()
-                ->find();
-
-            foreach ($links as $link) {
-                $linked[(int) $link->getProductSaleElementsId()][(int) $link->getSupplierId()] = (string) $link->getSupplier()?->getName();
-            }
-        }
-
-        return $linked;
-    }
-
-    /**
-     * @param array<int, ReplenishmentItem>                                                                                            $items
-     * @param array<int, array{candidate: ReplenishmentCandidate, link: ProductSaleElementsSupplier|null, expected: ExpectedQuantity}> $rows
+     * @param array<int, ReplenishmentItem>      $items
+     * @param array<int, ReplenishmentCandidate> $candidates
+     * @param array<int, Supplier>               $suppliers
      *
      * @return list<ReplenishmentGroup>
      */
-    private function groups(array $items, array $rows, \DateTimeImmutable $today): array
+    private function groups(array $items, array $candidates, array $suppliers, \DateTimeImmutable $today): array
     {
-        /** @var array<int, array{supplier: Supplier, items: list<ReplenishmentItem>}> $bySupplier */
+        /** @var array<int, list<ReplenishmentItem>> $bySupplier */
         $bySupplier = [];
         $withoutSupplier = [];
 
         foreach ($items as $id => $item) {
-            $supplier = $rows[$id]['link']?->getSupplier();
+            $supplierId = $candidates[$id]->supplierId;
 
-            if (null === $supplier) {
+            if (null === $supplierId || !isset($suppliers[$supplierId])) {
                 $withoutSupplier[] = $item;
 
                 continue;
             }
 
-            $bySupplier[(int) $supplier->getId()]['supplier'] = $supplier;
-            $bySupplier[(int) $supplier->getId()]['items'][] = $item;
+            $bySupplier[$supplierId][] = $item;
         }
 
         $groups = [];
 
-        foreach ($bySupplier as $supplierId => ['supplier' => $supplier, 'items' => $supplierItems]) {
+        foreach ($bySupplier as $supplierId => $supplierItems) {
+            $supplier = $suppliers[$supplierId];
             usort($supplierItems, static fn (ReplenishmentItem $a, ReplenishmentItem $b): int => strcmp($a->ref, $b->ref));
 
             $latestArrival = max(array_map(static fn (ReplenishmentItem $item): \DateTimeImmutable => $item->arrivalOn, $supplierItems));

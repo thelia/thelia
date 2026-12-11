@@ -31,7 +31,7 @@ use Thelia\Model\OrderStatusQuery;
  */
 final readonly class SimpleSalesForecast implements SalesForecastInterface
 {
-    /** Product sale elements read per query: the list of ids stays a few kilobytes long. */
+    /** Past this many product sale elements, the sales of the period are read for all of them. */
     private const int BATCH = 5000;
 
     public function __construct(private ReplenishmentSettings $settings)
@@ -73,29 +73,31 @@ final readonly class SimpleSalesForecast implements SalesForecastInterface
         $connection = Propel::getServiceContainer()->getReadConnection(OrderProductTableMap::DATABASE_NAME);
         $sold = [];
 
-        foreach (array_chunk($ids, self::BATCH) as $batch) {
-            $statement = $connection->prepare(\sprintf(
-                'SELECT `line`.`product_sale_elements_id`, SUM(`line`.`quantity`)
-                FROM `order_product` `line`
-                INNER JOIN `order` ON `order`.`id` = `line`.`order_id`
-                WHERE `line`.`product_sale_elements_id` IN (%s)
-                    AND `line`.`line_type` IN (:product, :component)
-                    AND `order`.`created_at` >= :start AND `order`.`created_at` < :end
-                    AND `order`.`status_id` IN (%s)
-                GROUP BY `line`.`product_sale_elements_id`',
-                implode(', ', array_map(intval(...), $batch)),
-                implode(', ', $paidStatuses),
-            ));
-            $statement->bindValue(':product', OrderProduct::LINE_TYPE_PRODUCT);
-            $statement->bindValue(':component', OrderProduct::LINE_TYPE_BUNDLE_COMPONENT);
-            $statement->bindValue(':start', $start->format('Y-m-d H:i:s'));
-            $statement->bindValue(':end', $end->format('Y-m-d H:i:s'));
-            $statement->execute();
+        // Past a batch of ids, one pass over the sales of the period costs less than a long list.
+        $only = \count($ids) > self::BATCH
+            ? ''
+            : \sprintf(' AND `line`.`product_sale_elements_id` IN (%s)', implode(', ', array_map(intval(...), $ids)));
 
-            /** @var array{0: int|string, 1: int|float|string|null} $row */
-            foreach ($statement->fetchAll(\PDO::FETCH_NUM) as $row) {
-                $sold[(int) $row[0]] = (float) $row[1];
-            }
+        $statement = $connection->prepare(\sprintf(
+            'SELECT `line`.`product_sale_elements_id`, SUM(`line`.`quantity`)
+            FROM `order_product` `line`
+            INNER JOIN `order` ON `order`.`id` = `line`.`order_id`
+            WHERE `line`.`line_type` IN (:product, :component)%s
+                AND `order`.`created_at` >= :start AND `order`.`created_at` < :end
+                AND `order`.`status_id` IN (%s)
+            GROUP BY `line`.`product_sale_elements_id`',
+            $only,
+            implode(', ', $paidStatuses),
+        ));
+        $statement->bindValue(':product', OrderProduct::LINE_TYPE_PRODUCT);
+        $statement->bindValue(':component', OrderProduct::LINE_TYPE_BUNDLE_COMPONENT);
+        $statement->bindValue(':start', $start->format('Y-m-d H:i:s'));
+        $statement->bindValue(':end', $end->format('Y-m-d H:i:s'));
+        $statement->execute();
+
+        /** @var array{0: int|string, 1: int|float|string|null} $row */
+        foreach ($statement->fetchAll(\PDO::FETCH_NUM) as $row) {
+            $sold[(int) $row[0]] = (float) $row[1];
         }
 
         return $sold;
