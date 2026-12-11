@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Model;
 
 use Propel\Runtime\ActiveQuery\Criteria;
+use Propel\Runtime\Collection\ObjectCollection;
 use Propel\Runtime\Exception\PropelException;
 use Thelia\Model\Base\TaxRuleQuery as BaseTaxRuleQuery;
 use Thelia\Model\Map\TaxRuleCountryTableMap;
@@ -64,8 +65,6 @@ class TaxRuleQuery extends BaseTaxRuleQuery
             $taxRuleQuery->filterByCountry($country, Criteria::EQUAL);
         }
 
-        $taxRuleQuery->groupByTaxId();
-
         $synthetizedSateId = $state;
 
         if ($state instanceof State) {
@@ -76,10 +75,26 @@ class TaxRuleQuery extends BaseTaxRuleQuery
             }
         }
 
-        $taxRuleQuery->filterByStateId($synthetizedSateId, Criteria::EQUAL);
+        $taxRuleQuery
+            ->filterByStateId($synthetizedSateId, Criteria::EQUAL)
+            ->orderByPosition()
+            ->orderById();
+
+        // One row per tax, the lowest position first: done here rather than with a
+        // GROUP BY, which selects columns it does not aggregate (invalid under ONLY_FULL_GROUP_BY).
+        $rowPerTax = new ObjectCollection();
+        $taxIdsSeen = [];
+        foreach ($taxRuleQuery->find() as $taxRuleCountry) {
+            if (isset($taxIdsSeen[$taxRuleCountry->getTaxId()])) {
+                continue;
+            }
+
+            $taxIdsSeen[$taxRuleCountry->getTaxId()] = true;
+            $rowPerTax->append($taxRuleCountry);
+        }
 
         $search = TaxQuery::create()
-            ->filterByTaxRuleCountry($taxRuleQuery->find())
+            ->filterByTaxRuleCountry($rowPerTax)
             ->withColumn(TaxRuleCountryTableMap::COL_POSITION, self::ALIAS_FOR_TAX_RULE_COUNTRY_POSITION)
             ->orderBy(self::ALIAS_FOR_TAX_RULE_COUNTRY_POSITION, Criteria::ASC);
 
