@@ -17,6 +17,7 @@ namespace Thelia\Tests\Integration\Domain\Purchasing;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Thelia\Domain\Purchasing\Event\SupplierLinksChangedEvent;
 use Thelia\Domain\Purchasing\Exception\InvalidSupplierDataException;
+use Thelia\Domain\Purchasing\Exception\SupplierAlreadyLinkedException;
 use Thelia\Domain\Purchasing\Supplier\SupplierLinkData;
 use Thelia\Domain\Purchasing\Supplier\SupplierLinkService;
 use Thelia\Model\ProductSaleElementsQuery;
@@ -58,13 +59,33 @@ final class SupplierLinkServiceTest extends IntegrationTestCase
         self::assertSame(1, $this->mainCount($saleElements->getId()));
     }
 
-    public function testAttachingTheSameSupplierTwiceUpdatesTheLink(): void
+    public function testAttachingTheSameSupplierTwiceIsRefusedAndKeepsTheLink(): void
+    {
+        [$saleElements] = $this->saleElements($this->createFixtureFactory());
+        $supplier = $this->supplier();
+
+        $first = $this->service->attach($supplier->getId(), $saleElements->getId(), new SupplierLinkData(supplierRef: 'REF-1', price: '4', leadTimeDays: 3));
+
+        try {
+            $this->service->attach($supplier->getId(), $saleElements->getId(), new SupplierLinkData());
+            self::fail('The second attach must be refused.');
+        } catch (SupplierAlreadyLinkedException) {
+        }
+
+        $stored = ProductSaleElementsSupplierQuery::create()->findPk($first->getId());
+        self::assertSame(1, ProductSaleElementsSupplierQuery::create()->filterByProductSaleElementsId($saleElements->getId())->count());
+        self::assertSame('REF-1', $stored?->getSupplierRef());
+        self::assertSame('4.000000', $stored?->getPrice());
+        self::assertSame(3, (int) $stored?->getLeadTimeDays());
+    }
+
+    public function testAttachOrUpdateUpdatesTheExistingLink(): void
     {
         [$saleElements] = $this->saleElements($this->createFixtureFactory());
         $supplier = $this->supplier();
 
         $first = $this->service->attach($supplier->getId(), $saleElements->getId(), new SupplierLinkData(price: '4'));
-        $again = $this->service->attach($supplier->getId(), $saleElements->getId(), new SupplierLinkData(price: '5'));
+        $again = $this->service->attachOrUpdate($supplier->getId(), $saleElements->getId(), new SupplierLinkData(price: '5'));
 
         self::assertSame($first->getId(), $again->getId());
         self::assertSame(1, ProductSaleElementsSupplierQuery::create()->filterByProductSaleElementsId($saleElements->getId())->count());
@@ -187,7 +208,7 @@ final class SupplierLinkServiceTest extends IntegrationTestCase
         $link = $this->service->attach($supplier->getId(), $linked->getId(), new SupplierLinkData(price: '3'));
         $supplier->setActive(0)->save($this->getPropelConnection());
 
-        $updated = $this->service->attach($supplier->getId(), $linked->getId(), new SupplierLinkData(price: '4'));
+        $updated = $this->service->update($link->getId(), new SupplierLinkData(price: '4'));
         self::assertSame($link->getId(), $updated->getId(), 'Its existing link is still updated.');
 
         try {

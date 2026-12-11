@@ -23,6 +23,7 @@ use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Thelia\Api\Bridge\Propel\Service\ApiResourcePropelTransformerService;
 use Thelia\Api\Resource\ProductSaleElementsSupplier as LinkResource;
 use Thelia\Domain\Purchasing\Exception\InvalidSupplierDataException;
+use Thelia\Domain\Purchasing\Exception\SupplierAlreadyLinkedException;
 use Thelia\Domain\Purchasing\Exception\SupplierLinkNotFoundException;
 use Thelia\Domain\Purchasing\Exception\SupplierNotFoundException;
 use Thelia\Domain\Purchasing\Supplier\SupplierLinkData;
@@ -91,6 +92,8 @@ final readonly class ProductSaleElementsSupplierProcessor implements ProcessorIn
             }
         } catch (SupplierNotFoundException|SupplierLinkNotFoundException $exception) {
             throw new NotFoundHttpException($exception->getMessage(), $exception);
+        } catch (SupplierAlreadyLinkedException $exception) {
+            throw new UnprocessableEntityHttpException($exception->getMessage(), $exception);
         } catch (InvalidSupplierDataException $exception) {
             throw new UnprocessableEntityHttpException($exception->getField().': '.$exception->getMessage(), $exception);
         }
