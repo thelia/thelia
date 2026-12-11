@@ -105,11 +105,10 @@ final readonly class SupplierOrderService
     /**
      * A draft and its lines written at once, for the customer order it is created for: what the
      * draft orders is decided under the locks of the same transaction, never apart from it.
-     * Nothing is written when there is nothing to order.
+     * Nothing is written when there is nothing to order. The closure is given the connection of
+     * the transaction and answers what to order of each product sale element, by id.
      *
-     * @param \Closure(ConnectionInterface): array<int, float> $quantitiesUnderLock what to order of each
-     *                                                                product sale element, decided once
-     *                                                                the transaction is open
+     * @param \Closure(ConnectionInterface): array<int, float> $quantitiesUnderLock
      * @param string|null                                      $alert               what the merchant must look at
      */
     public function createDraftWithLines(int $supplierId, ?int $sourceOrderId, \Closure $quantitiesUnderLock, string $locale, ?string $alert = null): ?SupplierOrder
