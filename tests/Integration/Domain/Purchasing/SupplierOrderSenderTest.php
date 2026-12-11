@@ -1,0 +1,245 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * This file is part of the Thelia package.
+ * http://www.thelia.net
+ *
+ * (c) OpenStudio <info@thelia.net>
+ *
+ * For the full copyright and license information, please view the LICENSE
+ * file that was distributed with this source code.
+ */
+
+namespace Thelia\Tests\Integration\Domain\Purchasing;
+
+use Symfony\Component\Mailer\Envelope;
+use Symfony\Component\Mailer\MailerInterface;
+use Symfony\Component\Mailer\SentMessage;
+use Symfony\Component\Mailer\Transport\TransportInterface;
+use Symfony\Component\Mime\Email;
+use Symfony\Component\Mime\RawMessage;
+use Thelia\Core\Template\Parser\ParserResolver;
+use Thelia\Core\Template\TemplateHelperInterface;
+use Thelia\Domain\Purchasing\Enum\SupplierOrderState;
+use Thelia\Domain\Purchasing\SupplierOrder\Exception\SupplierOrderNotSentException;
+use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderDocumentContext;
+use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderPdfService;
+use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderSender;
+use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
+use Thelia\Model\ConfigQuery;
+use Thelia\Model\CountryQuery;
+use Thelia\Model\Supplier;
+use Thelia\Model\SupplierOrder;
+use Thelia\Test\FixtureFactory;
+use Thelia\Test\IntegrationTestCase;
+use Thelia\Test\RecordingMailerFactory;
+
+/**
+ * The purchase order, its document and the e-mail that carries it, without a request.
+ */
+final class SupplierOrderSenderTest extends IntegrationTestCase
+{
+    use PurchasingFixtures;
+
+    private FixtureFactory $factory;
+
+    private SupplierOrderService $service;
+
+    /** @var list<Email> */
+    private array $delivered = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->factory = $this->createFixtureFactory();
+        $this->service = $this->getService(SupplierOrderService::class);
+        $this->delivered = [];
+        ConfigQuery::write('store_name', 'Acme Shop');
+        ConfigQuery::write('store_email', 'shop@acme.example');
+        ConfigQuery::resetCache();
+    }
+
+    protected function tearDown(): void
+    {
+        ConfigQuery::resetCache();
+
+        parent::tearDown();
+    }
+
+    public function testTheDocumentCarriesTheAgreedVariablesAndNothingOfTheCustomer(): void
+    {
+        [$order, $supplier] = $this->draftOf(3, ['price' => '4.5']);
+        $customer = $this->factory->customer($this->factory->customerTitle());
+        $customerOrder = $this->factory->order($customer);
+        $order->setOrderId($customerOrder->getId())->save($this->getPropelConnection());
+        $this->service->markSent($order->getId(), new \DateTimeImmutable('2026-12-11'));
+
+        $context = $this->getService(SupplierOrderDocumentContext::class)->build($this->reread($order), 'fr_FR', 'Merci de confirmer la date.');
+
+        self::assertSame(['supplier_order', 'supplier', 'lines', 'totals', 'locale', 'document_locale', 'supplier_order_ref', 'custom_message'], array_keys($context));
+        self::assertSame(['id', 'ref', 'state', 'currency_code', 'sent_at', 'expected_on', 'acknowledgement_ref', 'source_order_ref', 'payment_terms'], array_keys($context['supplier_order']));
+        self::assertSame(['name', 'order_email', 'address1', 'address2', 'zipcode', 'city', 'country', 'phone'], array_keys($context['supplier']));
+        self::assertSame(['position', 'supplier_ref', 'ref', 'title', 'quantity', 'unit_price', 'total', 'expected_on'], array_keys($context['lines'][0]));
+        self::assertSame(['total_excluding_taxes', 'line_count'], array_keys($context['totals']));
+
+        self::assertSame('sent', $context['supplier_order']['state']);
+        self::assertSame('2026-12-11', $context['supplier_order']['sent_at']);
+        self::assertSame($customerOrder->getRef(), $context['supplier_order']['source_order_ref']);
+        self::assertSame('30 jours fin de mois', $context['supplier_order']['payment_terms']);
+        self::assertSame('Textiles Martin', $context['supplier']['name']);
+        self::assertSame((string) $supplier->getCountry()?->setLocale('fr_FR')->getTitle(), $context['supplier']['country'], 'in the language of the sender');
+        self::assertNotSame((string) $supplier->getCountry()?->setLocale('en_US')->getTitle(), $context['supplier']['country']);
+        self::assertSame(1, $context['lines'][0]['position']);
+        self::assertSame(2.0, $context['lines'][0]['quantity']);
+        self::assertSame('4.500000', $context['lines'][0]['unit_price']);
+        self::assertSame('9.000000', $context['lines'][0]['total']);
+        self::assertSame('27.000000', $context['totals']['total_excluding_taxes']);
+        self::assertSame(3, $context['totals']['line_count']);
+        self::assertSame('fr_FR', $context['locale']);
+        self::assertSame('Merci de confirmer la date.', $context['custom_message']);
+
+        $flat = json_encode($context, \JSON_THROW_ON_ERROR);
+        self::assertStringNotContainsString((string) $customer->getEmail(), $flat);
+        self::assertStringNotContainsString((string) $customer->getLastname(), $flat);
+    }
+
+    public function testAnAddressThatIsNotOneLeavesTheDraftAsItWas(): void
+    {
+        foreach (['not an address', "achats@martin.example\r\nBcc: spy@evil.example", "achats@martin.example\nX-Injected: 1"] as $address) {
+            [$order, $supplier] = $this->draftOf(1);
+            $supplier->setOrderEmail($address)->save($this->getPropelConnection());
+
+            try {
+                $this->sender()->send($order->getId(), 'Hello', [], 'en_US', null);
+                self::fail('An invalid address is refused: '.$address);
+            } catch (SupplierOrderNotSentException $notSent) {
+                self::assertSame(SupplierOrderNotSentException::INVALID_ADDRESS, $notSent->getReason());
+            }
+
+            self::assertSame(SupplierOrderState::Draft->value, $this->reread($order)->getState());
+        }
+
+        self::assertSame([], $this->delivered);
+    }
+
+    public function testASupplierWithoutAddressIsRefused(): void
+    {
+        [$order, $supplier] = $this->draftOf(1);
+        $supplier->setOrderEmail(null)->save($this->getPropelConnection());
+
+        $this->expectExceptionObject(SupplierOrderNotSentException::noAddress());
+
+        $this->sender()->send($order->getId(), null, [], 'en_US', null);
+    }
+
+    public function testTheOrderIsMailedToTheSupplierWithItsPdfAndTheShopInCopy(): void
+    {
+        $this->skipWithoutTheTemplates();
+        [$order] = $this->draftOf(3, ['price' => '4.5']);
+
+        $sent = $this->sender()->send($order->getId(), "Merci de confirmer la date.\r\n", ['shop@acme.example'], 'fr_FR', null);
+
+        self::assertSame(SupplierOrderState::Sent->value, $sent->getState());
+        self::assertSame('Merci de confirmer la date.', $this->reread($order)->getMessage());
+        self::assertCount(1, $this->delivered);
+        $email = $this->delivered[0];
+        self::assertSame('achats@martin.example', $email->getTo()[0]->getAddress());
+        self::assertSame('shop@acme.example', $email->getCc()[0]->getAddress());
+        self::assertStringContainsString((string) $order->getRef(), (string) $email->getSubject());
+        self::assertStringContainsString('Merci de confirmer la date.', (string) $email->getTextBody());
+
+        $attachments = $email->getAttachments();
+        self::assertCount(1, $attachments);
+        self::assertSame($order->getRef().'.pdf', $attachments[0]->getFilename());
+        self::assertStringStartsWith('%PDF', $attachments[0]->getBody());
+    }
+
+    public function testThePurchaseOrderOfAHundredLinesIsRendered(): void
+    {
+        $this->skipWithoutTheTemplates();
+        [$order] = $this->draftOf(100, ['price' => '1.25']);
+
+        $pdf = $this->getService(SupplierOrderPdfService::class)->render($this->reread($order), 'en_US');
+
+        self::assertStringStartsWith('%PDF', $pdf);
+    }
+
+    /**
+     * @param array<string, mixed> $link
+     *
+     * @return array{0: SupplierOrder, 1: Supplier}
+     */
+    private function draftOf(int $lineCount, array $link = []): array
+    {
+        $supplier = $this->supplier(['name' => 'Textiles Martin']);
+        $supplier
+            ->setOrderEmail('achats@martin.example')
+            ->setAddress1('3 rue du Port')
+            ->setZipcode('13002')
+            ->setCity('Marseille')
+            ->setCountryId(CountryQuery::create()->findOneByIsoalpha2('FR')?->getId())
+            ->setPaymentTerms('30 jours fin de mois')
+            ->save($this->getPropelConnection());
+        $order = $this->service->createDraft($supplier->getId());
+
+        foreach ($this->saleElements($this->factory, $lineCount) as $saleElements) {
+            $this->link($supplier, $saleElements, $link);
+            $this->service->addLine($order->getId(), $saleElements->getId(), 2.0, 'en_US');
+        }
+
+        return [$this->reread($order), $supplier];
+    }
+
+    private function reread(SupplierOrder $order): SupplierOrder
+    {
+        return \Thelia\Model\SupplierOrderQuery::create()->findPk($order->getId()) ?? self::fail('gone');
+    }
+
+    private function sender(): SupplierOrderSender
+    {
+        $transport = new class($this->delivered) implements TransportInterface {
+            /** @param list<Email> $delivered */
+            public function __construct(private array &$delivered)
+            {
+            }
+
+            public function send(RawMessage $message, ?Envelope $envelope = null): ?SentMessage
+            {
+                if ($message instanceof Email) {
+                    $this->delivered[] = $message;
+                }
+
+                return null;
+            }
+
+            public function __toString(): string
+            {
+                return 'recording://';
+            }
+        };
+
+        return new SupplierOrderSender(
+            $this->service,
+            $this->getService(SupplierOrderPdfService::class),
+            $this->getService(SupplierOrderDocumentContext::class),
+            new RecordingMailerFactory(
+                $this->getService(TemplateHelperInterface::class),
+                $this->getService(ParserResolver::class),
+                $this->getService(MailerInterface::class),
+                $transport,
+            ),
+        );
+    }
+
+    private function skipWithoutTheTemplates(): void
+    {
+        $helper = $this->getService(TemplateHelperInterface::class);
+
+        if (!is_file($helper->getActivePdfTemplate()->getAbsolutePath().\DIRECTORY_SEPARATOR.'supplier_order.html.twig')
+            || !is_file($helper->getActiveMailTemplate()->getAbsolutePath().\DIRECTORY_SEPARATOR.'supplier_order.html.twig')) {
+            self::markTestSkipped('The installed PDF and e-mail templates have no purchase order yet.');
+        }
+    }
+}
