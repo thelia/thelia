@@ -23,4 +23,4 @@ A combination (`product_sale_elements`) carries its unit cost in `purchase_price
 
 ## Exports
 
-`ProductPricesExport` and `ProductTaxedPricesExport` carry a `purchase_price` column, empty when not entered. The exports stay under the `admin.export` right; the column is left out of the file of an administrator without `admin.purchase-price`, and of a report sent by e-mail (the export implements `PurchasePriceColumnsExportInterface`, `ExportHandler::export()` takes `withPurchasePrices`). From the console, the column is there.
+`ProductPricesExport` and `ProductTaxedPricesExport` carry a `purchase_price` column, empty when not entered. The exports stay under the `admin.export` right; the column is left out of the file of an administrator without `admin.purchase-price`, and of a report sent by e-mail (the exports implement `PurchasePriceScopedExportInterface`, told by the `$purchasePrices` argument of `ExportHandler::export()`; an export nobody told leaves the column out). From the console, the column is there.
