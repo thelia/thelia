@@ -17,6 +17,7 @@ namespace Thelia\Model;
 use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\ActiveQuery\ModelJoin;
 use Thelia\Model\Base\RewritingUrlQuery as BaseRewritingUrlQuery;
+use Thelia\Model\Map\RewritingArgumentTableMap;
 use Thelia\Model\Map\RewritingUrlTableMap;
 
 /**
@@ -119,8 +120,6 @@ class RewritingUrlQuery extends BaseRewritingUrlQuery
         }
 
         $urlQuery = self::create()
-            ->joinRewritingArgument('ra', Criteria::LEFT_JOIN)
-            ->withColumn('`ra`.REWRITING_URL_ID', 'ra_REWRITING_URL_ID')
             ->filterByView($view)
             ->filterByViewLocale($this->retrieveLocale($viewLocale))
             ->filterByViewId($viewId)
@@ -130,26 +129,32 @@ class RewritingUrlQuery extends BaseRewritingUrlQuery
         $otherParametersCount = \count($viewOtherParameters);
 
         if ($otherParametersCount > 0) {
-            $parameterConditions = [];
+            // Each asked parameter is one of the URL's arguments, and the URL has no other
+            // one. Read in subqueries: counted over a join with a GROUP BY, the URL columns
+            // were selected without being aggregated (invalid under ONLY_FULL_GROUP_BY).
+            $index = 0;
 
             foreach ($viewOtherParameters as $parameter => $value) {
-                $conditionName = 'other_parameter_condition_'.\count($parameterConditions);
-                $urlQuery->condition('parameter_condition', '`ra`.PARAMETER= ?', $parameter, \PDO::PARAM_STR)
-                    ->condition('value_condition', '`ra`.VALUE = ?', $value, \PDO::PARAM_STR)
-                    ->combine(['parameter_condition', 'value_condition'], Criteria::LOGICAL_AND, $conditionName);
-                $parameterConditions[] = $conditionName;
+                $urlQuery->useRewritingArgumentExistsQuery('ra_'.$index++)
+                    ->filterByParameter((string) $parameter)
+                    ->filterByValue(null === $value ? null : (string) $value)
+                    ->endUse();
             }
 
-            $urlQuery->where($parameterConditions, Criteria::LOGICAL_OR);
-
-            $urlQuery->groupBy(RewritingUrlTableMap::COL_ID);
-
-            $urlQuery->condition('count_condition_1', 'COUNT('.RewritingUrlTableMap::COL_ID.') = ?', $otherParametersCount, \PDO::PARAM_INT) // ensure we got all the asked parameters (provided by the query)
-                ->condition('count_condition_2', 'COUNT('.RewritingUrlTableMap::COL_ID.') = (SELECT COUNT(*) FROM rewriting_argument WHERE rewriting_argument.REWRITING_URL_ID = ra_REWRITING_URL_ID)'); // ensure we don't miss any parameters (needed to match the rewritten url)
-
-            $urlQuery->having(['count_condition_1', 'count_condition_2'], Criteria::LOGICAL_AND);
+            $urlQuery->where(
+                \sprintf(
+                    '(SELECT COUNT(*) FROM %s `all_arguments` WHERE `all_arguments`.REWRITING_URL_ID = %s) = ?',
+                    RewritingArgumentTableMap::TABLE_NAME,
+                    RewritingUrlTableMap::COL_ID,
+                ),
+                $otherParametersCount,
+                \PDO::PARAM_INT,
+            );
         } else {
-            $urlQuery->where('ISNULL(`ra`.REWRITING_URL_ID)');
+            $urlQuery
+                ->joinRewritingArgument('ra', Criteria::LEFT_JOIN)
+                ->withColumn('`ra`.REWRITING_URL_ID', 'ra_REWRITING_URL_ID')
+                ->where('ISNULL(`ra`.REWRITING_URL_ID)');
         }
 
         return $urlQuery->findOne();
