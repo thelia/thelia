@@ -33,6 +33,8 @@ final class PriceFromCostTest extends TestCase
         yield 'rounded to the cent half up' => ['3.333333', '1.5', '5.000000'];
         yield 'no float drift' => ['0.1', '3', '0.300000'];
         yield 'free article stays free' => ['0', '2', '0.000000'];
+        yield 'a cost of 25 000' => ['25000', '3', '75000.000000'];
+        yield 'rounded once, not to the millionth first' => ['0.009999', '0.5', '0.000000'];
     }
 
     #[DataProvider('coefficients')]
@@ -50,6 +52,9 @@ final class PriceFromCostTest extends TestCase
         yield 'rate of zero is the cost' => ['10', '0', '10.000000'];
         yield 'thirds rounded to the cent' => ['10', '30', '14.290000'];
         yield 'rate of 99.99' => ['1', '99.99', '10000.000000'];
+        yield 'a cost of 25 000 at 60 %' => ['25000', '60', '62500.000000'];
+        yield 'a cost of a million at 99.99 %' => ['1000000', '99.99', '10000000000.000000'];
+        yield 'rounded once, not to the millionth first' => ['0.004561', '8.777778', '0.000000'];
     }
 
     #[DataProvider('markupRates')]
