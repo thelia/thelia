@@ -30,6 +30,7 @@ use Thelia\Model\AttributeCombinationQuery;
 use Thelia\Model\Map\SupplierOrderTableMap;
 use Thelia\Model\ProductSaleElements;
 use Thelia\Model\ProductSaleElementsQuery;
+use Thelia\Model\ProductSaleElementsSupplier;
 use Thelia\Model\ProductSaleElementsSupplierQuery;
 use Thelia\Model\Supplier;
 use Thelia\Model\SupplierOrder;
@@ -94,10 +95,7 @@ final readonly class SupplierOrderService
 
         return $this->write(function (ConnectionInterface $connection) use ($supplierOrderId, $saleElements, $quantity, $locale): array {
             $order = $this->lockOpenOrder($supplierOrderId, $connection);
-            $link = ProductSaleElementsSupplierQuery::create()
-                ->filterBySupplierId($order->getSupplierId())
-                ->filterByProductSaleElementsId($saleElements->getId())
-                ->findOne($connection);
+            $link = self::linkOf($order, (int) $saleElements->getId(), $connection);
 
             $minimum = null !== $link?->getMinimumQuantity() ? (float) $link->getMinimumQuantity() : null;
             $pack = null !== $link?->getPackQuantity() ? (float) $link->getPackQuantity() : null;
@@ -135,6 +133,9 @@ final readonly class SupplierOrderService
     }
 
     /**
+     * The quantity is raised to the minimum of the supplier and rounded up to its pack, as when the
+     * line is added: the line holds the quantity actually ordered.
+     *
      * @param string|null $unitPrice excluding taxes, in the currency of the order; null: unknown
      */
     public function updateLine(int $lineId, float $quantity, ?string $unitPrice): SupplierOrderLine
@@ -149,6 +150,14 @@ final readonly class SupplierOrderService
             $line = SupplierOrderLineQuery::create()->findPk($lineId, $connection) ?? throw SupplierOrderRefusedException::lineNotFound($lineId);
             $order = $this->lockOpenOrder((int) $line->getSupplierOrderId(), $connection);
             $line = SupplierOrderLock::line($lineId, $connection) ?? throw SupplierOrderRefusedException::lineNotFound($lineId);
+
+            // As when it is added: at least the minimum of the supplier, then a whole number of packs.
+            $link = self::linkOf($order, (int) $line->getProductSaleElementsId(), $connection);
+            $quantity = self::orderedQuantity(
+                $quantity,
+                null !== $link?->getMinimumQuantity() ? (float) $link->getMinimumQuantity() : null,
+                null !== $link?->getPackQuantity() ? (float) $link->getPackQuantity() : null,
+            );
 
             if ($quantity < (float) $line->getReceivedQuantity() - ExpectedQuantityReader::NOTHING) {
                 throw SupplierOrderRefusedException::lineReceived($lineId);
@@ -374,6 +383,14 @@ final readonly class SupplierOrderService
         }
 
         return $quantity;
+    }
+
+    private static function linkOf(SupplierOrder $order, int $productSaleElementsId, ConnectionInterface $connection): ?ProductSaleElementsSupplier
+    {
+        return ProductSaleElementsSupplierQuery::create()
+            ->filterBySupplierId($order->getSupplierId())
+            ->filterByProductSaleElementsId($productSaleElementsId)
+            ->findOne($connection);
     }
 
     private function transition(int $id, SupplierOrderState $to): SupplierOrder
