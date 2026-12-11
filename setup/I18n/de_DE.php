@@ -1216,4 +1216,7 @@ return [
     'Suppliers' => 'Lieferanten',
     'Supplier orders' => 'Lieferantenbestellungen',
     'Purchase prices and margins' => 'Einkaufspreise und Margen',
+    'Format of the reference of a supplier order, a printf pattern for its sequence number (PO%08d when invalid)' => 'Format der Referenz einer Lieferantenbestellung, ein printf-Muster für die Folgenummer (PO%08d, wenn ungültig)',
+    'Purchase order sent to a supplier' => 'An einen Lieferanten gesendete Bestellung',
+    'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}' => 'Bestellung {{ supplier_order_ref }} von {{ config("store_name") }}',
 ];

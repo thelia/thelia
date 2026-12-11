@@ -150,7 +150,8 @@ INSERT INTO `config` (`id`, `name`, `value`, `secured`, `hidden`, `created_at`, 
 (139, 'quote_ref_format', 'QUO%08d', 0, 0, NOW(), NOW()),
 (140, 'order_approval_expiry_days', '7', 0, 0, NOW(), NOW()),
 (141, 'order_approval_reminder_hours', '24', 0, 0, NOW(), NOW()),
-(142, 'order_approval_self_approval', '0', 0, 0, NOW(), NOW())
+(142, 'order_approval_self_approval', '0', 0, 0, NOW(), NOW()),
+(144, 'supplier_order_ref_format', 'PO%08d', 0, 0, NOW(), NOW())
 
 ;
 
@@ -2341,7 +2342,8 @@ INSERT INTO `message` (`id`, `name`, `secured`, `text_layout_file_name`, `text_t
 (22, 'quote_rejected', NULL, NULL, 'quote_rejected.txt', NULL, 'quote_rejected.html', NOW(), NOW()),
 (23, 'order_approval_requested', NULL, NULL, 'order_approval_requested.txt', NULL, 'order_approval_requested.html', NOW(), NOW()),
 (24, 'order_approval_decided', NULL, NULL, 'order_approval_decided.txt', NULL, 'order_approval_decided.html', NOW(), NOW()),
-(25, 'order_approval_reminder', NULL, NULL, 'order_approval_reminder.txt', NULL, 'order_approval_reminder.html', NOW(), NOW())
+(25, 'order_approval_reminder', NULL, NULL, 'order_approval_reminder.txt', NULL, 'order_approval_reminder.html', NOW(), NOW()),
+(26, 'supplier_order', NULL, NULL, 'supplier_order.txt', NULL, 'supplier_order.html', NOW(), NOW())
 ;
 
 /**
@@ -2467,7 +2469,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (139, '{{ locale }}', {{ intl('Format of the reference of a quote, a printf pattern for its sequence number (QUO%08d when invalid)', locale) }}, NULL, NULL, NULL),
     (140, '{{ locale }}', {{ intl('Days a pending order approval request waits for a decision before it expires (7 when invalid)', locale) }}, NULL, NULL, NULL),
     (141, '{{ locale }}', {{ intl('Hours before the expiry of a pending order approval request at which the approvers are reminded (0 for no reminder)', locale) }}, NULL, NULL, NULL),
-    (142, '{{ locale }}', {{ intl('Let a buyer who may approve orders approve their own requests (1) or not (0)', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
+    (142, '{{ locale }}', {{ intl('Let a buyer who may approve orders approve their own requests (1) or not (0)', locale) }}, NULL, NULL, NULL),
+    (144, '{{ locale }}', {{ intl('Format of the reference of a supplier order, a printf pattern for its sequence number (PO%08d when invalid)', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
 
 {% endfor %}
 ;
@@ -4263,7 +4266,8 @@ INSERT INTO `message_i18n` (`id`, `locale`, `title`, `subject`, `text_message`, 
     (22, '{{ locale }}', {{ intl('Message sent to the shop managers when a buyer turns a quote down', locale) }}, {{ intl('Quote {{ quote_ref }} rejected on {{ config("store_name") }}', locale) }}, NULL, NULL),
     (23, '{{ locale }}', {{ intl('Order approval request sent to the approvers of a company', locale) }}, {{ intl('Order approval requested by {{ requester_name }} on {{ config("store_name") }}', locale) }}, NULL, NULL),
     (24, '{{ locale }}', {{ intl('Decision on an order approval request, sent to the buyer who asked', locale) }}, {{ intl('{% if status == "accepted" %}Your order on {{ config("store_name") }} is approved{% elseif status == "rejected" %}Your order on {{ config("store_name") }} is declined{% else %}Your order approval request on {{ config("store_name") }} is closed{% endif %}', locale) }}, NULL, NULL),
-    (25, '{{ locale }}', {{ intl('Reminder sent to the approvers of a company before an order approval request expires', locale) }}, {{ intl('An order approval request expires soon on {{ config("store_name") }}', locale) }}, NULL, NULL){% if not loop.last %},{% endif %}
+    (25, '{{ locale }}', {{ intl('Reminder sent to the approvers of a company before an order approval request expires', locale) }}, {{ intl('An order approval request expires soon on {{ config("store_name") }}', locale) }}, NULL, NULL),
+    (26, '{{ locale }}', {{ intl('Purchase order sent to a supplier', locale) }}, {{ intl('Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}', locale) }}, NULL, NULL){% if not loop.last %},{% endif %}
 
 {% endfor %}
 ;

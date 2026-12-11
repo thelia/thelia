@@ -364,6 +364,7 @@
     <column defaultValue="0" description="what happens at zero stock: 0 refuse the sale, 1 sell without limit, 2 sell up to preorder_limit units below zero" name="out_of_stock_policy" required="true" type="TINYINT" />
     <column description="units that can be sold below zero stock when out_of_stock_policy is 2" name="preorder_limit" type="DOUBLE" />
     <column description="date the stock is expected again, shown on preorders" name="restock_date" type="DATE" />
+    <column description="restock date the merchant entered; restock_date shows it again once no sent supplier order expects the combination" name="entered_restock_date" type="DATE" />
     <column description="stock level at or under which the shop owner is alerted; null: the shop-wide threshold" name="low_stock_threshold" type="DOUBLE" />
     <column defaultValue="1" description="the smallest quantity a cart line of this combination may hold" name="min_quantity" required="true" scale="6" size="16" type="DECIMAL" />
     <column defaultValue="1" description="the quantity of a cart line is a multiple of this step" name="quantity_step" required="true" scale="6" size="16" type="DECIMAL" />
@@ -4330,6 +4331,96 @@
     <unique name="uk_pse_supplier_pse_id_supplier_id"><unique-column name="product_sale_elements_id" /><unique-column name="supplier_id" /></unique>
     <index name="idx_pse_supplier_supplier_id"><index-column name="supplier_id" /></index>
     <behavior name="timestampable" />
+  </table>
+  <table name="supplier_order" namespace="Thelia\Model">
+    <column autoIncrement="true" name="id" primaryKey="true" required="true" type="INTEGER" />
+    <column name="ref" required="true" size="45" type="VARCHAR" />
+    <column name="supplier_id" required="true" type="INTEGER" />
+    <column name="currency_id" required="true" type="INTEGER" />
+    <column defaultValue="draft" description="draft, sent, partially_received, received, closed or cancelled" name="state" required="true" size="20" type="VARCHAR" />
+    <column defaultValue="NULL" description="the customer order the supplier order was created for (sale-triggered), NULL otherwise" name="order_id" type="INTEGER" />
+    <column defaultValue="NULL" name="sent_at" type="DATETIME" />
+    <column defaultValue="NULL" description="the expected delivery of the order: the latest line date when sent, editable" name="expected_on" type="DATE" />
+    <column defaultValue="NULL" description="date of the acknowledgement of the supplier" name="acknowledged_on" type="DATE" />
+    <column defaultValue="NULL" description="reference the supplier gave the order" name="acknowledgement_ref" size="255" type="VARCHAR" />
+    <column defaultValue="NULL" description="the message sent with the order" name="message" type="LONGVARCHAR" />
+    <column defaultValue="1" description="1: its expected dates update the restock date of preorder combinations" name="updates_restock_date" required="true" type="TINYINT" />
+    <column defaultValue="0" description="1: changed after it was sent, offer to send it again" name="resend_needed" required="true" type="TINYINT" />
+    <column defaultValue="NULL" description="what the merchant must look at: send_failed, supplier_inactive, source_order_cancelled; NULL: nothing" name="alert" size="32" type="VARCHAR" />
+    <foreign-key foreignTable="supplier" name="fk_supplier_order_supplier_id" onDelete="RESTRICT" onUpdate="RESTRICT">
+      <reference foreign="id" local="supplier_id" />
+    </foreign-key>
+    <foreign-key foreignTable="currency" name="fk_supplier_order_currency_id" onDelete="RESTRICT" onUpdate="RESTRICT">
+      <reference foreign="id" local="currency_id" />
+    </foreign-key>
+    <foreign-key foreignTable="order" name="fk_supplier_order_order_id" onDelete="SET NULL" onUpdate="RESTRICT">
+      <reference foreign="id" local="order_id" />
+    </foreign-key>
+    <unique name="uk_supplier_order_ref"><unique-column name="ref" /></unique>
+    <unique name="uk_supplier_order_order_id_supplier_id"><unique-column name="order_id" /><unique-column name="supplier_id" /></unique>
+    <index name="idx_supplier_order_supplier_id_state"><index-column name="supplier_id" /><index-column name="state" /></index>
+    <index name="idx_supplier_order_state"><index-column name="state" /></index>
+    <index name="idx_supplier_order_currency_id"><index-column name="currency_id" /></index>
+    <behavior name="timestampable" />
+  </table>
+  <table name="supplier_order_line" namespace="Thelia\Model">
+    <column autoIncrement="true" name="id" primaryKey="true" required="true" type="INTEGER" />
+    <column name="supplier_order_id" required="true" type="INTEGER" />
+    <column defaultValue="NULL" description="NULL once the combination is deleted: the line keeps its ref and title" name="product_sale_elements_id" type="INTEGER" />
+    <column description="ref of the combination, frozen when the line is added" name="product_sale_elements_ref" required="true" size="255" type="VARCHAR" />
+    <column defaultValue="NULL" name="supplier_ref" size="255" type="VARCHAR" />
+    <column description="title frozen when the line is added" name="title" required="true" size="255" type="VARCHAR" />
+    <column defaultValue="NULL" description="unit price excluding taxes in the currency of the order, frozen; NULL: unknown" name="unit_price" scale="6" size="16" type="DECIMAL" />
+    <column name="quantity" required="true" type="DOUBLE" />
+    <column defaultValue="NULL" description="quantity the supplier confirmed; NULL: not confirmed" name="confirmed_quantity" type="DOUBLE" />
+    <column defaultValue="0" name="received_quantity" required="true" type="DOUBLE" />
+    <column defaultValue="NULL" description="expected delivery computed when the order is sent" name="expected_on" type="DATE" />
+    <column defaultValue="NULL" description="delivery date the supplier confirmed" name="confirmed_on" type="DATE" />
+    <column defaultValue="0" name="position" required="true" type="INTEGER" />
+    <foreign-key foreignTable="supplier_order" name="fk_supplier_order_line_supplier_order_id" onDelete="CASCADE" onUpdate="RESTRICT">
+      <reference foreign="id" local="supplier_order_id" />
+    </foreign-key>
+    <foreign-key foreignTable="product_sale_elements" name="fk_supplier_order_line_product_sale_elements_id" onDelete="SET NULL" onUpdate="RESTRICT">
+      <reference foreign="id" local="product_sale_elements_id" />
+    </foreign-key>
+    <index name="idx_supplier_order_line_supplier_order_id"><index-column name="supplier_order_id" /></index>
+    <index name="idx_supplier_order_line_product_sale_elements_id"><index-column name="product_sale_elements_id" /></index>
+    <behavior name="timestampable" />
+  </table>
+  <table name="supplier_order_reception" namespace="Thelia\Model">
+    <column autoIncrement="true" name="id" primaryKey="true" required="true" type="INTEGER" />
+    <column name="supplier_order_id" required="true" type="INTEGER" />
+    <column defaultValue="NULL" description="the admin who received; NULL from the command line or once the admin is gone" name="admin_id" type="INTEGER" />
+    <column name="received_at" required="true" type="DATETIME" />
+    <column defaultValue="NULL" description="when the reception was cancelled by an inverse write" name="cancelled_at" type="DATETIME" />
+    <column defaultValue="NULL" name="cancelled_by_admin_id" type="INTEGER" />
+    <foreign-key foreignTable="supplier_order" name="fk_supplier_order_reception_supplier_order_id" onDelete="CASCADE" onUpdate="RESTRICT">
+      <reference foreign="id" local="supplier_order_id" />
+    </foreign-key>
+    <foreign-key foreignTable="admin" name="fk_supplier_order_reception_admin_id" onDelete="SET NULL" onUpdate="RESTRICT" phpName="Admin" refPhpName="SupplierOrderReception">
+      <reference foreign="id" local="admin_id" />
+    </foreign-key>
+    <foreign-key foreignTable="admin" name="fk_supplier_order_reception_cancelled_by_admin_id" onDelete="SET NULL" onUpdate="RESTRICT" phpName="CancelledByAdmin" refPhpName="CancelledSupplierOrderReception">
+      <reference foreign="id" local="cancelled_by_admin_id" />
+    </foreign-key>
+    <index name="idx_supplier_order_reception_supplier_order_id"><index-column name="supplier_order_id" /></index>
+    <index name="idx_supplier_order_reception_admin_id"><index-column name="admin_id" /></index>
+    <index name="idx_supplier_order_reception_cancelled_by_admin_id"><index-column name="cancelled_by_admin_id" /></index>
+    <behavior name="timestampable" />
+  </table>
+  <table name="supplier_order_reception_line" namespace="Thelia\Model">
+    <column autoIncrement="true" name="id" primaryKey="true" required="true" type="INTEGER" />
+    <column name="supplier_order_reception_id" required="true" type="INTEGER" />
+    <column name="supplier_order_line_id" required="true" type="INTEGER" />
+    <column name="quantity" required="true" type="DOUBLE" />
+    <foreign-key foreignTable="supplier_order_reception" name="fk_so_reception_line_reception_id" onDelete="CASCADE" onUpdate="RESTRICT">
+      <reference foreign="id" local="supplier_order_reception_id" />
+    </foreign-key>
+    <foreign-key foreignTable="supplier_order_line" name="fk_so_reception_line_line_id" onDelete="CASCADE" onUpdate="RESTRICT">
+      <reference foreign="id" local="supplier_order_line_id" />
+    </foreign-key>
+    <index name="idx_so_reception_line_reception_id"><index-column name="supplier_order_reception_id" /></index>
+    <index name="idx_so_reception_line_line_id"><index-column name="supplier_order_line_id" /></index>
   </table>
 
   <table name="admin_sale_unit" namespace="Thelia\Model">

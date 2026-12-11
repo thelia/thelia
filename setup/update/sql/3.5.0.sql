@@ -1932,4 +1932,199 @@ INNER JOIN `resource` `new_resource` ON (`new_resource`.`code` = 'admin.supplier
     OR (`new_resource`.`code` = 'admin.supplier-order' AND @supplier_order_resource_is_new)
     OR (`new_resource`.`code` = 'admin.purchase-price' AND @purchase_price_resource_is_new);
 
+-- ---------------------------------------------------------------------
+-- Supplier orders
+--
+-- A supplier order (`supplier_order`), its lines (`supplier_order_line`), its
+-- receptions (`supplier_order_reception`) and what each reception brought in
+-- (`supplier_order_reception_line`). The restock date a merchant entered on a
+-- product sale element is kept apart (`entered_restock_date`): `restock_date`
+-- follows the sent supplier orders and comes back to it once none is expected.
+-- A setting numbers the orders and an e-mail carries them to the supplier.
+-- Replaying the script changes nothing.
+-- ---------------------------------------------------------------------
+SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'supplier_order');
+SET @statement := IF(@create_table, 'CREATE TABLE `supplier_order`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `ref` VARCHAR(45) NOT NULL,
+    `supplier_id` INTEGER NOT NULL,
+    `currency_id` INTEGER NOT NULL,
+    `state` VARCHAR(20) DEFAULT \'draft\' NOT NULL COMMENT \'draft, sent, partially_received, received, closed or cancelled\',
+    `order_id` INTEGER COMMENT \'the customer order the supplier order was created for (sale-triggered), NULL otherwise\',
+    `sent_at` DATETIME,
+    `expected_on` DATE COMMENT \'the expected delivery of the order: the latest line date when sent, editable\',
+    `acknowledged_on` DATE COMMENT \'date of the acknowledgement of the supplier\',
+    `acknowledgement_ref` VARCHAR(255) COMMENT \'reference the supplier gave the order\',
+    `message` TEXT COMMENT \'the message sent with the order\',
+    `updates_restock_date` TINYINT DEFAULT 1 NOT NULL COMMENT \'1: its expected dates update the restock date of preorder combinations\',
+    `resend_needed` TINYINT DEFAULT 0 NOT NULL COMMENT \'1: changed after it was sent, offer to send it again\',
+    `alert` VARCHAR(32) COMMENT \'what the merchant must look at: send_failed, supplier_inactive, source_order_cancelled; NULL: nothing\',
+    `created_at` TIMESTAMP NULL,
+    `updated_at` TIMESTAMP NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE INDEX `uk_supplier_order_ref` (`ref`),
+    UNIQUE INDEX `uk_supplier_order_order_id_supplier_id` (`order_id`, `supplier_id`),
+    INDEX `idx_supplier_order_supplier_id_state` (`supplier_id`, `state`),
+    INDEX `idx_supplier_order_state` (`state`),
+    INDEX `idx_supplier_order_currency_id` (`currency_id`),
+    CONSTRAINT `fk_supplier_order_supplier_id`
+        FOREIGN KEY (`supplier_id`)
+        REFERENCES `supplier` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE RESTRICT,
+    CONSTRAINT `fk_supplier_order_currency_id`
+        FOREIGN KEY (`currency_id`)
+        REFERENCES `currency` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE RESTRICT,
+    CONSTRAINT `fk_supplier_order_order_id`
+        FOREIGN KEY (`order_id`)
+        REFERENCES `order` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE SET NULL
+) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC;', 'DO 0');
+PREPARE create_table_statement FROM @statement;
+EXECUTE create_table_statement;
+DEALLOCATE PREPARE create_table_statement;
+
+SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'supplier_order_line');
+SET @statement := IF(@create_table, 'CREATE TABLE `supplier_order_line`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `supplier_order_id` INTEGER NOT NULL,
+    `product_sale_elements_id` INTEGER COMMENT \'NULL once the combination is deleted: the line keeps its ref and title\',
+    `product_sale_elements_ref` VARCHAR(255) NOT NULL COMMENT \'ref of the combination, frozen when the line is added\',
+    `supplier_ref` VARCHAR(255),
+    `title` VARCHAR(255) NOT NULL COMMENT \'title frozen when the line is added\',
+    `unit_price` DECIMAL(16,6) COMMENT \'unit price excluding taxes in the currency of the order, frozen; NULL: unknown\',
+    `quantity` DOUBLE NOT NULL,
+    `confirmed_quantity` DOUBLE COMMENT \'quantity the supplier confirmed; NULL: not confirmed\',
+    `received_quantity` DOUBLE DEFAULT 0 NOT NULL,
+    `expected_on` DATE COMMENT \'expected delivery computed when the order is sent\',
+    `confirmed_on` DATE COMMENT \'delivery date the supplier confirmed\',
+    `position` INTEGER DEFAULT 0 NOT NULL,
+    `created_at` TIMESTAMP NULL,
+    `updated_at` TIMESTAMP NULL,
+    PRIMARY KEY (`id`),
+    INDEX `idx_supplier_order_line_supplier_order_id` (`supplier_order_id`),
+    INDEX `idx_supplier_order_line_product_sale_elements_id` (`product_sale_elements_id`),
+    CONSTRAINT `fk_supplier_order_line_supplier_order_id`
+        FOREIGN KEY (`supplier_order_id`)
+        REFERENCES `supplier_order` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_supplier_order_line_product_sale_elements_id`
+        FOREIGN KEY (`product_sale_elements_id`)
+        REFERENCES `product_sale_elements` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE SET NULL
+) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC;', 'DO 0');
+PREPARE create_table_statement FROM @statement;
+EXECUTE create_table_statement;
+DEALLOCATE PREPARE create_table_statement;
+
+SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'supplier_order_reception');
+SET @statement := IF(@create_table, 'CREATE TABLE `supplier_order_reception`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `supplier_order_id` INTEGER NOT NULL,
+    `admin_id` INTEGER COMMENT \'the admin who received; NULL from the command line or once the admin is gone\',
+    `received_at` DATETIME NOT NULL,
+    `cancelled_at` DATETIME COMMENT \'when the reception was cancelled by an inverse write\',
+    `cancelled_by_admin_id` INTEGER,
+    `created_at` TIMESTAMP NULL,
+    `updated_at` TIMESTAMP NULL,
+    PRIMARY KEY (`id`),
+    INDEX `idx_supplier_order_reception_supplier_order_id` (`supplier_order_id`),
+    INDEX `idx_supplier_order_reception_admin_id` (`admin_id`),
+    INDEX `idx_supplier_order_reception_cancelled_by_admin_id` (`cancelled_by_admin_id`),
+    CONSTRAINT `fk_supplier_order_reception_supplier_order_id`
+        FOREIGN KEY (`supplier_order_id`)
+        REFERENCES `supplier_order` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_supplier_order_reception_admin_id`
+        FOREIGN KEY (`admin_id`)
+        REFERENCES `admin` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE SET NULL,
+    CONSTRAINT `fk_supplier_order_reception_cancelled_by_admin_id`
+        FOREIGN KEY (`cancelled_by_admin_id`)
+        REFERENCES `admin` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE SET NULL
+) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC;', 'DO 0');
+PREPARE create_table_statement FROM @statement;
+EXECUTE create_table_statement;
+DEALLOCATE PREPARE create_table_statement;
+
+SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'supplier_order_reception_line');
+SET @statement := IF(@create_table, 'CREATE TABLE `supplier_order_reception_line`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `supplier_order_reception_id` INTEGER NOT NULL,
+    `supplier_order_line_id` INTEGER NOT NULL,
+    `quantity` DOUBLE NOT NULL,
+    PRIMARY KEY (`id`),
+    INDEX `idx_so_reception_line_reception_id` (`supplier_order_reception_id`),
+    INDEX `idx_so_reception_line_line_id` (`supplier_order_line_id`),
+    CONSTRAINT `fk_so_reception_line_reception_id`
+        FOREIGN KEY (`supplier_order_reception_id`)
+        REFERENCES `supplier_order_reception` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_so_reception_line_line_id`
+        FOREIGN KEY (`supplier_order_line_id`)
+        REFERENCES `supplier_order_line` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE
+) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC;', 'DO 0');
+PREPARE create_table_statement FROM @statement;
+EXECUTE create_table_statement;
+DEALLOCATE PREPARE create_table_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'product_sale_elements' AND `COLUMN_NAME` = 'entered_restock_date');
+SET @statement := IF(@add_column, 'ALTER TABLE `product_sale_elements` ADD COLUMN `entered_restock_date` DATE COMMENT ''restock date the merchant entered; restock_date shows it again once no sent supplier order expects the combination'' AFTER `restock_date`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+-- Every restock date written so far was entered by the merchant: it is kept once, when the column comes.
+SET @statement := IF(@add_column, 'UPDATE `product_sale_elements` SET `entered_restock_date` = `restock_date`', 'DO 0');
+PREPARE copy_restock_statement FROM @statement;
+EXECUTE copy_restock_statement;
+DEALLOCATE PREPARE copy_restock_statement;
+
+-- Settings. INSERT IGNORE leaves a value a shop already wrote.
+INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`, `updated_at`) VALUES
+    ('supplier_order_ref_format', 'PO%08d', 0, 0, NOW(), NOW());
+
+SET @supplier_order_ref_format_config_id := (SELECT `id` FROM `config` WHERE `name` = 'supplier_order_ref_format');
+
+INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`) VALUES
+    (@supplier_order_ref_format_config_id, 'cs_CZ', NULL, NULL, NULL, NULL),
+    (@supplier_order_ref_format_config_id, 'de_DE', 'Format der Referenz einer Lieferantenbestellung, ein printf-Muster für die Folgenummer (PO%08d, wenn ungültig)', NULL, NULL, NULL),
+    (@supplier_order_ref_format_config_id, 'en_US', 'Format of the reference of a supplier order, a printf pattern for its sequence number (PO%08d when invalid)', NULL, NULL, NULL),
+    (@supplier_order_ref_format_config_id, 'es_ES', 'Formato de la referencia de un pedido a proveedor, un patrón printf para su número de secuencia (PO%08d si no es válido)', NULL, NULL, NULL),
+    (@supplier_order_ref_format_config_id, 'fr_FR', 'Format de la référence d''une commande fournisseur, un motif printf pour son numéro de séquence (PO%08d si invalide)', NULL, NULL, NULL),
+    (@supplier_order_ref_format_config_id, 'it_IT', 'Formato del riferimento di un ordine al fornitore, un modello printf per il suo numero di sequenza (PO%08d se non valido)', NULL, NULL, NULL),
+    (@supplier_order_ref_format_config_id, 'nl_NL', 'Formaat van de referentie van een leveranciersbestelling, een printf-patroon voor het volgnummer (PO%08d indien ongeldig)', NULL, NULL, NULL),
+    (@supplier_order_ref_format_config_id, 'ru_RU', 'Формат номера заказа поставщику, шаблон printf для порядкового номера (PO%08d, если значение недопустимо)', NULL, NULL, NULL);
+
+INSERT IGNORE INTO `message` (`name`, `secured`, `text_template_file_name`, `html_template_file_name`, `created_at`, `updated_at`) VALUES
+    ('supplier_order', NULL, 'supplier_order.txt', 'supplier_order.html', NOW(), NOW());
+
+SET @supplier_order_message_id := (SELECT `id` FROM `message` WHERE `name` = 'supplier_order');
+
+INSERT IGNORE INTO `message_i18n` (`id`, `locale`, `title`, `subject`) VALUES
+    (@supplier_order_message_id, 'cs_CZ', NULL, 'Objednávka {{ supplier_order_ref }} od {{ config("store_name") }}'),
+    (@supplier_order_message_id, 'de_DE', 'An einen Lieferanten gesendete Bestellung', 'Bestellung {{ supplier_order_ref }} von {{ config("store_name") }}'),
+    (@supplier_order_message_id, 'en_US', 'Purchase order sent to a supplier', 'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}'),
+    (@supplier_order_message_id, 'es_ES', 'Pedido enviado a un proveedor', 'Pedido {{ supplier_order_ref }} de {{ config("store_name") }}'),
+    (@supplier_order_message_id, 'fr_FR', 'Bon de commande envoyé à un fournisseur', 'Bon de commande {{ supplier_order_ref }} de {{ config("store_name") }}'),
+    (@supplier_order_message_id, 'it_IT', 'Ordine d''acquisto inviato a un fornitore', 'Ordine d''acquisto {{ supplier_order_ref }} da {{ config("store_name") }}'),
+    (@supplier_order_message_id, 'nl_NL', 'Inkooporder verstuurd naar een leverancier', 'Inkooporder {{ supplier_order_ref }} van {{ config("store_name") }}'),
+    (@supplier_order_message_id, 'ru_RU', 'Заказ, отправленный поставщику', 'Заказ {{ supplier_order_ref }} от {{ config("store_name") }}');
+
 SET FOREIGN_KEY_CHECKS = 1;

@@ -1671,4 +1671,7 @@ return [
     'Suppliers' => 'Fournisseurs',
     'Supplier orders' => 'Commandes fournisseur',
     'Purchase prices and margins' => 'Prix d\'achat et marges',
+    'Format of the reference of a supplier order, a printf pattern for its sequence number (PO%08d when invalid)' => 'Format de la référence d\'une commande fournisseur, un motif printf pour son numéro de séquence (PO%08d si invalide)',
+    'Purchase order sent to a supplier' => 'Bon de commande envoyé à un fournisseur',
+    'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}' => 'Bon de commande {{ supplier_order_ref }} de {{ config("store_name") }}',
 ];
