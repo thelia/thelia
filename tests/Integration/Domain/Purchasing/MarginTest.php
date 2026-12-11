@@ -15,6 +15,8 @@ declare(strict_types=1);
 namespace Thelia\Tests\Integration\Domain\Purchasing;
 
 use Propel\Runtime\Propel;
+use Thelia\Domain\Payment\Enum\PaymentTransactionState;
+use Thelia\Domain\Payment\Enum\PaymentTransactionType;
 use Thelia\Domain\Order\Service\GiftWrappingLineFactory;
 use Thelia\Domain\Order\Service\OrderProductFactory;
 use Thelia\Domain\Order\Service\TranslationProvider;
@@ -26,7 +28,9 @@ use Thelia\Domain\Purchasing\Margin\MarginCalculator;
 use Thelia\Domain\Purchasing\Margin\MarginReportRow;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
 use Thelia\Model\Order;
+use Thelia\Model\OrderPaymentTransaction;
 use Thelia\Model\OrderProduct;
+use Thelia\Model\OrderProductTax;
 use Thelia\Model\OrderReturn;
 use Thelia\Model\OrderReturnLine;
 use Thelia\Model\OrderReturnStatusQuery;
@@ -209,6 +213,82 @@ final class MarginTest extends IntegrationTestCase
         self::assertNull($refundedMargin->margin->markupRate, 'No revenue: no markup rate, never a division by zero.');
     }
 
+    public function testAGoodwillRefundOutsideThePaymentProviderLowersTheRevenueExcludingTaxes(): void
+    {
+        $order = $this->factory->order(null, ['statusCode' => 'sent']);
+        $this->taxedLine($order);
+
+        $this->paymentRefund($order, '6.000000');
+        $this->paymentRefund($order, '9.000000', PaymentTransactionState::FAILED);
+        $this->paymentRefund($order, '7.000000', type: PaymentTransactionType::CAPTURE);
+        $margin = (new MarginCalculator())->forOrder((int) $order->getId());
+
+        // 6 taxes included at 20 % is 5 excluding taxes; a failed refund and a capture move no revenue.
+        self::assertSame('95.000000', $margin->revenue);
+        self::assertSame('55.000000', $margin->margin?->amount);
+    }
+
+    public function testASettledReturnAloneLowersTheRevenueOnceAndWritesNoRefundOfTheJournal(): void
+    {
+        $order = $this->factory->order(null, ['statusCode' => 'sent']);
+        $line = $this->taxedLine($order);
+        $this->returnOf($order, $line, 1.0, 'settled', resellable: false);
+
+        $margin = (new MarginCalculator())->forOrder((int) $order->getId());
+
+        self::assertSame('50.000000', $margin->revenue);
+        self::assertSame('40.000000', $margin->cost);
+    }
+
+    public function testAGoodwillRefundAndASettledReturnOnTheSameOrderBothLowerTheRevenue(): void
+    {
+        $order = $this->factory->order(null, ['statusCode' => 'sent']);
+        $line = $this->taxedLine($order);
+        $this->returnOf($order, $line, 1.0, 'settled', resellable: false);
+        $this->paymentRefund($order, '6.000000');
+
+        $margin = (new MarginCalculator())->forOrder((int) $order->getId());
+
+        self::assertSame('45.000000', $margin->revenue, '50 left after the return, 5 excluding taxes off for the gesture.');
+    }
+
+    public function testARefundedOrderIsNotLoweredASecondTimeByItsJournal(): void
+    {
+        $order = $this->factory->order(null, ['statusCode' => 'refunded']);
+        $this->taxedLine($order);
+        $this->paymentRefund($order, '120.000000');
+
+        self::assertSame('0.000000', (new MarginCalculator())->forOrder((int) $order->getId())->revenue);
+    }
+
+    public function testTheReportKeepsTheGoodwillRefundsAndStaysTheSumOfItsOrders(): void
+    {
+        $category = $this->factory->category();
+        $product = $this->factory->product($category, $this->factory->taxRule(), $this->factory->currency());
+        $from = new \DateTimeImmutable('2032-03-01 00:00:00');
+        $to = new \DateTimeImmutable('2032-03-31 23:59:59');
+        $first = $this->datedOrder('2032-03-05 10:00:00', 'paid');
+        $this->taxedLine($first, $product->getRef());
+        $this->paymentRefund($first, '6.000000');
+        $second = $this->datedOrder('2032-03-06 10:00:00', 'paid');
+        $secondLine = $this->taxedLine($second, $product->getRef());
+        $this->returnOf($second, $secondLine, 1.0, 'settled', resellable: true);
+        $this->paymentRefund($second, '12.000000');
+
+        $row = $this->rowOf((new MarginCalculator())->report($from, $to, MarginGrouping::Category, null), (int) $category->getId());
+        $calculator = new MarginCalculator();
+        $sumOfOrders = 0;
+
+        foreach ([$first, $second] as $order) {
+            $sumOfOrders += (int) round((float) $calculator->forOrder((int) $order->getId())->margin->amount * 1000000);
+        }
+
+        // first: 100 − 5 − 40 = 55; second: (50 − 10) revenue, one article back in stock: 40 − 20 = 20.
+        self::assertSame('75.000000', $row->margin?->amount);
+        self::assertSame('135.000000', $row->revenue);
+        self::assertSame($sumOfOrders, (int) round((float) $row->margin->amount * 1000000));
+    }
+
     public function testTheReportOfThePeriodIsTheSumOfItsPaidOrdersOnly(): void
     {
         $category = $this->factory->category();
@@ -338,6 +418,35 @@ final class MarginTest extends IntegrationTestCase
         $line->setUnitCost($unitCost)->save($this->getPropelConnection());
 
         return $line;
+    }
+
+    /**
+     * Two articles at 50 excluding taxes with 10 of taxes each (20 %), cost 20 each: 100 net, 120 taxes included.
+     */
+    private function taxedLine(Order $order, ?string $productRef = null): OrderProduct
+    {
+        $line = $this->line($order, '50.000000', 2.0, '20.000000', $productRef);
+        (new OrderProductTax())
+            ->setOrderProductId($line->getId())
+            ->setTitle('VAT 20 %')
+            ->setAmount('10.000000')
+            ->setPromoAmount('10.000000')
+            ->save($this->getPropelConnection());
+
+        return $line;
+    }
+
+    private function paymentRefund(Order $order, string $amount, PaymentTransactionState $state = PaymentTransactionState::SUCCEEDED, PaymentTransactionType $type = PaymentTransactionType::REFUND): void
+    {
+        (new OrderPaymentTransaction())
+            ->setOrderId($order->getId())
+            ->setType($type->value)
+            ->setState($state->value)
+            ->setAmount($amount)
+            ->setCurrencyId($order->getCurrencyId())
+            ->setPspReference(uniqid('goodwill', false))
+            ->setActorType('admin')
+            ->save($this->getPropelConnection());
     }
 
     private function datedOrder(string $createdAt, string $statusCode): Order

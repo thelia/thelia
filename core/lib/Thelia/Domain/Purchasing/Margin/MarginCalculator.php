@@ -18,6 +18,8 @@ use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Connection\StatementInterface;
 use Propel\Runtime\Propel;
 use Thelia\Domain\Order\Sql\OrderAmountSql;
+use Thelia\Domain\Payment\Enum\PaymentTransactionState;
+use Thelia\Domain\Payment\Enum\PaymentTransactionType;
 use Thelia\Domain\Purchasing\Enum\MarginGrouping;
 use Thelia\Domain\Report\ReportQuery;
 use Thelia\Domain\Report\Sales\SalesReportCriteria;
@@ -39,7 +41,12 @@ use Thelia\Model\OrderStatusQuery;
  * - the order discount is shared over the lines in proportion to their total, untaxed at the
  *   rate of each line, as RefundAmountCalculator shares it on a refund;
  * - a refund lowers the revenue: the quantity received on a settled return, unless the customer
- *   was given an exchange, or the whole line when the order status is refunded;
+ *   was given an exchange, or the whole line when the order status is refunded. So does a refund
+ *   recorded in the payment journal of the order (a goodwill gesture made outside the payment
+ *   provider included): its amount, taxes included, is brought back to an amount excluding taxes
+ *   at the rates of the lines. Settling a return writes nothing in that journal, so the two never
+ *   count the same money; a refund of a return's amount that an administrator records by hand in
+ *   the journal as well is counted by both, the journal having no link to the return;
  * - a returned article received as resellable is back in stock: its cost is taken off;
  * - a line without cost is left out of the margin and counted apart, never as a cost of zero;
  * - the cost of a pack is on the pack line, its components carry none.
@@ -228,7 +235,17 @@ final readonly class MarginCalculator
                     o.currency_rate,
                     o.status_id,
                     CAST('.OrderAmountSql::itemsTaxedTotal('o').' AS DECIMAL(30,6)) AS items_total,
-                    CAST(COALESCE(o.discount, 0) AS DECIMAL(30,6)) AS discount
+                    CAST(COALESCE(o.discount, 0) AS DECIMAL(30,6)) AS discount,
+                    CAST(CASE
+                        WHEN '.ReportQuery::inList('o.status_id', OrderStatusQuery::getRefundedStatusIdList()).' THEN 0
+                        ELSE COALESCE((
+                            SELECT SUM(payment_refund.amount)
+                            FROM order_payment_transaction AS payment_refund
+                            WHERE payment_refund.order_id = o.id
+                                AND payment_refund.type = \''.PaymentTransactionType::REFUND->value.'\'
+                                AND payment_refund.state = \''.PaymentTransactionState::SUCCEEDED->value.'\'
+                        ), 0)
+                    END AS DECIMAL(30,6)) AS payment_refund
                 FROM `order` AS o
                 WHERE '.$orderCondition.'
             ),
@@ -244,6 +261,7 @@ final readonly class MarginCalculator
                     CAST('.OrderAmountSql::lineTotal('op', 'op.order_id', false).' AS DECIMAL(30,6)) AS line_total,
                     margin_order.items_total,
                     LEAST(margin_order.discount, margin_order.items_total) AS discount,
+                    margin_order.payment_refund,
                     CASE
                         WHEN '.$refundedStatuses.' THEN '.$quantity.'
                         ELSE LEAST('.$quantity.', '.self::returnedQuantitySql([OrderReturnStatus::CODE_SETTLED], 'AND COALESCE(order_return.expected_resolution, \'\') <> \''.OrderReturn::RESOLUTION_EXCHANGE.'\'').')
@@ -273,6 +291,10 @@ final readonly class MarginCalculator
                             END)
                             * (margin_line.quantity - margin_line.refunded_quantity) / margin_line.quantity
                             * margin_line.to_default
+                            - CASE
+                                WHEN margin_line.items_total > 0 THEN margin_line.payment_refund * margin_line.line_total / margin_line.items_total * margin_line.to_default
+                                ELSE 0
+                            END
                         ELSE 0
                     END AS DECIMAL(30,6)) AS revenue,
                     CASE
