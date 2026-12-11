@@ -52,6 +52,7 @@ final class TheliaScheduleWiringTest extends IntegrationTestCase
             'stock:reservation:purge' => '*/10 * * * *',
             'report:send-due' => '*/15 * * * *',
             'subscription:bill-due' => '*/15 * * * *',
+            'order-return:expire-unanswered' => '45 3 * * *',
         ];
         // An active module may add its own tasks to this schedule: only the tasks of the core are compared.
         $commands = self::commands($schedule->getRecurringMessages());

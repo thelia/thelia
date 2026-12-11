@@ -87,6 +87,15 @@ final class ReturnEligibilityChecker
     public const CUMULATIVE_QUANTITY_CONFIG_KEY = 'order_return_cumulative_quantity';
 
     /**
+     * How many days a request may wait for the answer of the merchant before it expires
+     * by itself and frees the quantity it holds; 0 leaves every request open. Counted from
+     * the last change made to the return, so a request the customer has just completed
+     * after a question of the merchant starts a new delay.
+     */
+    public const UNANSWERED_REQUEST_DAYS_CONFIG_KEY = 'order_return_unanswered_request_days';
+    public const DEFAULT_UNANSWERED_REQUEST_DAYS = 30;
+
+    /**
      * Quantities are floats - Thelia sells by weight and by length as much as
      * by the piece - so the remaining quantity is a subtraction of floats and
      * carries its representation error: 0.7 - 0.3 is 0.39999999999999997, and
@@ -139,6 +148,14 @@ final class ReturnEligibilityChecker
         $codes = $this->openingStatusCodes();
 
         return [] === $codes ? $status->isPaid(false) : $status->hasStatusHelper($codes);
+    }
+
+    /**
+     * The days a request waits for an answer before it expires; 0 when the rule is off.
+     */
+    public function unansweredRequestDays(): int
+    {
+        return max(0, (int) ConfigQuery::read(self::UNANSWERED_REQUEST_DAYS_CONFIG_KEY, (string) self::DEFAULT_UNANSWERED_REQUEST_DAYS));
     }
 
     /**

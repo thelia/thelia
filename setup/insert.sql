@@ -147,7 +147,8 @@ INSERT INTO `config` (`id`, `name`, `value`, `secured`, `hidden`, `created_at`, 
 (136, 'search_log_retention_days', '90', 0, 0, NOW(), NOW()),
 (137, 'quote_mode', 'disabled', 0, 0, NOW(), NOW()),
 (138, 'quote_validity_days', '30', 0, 0, NOW(), NOW()),
-(139, 'quote_ref_format', 'QUO%08d', 0, 0, NOW(), NOW())
+(139, 'quote_ref_format', 'QUO%08d', 0, 0, NOW(), NOW()),
+(140, 'order_return_unanswered_request_days', '30', 0, 0, NOW(), NOW())
 
 ;
 
@@ -2454,6 +2455,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (137, 'cs_CZ', NULL, NULL, NULL, NULL),
     (138, 'cs_CZ', NULL, NULL, NULL, NULL),
     (139, 'cs_CZ', NULL, NULL, NULL, NULL),
+    (140, 'cs_CZ', NULL, NULL, NULL, NULL),
     (1, 'de_DE', 'Verfügbaren Lagerbestand prüfen (1) oder ignorieren (0) beim Anzeigen und Änderung der bestellte Menge', NULL, NULL, NULL),
     (2, 'de_DE', 'Name der aktiven Front Office Template', NULL, NULL, NULL),
     (3, 'de_DE', 'Name der aktiven Back Office Template', NULL, NULL, NULL),
@@ -2569,6 +2571,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (137, 'de_DE', 'Wie Käufer Angebote anfragen: disabled (keine Angebote), alongside (ein Angebot oder eine sofortige Bestellung) oder only (Bestellung nur über ein Angebot)', NULL, NULL, NULL),
     (138, 'de_DE', 'Tage, die ein Angebot nach dem Versand gültig bleibt (30, wenn ungültig)', NULL, NULL, NULL),
     (139, 'de_DE', 'Format der Referenz eines Angebots, ein printf-Muster für die Folgenummer (QUO%08d, wenn ungültig)', NULL, NULL, NULL),
+    (140, 'de_DE', 'Tage, die eine Rücksendeanfrage auf die Antwort des Händlers wartet, bevor sie von selbst abläuft, gezählt ab ihrer letzten Änderung (0 = nie)', NULL, NULL, NULL),
     (1, 'en_US', 'Check available product stock (1) or ignore it (0) when displaying and changing ordered quantity', NULL, NULL, NULL),
     (2, 'en_US', 'Name of the active front-office template', NULL, NULL, NULL),
     (3, 'en_US', 'Name of the active back-office template', NULL, NULL, NULL),
@@ -2684,6 +2687,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (137, 'en_US', 'How buyers ask for quotes: disabled (no quote), alongside (a quote or an immediate order) or only (an order only through a quote)', NULL, NULL, NULL),
     (138, 'en_US', 'Days a quote stays valid after it is sent (30 when invalid)', NULL, NULL, NULL),
     (139, 'en_US', 'Format of the reference of a quote, a printf pattern for its sequence number (QUO%08d when invalid)', NULL, NULL, NULL),
+    (140, 'en_US', 'Days a return request waits for an answer of the merchant before it expires by itself, counted from its last change (0 = never)', NULL, NULL, NULL),
     (1, 'es_ES', 'Comprobar disponibilidad de stock de producto (1) o ignorar (0) cuando se muestra o cambia cantidad en pedido', NULL, NULL, NULL),
     (2, 'es_ES', 'Nombre de la plantilla activa de recepción', NULL, NULL, NULL),
     (3, 'es_ES', 'Nombe de la plantilla del administrador activo', NULL, NULL, NULL),
@@ -2799,6 +2803,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (137, 'es_ES', 'Cómo piden presupuesto los compradores: disabled (sin presupuesto), alongside (un presupuesto o un pedido inmediato) o only (pedido solo mediante un presupuesto)', NULL, NULL, NULL),
     (138, 'es_ES', 'Días de validez de un presupuesto tras su envío (30 si no es válido)', NULL, NULL, NULL),
     (139, 'es_ES', 'Formato de la referencia de un presupuesto, un patrón printf para su número de secuencia (QUO%08d si no es válido)', NULL, NULL, NULL),
+    (140, 'es_ES', 'Días que una solicitud de devolución espera la respuesta del comerciante antes de caducar por sí sola, contados desde su último cambio (0 = nunca)', NULL, NULL, NULL),
     (1, 'fr_FR', 'Vérifier la présence de produits en stock (1) ou l\'ignorer (0) lors de l\'affichage et la modification des quantités commandées', NULL, NULL, NULL),
     (2, 'fr_FR', 'Nom du modèle de front-office actif', NULL, NULL, NULL),
     (3, 'fr_FR', 'Nom du modèle de back-office actif', NULL, NULL, NULL),
@@ -2914,6 +2919,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (137, 'fr_FR', 'Comment les acheteurs demandent un devis : disabled (aucun devis), alongside (un devis ou une commande immédiate) ou only (commande uniquement par un devis)', NULL, NULL, NULL),
     (138, 'fr_FR', 'Jours de validité d\'un devis après son envoi (30 si invalide)', NULL, NULL, NULL),
     (139, 'fr_FR', 'Format de la référence d\'un devis, un motif printf pour son numéro de séquence (QUO%08d si invalide)', NULL, NULL, NULL),
+    (140, 'fr_FR', 'Jours pendant lesquels une demande de retour attend la réponse du marchand avant d\'expirer d\'elle-même, comptés depuis sa dernière modification (0 = jamais)', NULL, NULL, NULL),
     (1, 'it_IT', NULL, NULL, NULL, NULL),
     (2, 'it_IT', NULL, NULL, NULL, NULL),
     (3, 'it_IT', NULL, NULL, NULL, NULL),
@@ -3029,6 +3035,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (137, 'it_IT', 'Come gli acquirenti richiedono un preventivo: disabled (nessun preventivo), alongside (un preventivo o un ordine immediato) o only (ordine solo tramite un preventivo)', NULL, NULL, NULL),
     (138, 'it_IT', 'Giorni di validità di un preventivo dopo l\'invio (30 se non valido)', NULL, NULL, NULL),
     (139, 'it_IT', 'Formato del riferimento di un preventivo, un modello printf per il suo numero di sequenza (QUO%08d se non valido)', NULL, NULL, NULL),
+    (140, 'it_IT', 'Giorni in cui una richiesta di reso attende la risposta del commerciante prima di scadere da sola, contati dalla sua ultima modifica (0 = mai)', NULL, NULL, NULL),
     (1, 'nl_NL', NULL, NULL, NULL, NULL),
     (2, 'nl_NL', NULL, NULL, NULL, NULL),
     (3, 'nl_NL', NULL, NULL, NULL, NULL),
@@ -3144,6 +3151,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (137, 'nl_NL', 'Hoe kopers een offerte aanvragen: disabled (geen offertes), alongside (een offerte of een directe bestelling) of only (bestellen alleen via een offerte)', NULL, NULL, NULL),
     (138, 'nl_NL', 'Dagen dat een offerte geldig blijft na verzending (30 indien ongeldig)', NULL, NULL, NULL),
     (139, 'nl_NL', 'Formaat van de referentie van een offerte, een printf-patroon voor het volgnummer (QUO%08d indien ongeldig)', NULL, NULL, NULL),
+    (140, 'nl_NL', 'Dagen dat een retourverzoek op het antwoord van de handelaar wacht voordat het vanzelf verloopt, geteld vanaf de laatste wijziging (0 = nooit)', NULL, NULL, NULL),
     (1, 'ru_RU', 'Проверять доступный запас товара (1) или игнорировать его (0) при отображении и изменении количества в заказе', NULL, NULL, NULL),
     (2, 'ru_RU', 'Имя активного шаблона магазина', NULL, NULL, NULL),
     (3, 'ru_RU', 'Имя активного шаблона админки', NULL, NULL, NULL),
@@ -3258,7 +3266,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (136, 'ru_RU', NULL, NULL, NULL, NULL),
     (137, 'ru_RU', 'Как покупатели запрашивают коммерческое предложение: disabled (без предложений), alongside (предложение или немедленный заказ) или only (заказ только через предложение)', NULL, NULL, NULL),
     (138, 'ru_RU', 'Срок действия коммерческого предложения после отправки в днях (30, если значение недопустимо)', NULL, NULL, NULL),
-    (139, 'ru_RU', 'Формат номера коммерческого предложения, шаблон printf для порядкового номера (QUO%08d, если значение недопустимо)', NULL, NULL, NULL)
+    (139, 'ru_RU', 'Формат номера коммерческого предложения, шаблон printf для порядкового номера (QUO%08d, если значение недопустимо)', NULL, NULL, NULL),
+    (140, 'ru_RU', 'Сколько дней запрос на возврат ждёт ответа продавца, прежде чем истечь сам, считая с последнего изменения (0 = никогда)', NULL, NULL, NULL)
 ;
 
 -- Insert I18n front hooks
