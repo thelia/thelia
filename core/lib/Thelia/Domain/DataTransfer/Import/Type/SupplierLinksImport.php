@@ -152,7 +152,7 @@ class SupplierLinksImport extends AbstractImport implements AdminScopedImportInt
             ->findOne();
 
         try {
-            (new SupplierLinkService(new EventDispatcher()))->attach($supplierId, $saleElementsId, self::merged($link, $data));
+            (new SupplierLinkService(new EventDispatcher()))->attachOrUpdate($supplierId, $saleElementsId, self::merged($link, $data));
         } catch (InvalidSupplierDataException $refusal) {
             return $translator->trans('The row of the reference "%ref" is refused: %reason', ['%ref' => $reference, '%reason' => $refusal->getMessage()]);
         }

@@ -20,6 +20,7 @@ use Propel\Runtime\Propel;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Domain\Purchasing\Event\SupplierLinksChangedEvent;
 use Thelia\Domain\Purchasing\Exception\InvalidSupplierDataException;
+use Thelia\Domain\Purchasing\Exception\SupplierAlreadyLinkedException;
 use Thelia\Domain\Purchasing\Exception\SupplierLinkNotFoundException;
 use Thelia\Domain\Purchasing\Exception\SupplierNotFoundException;
 use Thelia\Model\Map\ProductSaleElementsSupplierTableMap;
@@ -42,10 +43,26 @@ final readonly class SupplierLinkService
     }
 
     /**
-     * Links the supplier to the sale element, or updates the link when there is one. An inactive
-     * supplier is offered nowhere: it keeps its links, and gets no new one.
+     * Links the supplier to the sale element; a supplier already linked to it is refused (see
+     * update()). An inactive supplier is offered nowhere: it keeps its links, and gets no new one.
+     *
+     * @throws SupplierAlreadyLinkedException
      */
     public function attach(int $supplierId, int $productSaleElementsId, SupplierLinkData $data): ProductSaleElementsSupplier
+    {
+        return $this->link($supplierId, $productSaleElementsId, $data, false);
+    }
+
+    /**
+     * What an import does: links the supplier, or updates the link it already has with the
+     * given values. The caller passes the current values for the columns its file leaves out.
+     */
+    public function attachOrUpdate(int $supplierId, int $productSaleElementsId, SupplierLinkData $data): ProductSaleElementsSupplier
+    {
+        return $this->link($supplierId, $productSaleElementsId, $data, true);
+    }
+
+    private function link(int $supplierId, int $productSaleElementsId, SupplierLinkData $data, bool $updateExisting): ProductSaleElementsSupplier
     {
         $supplier = SupplierQuery::create()->findPk($supplierId) ?? throw SupplierNotFoundException::withId($supplierId);
 
@@ -53,16 +70,25 @@ final readonly class SupplierLinkService
             throw SupplierLinkNotFoundException::forSaleElements($productSaleElementsId);
         }
 
-        if (1 !== (int) $supplier->getActive()
-            && !ProductSaleElementsSupplierQuery::create()->filterBySupplierId($supplierId)->filterByProductSaleElementsId($productSaleElementsId)->exists()) {
+        $alreadyLinked = ProductSaleElementsSupplierQuery::create()->filterBySupplierId($supplierId)->filterByProductSaleElementsId($productSaleElementsId)->exists();
+
+        if ($alreadyLinked && !$updateExisting) {
+            throw SupplierAlreadyLinkedException::forLink($supplierId, $productSaleElementsId);
+        }
+
+        if (1 !== (int) $supplier->getActive() && !$alreadyLinked) {
             throw new InvalidSupplierDataException('An inactive supplier cannot be linked to a combination.', 'supplierId');
         }
 
         // Refused before the transaction: a nested rollback would doom the caller's one, an import for one.
         self::fill(new ProductSaleElementsSupplier(), $data, true);
 
-        $link = $this->transaction(function (ConnectionInterface $connection) use ($supplierId, $productSaleElementsId, $data): ProductSaleElementsSupplier {
+        $link = $this->transaction(function (ConnectionInterface $connection) use ($supplierId, $productSaleElementsId, $data, $updateExisting): ProductSaleElementsSupplier {
             self::lock($connection, [$productSaleElementsId]);
+
+            if (!$updateExisting && ProductSaleElementsSupplierQuery::create()->filterBySupplierId($supplierId)->filterByProductSaleElementsId($productSaleElementsId)->exists($connection)) {
+                throw SupplierAlreadyLinkedException::forLink($supplierId, $productSaleElementsId);
+            }
 
             return $this->write($connection, $supplierId, $productSaleElementsId, $data, true);
         });

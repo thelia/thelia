@@ -81,6 +81,25 @@ final class SupplierApiTest extends ApiTestCase
         self::assertSame((int) $second->getId(), (int) $mains->getFirst()->getSupplierId());
     }
 
+    public function testPostingASupplierAlreadyLinkedIsRefusedAndKeepsTheLink(): void
+    {
+        $token = $this->authenticateAsAdmin();
+        $saleElements = $this->saleElements();
+        $supplier = $this->supplier('Twice');
+        $link = $this->link($supplier, $saleElements, '12.340000');
+        $payload = [
+            'supplier' => '/api/admin/suppliers/'.$supplier->getId(),
+            'productSaleElements' => '/api/admin/product_sale_elements/'.$saleElements->getId(),
+        ];
+
+        $response = $this->jsonRequest('POST', '/api/admin/product_sale_elements_suppliers', $payload, $token);
+
+        self::assertSame(422, $response->getStatusCode());
+        $stored = ProductSaleElementsSupplierQuery::create()->findPk($link->getId());
+        self::assertSame('REF-'.$link->getId(), $stored?->getSupplierRef());
+        self::assertSame('12.340000', $stored?->getPrice());
+    }
+
     public function testWithoutTheSupplierRightNothingIsReachable(): void
     {
         $supplier = $this->supplier('Hidden');
