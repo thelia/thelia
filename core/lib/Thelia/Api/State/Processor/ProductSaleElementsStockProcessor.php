@@ -19,6 +19,7 @@ use ApiPlatform\State\ProcessorInterface;
 use Thelia\Api\Bridge\Propel\State\PropelPersistProcessor;
 use Thelia\Api\Resource\ProductSaleElements as ProductSaleElementsResource;
 use Thelia\Domain\Catalog\Stock\StockLevelAnnouncer;
+use Thelia\Domain\Purchasing\SupplierOrder\RestockDateUpdater;
 use Thelia\Model\ProductSaleElements as ProductSaleElementsModel;
 use Thelia\Model\ProductSaleElementsQuery;
 
@@ -34,6 +35,7 @@ final readonly class ProductSaleElementsStockProcessor implements ProcessorInter
     public function __construct(
         private PropelPersistProcessor $persistProcessor,
         private StockLevelAnnouncer $stockLevelAnnouncer,
+        private RestockDateUpdater $restockDateUpdater,
     ) {
     }
 
@@ -42,6 +44,12 @@ final readonly class ProductSaleElementsStockProcessor implements ProcessorInter
         $previousQuantity = isset($uriVariables['id']) ? $this->quantityOf((int) $uriVariables['id']) : null;
 
         $saved = $this->persistProcessor->process($data, $operation, $uriVariables, $context);
+
+        // The model keeps the restock date written here as the one entered; the date shown comes
+        // back to the nearest a sent supplier order expects, when there is one.
+        if ($saved instanceof ProductSaleElementsResource && $saved->getPropelModel() instanceof ProductSaleElementsModel) {
+            $this->restockDateUpdater->refresh([(int) $saved->getPropelModel()->getId()]);
+        }
 
         if (null !== $previousQuantity && $saved instanceof ProductSaleElementsResource) {
             $saleElements = $saved->getPropelModel();

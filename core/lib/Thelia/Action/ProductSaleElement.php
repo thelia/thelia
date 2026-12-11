@@ -43,6 +43,7 @@ use Thelia\Domain\Catalog\Quantity\QuantityRule;
 use Thelia\Domain\Catalog\Quantity\QuantityScale;
 use Thelia\Domain\Catalog\Stock\OutOfStockPolicy;
 use Thelia\Domain\Catalog\Stock\StockLevelAnnouncer;
+use Thelia\Domain\Purchasing\SupplierOrder\RestockDateUpdater;
 use Thelia\Log\Tlog;
 use Thelia\Model\AttributeAvQuery;
 use Thelia\Model\AttributeCombination;
@@ -67,6 +68,7 @@ class ProductSaleElement extends BaseAction implements EventSubscriberInterface
     public function __construct(
         protected EventDispatcherInterface $eventDispatcher,
         protected ?StockLevelAnnouncer $stockLevelAnnouncer = null,
+        protected ?RestockDateUpdater $restockDateUpdater = null,
     ) {
     }
 
@@ -264,6 +266,12 @@ class ProductSaleElement extends BaseAction implements EventSubscriberInterface
             $event->getQuantityRule()?->applyTo($salesElement);
 
             $salesElement->save();
+
+            // The date entered is kept apart by the model; the one shown is the nearest a sent
+            // supplier order expects, when there is one, and the policy decides whether to show one.
+            if ($event->hasRestockDate() || $event->hasOutOfStockPolicy()) {
+                $this->restockDateUpdater?->refresh([(int) $salesElement->getId()], $con);
+            }
 
             // Update/create price for current currency
             $productPrice = ProductPriceQuery::create()
@@ -669,7 +677,8 @@ class ProductSaleElement extends BaseAction implements EventSubscriberInterface
             ->setManufacturerBrandId($originalProductPSE->getManufacturerBrandId() ?? 0)
             ->setOutOfStockPolicy($originalProductPSE->getOutOfStockPolicy())
             ->setPreorderLimit($originalProductPSE->getPreorderLimit())
-            ->setRestockDate($originalProductPSE->getRestockDate())
+            // The date the merchant entered: the one the supplier orders of the original set is not the clone's.
+            ->setRestockDate($originalProductPSE->getEnteredRestockDate())
             ->setLowStockThreshold($originalProductPSE->getLowStockThreshold())
             // The clone is sold as the original is, and keeps a stock with its decimals.
             ->setQuantityRule(self::quantityRuleOf($originalProductPSE))

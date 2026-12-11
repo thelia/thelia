@@ -216,6 +216,15 @@ class ProductSaleElements extends BaseProductSaleElements
     {
         $this->assertIdentifiersAreValid();
 
+        // A restock date written through the model (the back office, the API, an import, a
+        // clone) is one the merchant entered: it is kept apart, so that the date the supplier
+        // orders set on restock_date can fall back on it. The supplier orders write restock_date
+        // in SQL, never through here.
+        if ($this->isColumnModified(ProductSaleElementsTableMap::COL_RESTOCK_DATE)
+            && !$this->isColumnModified(ProductSaleElementsTableMap::COL_ENTERED_RESTOCK_DATE)) {
+            $this->setEnteredRestockDate($this->getRestockDate());
+        }
+
         return parent::preSave($con);
     }
 
