@@ -373,7 +373,7 @@ class ProductSaleElements implements PropelResourceInterface
         Product::GROUP_FRONT_READ_SINGLE,
         Product::GROUP_FRONT_READ,
     ])]
-    #[ApiProperty(description: 'What happens when the combination is asked above its stock: 0 refuse the sale (default), 1 sell without limit, 2 sell up to preorderLimit units below zero, 3 sell without limit and order the part the stock does not cover from the supplier once the order is paid (the combination needs a linked supplier, active and still ordered from).')]
+    #[ApiProperty(description: 'What happens when the combination is asked above its stock: 0 refuse the sale (default), 1 sell without limit, 2 sell up to preorderLimit units below zero, 3 sell without limit and, once the order is paid, order from the supplier what brings the stock back to zero (the combination needs a linked supplier, active and still ordered from).')]
     #[Choice(choices: [0, 1, 2, 3], groups: [self::GROUP_ADMIN_WRITE, Product::GROUP_ADMIN_WRITE])]
     #[NotNull(groups: [self::GROUP_ADMIN_WRITE, Product::GROUP_ADMIN_WRITE])]
     public ?int $outOfStockPolicy = OutOfStockPolicy::Refuse->value;
