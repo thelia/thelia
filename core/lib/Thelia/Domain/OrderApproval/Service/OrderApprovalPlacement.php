@@ -37,7 +37,7 @@ use Thelia\Model\OrderApprovalRequestQuery;
  *
  * A cart that names no request — every cart but those — costs nothing here: the column is read
  * off the cart already loaded. A cart that names one is still approved while it holds exactly the
- * frozen lines, at the frozen prices, in the frozen currency, shipped by the frozen carrier to the
+ * frozen lines, at the frozen prices and discount, in the frozen currency, shipped by the frozen carrier to the
  * frozen delivery address, and while the request is accepted and not ordered yet. Its order is then written in the frozen currency with the frozen taxes,
  * and claims the request inside its own transaction: a second order of the same request is
  * refused by the database, whatever the server it runs on.
@@ -166,6 +166,7 @@ final readonly class OrderApprovalPlacement
             || (int) $request->getCustomerId() !== (int) $cart->getCustomerId()
             || (int) $request->getCurrencyId() !== (int) $cart->getCurrencyId()
             || (int) $request->getDeliveryModuleId() !== (int) $cart->getDeliveryModuleId()
+            || OrderApprovalAmount::normalize($request->getDiscount()) !== OrderApprovalAmount::normalize($cart->getDiscount())
             || !$this->isShippedToTheFrozenAddress($cart, $request)
         ) {
             return null;
