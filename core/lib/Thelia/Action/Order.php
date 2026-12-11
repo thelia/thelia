@@ -49,6 +49,7 @@ use Thelia\Domain\Order\Service\PackPreorder;
 use Thelia\Domain\Order\Service\PaymentStockLock;
 use Thelia\Domain\Order\Service\StockDecrementer;
 use Thelia\Domain\Order\Service\StockMovement;
+use Thelia\Domain\Purchasing\SupplierOrder\SaleStockLevels;
 use Thelia\Domain\Shared\Database\LockConflictDetector;
 use Thelia\Exception\TheliaProcessException;
 use Thelia\Log\Tlog;
@@ -98,6 +99,7 @@ class Order extends BaseAction implements EventSubscriberInterface
         protected ?StockReservationService $stockReservation = null,
         protected ?StockLevelAnnouncer $stockLevelAnnouncer = null,
         protected ?PaymentStockLock $paymentStockLock = null,
+        protected ?SaleStockLevels $saleStockLevels = null,
     ) {
     }
 
@@ -702,6 +704,11 @@ class Order extends BaseAction implements EventSubscriberInterface
             if ($packPreorder['isPreorder']) {
                 $orderProduct->setIsPreorder(1)->setRestockDate($packPreorder['restockDate'])->save();
             }
+        }
+
+        // What the order found, for the supplier orders of its sale: in the transaction of the take.
+        if ($decreasing && null !== $order->getId()) {
+            $this->saleStockLevels?->record((int) $order->getId(), $movements, Propel::getConnection(OrderTableMap::DATABASE_NAME));
         }
 
         // One change per stock (a sale unit's own, or the national counter), from before the first line to after the last.
