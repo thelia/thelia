@@ -100,6 +100,7 @@ use Thelia\Api\Resource\ProductPrice;
 use Thelia\Api\Resource\ProductSaleElements;
 use Thelia\Api\Resource\ProductSaleElementsProductImage;
 use Thelia\Api\Resource\ProductSaleElementsProductVideo;
+use Thelia\Api\Resource\ProductSaleElementsSupplier;
 use Thelia\Api\Resource\ProductVideo;
 use Thelia\Api\Resource\Quote;
 use Thelia\Api\Resource\QuoteItem;
@@ -113,6 +114,9 @@ use Thelia\Api\Resource\SaleUnitProductSaleElements;
 use Thelia\Api\Resource\State;
 use Thelia\Api\Resource\Subscription;
 use Thelia\Api\Resource\SubscriptionPlan;
+use Thelia\Api\Resource\Supplier;
+use Thelia\Api\Resource\SupplierClosure;
+use Thelia\Api\Resource\SupplierContact;
 use Thelia\Api\Resource\Tag;
 use Thelia\Api\Resource\TagElement;
 use Thelia\Api\Resource\Tax;
@@ -167,6 +171,12 @@ final readonly class AdminApiResourcePermissions
         CustomerPaymentMethod::class => AdminResources::CUSTOMER_PAYMENT_METHOD,
         Subscription::class => AdminResources::SUBSCRIPTION,
         SubscriptionPlan::class => AdminResources::SUBSCRIPTION,
+        // A supplier, its contacts, its closures and its links: the right on the suppliers. The price of a
+        // link needs the right on the purchase prices on top of it (PurchasePriceVoter).
+        Supplier::class => AdminResources::SUPPLIER,
+        SupplierClosure::class => AdminResources::SUPPLIER,
+        SupplierContact::class => AdminResources::SUPPLIER,
+        ProductSaleElementsSupplier::class => AdminResources::SUPPLIER,
         CustomerTitle::class => AdminResources::TITLE,
         Feature::class => AdminResources::FEATURE,
         FeatureAv::class => AdminResources::FEATURE,
