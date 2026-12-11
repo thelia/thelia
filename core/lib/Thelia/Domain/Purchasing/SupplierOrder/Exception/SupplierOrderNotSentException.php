@@ -20,6 +20,7 @@ namespace Thelia\Domain\Purchasing\SupplierOrder\Exception;
 final class SupplierOrderNotSentException extends \RuntimeException
 {
     public const string NO_ADDRESS = 'no_address';
+    public const string NO_SHOP_ADDRESS = 'no_shop_address';
     public const string INVALID_ADDRESS = 'invalid_address';
     public const string DOCUMENT_NOT_RENDERED = 'document_not_rendered';
     public const string MAIL_FAILED = 'mail_failed';
@@ -32,6 +33,11 @@ final class SupplierOrderNotSentException extends \RuntimeException
     public static function noAddress(): self
     {
         return new self(self::NO_ADDRESS, 'The supplier has no address to send its orders to.');
+    }
+
+    public static function noShopAddress(): self
+    {
+        return new self(self::NO_SHOP_ADDRESS, 'The shop has no e-mail address to send the order from (store_email).');
     }
 
     public static function invalidAddress(string $address): self
