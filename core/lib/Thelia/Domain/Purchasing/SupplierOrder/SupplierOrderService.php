@@ -95,41 +95,94 @@ final readonly class SupplierOrderService
 
         return $this->write(function (ConnectionInterface $connection) use ($supplierOrderId, $saleElements, $quantity, $locale): array {
             $order = $this->lockOpenOrder($supplierOrderId, $connection);
-            $link = self::linkOf($order, (int) $saleElements->getId(), $connection);
-
-            $minimum = null !== $link?->getMinimumQuantity() ? (float) $link->getMinimumQuantity() : null;
-            $pack = null !== $link?->getPackQuantity() ? (float) $link->getPackQuantity() : null;
-
-            $line = SupplierOrderLineQuery::create()
-                ->filterBySupplierOrderId($order->getId())
-                ->filterByProductSaleElementsId($saleElements->getId())
-                ->findOne($connection);
-
-            if (null !== $line) {
-                // The same article scanned or searched again: more of it, by the same rule.
-                $added = $quantity ?? $pack ?? 1.0;
-                $line->setQuantity(self::orderedQuantity((float) $line->getQuantity() + $added, $minimum, $pack));
-            } else {
-                $supplier = $order->getSupplier();
-                $samePriceCurrency = null !== $supplier && (int) $supplier->getCurrencyId() === (int) $order->getCurrencyId();
-
-                $line = new SupplierOrderLine();
-                $line
-                    ->setSupplierOrderId((int) $order->getId())
-                    ->setProductSaleElementsId((int) $saleElements->getId())
-                    ->setProductSaleElementsRef((string) $saleElements->getRef())
-                    ->setSupplierRef($link?->getSupplierRef())
-                    ->setTitle(mb_substr(self::titleOf($saleElements, $locale, $connection), 0, 255))
-                    ->setUnitPrice($samePriceCurrency && null !== $link?->getPrice() ? self::decimal((string) $link->getPrice()) : null)
-                    ->setQuantity(self::orderedQuantity($quantity ?? $minimum ?? $pack ?? 1.0, $minimum, $pack))
-                    ->setPosition(self::nextPosition((int) $order->getId(), $connection));
-            }
-
-            $line->save($connection);
+            $line = self::putLine($order, $saleElements, $quantity, $locale, $connection);
             $this->markChangedAfterSending($order, $connection);
 
             return [$line, [(int) $saleElements->getId()], []];
         });
+    }
+
+    /**
+     * A draft and its lines written at once, for the customer order it is created for: what the
+     * draft orders is decided under the locks of the same transaction, never apart from it.
+     * Nothing is written when there is nothing to order.
+     *
+     * @param \Closure(ConnectionInterface): array<int, float> $quantitiesUnderLock what to order of each
+     *                                                                product sale element, decided once
+     *                                                                the transaction is open
+     * @param string|null                                      $alert               what the merchant must look at
+     */
+    public function createDraftWithLines(int $supplierId, ?int $sourceOrderId, \Closure $quantitiesUnderLock, string $locale, ?string $alert = null): ?SupplierOrder
+    {
+        $supplier = SupplierQuery::create()->findPk($supplierId) ?? throw SupplierOrderRefusedException::supplierNotFound($supplierId);
+
+        return $this->write(function (ConnectionInterface $connection) use ($supplier, $sourceOrderId, $quantitiesUnderLock, $locale, $alert): array {
+            $quantities = array_filter($quantitiesUnderLock($connection), static fn (float $quantity): bool => $quantity > 0);
+
+            if ([] === $quantities) {
+                return [null, [], []];
+            }
+
+            $saleElements = ProductSaleElementsQuery::create()->filterById(array_keys($quantities), Criteria::IN)->orderById()->find($connection);
+
+            $order = new SupplierOrder();
+            $order
+                ->setRef($this->refAllocator->allocate($connection))
+                ->setSupplierId((int) $supplier->getId())
+                ->setCurrencyId((int) $supplier->getCurrencyId())
+                ->setState(SupplierOrderState::Draft->value)
+                ->setOrderId($sourceOrderId)
+                ->setAlert($alert)
+                ->save($connection);
+
+            foreach ($saleElements as $each) {
+                self::assertQuantity($quantities[(int) $each->getId()]);
+                self::putLine($order, $each, $quantities[(int) $each->getId()], $locale, $connection);
+            }
+
+            return [$order, array_map(intval(...), array_keys($quantities)), [new SupplierOrderCreatedEvent($order)]];
+        });
+    }
+
+    /**
+     * The line of a sale element on an order, added or raised: the reference and the price of
+     * the supplier from its link, the quantity raised to its minimum, then rounded up to its pack.
+     */
+    private static function putLine(SupplierOrder $order, ProductSaleElements $saleElements, ?float $quantity, string $locale, ConnectionInterface $connection): SupplierOrderLine
+    {
+        $link = self::linkOf($order, (int) $saleElements->getId(), $connection);
+
+        $minimum = null !== $link?->getMinimumQuantity() ? (float) $link->getMinimumQuantity() : null;
+        $pack = null !== $link?->getPackQuantity() ? (float) $link->getPackQuantity() : null;
+
+        $line = SupplierOrderLineQuery::create()
+            ->filterBySupplierOrderId($order->getId())
+            ->filterByProductSaleElementsId($saleElements->getId())
+            ->findOne($connection);
+
+        if (null !== $line) {
+            // The same article scanned or searched again: more of it, by the same rule.
+            $added = $quantity ?? $pack ?? 1.0;
+            $line->setQuantity(self::orderedQuantity((float) $line->getQuantity() + $added, $minimum, $pack));
+        } else {
+            $supplier = $order->getSupplier();
+            $samePriceCurrency = null !== $supplier && (int) $supplier->getCurrencyId() === (int) $order->getCurrencyId();
+
+            $line = new SupplierOrderLine();
+            $line
+                ->setSupplierOrderId((int) $order->getId())
+                ->setProductSaleElementsId((int) $saleElements->getId())
+                ->setProductSaleElementsRef((string) $saleElements->getRef())
+                ->setSupplierRef($link?->getSupplierRef())
+                ->setTitle(mb_substr(self::titleOf($saleElements, $locale, $connection), 0, 255))
+                ->setUnitPrice($samePriceCurrency && null !== $link?->getPrice() ? self::decimal((string) $link->getPrice()) : null)
+                ->setQuantity(self::orderedQuantity($quantity ?? $minimum ?? $pack ?? 1.0, $minimum, $pack))
+                ->setPosition(self::nextPosition((int) $order->getId(), $connection));
+        }
+
+        $line->save($connection);
+
+        return $line;
     }
 
     /**
