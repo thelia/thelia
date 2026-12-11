@@ -72,9 +72,20 @@ final class ProductStockSettingsApiTest extends ApiTestCase
         self::assertStringContainsString('outOfStockPolicy', (string) $refused->getContent());
         self::assertSame(0, ProductSaleElementsQuery::create()->findPk($combination->getId())->getOutOfStockPolicy());
 
-        $supplier = (new Supplier())->setName('Ordered at each sale')->setCurrencyId(Currency::getDefaultCurrency()->getId());
+        // A supplier set aside, or inactive, is nobody to order from.
+        $supplier = (new Supplier())->setName('Ordered at each sale')->setCurrencyId(Currency::getDefaultCurrency()->getId())->setActive(0);
         $supplier->save();
-        (new ProductSaleElementsSupplier())->setSupplierId($supplier->getId())->setProductSaleElementsId($combination->getId())->setIsMain(1)->save();
+        $link = (new ProductSaleElementsSupplier())->setSupplierId($supplier->getId())->setProductSaleElementsId($combination->getId())->setIsMain(1)->setDoNotReorder(1);
+        $link->save();
+
+        $refused = $this->jsonRequest('PATCH', '/api/admin/product_sale_elements/'.$combination->getId(), ['outOfStockPolicy' => 3], $token, 'merge-patch+json');
+        self::assertSame(422, $refused->getStatusCode(), (string) $refused->getContent());
+
+        $link->setDoNotReorder(0)->save();
+        $refused = $this->jsonRequest('PATCH', '/api/admin/product_sale_elements/'.$combination->getId(), ['outOfStockPolicy' => 3], $token, 'merge-patch+json');
+        self::assertSame(422, $refused->getStatusCode(), 'An inactive supplier is nobody to order from either.');
+
+        $supplier->setActive(1)->save();
 
         $accepted = $this->jsonRequest('PATCH', '/api/admin/product_sale_elements/'.$combination->getId(), ['outOfStockPolicy' => 3], $token, 'merge-patch+json');
 

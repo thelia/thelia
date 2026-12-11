@@ -560,6 +560,25 @@ final class ProductSaleElementActionTest extends ActionIntegrationTestCase
         self::assertSame(OutOfStockPolicy::Unlimited->value, ProductSaleElementsQuery::create()->findPk($pse->getId())->getOutOfStockPolicy());
     }
 
+    public function testOrderingFromTheSupplierIsRefusedWhenNoLinkedSupplierIsStillOrderedFrom(): void
+    {
+        [$product, $pse, $currency] = $this->productWithASaleElement();
+        $inactive = (new Supplier())->setName('Inactive')->setCurrencyId(Currency::getDefaultCurrency()->getId())->setActive(0);
+        $inactive->save();
+        $setAside = (new Supplier())->setName('Set aside')->setCurrencyId(Currency::getDefaultCurrency()->getId());
+        $setAside->save();
+        (new ProductSaleElementsSupplier())->setSupplierId($inactive->getId())->setProductSaleElementsId($pse->getId())->setIsMain(1)->save();
+        (new ProductSaleElementsSupplier())->setSupplierId($setAside->getId())->setProductSaleElementsId($pse->getId())->setDoNotReorder(1)->save();
+
+        try {
+            $this->dispatch($this->updateEventOf($product, $pse, $currency)->setOutOfStockPolicy(OutOfStockPolicy::OrderFromSupplier->value), TheliaEvents::PRODUCT_UPDATE_PRODUCT_SALE_ELEMENT);
+            self::fail('An inactive supplier and one no longer ordered from are nobody to order from.');
+        } catch (NoSupplierToOrderFromException) {
+        }
+
+        self::assertNotSame(OutOfStockPolicy::OrderFromSupplier->value, ProductSaleElementsQuery::create()->findPk($pse->getId())->getOutOfStockPolicy());
+    }
+
     public function testOrderingFromTheSupplierIsRefusedOnASaleElementBeingCreated(): void
     {
         $currency = $this->factory->currency();
