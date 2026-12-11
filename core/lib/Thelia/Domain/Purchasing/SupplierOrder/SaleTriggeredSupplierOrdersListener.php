@@ -39,11 +39,10 @@ use Thelia\Model\OrderStatusQuery;
  * module, back office, API, command), and gives them up when it is cancelled or refunded.
  *
  * Handled after the change of status and the actions of its status (priority 0, after
- * Action\Order::updateStatus at 128 and the status actions at 5): whoever took the stock, at the
- * creation or at the payment, recorded what the order found (SaleStockLevels). A paid order is
- * handled at once when no transaction of a caller is open, otherwise once it is over (the same
- * ends as StockLevelAnnouncer), and only if the order is still paid then: an e-mail never leaves
- * for a payment that was rolled back.
+ * Action\Order::updateStatus at 128 and the status actions at 5): the stock is taken by then,
+ * whoever takes it. A paid order is handled at once when no transaction of a caller is open,
+ * otherwise once it is over (the same ends as StockLevelAnnouncer), and only if the order is
+ * still paid then: an e-mail never leaves for a payment that was rolled back.
  */
 final class SaleTriggeredSupplierOrdersListener implements EventSubscriberInterface, ResetInterface
 {

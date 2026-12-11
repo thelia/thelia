@@ -17,21 +17,17 @@ namespace Thelia\Domain\Purchasing\SupplierOrder;
 use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Propel;
-use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Domain\Catalog\Quantity\QuantityScale;
 use Thelia\Domain\Catalog\Stock\OutOfStockPolicy;
 use Thelia\Domain\Purchasing\Enum\SupplierOrderAlert;
 use Thelia\Domain\Purchasing\Enum\SupplierOrderState;
 use Thelia\Domain\Purchasing\Enum\SupplierSendingMode;
 use Thelia\Domain\Purchasing\Supplier\OrderingSupplierResolver;
-use Thelia\Domain\SaleUnit\Stock\SaleUnitStockResolver;
 use Thelia\Log\Tlog;
 use Thelia\Model\Lang;
 use Thelia\Model\Map\OrderProductTableMap;
-use Thelia\Model\Map\SupplierOrderTableMap;
 use Thelia\Model\Order;
 use Thelia\Model\OrderProduct;
-use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Model\ProductSaleElementsSupplierQuery;
 use Thelia\Model\Supplier;
 use Thelia\Model\SupplierOrder;
@@ -40,15 +36,15 @@ use Thelia\Model\SupplierQuery;
 
 /**
  * The supplier orders a paid customer order calls for: for every combination sold in the mode
- * "order from the supplier" (lines of products and components of packs), what brings its stock
- * and what the open supplier orders still expect of it back to zero, then raised to the minimum
- * of the supplier and rounded up to its pack. One order per supplier, linked to the customer order.
+ * "order from the supplier" (lines of products and components of packs), what brings its national
+ * stock and what the open supplier orders still expect of it (drafts included) back to zero, then
+ * raised to the minimum of the supplier and rounded up to its pack. One order per supplier, linked
+ * to the customer order.
  *
- * The stock is the one the order found when it took its units, read under the lock of the stock
- * row (SaleStockLevels); what is expected is read under the lock of the same rows, in the
- * transaction that writes the draft and its lines: two orders paid at the same time never count
- * the same units, nor what the other ordered. A customer order gets one order per supplier that
- * is not cancelled, checked under the lock of the customer order.
+ * The stock and what is expected are read under the lock of the stock rows, in the transaction
+ * that writes the draft and its lines: two orders paid at the same time never count the same
+ * units, nor what the other ordered. The rule makes a second run harmless: a shortfall already
+ * covered by what is expected orders nothing more.
  *
  * Nothing here ever stops the customer order: an e-mail that fails leaves the draft with an alert.
  */
@@ -59,9 +55,6 @@ final readonly class SaleTriggeredSupplierOrders
         private SupplierOrderSender $sender,
         private OrderingSupplierResolver $resolver,
         private ExpectedQuantityReader $expected,
-        private SaleStockLevels $stockLevels,
-        private SaleUnitStockResolver $saleUnitStockResolver,
-        private EventDispatcherInterface $dispatcher,
     ) {
     }
 
@@ -95,22 +88,21 @@ final readonly class SaleTriggeredSupplierOrders
     }
 
     /**
-     * What to order so that the stock left by the sale and what is still expected come back to
-     * zero: -3 left and 1 expected call for 2; a stock or an expected quantity that covers the
-     * sale calls for nothing.
+     * What to order so that the stock and what is still expected come back to zero: -3 in stock
+     * and 1 expected call for 2; a stock or an expected quantity that covers the shortfall calls
+     * for nothing.
      *
-     * @param float $stockLeft the stock after the sale took its units, below zero when it was short
+     * @param float $stock the national stock now, below zero when the sales took more than it had
      */
-    public static function quantityToOrder(float $stockLeft, float $expected): float
+    public static function quantityToOrder(float $stock, float $expected): float
     {
-        return max(0.0, round(-($stockLeft + $expected), QuantityScale::MAXIMUM_DECIMALS));
+        return max(0.0, round(-($stock + $expected), QuantityScale::MAXIMUM_DECIMALS));
     }
 
     /**
      * Creates the supplier orders a paid customer order calls for, as drafts, and gives back those
-     * created now; a supplier that already has an order for this customer order which is not
-     * cancelled gets nothing more. A combination with no supplier still ordered from is ordered
-     * from its main supplier, else its first one, the draft flagged for the merchant.
+     * created now. A combination with no supplier still ordered from is ordered from its main
+     * supplier, else its first one, the draft flagged for the merchant.
      *
      * @return list<SupplierOrder>
      */
@@ -132,7 +124,7 @@ final readonly class SaleTriggeredSupplierOrders
                 $supplierOrder = $this->service->createDraftWithLines(
                     $supplierId,
                     $orderId,
-                    fn (ConnectionInterface $connection): array => $this->quantitiesUnderLock($order, $supplierId, array_intersect_key($sold, array_flip($saleElementsIds)), $connection),
+                    fn (ConnectionInterface $connection): array => $this->quantitiesUnderLock($orderId, $saleElementsIds, $connection),
                     $locale,
                     isset($flagged[$supplierId]) ? SupplierOrderAlert::SupplierInactive->value : null,
                 );
@@ -147,8 +139,6 @@ final readonly class SaleTriggeredSupplierOrders
                 $created[] = $supplierOrder;
             }
         }
-
-        $this->stockLevels->forget($orderId, Propel::getWriteConnection(SupplierOrderTableMap::DATABASE_NAME));
 
         return $created;
     }
@@ -231,88 +221,29 @@ final readonly class SaleTriggeredSupplierOrders
      * What one supplier is asked for, decided in the transaction that writes the draft: the
      * customer order and the stock rows locked, in the ascending id the payments lock them in.
      *
-     * @param array<int, float> $sold by product sale element id
+     * @param list<int> $saleElementsIds
      *
      * @return array<int, float> what to order, by product sale element id
      */
-    private function quantitiesUnderLock(Order $order, int $supplierId, array $sold, ConnectionInterface $connection): array
+    private function quantitiesUnderLock(int $orderId, array $saleElementsIds, ConnectionInterface $connection): array
     {
-        $orderId = (int) $order->getId();
-        $ids = array_keys($sold);
+        $ids = array_map(intval(...), $saleElementsIds);
         sort($ids);
 
         $lockOrder = $connection->prepare('SELECT `id` FROM `order` WHERE `id` = :id FOR UPDATE');
         $lockOrder->bindValue(':id', $orderId, \PDO::PARAM_INT);
         $lockOrder->execute();
-        $connection->prepare('SELECT `id` FROM `product_sale_elements` WHERE `id` IN ('.implode(',', array_map(intval(...), $ids)).') ORDER BY `id` FOR UPDATE')->execute();
 
-        $alreadyOrdered = SupplierOrderQuery::create()
-            ->filterByOrderId($orderId)
-            ->filterBySupplierId($supplierId)
-            ->filterByState(SupplierOrderState::Cancelled->value, Criteria::NOT_EQUAL)
-            ->exists($connection);
-
-        if ($alreadyOrdered) {
-            return [];
-        }
-
-        $left = $this->stockLeftBySale($order, $sold, $connection);
+        $lockStock = $connection->prepare('SELECT `id`, `quantity` FROM `product_sale_elements` WHERE `id` IN ('.implode(',', $ids).') ORDER BY `id` FOR UPDATE');
+        $lockStock->execute();
         $expected = $this->expected->forSaleElements($ids, $connection);
         $quantities = [];
 
-        foreach ($sold as $id => $quantity) {
-            $quantities[$id] = self::quantityToOrder($left[$id], $expected[$id]->total);
+        foreach ($lockStock->fetchAll(\PDO::FETCH_NUM) as [$id, $stock]) {
+            $quantities[(int) $id] = self::quantityToOrder((float) $stock, $expected[(int) $id]->total);
         }
 
         return $quantities;
-    }
-
-    /**
-     * The stock each combination was left with by the sale: what the order found when it took its
-     * units, less what it sold. An order whose takes were not recorded (placed before, or by a
-     * module that takes the stock its own way) is read from the stock now, under the lock: the
-     * stock of its sale unit when the unit keeps one, the units already gone when the order took
-     * them at its creation.
-     *
-     * @param array<int, float> $sold
-     *
-     * @return array<int, float>
-     */
-    private function stockLeftBySale(Order $order, array $sold, ConnectionInterface $connection): array
-    {
-        $found = $this->stockLevels->foundBy((int) $order->getId(), $connection);
-        $left = [];
-        $takenAtCreation = null;
-
-        foreach ($sold as $id => $quantity) {
-            if (isset($found[$id])) {
-                $left[$id] = $found[$id] - $quantity;
-
-                continue;
-            }
-
-            $takenAtCreation ??= $this->tookItsStockAtCreation($order);
-            $now = $this->stockNow($order, $id, $connection);
-            $left[$id] = $takenAtCreation ? $now : $now - $quantity;
-        }
-
-        return $left;
-    }
-
-    private function stockNow(Order $order, int $productSaleElementsId, ConnectionInterface $connection): float
-    {
-        $national = ProductSaleElementsQuery::create()->filterById($productSaleElementsId)->select(['Quantity'])->findOne($connection);
-
-        return $this->saleUnitStockResolver->availableQuantity($order->getSaleUnitId(), $productSaleElementsId, (float) $national);
-    }
-
-    private function tookItsStockAtCreation(Order $order): bool
-    {
-        try {
-            return $order->isStockManagedOnOrderCreation($this->dispatcher);
-        } catch (\Throwable) {
-            return true;
-        }
     }
 
     /**
