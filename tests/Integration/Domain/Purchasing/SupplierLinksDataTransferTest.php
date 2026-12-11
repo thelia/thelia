@@ -54,8 +54,8 @@ final class SupplierLinksDataTransferTest extends IntegrationTestCase
         }
 
         self::assertSame($before, $this->linkValues($supplier));
-        self::assertSame(3, $import->getImportedRows());
-        self::assertCount(3, $import->changedSaleElementsIds());
+        self::assertSame(0, $import->getImportedRows(), 'Rows that change nothing are not counted.');
+        self::assertSame([], $import->changedSaleElementsIds());
         self::assertCount(3, $sizes);
     }
 
@@ -77,6 +77,8 @@ final class SupplierLinksDataTransferTest extends IntegrationTestCase
         $expected[$sizes[0]->getRef()]['price'] = '5.100000';
         $expected[$sizes[2]->getRef()]['price'] = '6.200000';
         self::assertSame($expected, $after);
+        self::assertSame(2, $import->getImportedRows(), 'Only the two rows that changed are counted.');
+        self::assertCount(2, $import->changedSaleElementsIds());
     }
 
     public function testAnUnknownReferenceIsRefusedWithItsReasonAndTheOtherRowsGoThrough(): void
