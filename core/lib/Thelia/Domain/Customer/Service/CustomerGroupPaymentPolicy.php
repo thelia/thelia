@@ -16,6 +16,7 @@ namespace Thelia\Domain\Customer\Service;
 
 use Symfony\Contracts\Service\ResetInterface;
 use Thelia\Domain\Checkout\Exception\InvalidPaymentException;
+use Thelia\Domain\Sales\Impersonation\ImpersonationPaymentGate;
 use Thelia\Model\Cart;
 use Thelia\Model\Customer;
 use Thelia\Model\CustomerGroupQuery;
@@ -48,11 +49,18 @@ final class CustomerGroupPaymentPolicy implements ResetInterface
 
     public function __construct(
         private readonly CustomerGroupResolver $customerGroupResolver,
+        private readonly ?ImpersonationPaymentGate $impersonationPaymentGate = null,
     ) {
     }
 
     public function isAllowed(int $moduleId, ?Customer $customer): bool
     {
+        // An administrator acting on behalf of the customer pays with what the shop lets them,
+        // whatever the group allows: checked here, the one judge every payment path asks.
+        if (null !== $this->impersonationPaymentGate && !$this->impersonationPaymentGate->allows($moduleId)) {
+            return false;
+        }
+
         $moduleIdsByGroup = $this->moduleIdsByGroup ??= $this->load();
 
         // Settled before the customer is read: a shop where no group is restricted never asks
