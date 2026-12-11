@@ -125,6 +125,20 @@ final class SupplierOrderServiceTest extends IntegrationTestCase
         self::assertSame(12.0, $this->freshLine($line)->getQuantity());
     }
 
+    public function testAChangedQuantityIsRaisedToTheMinimumThenRoundedUpToThePackAsWhenAdded(): void
+    {
+        [$saleElements] = $this->saleElements($this->factory);
+        $supplier = $this->supplier();
+        $link = $this->link($supplier, $saleElements, ['price' => '4.5']);
+        $link->setMinimumQuantity(10.0)->setPackQuantity(6.0)->save($this->getPropelConnection());
+        $order = $this->service->createDraft($supplier->getId());
+        $line = $this->service->addLine($order->getId(), $saleElements->getId(), null, 'en_US');
+
+        self::assertSame(18.0, $this->service->updateLine($line->getId(), 13.0, null)->getQuantity(), '13 on packs of 6 becomes 18');
+        self::assertSame(12.0, $this->service->updateLine($line->getId(), 2.0, null)->getQuantity(), 'under the minimum of 10: 10, then 12');
+        self::assertSame(12.0, (float) $this->freshLine($line)->getQuantity());
+    }
+
     public function testTheQuantityIsRaisedToTheMinimumBeforeThePack(): void
     {
         self::assertSame(12.0, SupplierOrderService::orderedQuantity(2.0, 10.0, 6.0));
