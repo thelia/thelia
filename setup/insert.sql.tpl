@@ -2310,7 +2310,10 @@ INSERT INTO resource (`id`, `code`, `created_at`, `updated_at`) VALUES
 (73, 'admin.order.payment-refund', NOW(), NOW()),
 (74, 'admin.customer.credit', NOW(), NOW()),
 (75, 'admin.search.log', NOW(), NOW()),
-(76, 'admin.quote', NOW(), NOW())
+(76, 'admin.quote', NOW(), NOW()),
+(77, 'admin.supplier', NOW(), NOW()),
+(78, 'admin.supplier-order', NOW(), NOW()),
+(79, 'admin.purchase-price', NOW(), NOW())
 ;
 
 INSERT INTO `message` (`id`, `name`, `secured`, `text_layout_file_name`, `text_template_file_name`, `html_layout_file_name`, `html_template_file_name`, `created_at`, `updated_at`) VALUES
@@ -4225,7 +4228,10 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (73, '{{ locale }}', {{ intl('Order payment refund', locale) }}, NULL, NULL, NULL),
     (74, '{{ locale }}', {{ intl('Customer credit', locale) }}, NULL, NULL, NULL),
     (75, '{{ locale }}', {{ intl('Search log', locale) }}, NULL, NULL, NULL),
-    (76, '{{ locale }}', {{ intl('Quotes', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
+    (76, '{{ locale }}', {{ intl('Quotes', locale) }}, NULL, NULL, NULL),
+    (77, '{{ locale }}', {{ intl('Suppliers', locale) }}, NULL, NULL, NULL),
+    (78, '{{ locale }}', {{ intl('Supplier orders', locale) }}, NULL, NULL, NULL),
+    (79, '{{ locale }}', {{ intl('Purchase prices and margins', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
 
 {% endfor %}
 ;

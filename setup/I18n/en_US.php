@@ -1797,4 +1797,7 @@ return [
     '{% if status == "accepted" %}Your order on {{ config("store_name") }} is approved{% elseif status == "rejected" %}Your order on {{ config("store_name") }} is declined{% else %}Your order approval request on {{ config("store_name") }} is closed{% endif %}' => '{% if status == "accepted" %}Your order on {{ config("store_name") }} is approved{% elseif status == "rejected" %}Your order on {{ config("store_name") }} is declined{% else %}Your order approval request on {{ config("store_name") }} is closed{% endif %}',
     'Reminder sent to the approvers of a company before an order approval request expires' => 'Reminder sent to the approvers of a company before an order approval request expires',
     'An order approval request expires soon on {{ config("store_name") }}' => 'An order approval request expires soon on {{ config("store_name") }}',
+    'Suppliers' => 'Suppliers',
+    'Supplier orders' => 'Supplier orders',
+    'Purchase prices and margins' => 'Purchase prices and margins',
 ];

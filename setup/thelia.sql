@@ -6972,6 +6972,134 @@ CREATE TABLE `sale_unit_product_sale_elements`
 ) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
 
 -- ---------------------------------------------------------------------
+-- supplier
+-- ---------------------------------------------------------------------
+
+DROP TABLE IF EXISTS `supplier`;
+
+CREATE TABLE `supplier`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `name` VARCHAR(255) NOT NULL,
+    `active` TINYINT DEFAULT 1 NOT NULL COMMENT 'an inactive supplier (0) keeps its links and its orders but is offered nowhere',
+    `order_email` VARCHAR(255) COMMENT 'the address purchase orders are sent to',
+    `address1` VARCHAR(255),
+    `address2` VARCHAR(255),
+    `zipcode` VARCHAR(20),
+    `city` VARCHAR(255),
+    `country_id` INTEGER,
+    `phone` VARCHAR(20),
+    `currency_id` INTEGER NOT NULL COMMENT 'the currency the prices of the supplier are in, the default currency of the shop when created',
+    `lead_time_days` INTEGER COMMENT 'calendar days from sending an order to its delivery, closures not counted; NULL: unknown',
+    `minimum_order_amount` DECIMAL(16,6) COMMENT 'minimum amount of an order excluding taxes, in the currency of the supplier; NULL: none',
+    `free_shipping_amount` DECIMAL(16,6) COMMENT 'amount excluding taxes from which delivery is free, in the currency of the supplier; NULL: none',
+    `payment_terms` VARCHAR(255),
+    `note` TEXT COMMENT 'a note for the shop administrators, never sent to the supplier',
+    `sending_mode` VARCHAR(16) DEFAULT 'manual' NOT NULL COMMENT 'orders created at a sale: manual (left as drafts) or automatic (sent at once)',
+    `created_at` TIMESTAMP NULL,
+    `updated_at` TIMESTAMP NULL,
+    PRIMARY KEY (`id`),
+    INDEX `idx_supplier_country_id` (`country_id`),
+    INDEX `idx_supplier_currency_id` (`currency_id`),
+    CONSTRAINT `fk_supplier_country_id`
+        FOREIGN KEY (`country_id`)
+        REFERENCES `country` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE SET NULL,
+    CONSTRAINT `fk_supplier_currency_id`
+        FOREIGN KEY (`currency_id`)
+        REFERENCES `currency` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE RESTRICT
+) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
+
+-- ---------------------------------------------------------------------
+-- supplier_contact
+-- ---------------------------------------------------------------------
+
+DROP TABLE IF EXISTS `supplier_contact`;
+
+CREATE TABLE `supplier_contact`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `supplier_id` INTEGER NOT NULL,
+    `name` VARCHAR(255) NOT NULL,
+    `role` VARCHAR(255),
+    `email` VARCHAR(255),
+    `phone` VARCHAR(20),
+    `position` INTEGER DEFAULT 0 NOT NULL,
+    `created_at` TIMESTAMP NULL,
+    `updated_at` TIMESTAMP NULL,
+    PRIMARY KEY (`id`),
+    INDEX `idx_supplier_contact_supplier_id` (`supplier_id`),
+    CONSTRAINT `fk_supplier_contact_supplier_id`
+        FOREIGN KEY (`supplier_id`)
+        REFERENCES `supplier` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE
+) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
+
+-- ---------------------------------------------------------------------
+-- supplier_closure
+-- ---------------------------------------------------------------------
+
+DROP TABLE IF EXISTS `supplier_closure`;
+
+CREATE TABLE `supplier_closure`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `supplier_id` INTEGER NOT NULL,
+    `starts_on` DATE NOT NULL COMMENT 'first day of the closure',
+    `ends_on` DATE NOT NULL COMMENT 'last day of the closure, included',
+    `label` VARCHAR(255),
+    `created_at` TIMESTAMP NULL,
+    `updated_at` TIMESTAMP NULL,
+    PRIMARY KEY (`id`),
+    INDEX `idx_supplier_closure_supplier_id_ends_on` (`supplier_id`, `ends_on`),
+    CONSTRAINT `fk_supplier_closure_supplier_id`
+        FOREIGN KEY (`supplier_id`)
+        REFERENCES `supplier` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE
+) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
+
+-- ---------------------------------------------------------------------
+-- product_sale_elements_supplier
+-- ---------------------------------------------------------------------
+
+DROP TABLE IF EXISTS `product_sale_elements_supplier`;
+
+CREATE TABLE `product_sale_elements_supplier`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `product_sale_elements_id` INTEGER NOT NULL,
+    `supplier_id` INTEGER NOT NULL,
+    `supplier_ref` VARCHAR(255) COMMENT 'the reference of the combination at the supplier',
+    `price` DECIMAL(16,6) COMMENT 'unit price excluding taxes, in the currency of the supplier; NULL: not entered',
+    `pack_quantity` DOUBLE COMMENT 'the supplier sells by this many units (6, 12); NULL: by the unit',
+    `minimum_quantity` DOUBLE COMMENT 'the smallest quantity the supplier takes; NULL: none',
+    `lead_time_days` INTEGER COMMENT 'own lead time in days, before the one of the supplier; NULL: the supplier one',
+    `is_main` TINYINT DEFAULT 0 NOT NULL COMMENT '1 for the main supplier of the combination, one at most, kept by the service',
+    `do_not_reorder` TINYINT DEFAULT 0 NOT NULL COMMENT '1: never ordered from this supplier any more',
+    `position` INTEGER DEFAULT 0 NOT NULL COMMENT 'order of the links, the next one replaces an unavailable main supplier',
+    `created_at` TIMESTAMP NULL,
+    `updated_at` TIMESTAMP NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE INDEX `uk_pse_supplier_pse_id_supplier_id` (`product_sale_elements_id`, `supplier_id`),
+    INDEX `idx_pse_supplier_supplier_id` (`supplier_id`),
+    CONSTRAINT `fk_pse_supplier_product_sale_elements_id`
+        FOREIGN KEY (`product_sale_elements_id`)
+        REFERENCES `product_sale_elements` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_pse_supplier_supplier_id`
+        FOREIGN KEY (`supplier_id`)
+        REFERENCES `supplier` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE
+) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
+
+-- ---------------------------------------------------------------------
 -- admin_sale_unit
 -- ---------------------------------------------------------------------
 

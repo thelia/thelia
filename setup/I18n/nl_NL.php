@@ -511,4 +511,7 @@ return [
     '{% if status == "accepted" %}Your order on {{ config("store_name") }} is approved{% elseif status == "rejected" %}Your order on {{ config("store_name") }} is declined{% else %}Your order approval request on {{ config("store_name") }} is closed{% endif %}' => '{% if status == "accepted" %}Uw bestelling bij {{ config("store_name") }} is goedgekeurd{% elseif status == "rejected" %}Uw bestelling bij {{ config("store_name") }} is afgewezen{% else %}Uw verzoek om goedkeuring bij {{ config("store_name") }} is gesloten{% endif %}',
     'Reminder sent to the approvers of a company before an order approval request expires' => 'Herinnering aan de goedkeurders van een bedrijf voordat een verzoek om goedkeuring van een bestelling verloopt',
     'An order approval request expires soon on {{ config("store_name") }}' => 'Een verzoek om goedkeuring van een bestelling bij {{ config("store_name") }} verloopt binnenkort',
+    'Suppliers' => 'Leveranciers',
+    'Supplier orders' => 'Leveranciersbestellingen',
+    'Purchase prices and margins' => 'Inkoopprijzen en marges',
 ];
