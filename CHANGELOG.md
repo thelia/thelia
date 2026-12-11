@@ -36,6 +36,10 @@ Not released yet.
 - The `automatic` sending mode is refused for a supplier without order e-mail. A supplier in this mode receives the order at once, after the transaction of the payment (inside the transaction of a caller, once it is over, and never when the order is no longer paid then). An e-mail that fails leaves the draft with `alert = send_failed`; a supplier inactive or no longer ordered from since the mode was chosen receives nothing, the draft made out to the main supplier (else the first one) flagged `supplier_inactive`. Neither ever stops the customer order.
 - A cancelled or refunded customer order cancels its supplier orders still drafts and flags those already sent (`alert = source_order_cancelled`), for the shop to tell the supplier. A supplier order sent, cancelled or closed loses the alerts it settles.
 - `/api/admin/supplier_orders` is filtered by `orderId` and `alert`.
+## Margins
+
+- `order_product.unit_cost` freezes the cost of each product and bundle line when the order is placed (the purchase price of the combination, else the price of its main supplier converted to the default currency; the sum of the costs of the components for a bundle). An order placed before keeps an unknown cost (NULL), never zero. `MarginCalculator` computes the margin of an order and the margin report of a period by product, category or supplier (paid orders only, a settled and resellable return that is not an exchange puts its article back out of the cost), and the cost and margin only show to the administrators who hold `admin.purchase-price`.
+- `OrderProductFactory` is not final: `createOrderProduct()` and `createBundleLine()` take the optional parameters `knownCosts` (and `componentQuantities` for a bundle line), and `costsOf()` is new. A subclass that redefines these methods must add the parameters to its signatures.
 
 ## Customer cohorts, lifetime value and segments
 
