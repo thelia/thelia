@@ -1,3 +1,4 @@
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../fixtures/customer';
 import { auditedPaths, auditPage, expectContentFitsViewport, gotoAuditedPath, tabTo } from '../helpers/a11y';
 import { addCurrentProductToCart, gotoCart, gotoProduct } from '../helpers/cart';
@@ -117,5 +118,54 @@ test.describe('Accessibility (RGAA / WCAG 2.1 AA)', () => {
 
     await page.keyboard.press('Enter');
     await expect(page.locator('#main-content')).toBeFocused();
+  });
+
+  // RGAA 11.10 and 11.11: a refused form says what is wrong where the visitor is, and ties each
+  // message to its field. The browser's own validation is switched off so that the server answers.
+  test.describe('a refused form moves the focus to its errors', () => {
+    const submitContact = async (page: Page, values: Record<string, string>): Promise<void> => {
+      await page.goto('/contact');
+      const form = page.locator('main form:has(#thelia_contact_email)');
+      await form.evaluate((element: HTMLFormElement) => {
+        element.noValidate = true;
+      });
+      for (const [field, value] of Object.entries(values)) {
+        await form.locator(`#thelia_contact_${field}`).fill(value);
+      }
+      await form.locator('button[type="submit"]').click();
+      await page.waitForURL('**/contact');
+    };
+
+    const expectDescribedByItsMessage = async (field: Locator): Promise<void> => {
+      await expect(field).toHaveAttribute('aria-invalid', 'true');
+      const ids = ((await field.getAttribute('aria-describedby')) ?? '').split(/\s+/).filter(Boolean);
+      expect(ids, 'the field points at its message').not.toHaveLength(0);
+      for (const id of ids) {
+        await expect(field.page().locator(`[id="${id}"]`)).not.toBeEmpty();
+      }
+    };
+
+    test('several errors: the focus lands on the summary, which links to each field', async ({ page }) => {
+      await submitContact(page, {});
+
+      const summary = page.locator('.FormErrors-summary');
+      await expect(summary).toBeFocused();
+
+      const invalidFields = page.locator('main form [aria-invalid="true"]');
+      expect(await invalidFields.count()).toBeGreaterThan(1);
+      for (const field of await invalidFields.all()) {
+        await expect(summary.locator(`a[href="#${await field.getAttribute('id')}"]`)).toHaveCount(1);
+        await expectDescribedByItsMessage(field);
+      }
+    });
+
+    test('a single error: the focus lands on the field', async ({ page }) => {
+      await submitContact(page, { name: 'Ada Lovelace', subject: 'Order', message: 'Where is my order?' });
+
+      const email = page.locator('#thelia_contact_email');
+      await expect(email).toBeFocused();
+      await expectDescribedByItsMessage(email);
+      await expect(page.locator('.FormErrors-summary')).toHaveCount(0);
+    });
   });
 });
