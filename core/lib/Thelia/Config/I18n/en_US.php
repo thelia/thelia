@@ -926,6 +926,8 @@ return [
     'in the menu folders' => 'in the menu folders',
     'in the menu modules' => 'in the menu modules',
     'in the menu orders' => 'in the menu orders',
+    'in the menu prices and promotions' => 'in the menu prices and promotions',
+    'in the menu reports' => 'in the menu reports',
     'in the menu tools' => 'in the menu tools',
     'in top menu items' => 'in top menu items',
     'inside top bar' => 'inside top bar',

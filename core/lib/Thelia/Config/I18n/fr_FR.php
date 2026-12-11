@@ -929,6 +929,8 @@ return [
     'in the menu folders' => 'dans le menu dossiers',
     'in the menu modules' => 'dans le menu modules',
     'in the menu orders' => 'dans le menu commandes',
+    'in the menu prices and promotions' => 'dans le menu prix et promotions',
+    'in the menu reports' => 'dans le menu rapports',
     'in the menu tools' => 'dans le menu outils',
     'in top menu items' => 'éléments du menu haut',
     'inside top bar' => 'dans la barre de titre',
