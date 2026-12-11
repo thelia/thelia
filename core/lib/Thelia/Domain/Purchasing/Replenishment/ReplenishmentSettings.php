@@ -19,8 +19,8 @@ use Thelia\Model\ConfigQuery;
 
 /**
  * The two durations of the replenishment: the past days the sales forecast averages, and the days
- * of sales an order covers once delivered. A stored value that is not a whole number of days above
- * zero reads as the default; writing one is refused.
+ * of sales an order covers once delivered, each from 1 to MAXIMUM_DAYS days. A stored value
+ * outside of them, or not a whole number, reads as the default; writing one is refused.
  */
 final readonly class ReplenishmentSettings
 {
@@ -29,6 +29,9 @@ final readonly class ReplenishmentSettings
 
     public const int DEFAULT_FORECAST_DAYS = 90;
     public const int DEFAULT_COVERAGE_DAYS = 30;
+
+    /** Ten years: past it, a forecast or a coverage means nothing and only slows the screen down. */
+    public const int MAXIMUM_DAYS = 3650;
 
     public function forecastDays(): int
     {
@@ -41,7 +44,7 @@ final readonly class ReplenishmentSettings
     }
 
     /**
-     * @throws InvalidReplenishmentSettingException a duration of zero days or less; nothing is written then
+     * @throws InvalidReplenishmentSettingException a duration under 1 or over MAXIMUM_DAYS days; nothing is written then
      */
     public function save(int $forecastDays, int $coverageDays): void
     {
@@ -56,7 +59,7 @@ final readonly class ReplenishmentSettings
     {
         $stored = ConfigQuery::read($name, (string) $default);
 
-        if (!\is_string($stored) || !ctype_digit($stored) || (int) $stored < 1) {
+        if (!\is_string($stored) || !ctype_digit($stored) || (int) $stored < 1 || (int) $stored > self::MAXIMUM_DAYS) {
             return $default;
         }
 
@@ -65,8 +68,8 @@ final readonly class ReplenishmentSettings
 
     private static function assertDuration(string $name, int $days): void
     {
-        if ($days < 1) {
-            throw new InvalidReplenishmentSettingException(\sprintf('The setting %s takes a number of days above zero, %d given.', $name, $days), $name);
+        if ($days < 1 || $days > self::MAXIMUM_DAYS) {
+            throw new InvalidReplenishmentSettingException(\sprintf('The setting %s takes a number of days from 1 to %d, %d given.', $name, self::MAXIMUM_DAYS, $days), $name);
         }
     }
 }
