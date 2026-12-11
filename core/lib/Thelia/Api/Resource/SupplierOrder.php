@@ -197,7 +197,7 @@ use Thelia\Model\SupplierOrderLineQuery;
     normalizationContext: ['groups' => [self::GROUP_ADMIN_READ]],
     denormalizationContext: ['groups' => [self::GROUP_ADMIN_WRITE]],
 )]
-#[ApiFilter(filterClass: SearchFilter::class, properties: ['id', 'ref', 'supplierId', 'state'])]
+#[ApiFilter(filterClass: SearchFilter::class, properties: ['id', 'ref', 'supplierId', 'state', 'orderId', 'alert'])]
 #[ApiFilter(filterClass: OrderFilter::class, properties: ['id', 'createdAt', 'expectedOn'])]
 class SupplierOrder implements PropelResourceInterface
 {

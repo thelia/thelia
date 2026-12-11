@@ -10246,6 +10246,29 @@
     ],
     "/api/admin/supplier_orders": [
         {
+            "name": "alert",
+            "in": "query",
+            "required": false,
+            "schema": {
+                "type": "string"
+            },
+            "style": "form",
+            "explode": false
+        },
+        {
+            "name": "alert[]",
+            "in": "query",
+            "required": false,
+            "schema": {
+                "items": {
+                    "type": "string"
+                },
+                "type": "array"
+            },
+            "style": "form",
+            "explode": true
+        },
+        {
             "name": "id",
             "in": "query",
             "required": false,
@@ -10277,6 +10300,29 @@
                 "maximum": 100,
                 "minimum": 0,
                 "type": "integer"
+            },
+            "style": "form",
+            "explode": true
+        },
+        {
+            "name": "orderId",
+            "in": "query",
+            "required": false,
+            "schema": {
+                "type": "integer"
+            },
+            "style": "form",
+            "explode": false
+        },
+        {
+            "name": "orderId[]",
+            "in": "query",
+            "required": false,
+            "schema": {
+                "items": {
+                    "type": "integer"
+                },
+                "type": "array"
             },
             "style": "form",
             "explode": true

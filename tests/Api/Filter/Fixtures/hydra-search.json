@@ -4093,6 +4093,16 @@
             "variableRepresentation": "BasicRepresentation",
             "mapping": [
                 {
+                    "variable": "alert",
+                    "property": "alert",
+                    "required": false
+                },
+                {
+                    "variable": "alert[]",
+                    "property": "alert",
+                    "required": false
+                },
+                {
                     "variable": "id",
                     "property": "id",
                     "required": false
@@ -4100,6 +4110,16 @@
                 {
                     "variable": "id[]",
                     "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "orderId",
+                    "property": "orderId",
+                    "required": false
+                },
+                {
+                    "variable": "orderId[]",
+                    "property": "orderId",
                     "required": false
                 },
                 {
