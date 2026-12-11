@@ -21,12 +21,16 @@ use Thelia\Domain\DataTransfer\Export\Type\DormantStockExport;
 use Thelia\Domain\DataTransfer\Export\Type\StockRotationExport;
 use Thelia\Domain\DataTransfer\Export\Type\StockValuationExport;
 use Thelia\Domain\DataTransfer\ExportHandler;
+use Thelia\Model\Currency;
 use Thelia\Model\Export;
 use Thelia\Model\ExportQuery;
 use Thelia\Model\LangQuery;
 use Thelia\Model\Order;
 use Thelia\Model\OrderStatus;
 use Thelia\Model\Product;
+use Thelia\Model\ProductPriceQuery;
+use Thelia\Model\ProductSaleElementsSupplier;
+use Thelia\Model\Supplier;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\IntegrationTestCase;
 
@@ -84,20 +88,59 @@ final class StockReportExportsTest extends IntegrationTestCase
         self::assertNotSame('', (string) $export->setLocale('fr_FR')->getTitle());
     }
 
-    public function testTheValuationUsesThePurchasePriceElseTheSellingPriceAndLeavesOutVirtualAndEmptyStock(): void
+    public function testTheValuationUsesTheCostElseTheSellingPriceAndLeavesOutVirtualAndEmptyStock(): void
     {
         $this->product('A', price: 10.0, quantity: 3, purchase: '4.000000');
         $this->product('B', price: 20.0, quantity: 2);
+        $supplied = $this->product('SUPPLIED', price: 20.0, quantity: 1);
+        $this->mainSupplierPrice($supplied, '6.000000');
         $this->product('EMPTY', price: 20.0, quantity: 0);
         $this->product('VIRTUAL', price: 20.0, quantity: 5, virtual: true);
 
         [$headers, $rows] = $this->csv(StockValuationExport::class, null);
 
-        self::assertSame(['Reference', 'Product', 'Quantity', 'Purchase price', 'Selling price excl. tax', 'Value, purchase price else selling price', 'Value at the selling price excl. tax'], $headers);
+        self::assertSame(['Reference', 'Product', 'Quantity', 'Cost', 'Selling price excl. tax', 'Value, cost else selling price', 'Value at the selling price excl. tax'], $headers);
         self::assertSame([
             [self::PREFIX.'B', 'Product B', '2', '', '20', '40', '40'],
             [self::PREFIX.'A', 'Product A', '3', '4', '10', '12', '30'],
-        ], $this->mine($rows), 'A purchase price left empty stays empty, it is not a cost of zero.');
+            [self::PREFIX.'SUPPLIED', 'Product SUPPLIED', '1', '6', '20', '6', '20'],
+        ], $this->mine($rows), 'A cost left empty stays empty, it is not a cost of zero; without purchase price, the main supplier gives the cost.');
+    }
+
+    public function testACombinationWithoutCostNorSellingPriceHasNoValueRatherThanZero(): void
+    {
+        $priceless = $this->product('PRICELESS', price: 10.0, quantity: 4);
+        ProductPriceQuery::create()->filterByProductSaleElementsId($priceless->getDefaultSaleElements()->getId())->delete($this->getPropelConnection());
+
+        [, $rows] = $this->csv(StockValuationExport::class, null);
+
+        self::assertSame([[self::PREFIX.'PRICELESS', 'Product PRICELESS', '4', '', '', '', '']], $this->mine($rows));
+    }
+
+    public function testWithoutTheRightOnThePurchasePricesTheCostAndTheValueAtCostAreLeftOut(): void
+    {
+        $this->product('A', price: 10.0, quantity: 3, purchase: '4.000000');
+        $this->product('DORMANT', price: 10.0, quantity: 5, purchase: '2.500000');
+
+        [$headers, $rows] = $this->csv(StockValuationExport::class, null, withPurchasePrices: false);
+        self::assertSame(['Reference', 'Product', 'Quantity', 'Selling price excl. tax', 'Value at the selling price excl. tax'], $headers);
+        self::assertContains([self::PREFIX.'A', 'Product A', '3', '10', '30'], $this->mine($rows));
+
+        [$headers] = $this->csv(DormantStockExport::class, $this->firstQuarter(), withPurchasePrices: false);
+        self::assertSame(['Reference', 'Product', 'Quantity', 'Selling price excl. tax', 'Value at the selling price excl. tax'], $headers);
+    }
+
+    public function testWithoutTheRightTheValuationIsSortedByTheValueAtTheSellingPrice(): void
+    {
+        // At cost A is worth more (3 x 9 = 27 against 2 x 1 = 2); at the selling price B is (2 x 50 = 100 against 3 x 10 = 30).
+        $this->product('A', price: 10.0, quantity: 3, purchase: '9.000000');
+        $this->product('B', price: 50.0, quantity: 2, purchase: '1.000000');
+
+        [, $rows] = $this->csv(StockValuationExport::class, null);
+        self::assertSame([self::PREFIX.'A', self::PREFIX.'B'], array_column($this->mine($rows), 0));
+
+        [, $rows] = $this->csv(StockValuationExport::class, null, withPurchasePrices: false);
+        self::assertSame([self::PREFIX.'B', self::PREFIX.'A'], array_column($this->mine($rows), 0), 'the order does not tell the costs');
     }
 
     public function testTheRotationCountsThePaidSalesOfThePeriodAndListsTheReferencesWithoutSaleAtZero(): void
@@ -261,7 +304,7 @@ final class StockReportExportsTest extends IntegrationTestCase
         $product = $this->factory->product(
             $this->factory->category(),
             $this->factory->taxRule(),
-            \Thelia\Model\Currency::getDefaultCurrency(),
+            Currency::getDefaultCurrency(),
             ['ref' => self::PREFIX.$name, 'title' => 'Product '.$name, 'basePrice' => $price, 'baseQuantity' => $quantity],
         );
         $product->setVirtual($virtual ? 1 : 0)->save($this->getPropelConnection());
@@ -270,6 +313,18 @@ final class StockReportExportsTest extends IntegrationTestCase
         $pse->setRef(self::PREFIX.$name)->setPurchasePrice($purchase)->save($this->getPropelConnection());
 
         return $product;
+    }
+
+    private function mainSupplierPrice(Product $product, string $price): void
+    {
+        $supplier = (new Supplier())->setName('Supplier of '.$product->getRef())->setCurrencyId(Currency::getDefaultCurrency()->getId());
+        $supplier->save($this->getPropelConnection());
+        (new ProductSaleElementsSupplier())
+            ->setSupplierId($supplier->getId())
+            ->setProductSaleElementsId($product->getDefaultSaleElements()->getId())
+            ->setPrice($price)
+            ->setIsMain(1)
+            ->save($this->getPropelConnection());
     }
 
     private function sell(string $combinationRef, int $quantity, string $at, string $status = OrderStatus::CODE_PAID): Order
@@ -288,7 +343,7 @@ final class StockReportExportsTest extends IntegrationTestCase
      *
      * @return array{list<string>, list<list<string>>} the header and the rows of the CSV file
      */
-    private function csv(string $handleClass, ?array $range, ?array $filters = null): array
+    private function csv(string $handleClass, ?array $range, ?array $filters = null, bool $withPurchasePrices = true): array
     {
         $export = (new Export())->setRef('stock-report-test')->setHandleClass($handleClass);
 
@@ -303,6 +358,7 @@ final class StockReportExportsTest extends IntegrationTestCase
             null,
             null,
             $filters,
+            $withPurchasePrices,
         );
         $this->files[] = $event->getFilePath();
 

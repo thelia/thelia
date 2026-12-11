@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Domain\Purchasing;
 
+use Propel\Runtime\Propel;
 use Thelia\Domain\Pricing\CurrencyConverter;
 use Thelia\Domain\Purchasing\Cost\ReferenceCostProvider;
 use Thelia\Model\Currency;
@@ -67,6 +68,43 @@ final class ReferenceCostProviderTest extends IntegrationTestCase
         self::assertSame('4.250000', $costs[$withPurchasePrice->getId()]);
         self::assertSame('8.000000', $costs[$withoutPurchasePrice->getId()], 'no purchase price: the main supplier');
         self::assertSame('0.000000', $costs[$withAZeroCost->getId()], 'a purchase price of zero is a cost, not a missing one');
+    }
+
+    public function testTheSqlExpressionReadsTheSameCostAsTheProvider(): void
+    {
+        $factory = $this->createFixtureFactory();
+        [$purchased, $supplied, $foreign, $none, $otherSupplierOnly] = $this->saleElements($factory, 5);
+        $purchased->setPurchasePrice('4.250000')->save();
+        $this->link($this->supplier(), $purchased, ['price' => '7.000000', 'isMain' => 1]);
+        $this->link($this->supplier(), $supplied, ['price' => '8.000000', 'isMain' => 1]);
+        $dollar = $factory->currency(['code' => 'QQR', 'symbol' => 'Q', 'rate' => 2.0 * (float) Currency::getDefaultCurrency()->getRate(), 'byDefault' => 0]);
+        $this->link($this->supplier(['currencyId' => $dollar->getId()]), $foreign, ['price' => '30.000000', 'isMain' => 1]);
+        $this->link($this->supplier(), $otherSupplierOnly, ['price' => '9.000000', 'isMain' => 0]);
+        $ids = [$purchased->getId(), $supplied->getId(), $foreign->getId(), $none->getId(), $otherSupplierOnly->getId()];
+
+        $statement = Propel::getConnection()->prepare(\sprintf(
+            'SELECT pse.id, ROUND(%s, 6) FROM product_sale_elements pse WHERE pse.id IN (%s)',
+            ReferenceCostProvider::sqlExpression('pse'),
+            implode(', ', $ids),
+        ));
+        $statement->execute();
+        $inSql = [];
+
+        foreach ($statement->fetchAll(\PDO::FETCH_NUM) as [$id, $cost]) {
+            $inSql[(int) $id] = null === $cost ? null : number_format((float) $cost, 6, '.', '');
+        }
+
+        self::assertSame($this->provider()->forSaleElements($ids), array_replace(array_fill_keys($ids, null), $inSql));
+        self::assertSame('15.000000', $inSql[$foreign->getId()]);
+        self::assertNull($inSql[$none->getId()]);
+        self::assertNull($inSql[$otherSupplierOnly->getId()], 'only the main supplier gives a cost');
+    }
+
+    public function testTheSqlExpressionRefusesWhatIsNotAnAlias(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        ReferenceCostProvider::sqlExpression('pse; DROP TABLE x');
     }
 
     public function testCurrencyConversionBackToTheDefaultCurrencyReversesTheForwardOne(): void

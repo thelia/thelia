@@ -1389,7 +1389,7 @@ return [
     'Items without a known cost' => 'Articles sans coût connu',
     'Purchase price' => 'Prix d\'achat',
     'Selling price excl. tax' => 'Prix de vente HT',
-    'Value, purchase price else selling price' => 'Valeur, prix d\'achat sinon prix de vente',
+    'Value, cost else selling price' => 'Valeur, coût sinon prix de vente',
     'Value at the selling price excl. tax' => 'Valeur au prix de vente HT',
     'Quantity sold' => 'Quantité vendue',
     'Rotation' => 'Rotation',

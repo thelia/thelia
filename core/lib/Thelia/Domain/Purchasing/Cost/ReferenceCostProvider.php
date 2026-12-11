@@ -77,6 +77,36 @@ final class ReferenceCostProvider implements ResetInterface
         return $costs;
     }
 
+    /**
+     * The same cost as an SQL expression, NULL when unknown, for a reader that sorts or sums it
+     * over a whole table instead of reading it by id. The price of a main supplier in another
+     * currency is converted at the rates of the shop, as forSaleElements() does.
+     *
+     * @param string $saleElementsAlias the alias of product_sale_elements in the query
+     */
+    public static function sqlExpression(string $saleElementsAlias): string
+    {
+        if (1 !== preg_match('/^[a-z_][a-z0-9_]*$/i', $saleElementsAlias)) {
+            throw new \InvalidArgumentException(\sprintf('"%s" is not an SQL alias.', $saleElementsAlias));
+        }
+
+        $defaultCurrency = Currency::getDefaultCurrency();
+        $defaultRate = (float) $defaultCurrency->getRate();
+        $converted = $defaultRate > 0.0 ? 'pss.price * '.self::decimal($defaultRate).' / currency.rate' : 'NULL';
+
+        return \sprintf(
+            'COALESCE(%1$s.purchase_price, (SELECT CASE WHEN supplier.currency_id = %2$d THEN pss.price WHEN currency.rate > 0 THEN %3$s END
+                FROM product_sale_elements_supplier pss
+                JOIN supplier ON supplier.id = pss.supplier_id
+                LEFT JOIN currency ON currency.id = supplier.currency_id
+                WHERE pss.product_sale_elements_id = %1$s.id AND pss.is_main = 1 AND pss.price IS NOT NULL
+                LIMIT 1))',
+            $saleElementsAlias,
+            (int) $defaultCurrency->getId(),
+            $converted,
+        );
+    }
+
     public function forSaleElement(int $id): ?string
     {
         return $this->forSaleElements([$id])[$id] ?? null;

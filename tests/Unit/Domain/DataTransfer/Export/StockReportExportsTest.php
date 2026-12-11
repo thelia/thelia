@@ -28,6 +28,7 @@ use Thelia\Domain\DataTransfer\Export\Type\AbstractStockReportExport;
 use Thelia\Domain\DataTransfer\Export\Type\DormantStockExport;
 use Thelia\Domain\DataTransfer\Export\Type\StockRotationExport;
 use Thelia\Domain\DataTransfer\Export\Type\StockValuationExport;
+use Thelia\Domain\Purchasing\Cost\ReferenceCostProvider;
 use Thelia\Model\Currency;
 use Thelia\Model\Lang;
 use Thelia\Model\OrderStatus;
@@ -67,7 +68,7 @@ final class StockReportExportsTest extends TestCase
         $this->answerWith([['reference' => 'A']]);
 
         $currency = new Currency();
-        $currency->setId(7);
+        $currency->setId(7)->setRate(1.0);
         (new \ReflectionProperty(Currency::class, 'defaultCurrency'))->setValue(null, $currency);
     }
 
@@ -82,23 +83,18 @@ final class StockReportExportsTest extends TestCase
     {
         $this->read(DormantStockExport::class);
 
-        $price = self::PRICE;
-        $this->assertSql(
-            "SELECT pse.ref AS reference, pi.title AS title, pse.quantity AS quantity, pse.purchase_price AS purchase_price,
-                ROUND($price, 2) AS selling_price,
-                ROUND(pse.quantity * COALESCE(pse.purchase_price, $price, 0), 2) AS value,
-                ROUND(pse.quantity * COALESCE($price, 0), 2) AS selling_value
-            FROM product_sale_elements pse
-            JOIN product p ON p.id = pse.product_id
-            LEFT JOIN product_i18n pi ON pi.id = p.id AND pi.locale = :locale
-            LEFT JOIN product_price pp ON pp.product_sale_elements_id = pse.id AND pp.currency_id = 7
-            WHERE p.virtual = 0 AND NOT EXISTS (
-                SELECT 1 FROM order_product op ".self::SALES_JOIN.'
+        $this->assertSql(self::valuedCombinations('p.virtual = 0 AND NOT EXISTS (
+                SELECT 1 FROM order_product op '.self::SALES_JOIN.'
                 WHERE op.product_sale_elements_ref = pse.ref
-            )
-            ORDER BY pse.quantity DESC, pse.ref',
-        );
+            )').' ORDER BY t.quantity DESC, t.reference');
         self::assertSame(1, $this->executions);
+    }
+
+    public function testTheValuationIsSortedByTheValueAtCostOnlyForWhoMaySeeTheCosts(): void
+    {
+        $this->read(StockValuationExport::class, null, true);
+
+        $this->assertSql(self::valuedCombinations('p.virtual = 0 AND pse.quantity > 0').' ORDER BY value DESC, t.reference');
     }
 
     public function testTheRotationReadsTheSalesOfEveryCombination(): void
@@ -125,19 +121,7 @@ final class StockReportExportsTest extends TestCase
     {
         $this->read(StockValuationExport::class);
 
-        $price = self::PRICE;
-        $this->assertSql(
-            "SELECT pse.ref AS reference, pi.title AS title, pse.quantity AS quantity, pse.purchase_price AS purchase_price,
-                ROUND($price, 2) AS selling_price,
-                ROUND(pse.quantity * COALESCE(pse.purchase_price, $price, 0), 2) AS value,
-                ROUND(pse.quantity * COALESCE($price, 0), 2) AS selling_value
-            FROM product_sale_elements pse
-            JOIN product p ON p.id = pse.product_id
-            LEFT JOIN product_i18n pi ON pi.id = p.id AND pi.locale = :locale
-            LEFT JOIN product_price pp ON pp.product_sale_elements_id = pse.id AND pp.currency_id = 7
-            WHERE p.virtual = 0 AND pse.quantity > 0
-            ORDER BY pse.quantity * COALESCE(pse.purchase_price, $price, 0) DESC, pse.ref",
-        );
+        $this->assertSql(self::valuedCombinations('p.virtual = 0 AND pse.quantity > 0').' ORDER BY selling_value DESC, t.reference', 'told nothing, the order does not follow the costs');
         self::assertSame([[':locale', 'fr_FR']], $this->bound, 'A period is bound only for a period report.');
     }
 
@@ -250,7 +234,7 @@ final class StockReportExportsTest extends TestCase
         $this->answerWith([[
             'reference' => 'SKU',
             'quantity' => '3',
-            'purchase_price' => '12.3456',
+            'cost' => '12.3456',
             'selling_price' => '1.239',
             'value' => '-0.001',
             'selling_value' => '7',
@@ -260,7 +244,7 @@ final class StockReportExportsTest extends TestCase
 
         $rows = $this->read(StockRotationExport::class);
 
-        self::assertSame(12.35, $rows[0]['purchase_price']);
+        self::assertSame(12.35, $rows[0]['cost']);
         self::assertSame(1.24, $rows[0]['selling_price']);
         self::assertSame('0', (string) $rows[0]['value'], 'A negative zero is written as zero.');
         self::assertSame(7.0, $rows[0]['selling_value']);
@@ -272,9 +256,11 @@ final class StockReportExportsTest extends TestCase
 
     public function testAnEmptyAmountStaysEmpty(): void
     {
-        $this->answerWith([['reference' => 'SKU', 'purchase_price' => null]]);
+        $this->answerWith([['reference' => 'SKU', 'cost' => null, 'value' => null]]);
 
-        self::assertNull($this->read(StockValuationExport::class)[0]['purchase_price']);
+        $row = $this->read(StockValuationExport::class)[0];
+        self::assertNull($row['cost']);
+        self::assertNull($row['value'], 'No cost and no selling price: the value is unknown, not zero.');
     }
 
     public function testNoRowIsNoExport(): void
@@ -310,10 +296,11 @@ final class StockReportExportsTest extends TestCase
      *
      * @return list<array<string, mixed>>
      */
-    private function read(string $exportClass, ?array $period = null): array
+    private function read(string $exportClass, ?array $period = null, bool $purchasePrices = false): array
     {
         $this->bound = [];
         $export = new $exportClass();
+        $export->allowPurchasePrices($purchasePrices);
         \assert($export instanceof AbstractStockReportExport);
         $language = new Lang();
         $language->setLocale('fr_FR');
@@ -353,10 +340,32 @@ final class StockReportExportsTest extends TestCase
         Propel::getServiceContainer()->setConnectionManager($manager);
     }
 
-    private function assertSql(string $expected): void
+    /**
+     * The valuation and the dormant stock share their columns: the cost is the reference cost of the margins.
+     */
+    private static function valuedCombinations(string $where): string
+    {
+        $price = self::PRICE;
+
+        return 'SELECT t.reference, t.title, t.quantity, t.cost, ROUND(t.selling_price, 2) AS selling_price,
+                ROUND(t.quantity * COALESCE(t.cost, t.selling_price), 2) AS value,
+                ROUND(t.quantity * t.selling_price, 2) AS selling_value
+            FROM (
+                SELECT pse.ref AS reference, pi.title AS title, pse.quantity AS quantity,
+                    '.ReferenceCostProvider::sqlExpression('pse')." AS cost,
+                    $price AS selling_price
+                FROM product_sale_elements pse
+                JOIN product p ON p.id = pse.product_id
+                LEFT JOIN product_i18n pi ON pi.id = p.id AND pi.locale = :locale
+                LEFT JOIN product_price pp ON pp.product_sale_elements_id = pse.id AND pp.currency_id = 7
+                WHERE $where
+            ) t";
+    }
+
+    private function assertSql(string $expected, string $message = ''): void
     {
         $collapse = static fn (string $sql): string => trim((string) preg_replace('/\s+/', ' ', $sql));
 
-        self::assertSame($collapse($expected), $collapse($this->preparedSql));
+        self::assertSame($collapse($expected), $collapse($this->preparedSql), $message);
     }
 }
