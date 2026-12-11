@@ -107,7 +107,7 @@ class TheliaKernel extends Kernel
 {
     use MicroKernelTrait;
 
-    public const THELIA_VERSION = '3.4.1';
+    public const THELIA_VERSION = '3.4.2';
 
     protected SchemaLocator $propelSchemaLocator;
     protected PropelInitService $propelInitService;
