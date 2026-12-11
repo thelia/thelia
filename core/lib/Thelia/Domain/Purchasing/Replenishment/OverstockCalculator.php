@@ -41,6 +41,9 @@ final readonly class OverstockCalculator
 {
     private const int BATCH = 5000;
 
+    /** The days of the forecast read: a year, the span the seasonal forecast can look back on. */
+    private const int LONGEST_HORIZON = 365;
+
     public function __construct(
         private OverstockCandidateReader $candidates,
         private ExpectedQuantityReader $expectedQuantities,
@@ -71,7 +74,9 @@ final readonly class OverstockCalculator
             return [];
         }
 
-        $forecasts = $this->forecast->forecast(array_fill_keys(array_keys($candidates), $coverageDays), $today);
+        // Only the sales per day count here. The seasonal forecast reads the same days a year earlier: past a year they are
+        // days still to come, which sold nothing, and the daily rate would shrink with the horizon.
+        $forecasts = $this->forecast->forecast(array_fill_keys(array_keys($candidates), min($coverageDays, self::LONGEST_HORIZON)), $today);
         $selling = array_keys(array_filter($forecasts, static fn ($forecast): bool => $forecast->perDay > 0.0));
         $expected = [];
 
