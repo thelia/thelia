@@ -17,6 +17,12 @@ namespace Thelia\Model;
 use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Collection\ObjectCollection;
 use Thelia\Model\Base\ChoiceFilterQuery as BaseChoiceFilterQuery;
+use Thelia\Model\Map\AttributeI18nTableMap;
+use Thelia\Model\Map\AttributeTableMap;
+use Thelia\Model\Map\AttributeTemplateTableMap;
+use Thelia\Model\Map\FeatureI18nTableMap;
+use Thelia\Model\Map\FeatureTableMap;
+use Thelia\Model\Map\FeatureTemplateTableMap;
 
 /**
  * Skeleton subclass for performing query and update operations on the 'choice_filter' table.
@@ -40,17 +46,20 @@ class ChoiceFilterQuery extends BaseChoiceFilterQuery
             ->filterByTemplateId($templateId)
             ->endUse();
 
-        $attributeQuery->useAttributeI18nQuery(null, Criteria::LEFT_JOIN)
-            ->endUse();
+        // One row per attribute, the first one it has in the template, and its title in the
+        // first of the locales it is translated in: picked in subqueries, as a GROUP BY
+        // would select columns it does not aggregate (invalid under ONLY_FULL_GROUP_BY).
+        $attributeQuery->addJoinCondition(
+            'AttributeTemplate',
+            \sprintf(
+                'AttributeTemplate.id = (SELECT MIN(`first_row`.ID) FROM %s `first_row` WHERE `first_row`.ATTRIBUTE_ID = AttributeTemplate.attribute_id AND `first_row`.TEMPLATE_ID = %d)',
+                AttributeTemplateTableMap::TABLE_NAME,
+                $templateId,
+            ),
+        );
 
-        $locales = array_map(static fn ($value): string => '"'.$value.'"', $locales);
-
-        $attributeQuery->addJoinCondition('AttributeI18n', 'AttributeI18n.locale IN ('.implode(',', $locales).')');
-
-        $attributeQuery->withColumn('AttributeI18n.title', 'Title');
+        $attributeQuery->withColumn(self::titleInTheFirstLocale(AttributeI18nTableMap::TABLE_NAME, AttributeTableMap::COL_ID, $locales), 'Title');
         $attributeQuery->withColumn('AttributeTemplate.position', 'Position');
-
-        $attributeQuery->groupBy('id');
 
         $attributeQuery->orderBy('position');
 
@@ -70,21 +79,43 @@ class ChoiceFilterQuery extends BaseChoiceFilterQuery
             ->filterByTemplateId($templateId)
             ->endUse();
 
-        $featureQuery->useFeatureI18nQuery(null, Criteria::LEFT_JOIN)
-            ->endUse();
+        // One row per feature, the first one it has in the template, and its title in the
+        // first of the locales it is translated in: picked in subqueries, as a GROUP BY
+        // would select columns it does not aggregate (invalid under ONLY_FULL_GROUP_BY).
+        $featureQuery->addJoinCondition(
+            'FeatureTemplate',
+            \sprintf(
+                'FeatureTemplate.id = (SELECT MIN(`first_row`.ID) FROM %s `first_row` WHERE `first_row`.FEATURE_ID = FeatureTemplate.feature_id AND `first_row`.TEMPLATE_ID = %d)',
+                FeatureTemplateTableMap::TABLE_NAME,
+                $templateId,
+            ),
+        );
 
-        $locales = array_map(static fn ($value): string => '"'.$value.'"', $locales);
-
-        $featureQuery->addJoinCondition('FeatureI18n', 'FeatureI18n.locale IN ('.implode(',', $locales).')');
-
-        $featureQuery->withColumn('FeatureI18n.title', 'Title');
+        $featureQuery->withColumn(self::titleInTheFirstLocale(FeatureI18nTableMap::TABLE_NAME, FeatureTableMap::COL_ID, $locales), 'Title');
         $featureQuery->withColumn('FeatureTemplate.position', 'Position');
-
-        $featureQuery->groupBy('id');
 
         $featureQuery->orderBy('position');
 
         return $featureQuery->find();
+    }
+
+    /**
+     * The title of the row of $idColumn in the first of $locales it is translated in, null
+     * when it is in none of them.
+     *
+     * @param string[] $locales
+     */
+    private static function titleInTheFirstLocale(string $i18nTable, string $idColumn, array $locales): string
+    {
+        $locales = implode(',', array_map(static fn ($value): string => "'".str_replace("'", "''", (string) $value)."'", $locales));
+
+        return \sprintf(
+            '(SELECT `title_pick`.TITLE FROM %s `title_pick` WHERE `title_pick`.ID = %s AND `title_pick`.LOCALE IN (%s) ORDER BY FIELD(`title_pick`.LOCALE, %s) LIMIT 1)',
+            $i18nTable,
+            $idColumn,
+            $locales,
+            $locales,
+        );
     }
 
     /**
