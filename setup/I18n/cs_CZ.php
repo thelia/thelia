@@ -63,6 +63,7 @@ return [
     'Days of past sales the replenishment forecast averages (90 when invalid)' => 'Počet dní minulých prodejů, z nichž prognóza doplnění počítá průměr (90, pokud je neplatný)',
     'Days of sales a replenishment order covers after its delivery (30 when invalid)' => 'Počet dní prodejů, které objednávka doplnění pokryje po dodání (30, pokud je neplatný)',
     'How the replenishment forecasts the sales: simple (the average of the last days) or seasonal (the same period a year earlier, scaled by the trend), simple when invalid' => 'Způsob prognózy prodejů pro doplnění: simple (průměr posledních dní) nebo seasonal (stejné období loni, upravené o vývoj), simple, pokud je neplatný',
+    'Days of forecast sales a stock may cover before the overstock report lists it (180 when invalid)' => 'Počet dní předpokládaných prodejů, které smí zásoba pokrýt, než ji zpráva o nadměrných zásobách uvede (180, pokud je neplatný)',
     'Purchase order sent to a supplier' => 'Objednávka odeslaná dodavateli',
     'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}' => 'Objednávka {{ supplier_order_ref }} od {{ config("store_name") }}',
 ];
