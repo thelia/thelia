@@ -38,6 +38,24 @@ final readonly class CurrencyConverter
     }
 
     /**
+     * The reverse of fromDefaultCurrency(): an amount expressed in the currency, brought
+     * back to the default currency (`amount * default rate / rate`).
+     *
+     * @return float|null null when either rate is not usable: the amount has no value in
+     *                    the default currency
+     */
+    public function toDefaultCurrency(float $amount, Currency $currency): ?float
+    {
+        $factor = $this->factor($currency);
+
+        if (null === $factor || $factor <= 0.0) {
+            return null;
+        }
+
+        return $amount / $factor;
+    }
+
+    /**
      * What an amount typed in the default currency is multiplied by to be expressed in
      * the currency (`rate / default rate`): for the readers that convert in SQL, over a
      * whole page, where fromDefaultCurrency() cannot be called per amount.
