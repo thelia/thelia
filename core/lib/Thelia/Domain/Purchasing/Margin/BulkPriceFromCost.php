@@ -94,6 +94,13 @@ final readonly class BulkPriceFromCost
                 continue;
             }
 
+            // A cost of zero is a cost, but a price computed from it would be zero: left aside too.
+            if (0 === MarginDecimal::toMicro($cost)) {
+                $skipped[] = new BulkPriceSkippedLine((int) $product->getId(), (string) $product->getRef(), $id, (string) $row->getRef(), BulkPriceSkippedLine::REASON_ZERO_COST);
+
+                continue;
+            }
+
             $newPrice = $target->priceFor($cost);
             $current = $prices[$id] ?? null;
             $oldPrice = null === $current ? null : MarginDecimal::fromMicro(MarginDecimal::toMicro((string) $current->getPrice()));
