@@ -59,4 +59,7 @@ return [
     '{% if status == "accepted" %}Your order on {{ config("store_name") }} is approved{% elseif status == "rejected" %}Your order on {{ config("store_name") }} is declined{% else %}Your order approval request on {{ config("store_name") }} is closed{% endif %}' => '{% if status == "accepted" %}Vaše objednávka v {{ config("store_name") }} je schválena{% elseif status == "rejected" %}Vaše objednávka v {{ config("store_name") }} byla zamítnuta{% else %}Vaše žádost o schválení objednávky v {{ config("store_name") }} je uzavřena{% endif %}',
     'Reminder sent to the approvers of a company before an order approval request expires' => 'Připomínka odeslaná schvalovatelům firmy před vypršením žádosti o schválení objednávky',
     'An order approval request expires soon on {{ config("store_name") }}' => 'Žádost o schválení objednávky v {{ config("store_name") }} brzy vyprší',
+    'Format of the reference of a supplier order, a printf pattern for its sequence number (PO%08d when invalid)' => 'Formát čísla objednávky u dodavatele, vzor printf pro jeho pořadové číslo (PO%08d, pokud je neplatný)',
+    'Purchase order sent to a supplier' => 'Objednávka odeslaná dodavateli',
+    'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}' => 'Objednávka {{ supplier_order_ref }} od {{ config("store_name") }}',
 ];
