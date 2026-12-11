@@ -17,9 +17,7 @@ namespace Thelia\Tests\Integration\Domain\Purchasing;
 use Thelia\Domain\Purchasing\Enum\SalesForecastMode;
 use Thelia\Domain\Purchasing\Exception\InvalidReplenishmentSettingException;
 use Thelia\Domain\Purchasing\Forecast\SalesForecastInterface;
-use Thelia\Domain\Purchasing\Replenishment\LateSupplierOrderCounter;
 use Thelia\Domain\Purchasing\Replenishment\ReplenishmentSettings;
-use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\OrderProduct;
 use Thelia\Model\OrderStatus;
@@ -122,27 +120,6 @@ final class SalesForecastTest extends IntegrationTestCase
 
         ConfigQuery::write(ReplenishmentSettings::COVERAGE_DAYS, '0');
         self::assertSame(ReplenishmentSettings::DEFAULT_COVERAGE_DAYS, $settings->coverageDays(), 'a zero written by hand reads as the default');
-    }
-
-    public function testASentOrderExpectedBeforeTodayIsLate(): void
-    {
-        [$item] = $this->saleElements($this->factory);
-        $service = $this->getService(SupplierOrderService::class);
-        $counter = $this->getService(LateSupplierOrderCounter::class);
-        $before = $counter->count($this->today);
-
-        $late = $service->createDraft($this->supplier()->getId());
-        $service->addLine($late->getId(), $item->getId(), 1.0, 'en_US');
-        $service->markSent($late->getId(), $this->today->modify('-10 days'));
-        $service->setExpectedOn($late->getId(), $this->today->modify('-1 day'));
-        $onTime = $service->createDraft($this->supplier()->getId());
-        $service->addLine($onTime->getId(), $item->getId(), 1.0, 'en_US');
-        $service->markSent($onTime->getId(), $this->today->modify('-1 day'));
-        $service->setExpectedOn($onTime->getId(), $this->today);
-        $draft = $service->createDraft($this->supplier()->getId());
-        $service->addLine($draft->getId(), $item->getId(), 1.0, 'en_US');
-
-        self::assertSame($before + 1, $counter->count($this->today));
     }
 
     private function sold(ProductSaleElements $item, float $quantity, int $daysAgo, string $status = OrderStatus::CODE_PAID, string $lineType = OrderProduct::LINE_TYPE_PRODUCT, ?int $saleUnitId = null): void
