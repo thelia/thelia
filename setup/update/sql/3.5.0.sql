@@ -1875,6 +1875,12 @@ PREPARE create_table_statement FROM @statement;
 EXECUTE create_table_statement;
 DEALLOCATE PREPARE create_table_statement;
 
+-- Which of the three resources this run creates: only those are granted below, so a replay
+-- never gives back a right an administrator took away since.
+SET @supplier_resource_is_new := (SELECT COUNT(*) = 0 FROM `resource` WHERE `code` = 'admin.supplier');
+SET @supplier_order_resource_is_new := (SELECT COUNT(*) = 0 FROM `resource` WHERE `code` = 'admin.supplier-order');
+SET @purchase_price_resource_is_new := (SELECT COUNT(*) = 0 FROM `resource` WHERE `code` = 'admin.purchase-price');
+
 -- The back office needs the resources to exist before a profile can be granted them.
 INSERT IGNORE INTO `resource` (`code`, `created_at`, `updated_at`) VALUES
     ('admin.supplier', NOW(), NOW()),
@@ -1917,11 +1923,13 @@ INSERT IGNORE INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `descripti
     (@purchase_price_resource_id, 'nl_NL', 'Inkoopprijzen en marges', NULL, NULL, NULL),
     (@purchase_price_resource_id, 'ru_RU', 'Закупочные цены и маржа', NULL, NULL, NULL);
 
--- The profiles that manage the products receive the three rights with the same access.
+-- The profiles that manage the products receive the rights just created, with the same access.
 INSERT IGNORE INTO `profile_resource` (`profile_id`, `resource_id`, `access`, `created_at`, `updated_at`)
 SELECT `profile_resource`.`profile_id`, `new_resource`.`id`, `profile_resource`.`access`, NOW(), NOW()
 FROM `profile_resource`
 INNER JOIN `resource` `product_resource` ON `product_resource`.`id` = `profile_resource`.`resource_id` AND `product_resource`.`code` = 'admin.product'
-INNER JOIN `resource` `new_resource` ON `new_resource`.`code` IN ('admin.supplier', 'admin.supplier-order', 'admin.purchase-price');
+INNER JOIN `resource` `new_resource` ON (`new_resource`.`code` = 'admin.supplier' AND @supplier_resource_is_new)
+    OR (`new_resource`.`code` = 'admin.supplier-order' AND @supplier_order_resource_is_new)
+    OR (`new_resource`.`code` = 'admin.purchase-price' AND @purchase_price_resource_is_new);
 
 SET FOREIGN_KEY_CHECKS = 1;
