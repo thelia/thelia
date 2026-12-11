@@ -65,12 +65,15 @@ final readonly class SupplierOrderReceiver
     }
 
     /**
-     * @param array<int, float|int|string> $quantitiesByLineId  what arrived, by supplier order line id; more than
-     *                                                          expected is a surplus, accepted
-     * @param bool                         $updatePurchasePrice the purchase price of each sale element takes the
-     *                                                          price of its line, at today's rate of the shop
+     * @param array<int, float|int|string>      $quantitiesByLineId   what arrived, by supplier order line id; more than
+     *                                                                expected is a surplus, accepted
+     * @param bool                              $updatePurchasePrice  the purchase price of each sale element takes the
+     *                                                                price of its line, at today's rate of the shop
+     * @param array<int, float|int|string>|null $receivedSeenByLineId what the screen or the client saw received on
+     *                                                                each line; a line received since is refused,
+     *                                                                so a form sent twice adds nothing twice
      */
-    public function receive(int $id, array $quantitiesByLineId, ?int $adminId, bool $updatePurchasePrice = true): SupplierOrderReception
+    public function receive(int $id, array $quantitiesByLineId, ?int $adminId, bool $updatePurchasePrice = true, ?array $receivedSeenByLineId = null): SupplierOrderReception
     {
         $quantities = [];
 
@@ -86,7 +89,30 @@ final readonly class SupplierOrderReceiver
             }
         }
 
-        return $this->receiveLines($id, static fn (): array => $quantities, $adminId, $updatePurchasePrice);
+        return $this->receiveLines(
+            $id,
+            static function (array $lines) use ($quantities, $receivedSeenByLineId): array {
+                if (null !== $receivedSeenByLineId) {
+                    foreach (array_keys($quantities) as $lineId) {
+                        $line = $lines[$lineId] ?? null;
+
+                        if (null === $line) {
+                            continue;
+                        }
+
+                        $seen = $receivedSeenByLineId[$lineId] ?? null;
+
+                        if (null === $seen || !is_numeric($seen) || abs((float) $line->getReceivedQuantity() - (float) $seen) > ExpectedQuantityReader::NOTHING) {
+                            throw SupplierOrderRefusedException::receptionChanged($lineId);
+                        }
+                    }
+                }
+
+                return $quantities;
+            },
+            $adminId,
+            $updatePurchasePrice,
+        );
     }
 
     /** Everything each line still expects, received at once. */

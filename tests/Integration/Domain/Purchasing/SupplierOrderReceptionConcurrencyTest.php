@@ -158,6 +158,47 @@ final class SupplierOrderReceptionConcurrencyTest extends IntegrationTestCase
         self::assertSame(8.0, $this->stockOf($saleElements->getId()), 'three plus five, not three plus ten');
     }
 
+    public function testTwoStorekeepersReceivingTheSameLineFromTheSameScreenAddItOnce(): void
+    {
+        $product = $this->committedProduct();
+        $saleElements = $product->getDefaultSaleElements();
+        $saleElements->setQuantity(0.0)->save();
+
+        $supplier = new \Thelia\Model\Supplier();
+        $supplier->setName('Concurrent supplier')->setCurrencyId(Currency::getDefaultCurrency()->getId())->save();
+        $this->supplierId = $supplier->getId();
+
+        $service = $this->getService(SupplierOrderService::class);
+        $receiver = $this->getService(SupplierOrderReceiver::class);
+        $order = $service->createDraft($supplier->getId());
+        $this->orderId = $order->getId();
+        $line = $service->addLine($order->getId(), $saleElements->getId(), 5.0, 'en_US');
+        $service->markSent($order->getId(), new \DateTimeImmutable('2026-12-01'));
+
+        // Both opened the order with nothing received. The other one validates first and holds
+        // the order while it brings its two units in; this one waits, then reads what it left.
+        $this->mainConnection->exec('SET SESSION innodb_lock_wait_timeout = 20');
+        $this->startCompetingRequest(
+            (int) $this->mainConnection->query('SELECT CONNECTION_ID()')->fetchColumn(),
+            [['lock', 'supplier_order', $order->getId()]],
+            [
+                ['update', 'product_sale_elements', $saleElements->getId(), ['quantity' => 2]],
+                ['update', 'supplier_order_line', $line->getId(), ['received_quantity' => 2]],
+                ['update', 'supplier_order', $order->getId(), ['state' => 'partially_received']],
+            ],
+        );
+
+        try {
+            $receiver->receive($order->getId(), [$line->getId() => 2.0], null, true, [$line->getId() => 0.0]);
+            self::fail('What this screen showed was received meanwhile: nothing is received.');
+        } catch (SupplierOrderRefusedException $refused) {
+            self::assertSame(SupplierOrderRefusedException::RECEPTION_CHANGED, $refused->getReason());
+        }
+
+        $this->finishCompetingRequest();
+        self::assertSame(2.0, $this->stockOf($saleElements->getId()), 'the two of the first storekeeper, not four');
+    }
+
     public function testASecondPartialReceptionReadsWhatTheFirstLeft(): void
     {
         $product = $this->committedProduct();

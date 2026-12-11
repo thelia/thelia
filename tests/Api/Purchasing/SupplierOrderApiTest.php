@@ -66,10 +66,19 @@ final class SupplierOrderApiTest extends ApiTestCase
         $confirmed = $this->jsonRequest('POST', '/api/admin/supplier_orders/'.$orderId.'/confirm', ['acknowledgedOn' => '2026-12-12', 'acknowledgementRef' => 'AR-1', 'lines' => [['lineId' => $firstLine['id'], 'confirmedQuantity' => 7, 'confirmedOn' => '2027-01-05']]], $token, 'json');
         self::assertSame(200, $confirmed->getStatusCode(), (string) $confirmed->getContent());
 
-        $received = $this->jsonRequest('POST', '/api/admin/supplier_orders/'.$orderId.'/receive', ['lines' => [['lineId' => $firstLine['id'], 'quantity' => 2.5]]], $token, 'json');
+        $reception = ['lines' => [['lineId' => $firstLine['id'], 'quantity' => 2.5, 'receivedQuantity' => 0]]];
+        $received = $this->jsonRequest('POST', '/api/admin/supplier_orders/'.$orderId.'/receive', $reception, $token, 'json');
         self::assertSame(200, $received->getStatusCode(), (string) $received->getContent());
         self::assertSame('partially_received', json_decode((string) $received->getContent(), true, flags: \JSON_THROW_ON_ERROR)['state']);
         self::assertSame(3.5, $this->stock($first->getId()));
+
+        $twice = $this->jsonRequest('POST', '/api/admin/supplier_orders/'.$orderId.'/receive', $reception, $token, 'json');
+        self::assertSame(409, $twice->getStatusCode(), 'the same reception sent again: '.$twice->getContent());
+        self::assertStringContainsString('reception_changed', (string) $twice->getContent());
+        self::assertSame(3.5, $this->stock($first->getId()), 'nothing received twice');
+
+        $unseen = $this->jsonRequest('POST', '/api/admin/supplier_orders/'.$orderId.'/receive', ['lines' => [['lineId' => $firstLine['id'], 'quantity' => 1]]], $token, 'json');
+        self::assertSame(422, $unseen->getStatusCode(), 'a line says what it saw received: '.$unseen->getContent());
 
         $back = $this->jsonRequest('POST', '/api/admin/supplier_orders/'.$orderId.'/cancel-last-reception', token: $token, format: 'json');
         self::assertSame('sent', json_decode((string) $back->getContent(), true, flags: \JSON_THROW_ON_ERROR)['state']);

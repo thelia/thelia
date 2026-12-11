@@ -112,6 +112,29 @@ final class SupplierOrderReceiverTest extends IntegrationTestCase
         self::assertSame(SupplierOrderState::Sent->value, $this->freshOrder($order)->getState(), 'back to sent');
     }
 
+    public function testAReceptionFormSentTwiceBringsTheGoodsInOnce(): void
+    {
+        [$first, $second] = $this->stocked([1.0, 0.0]);
+        [$order, $lines] = $this->sentOrderOf([[$first, 6.0], [$second, 4.0]]);
+        $seen = [$lines[0]->getId() => 0.0, $lines[1]->getId() => 0.0];
+
+        $this->receiver->receive($order->getId(), [$lines[0]->getId() => 2.0], null, true, $seen);
+
+        try {
+            $this->receiver->receive($order->getId(), [$lines[0]->getId() => 2.0], null, true, $seen);
+            self::fail('The same form, sent again, is refused.');
+        } catch (SupplierOrderRefusedException $refused) {
+            self::assertSame(SupplierOrderRefusedException::RECEPTION_CHANGED, $refused->getReason());
+        }
+
+        self::assertSame(3.0, $this->stockOf($first), 'one plus two, once');
+        self::assertSame(2.0, $this->freshLine($lines[0])->getReceivedQuantity());
+
+        // Another line, that nobody received meanwhile, is received from the same screen.
+        $this->receiver->receive($order->getId(), [$lines[1]->getId() => 1.0], null, true, $seen);
+        self::assertSame(1.0, $this->stockOf($second));
+    }
+
     public function testReceivingEverythingThenCancellingTheLastReceptionGoesBackToPartiallyReceived(): void
     {
         [$first, $second] = $this->stocked([0.0, 0.0]);

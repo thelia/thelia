@@ -92,6 +92,7 @@ final readonly class SupplierOrderProcessor implements ProcessorInterface
                 SupplierOrderRefusedException::LINE_RECEIVED,
                 SupplierOrderRefusedException::NOTHING_TO_RECEIVE,
                 SupplierOrderRefusedException::NO_RECEPTION,
+                SupplierOrderRefusedException::RECEPTION_CHANGED,
                 SupplierOrderRefusedException::ALREADY_SENT => new ConflictHttpException($refused->getReason().': '.$refused->getMessage(), $refused),
                 default => new UnprocessableEntityHttpException($refused->getReason().': '.$refused->getMessage(), $refused),
             };
@@ -173,12 +174,17 @@ final readonly class SupplierOrderProcessor implements ProcessorInterface
             $this->receiver->receiveAll($id, $adminId, $updatePurchasePrice);
         } else {
             $quantities = [];
+            $receivedSeen = [];
 
-            foreach (self::objects($body, 'lines', ['lineId', 'quantity']) as $line) {
-                $quantities[self::integer($line, 'lineId')] = self::number($line, 'quantity');
+            // Each line says what the client saw received on it: a request sent twice, or after
+            // another reception, is refused instead of bringing the goods in twice.
+            foreach (self::objects($body, 'lines', ['lineId', 'quantity', 'receivedQuantity']) as $line) {
+                $lineId = self::integer($line, 'lineId');
+                $quantities[$lineId] = self::number($line, 'quantity');
+                $receivedSeen[$lineId] = self::number($line, 'receivedQuantity');
             }
 
-            $this->receiver->receive($id, $quantities, $adminId, $updatePurchasePrice);
+            $this->receiver->receive($id, $quantities, $adminId, $updatePurchasePrice, $receivedSeen);
         }
 
         return SupplierOrderQuery::create()->findPk($id) ?? throw SupplierOrderRefusedException::notFound($id);

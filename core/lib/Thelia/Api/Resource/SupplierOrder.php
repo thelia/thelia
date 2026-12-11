@@ -140,11 +140,11 @@ use Thelia\Model\SupplierOrderLineQuery;
             normalizationContext: ['groups' => [self::GROUP_ADMIN_READ, self::GROUP_ADMIN_READ_SINGLE]],
             openapi: new OpenApiOperation(
                 summary: 'Bring goods into stock',
-                description: 'The quantities that arrived, by line, or everything still expected with "all": true. A surplus is accepted.',
+                description: 'The quantities that arrived, by line, or everything still expected with "all": true. A surplus is accepted. Each line repeats the receivedQuantity read on the order: a line received since answers 409 and nothing is received.',
                 requestBody: new OpenApiRequestBody(content: new \ArrayObject(['application/json' => ['schema' => ['type' => 'object', 'properties' => [
                     'all' => ['type' => 'boolean'],
                     'updatePurchasePrice' => ['type' => 'boolean', 'default' => true],
-                    'lines' => ['type' => 'array', 'items' => ['type' => 'object', 'required' => ['lineId', 'quantity'], 'properties' => ['lineId' => ['type' => 'integer'], 'quantity' => ['type' => 'number']]]],
+                    'lines' => ['type' => 'array', 'items' => ['type' => 'object', 'required' => ['lineId', 'quantity', 'receivedQuantity'], 'properties' => ['lineId' => ['type' => 'integer'], 'quantity' => ['type' => 'number'], 'receivedQuantity' => ['type' => 'number', 'description' => 'What the line had received when it was read.']]]],
                 ]]]])),
             ),
             input: false,
