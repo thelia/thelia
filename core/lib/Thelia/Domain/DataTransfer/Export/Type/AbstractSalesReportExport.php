@@ -52,6 +52,14 @@ abstract class AbstractSalesReportExport extends ArrayAbstractExport implements 
         $this->saleUnitIds = $saleUnitIds;
     }
 
+    /**
+     * @return list<int>|null the sale units the export is restricted to, null for no restriction
+     */
+    protected function saleUnits(): ?array
+    {
+        return $this->saleUnitIds;
+    }
+
     protected function calculator(): SalesReportCalculator
     {
         return new SalesReportCalculator();

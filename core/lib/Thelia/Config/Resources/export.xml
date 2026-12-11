@@ -509,5 +509,19 @@
                 </description>
             </export_descriptive>
         </export>
+        <export id="thelia.export.overstock" class="Thelia\Domain\DataTransfer\Export\Type\OverstockExport" category_id="thelia.export.reports">
+            <export_descriptive locale="en_US">
+                <title>Overstock</title>
+                <description>
+                    The items whose stock, plus what the supplier orders already sent still expect, covers more days of forecast sales than the days allowed (180 by default): days of coverage, quantity beyond the days allowed, value of that surplus at the reference cost (empty when the cost is unknown) and the supplier orders in progress. The items with no forecast sales are not listed. The unit cost and the value are written only for administrators who can see the purchase prices and margins. No period: the report is about the stock of today.
+                </description>
+            </export_descriptive>
+            <export_descriptive locale="fr_FR">
+                <title>Surstock</title>
+                <description>
+                    Les articles dont le stock, plus ce que les commandes fournisseur déjà envoyées attendent encore, couvre plus de jours de ventes prévues que la durée autorisée (180 par défaut) : jours de couverture, quantité au-delà de la durée, valeur de ce surplus au coût de référence (vide quand le coût est inconnu) et commandes fournisseur en cours. Les articles sans vente prévue n'y figurent pas. Le coût unitaire et la valeur ne sont écrits que pour les administrateurs qui voient les prix d'achat et les marges. Sans période : le rapport porte sur le stock du jour.
+                </description>
+            </export_descriptive>
+        </export>
     </exports>
 </config>

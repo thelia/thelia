@@ -152,6 +152,7 @@ class ExportCommand extends ContainerAwareCommand
             false,
             false,
             $this->readDateRange($input),
+            purchasePrices: true,
         );
 
         $formattedLine = $this->getHelper('formatter')->formatBlock(

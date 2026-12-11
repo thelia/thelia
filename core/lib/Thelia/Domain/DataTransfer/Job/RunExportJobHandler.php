@@ -18,6 +18,9 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Thelia\Core\Archiver\ArchiverInterface;
 use Thelia\Core\Archiver\ArchiverManager;
 use Thelia\Core\Event\ExportEvent;
+use Thelia\Core\Security\AccessManager;
+use Thelia\Core\Security\Resource\AdminResources;
+use Thelia\Core\Security\SecurityContext;
 use Thelia\Core\Serializer\SerializerManager;
 use Thelia\Domain\DataTransfer\Exception\JobRefusedException;
 use Thelia\Domain\DataTransfer\Export\ExportStorage;
@@ -47,6 +50,7 @@ final readonly class RunExportJobHandler
         private ArchiverManager $archiverManager,
         private JobLifecycle $lifecycle,
         private AdminSaleUnitScope $saleUnitScope,
+        private SecurityContext $securityContext,
     ) {
     }
 
@@ -104,6 +108,7 @@ final readonly class RunExportJobHandler
             },
             $this->saleUnitsOf($job),
             $this->filtersOf($job),
+            $this->mayReadPurchasePrices($job),
         );
 
         $this->record($job, $event, $archiver instanceof ArchiverInterface ? $archiver->getExtension() : $serializer->getExtension());
@@ -143,6 +148,24 @@ final readonly class RunExportJobHandler
         $admin = null === $adminId ? null : AdminQuery::create()->findPk($adminId);
 
         return null === $admin ? null : $this->saleUnitScope->allowedSaleUnitIds($admin);
+    }
+
+    /**
+     * Whether the administrator who asked for the export may read the purchase prices: the
+     * file of a job no administrator asked for (the console) is not narrowed, and one whose
+     * administrator is gone gets no price.
+     */
+    private function mayReadPurchasePrices(ExportJob $job): bool
+    {
+        $adminId = $job->getAdminId();
+
+        if (null === $adminId) {
+            return true;
+        }
+
+        $admin = AdminQuery::create()->findPk($adminId);
+
+        return null !== $admin && $this->securityContext->isUserGranted(['ADMIN'], [AdminResources::PURCHASE_PRICE], [], [AccessManager::VIEW], $admin);
     }
 
     /**
