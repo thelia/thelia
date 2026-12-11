@@ -726,7 +726,9 @@ class ProductSaleElement extends BaseAction implements EventSubscriberInterface
             ->setIsdefault((bool) $originalProductPSE->getIsDefault())
             ->setFromDefaultCurrency(0)
             ->setWeight($originalProductPSE->getWeight() ?? 0.0)
-            ->setQuantity($originalProductPSE->getQuantity() ?? 0.0)
+            // A stock below zero is what the original owes its buyers, not the clone's: a clone
+            // ordered from its supplier at each sale would order it at its first sale.
+            ->setQuantity(max(0.0, (float) ($originalProductPSE->getQuantity() ?? 0.0)))
             ->setOnsale($originalProductPSE->getPromo() ?? 0)
             ->setIsnew($originalProductPSE->getNewness() ?? 0)
             ->setEanCode($this->cloneableGtin($originalProductPSE->getEanCode()))
