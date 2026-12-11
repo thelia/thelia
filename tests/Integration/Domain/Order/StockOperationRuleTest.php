@@ -502,6 +502,28 @@ final class StockOperationRuleTest extends ActionIntegrationTestCase
         self::assertSame(['stock' => 'decrease', 'stock_action_id' => null], $this->stockOfLastStatusLine($order));
     }
 
+    public function testAModuleListenerThatOnlyChangesTheOperationTakesTheDecisionAwayFromTheStockAction(): void
+    {
+        $this->stockAction(OrderStatusActionTrigger::ENTER, null, OrderStatus::CODE_CANCELED, AdjustStockAction::OPERATION_NONE);
+        $productSaleElements = $this->createProductSaleElements(10);
+        $order = $this->orderOf($productSaleElements, 3, OrderStatus::CODE_PAID);
+        $moduleListener = static function (GetStockUpdateOperationOnOrderStatusChangeEvent $event): void {
+            $event->setOperation($event::INCREASE_STOCK);
+        };
+        $this->dispatcher->addListener(TheliaEvents::ORDER_GET_STOCK_UPDATE_OPERATION_ON_ORDER_STATUS_CHANGE, $moduleListener, 0);
+
+        try {
+            $simulated = $this->getService(StockOperationSimulator::class)->simulate($order, $this->orderStatus(OrderStatus::CODE_CANCELED));
+            $this->moveOrderTo($order, OrderStatus::CODE_CANCELED);
+        } finally {
+            $this->dispatcher->removeListener(TheliaEvents::ORDER_GET_STOCK_UPDATE_OPERATION_ON_ORDER_STATUS_CHANGE, $moduleListener);
+        }
+
+        self::assertSame(['increase', null], [$simulated->operationName(), $simulated->actionId], 'The check names no stock action for an operation a module chose.');
+        self::assertSame(13.0, $this->stockOf($productSaleElements));
+        self::assertSame(['stock' => 'increase', 'stock_action_id' => null], $this->stockOfLastStatusLine($order));
+    }
+
     /**
      * A console command or a scheduled task changes a status without any HTTP request: the
      * stock action decides all the same.
