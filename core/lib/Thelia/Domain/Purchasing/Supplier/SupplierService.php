@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Purchasing\Supplier;
 
+use Propel\Runtime\Propel;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Domain\Purchasing\Event\SupplierCreatedEvent;
 use Thelia\Domain\Purchasing\Event\SupplierDeletedEvent;
@@ -24,6 +25,7 @@ use Thelia\Domain\Purchasing\Exception\SupplierNotFoundException;
 use Thelia\Model\CountryQuery;
 use Thelia\Model\Currency;
 use Thelia\Model\CurrencyQuery;
+use Thelia\Model\Map\SupplierTableMap;
 use Thelia\Model\ProductSaleElementsSupplierQuery;
 use Thelia\Model\Supplier;
 use Thelia\Model\SupplierClosure;
@@ -93,7 +95,36 @@ final readonly class SupplierService
         $supplier = $this->find($id);
         $saleElementsIds = $this->linkedSaleElementsIds($id);
 
-        $supplier->delete();
+        $connection = Propel::getServiceContainer()->getWriteConnection(SupplierTableMap::DATABASE_NAME);
+        $connection->beginTransaction();
+
+        try {
+            // The combinations this supplier was the main one of: the next link by position takes over, as when a link is detached.
+            $orphans = array_values(array_map(intval(...), ProductSaleElementsSupplierQuery::create()
+                ->filterBySupplierId($id)
+                ->filterByIsMain(1)
+                ->select(['ProductSaleElementsId'])
+                ->find($connection)
+                ->getData()));
+
+            $supplier->delete($connection);
+
+            foreach ($orphans as $productSaleElementsId) {
+                ProductSaleElementsSupplierQuery::create()
+                    ->filterByProductSaleElementsId($productSaleElementsId)
+                    ->orderByPosition()
+                    ->orderById()
+                    ->findOne($connection)
+                    ?->setIsMain(1)
+                    ->save($connection);
+            }
+
+            $connection->commit();
+        } catch (\Throwable $exception) {
+            $connection->rollBack();
+
+            throw $exception;
+        }
 
         $this->dispatcher->dispatch(new SupplierDeletedEvent($id));
 
