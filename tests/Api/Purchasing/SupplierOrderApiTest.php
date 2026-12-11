@@ -16,14 +16,20 @@ namespace Thelia\Tests\Api\Purchasing;
 
 use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
+use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
+use Thelia\Model\Currency;
 use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Test\ApiTestCase;
 use Thelia\Test\FixtureFactory;
+use Thelia\Test\Trait\ForgetsPooledModels;
+use Thelia\Test\Trait\RecordsSqlQueries;
 use Thelia\Tests\Integration\Domain\Purchasing\PurchasingFixtures;
 
 final class SupplierOrderApiTest extends ApiTestCase
 {
+    use ForgetsPooledModels;
     use PurchasingFixtures;
+    use RecordsSqlQueries;
 
     private FixtureFactory $factory;
 
@@ -98,6 +104,49 @@ final class SupplierOrderApiTest extends ApiTestCase
         $list = $this->jsonRequest('GET', '/api/admin/supplier_orders?supplierId='.$supplier->getId(), token: $token, format: 'json');
         self::assertSame(200, $list->getStatusCode());
         self::assertSame([$orderId], array_column(json_decode((string) $list->getContent(), true, flags: \JSON_THROW_ON_ERROR), 'id'));
+    }
+
+    public function testTheListReadsTotalsAndDelaysWithTheOrdersWhateverTheirNumber(): void
+    {
+        $token = $this->authenticateAsAdmin();
+        $supplier = $this->supplier(['leadTimeDays' => 2]);
+        $service = $this->getService(SupplierOrderService::class);
+        $expected = [];
+
+        foreach ([['1.5', 3.0, '2020-01-06'], ['0.333333', 3.0, null], [null, 2.0, '2020-01-06']] as [$price, $quantity, $sentOn]) {
+            [$saleElements] = $this->saleElements($this->factory);
+            $this->link($supplier, $saleElements, null === $price ? [] : ['price' => $price]);
+            $order = $service->createDraft($supplier->getId());
+            $service->addLine($order->getId(), $saleElements->getId(), $quantity, 'en_US');
+
+            if (null !== $sentOn) {
+                $service->markSent($order->getId(), new \DateTimeImmutable($sentOn));
+            }
+
+            $expected[(int) $order->getId()] = [
+                null === $price ? '0.000000' : \sprintf('%.6f', round((float) $price * $quantity, 6)),
+                null !== $sentOn,
+            ];
+        }
+
+        $response = null;
+        $statements = $this->recordSqlQueriesWithoutPooledModels(function () use (&$response, $token, $supplier): void {
+            $response = $this->jsonRequest('GET', '/api/admin/supplier_orders?supplierId='.$supplier->getId(), token: $token, format: 'json');
+        });
+
+        self::assertSame(200, $response?->getStatusCode());
+        $read = [];
+
+        foreach (json_decode((string) $response->getContent(), true, flags: \JSON_THROW_ON_ERROR) as $member) {
+            $read[(int) $member['id']] = [$member['totalExcludingTaxes'], $member['late']];
+            self::assertSame(Currency::getDefaultCurrency()->getCode(), $member['currencyCode']);
+        }
+
+        ksort($expected);
+        ksort($read);
+        self::assertSame($expected, $read, 'the total of each order, and the sent ones are late since 2020');
+        $readOrderByOrder = array_filter($statements, static fn (string $statement): bool => str_starts_with($statement, 'SELECT `supplier_order_line`.'));
+        self::assertSame([], array_values($readOrderByOrder), 'the lines are summed with the orders, not read order by order');
     }
 
     public function testWhatTheStateDoesNotAllowIsAConflict(): void
