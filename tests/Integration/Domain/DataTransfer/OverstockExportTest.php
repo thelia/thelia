@@ -182,6 +182,29 @@ final class OverstockExportTest extends IntegrationTestCase
         self::assertSame('550', $console['Value of the surplus'], 'no administrator behind a job run from the console');
     }
 
+    public function testWithoutTheRightTheFileIsNotOrderedByTheValueOfTheSurplus(): void
+    {
+        $longer = $this->selling(1000.0);
+        $dearer = $this->selling(400.0);
+        $this->link($this->supplier(), $longer, ['isMain' => 1, 'price' => '1.000000']);
+        $this->link($this->supplier(), $dearer, ['isMain' => 1, 'price' => '9.000000']);
+
+        $position = static function (array $rows, ProductSaleElements $item): int {
+            foreach ($rows as $index => $row) {
+                if ($row['Reference'] === $item->getRef()) {
+                    return $index;
+                }
+            }
+
+            return -1;
+        };
+        $with = $this->rowsOf($this->export(true));
+        $without = $this->rowsOf($this->export(false));
+
+        self::assertLessThan($position($with, $longer), $position($with, $dearer), 'with the right: the larger value of surplus first');
+        self::assertLessThan($position($without, $dearer), $position($without, $longer), 'without it: the longer coverage first');
+    }
+
     public function testAHandlerBuiltWithoutASecurityContextGivesAnAdministratorNoCost(): void
     {
         $admin = $this->factory->admin();
