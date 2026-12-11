@@ -180,12 +180,6 @@ class ProductSaleElement extends BaseAction implements EventSubscriberInterface
     }
 
     /**
-     * A count of units below zero, or a level of stock, is never negative: a negative preorder limit
-     * would sell less than the stock itself.
-     *
-     * @throws \InvalidArgumentException
-     */
-    /**
      * A sale element ordered from its supplier at each sale needs a supplier to order from: active,
      * and not set aside as no longer ordered from. A
      * sale element that already has this mode keeps it: nothing is changed behind the merchant.
@@ -203,6 +197,12 @@ class ProductSaleElement extends BaseAction implements EventSubscriberInterface
         }
     }
 
+    /**
+     * A count of units below zero, or a level of stock, is never negative: a negative preorder limit
+     * would sell less than the stock itself.
+     *
+     * @throws \InvalidArgumentException
+     */
     private static function refuseANegative(string $setting, ?float $value): void
     {
         if (null !== $value && $value < 0) {
@@ -540,6 +540,9 @@ class ProductSaleElement extends BaseAction implements EventSubscriberInterface
 
             // Before its sale mode: a clone ordered from its supplier at each sale needs its suppliers.
             self::cloneSupplierLinks((int) $originalProductPSE->getId(), $clonedProductPSEId);
+            // The clone sells as the original does, even when its supplier was set aside since:
+            // a duplication never fails on a choice the merchant made earlier.
+            ProductSaleElementsQuery::create()->findPk($clonedProductPSEId)?->setOutOfStockPolicy($originalProductPSE->getOutOfStockPolicy())->save();
 
             $this->updateClonePSE($event, $clonedProductPSEId, $originalProductPSE, $key);
 

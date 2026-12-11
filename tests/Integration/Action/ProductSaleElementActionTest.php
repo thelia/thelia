@@ -509,6 +509,26 @@ final class ProductSaleElementActionTest extends ActionIntegrationTestCase
         self::assertSame([$retired->getId(), 0, 1], [$links[1]->getSupplierId(), $links[1]->getIsMain(), $links[1]->getDoNotReorder()]);
     }
 
+    public function testACloneKeepsOrderingFromItsSupplierEvenWhenItWasSetAsideSince(): void
+    {
+        $product = $this->factory->product($this->factory->category(), $this->factory->taxRule(), $this->factory->currency());
+        $product->setLocale('en_US')->setTitle('Ordered at each sale')->save();
+        $pse = ProductSaleElementsQuery::create()->filterByProductId($product->getId())->findOne();
+        self::assertNotNull($pse);
+        $supplier = (new Supplier())->setName('Set aside later')->setCurrencyId(Currency::getDefaultCurrency()->getId());
+        $supplier->save();
+        (new ProductSaleElementsSupplier())->setSupplierId($supplier->getId())->setProductSaleElementsId($pse->getId())->setIsMain(1)->setPosition(1)->save();
+        $pse->setOutOfStockPolicy(OutOfStockPolicy::OrderFromSupplier->value)->save();
+        $supplier->setActive(0)->save();
+
+        $event = new ProductCloneEvent($product->getRef().'-CLONE', 'en_US', $product);
+        $this->dispatch($event, TheliaEvents::PRODUCT_CLONE);
+
+        $clonedPse = ProductSaleElementsQuery::create()->filterByProductId($event->getClonedProduct()?->getId())->findOne();
+        self::assertNotNull($clonedPse, 'The duplication never fails on a supplier set aside since.');
+        self::assertSame(OutOfStockPolicy::OrderFromSupplier->value, $clonedPse->getOutOfStockPolicy(), 'The clone is sold as the original is.');
+    }
+
     public function testUpdateWritesTheStockSettingsItCarries(): void
     {
         [$product, $pse, $currency] = $this->productWithASaleElement();
