@@ -30,7 +30,7 @@ final class BackOfficeHookSeedTest extends TestCase
     /**
      * The update scripts that add back-office hooks to a shop installed before them.
      */
-    private const array UPDATE_SCRIPTS = ['3.3.0.sql', '3.4.1.sql'];
+    private const array UPDATE_SCRIPTS = ['3.3.0.sql', '3.4.1.sql', '3.5.0.sql'];
 
     /**
      * The back-office hooks the seed declared up to 3.2.0 end at 1426; the range goes on to 1999 (2000 and up hold
@@ -64,6 +64,16 @@ final class BackOfficeHookSeedTest extends TestCase
     }
 
     /**
+     * The place of the Prices and promotions section of the menu, where a module adds a link.
+     *
+     * @return iterable<string, array{string, int}>
+     */
+    public static function menuHooks(): iterable
+    {
+        yield 'links of the Prices and promotions section' => ['main.top-menu-pricing', 1];
+    }
+
+    /**
      * @return iterable<string, array{string}>
      */
     public static function updateScripts(): iterable
@@ -75,6 +85,7 @@ final class BackOfficeHookSeedTest extends TestCase
 
     #[DataProvider('customerSheetHooks')]
     #[DataProvider('combinationsGridHooks')]
+    #[DataProvider('menuHooks')]
     public function testTheFreshInstallSeedsTheHooksTheBackOfficeOffersToModules(string $code, int $block): void
     {
         $hooks = $this->hooksSeededBy($this->freshInstallSeed());
@@ -169,7 +180,8 @@ final class BackOfficeHookSeedTest extends TestCase
     }
 
     /**
-     * The INSERT into `hook` and the INSERT into `hook_i18n` of an update script.
+     * The INSERT into `hook` and the INSERT into `hook_i18n` of an update script, for the back-office hooks (the PDF hooks an
+     * update adds have statements of their own).
      *
      * @return array{string, string}
      */
@@ -177,8 +189,8 @@ final class BackOfficeHookSeedTest extends TestCase
     {
         $sql = (string) file_get_contents($this->setupDirectory().'/update/sql/'.$script);
         $statements = array_map('trim', explode(';', preg_replace('/^\s*--.*$/m', '', $sql) ?? $sql));
-        $hooks = array_values(array_filter($statements, static fn (string $statement): bool => 1 === preg_match('/^INSERT\s+INTO\s+`hook`\s/i', $statement)));
-        $titles = array_values(array_filter($statements, static fn (string $statement): bool => 1 === preg_match('/^INSERT\s+INTO\s+`hook_i18n`\s/i', $statement)));
+        $hooks = array_values(array_filter($statements, static fn (string $statement): bool => 1 === preg_match('/^INSERT\s+INTO\s+`hook`\s/i', $statement) && 1 === preg_match('/`hook`\.`type`\s*=\s*2\b/', $statement)));
+        $titles = array_values(array_filter($statements, static fn (string $statement): bool => 1 === preg_match('/^INSERT\s+INTO\s+`hook_i18n`\s/i', $statement) && 1 === preg_match('/`hook`\.`type`\s*=\s*2\b/', $statement)));
 
         self::assertCount(1, $hooks, \sprintf('%s should add the back-office hooks in one statement.', $script));
         self::assertCount(1, $titles, \sprintf('%s should add the titles of the back-office hooks in one statement.', $script));

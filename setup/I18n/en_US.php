@@ -73,6 +73,7 @@ return [
     'Gift wrapping - update form' => 'Gift wrapping - update form',
     'Gift wrapping edit - bottom' => 'Gift wrapping edit - bottom',
     'Gift wrapping edit - top' => 'Gift wrapping edit - top',
+    'Main - top menu pricing' => 'Main - top menu pricing',
     'Main - top menu reports' => 'Main - top menu reports',
     'Message - update form' => 'Message - update form',
     'Order return edit - bottom' => 'Order return edit - bottom',

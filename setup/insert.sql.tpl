@@ -932,7 +932,8 @@ INSERT INTO `hook` (`id`, `code`, `type`, `by_module`, `block`, `native`, `activ
 (1530, 'product-association-type.table-row', 2, 0, 0, 1, 1, 1, NOW(), NOW()),
 (1531, 'tag.delete-form', 2, 0, 0, 1, 1, 1, NOW(), NOW()),
 (1532, 'product.combinations-table-header', 2, 0, 0, 1, 1, 1, NOW(), NOW()),
-(1533, 'product.combinations-table-row', 2, 0, 0, 1, 1, 1, NOW(), NOW())
+(1533, 'product.combinations-table-row', 2, 0, 0, 1, 1, 1, NOW(), NOW()),
+(1534, 'main.top-menu-pricing', 2, 0, 1, 1, 1, 1, NOW(), NOW())
 ;
 
 -- Insert pdf hooks
@@ -3249,7 +3250,8 @@ INSERT INTO `hook_i18n` (`id`, `locale`, `title`, `chapo`, `description`) VALUES
     (1530, '{{ locale }}', {{ intl('Product association type - table row', locale) }}, NULL, NULL),
     (1531, '{{ locale }}', {{ intl('Tag - delete form', locale) }}, NULL, NULL),
     (1532, '{{ locale }}', {{ intl('Product - combinations table header', locale) }}, NULL, NULL),
-    (1533, '{{ locale }}', {{ intl('Product - combinations table row', locale) }}, NULL, NULL){% if not loop.last %},{% endif %}
+    (1533, '{{ locale }}', {{ intl('Product - combinations table row', locale) }}, NULL, NULL),
+    (1534, '{{ locale }}', {{ intl('Main - top menu pricing', locale) }}, NULL, NULL){% if not loop.last %},{% endif %}
 
 {% endfor %}
 ;
