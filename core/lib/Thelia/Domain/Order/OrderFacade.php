@@ -61,6 +61,7 @@ use Thelia\Domain\OrderApproval\Service\OrderApprovalPlacement;
 use Thelia\Domain\Payment\Enum\OrderPaymentPartState;
 use Thelia\Domain\Payment\Exception\PaymentCompositionRefusedException;
 use Thelia\Domain\Payment\OrderPaymentComposer;
+use Thelia\Domain\Purchasing\SupplierOrder\SaleStockLevels;
 use Thelia\Domain\Quote\Acceptance\QuotePlacement;
 use Thelia\Domain\SaleUnit\SaleUnitContext;
 use Thelia\Domain\SaleUnit\Stock\SaleUnitAvailableStock;
@@ -122,6 +123,7 @@ readonly class OrderFacade
         private ?CreditPlacementGuard $creditPlacement = null,
         private ?QuotePlacement $quotePlacement = null,
         private ?OrderApprovalPlacement $approvalPlacement = null,
+        private ?SaleStockLevels $saleStockLevels = null,
     ) {
         // A facade built without them sells as a shop that does not reserve its stock.
         $this->sellableStock = $sellableStock ?? new SellableStock(new NoReservedQuantity(), new SaleUnitAvailableStock($saleUnitContext, $saleUnitStockResolver));
@@ -353,6 +355,11 @@ readonly class OrderFacade
 
             $movementOfLine = $this->takeEverythingFromStock($stockTakes, $manageStockOnCreation, $reservedByOtherCarts, $saleUnitId, $connection);
             $stockMovements = array_values(array_filter($movementOfLine));
+
+            // What the order found, for the supplier orders of its sale once it is paid.
+            if ([] !== $stockMovements) {
+                $this->saleStockLevels?->record((int) $placedOrder->getId(), $stockMovements, $connection);
+            }
 
             // A stock left for the payment moves nothing now, but the confirmation e-mail goes out
             // before it: what is a preorder at this moment is frozen on the line all the same.
