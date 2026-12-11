@@ -15,14 +15,18 @@ declare(strict_types=1);
 namespace Thelia\Domain\Purchasing\Replenishment;
 
 /**
- * A product sale element the replenishment looks at, as read from the catalogue.
+ * A product sale element the replenishment looks at, as read from the catalogue, with the link
+ * to the supplier it is ordered from.
  */
 final readonly class ReplenishmentCandidate
 {
     /**
-     * @param float $threshold        its own low stock threshold, else the one of the shop; zero is a threshold
-     * @param bool  $hasDoNotReorder  one of its suppliers is marked not to be ordered from again
-     * @param int   $quantityDecimals the decimals its stock is counted in: 0 for a stock sold by the piece
+     * @param float       $threshold        its own low stock threshold, else the one of the shop; zero is a threshold
+     * @param bool        $hasDoNotReorder  one of its suppliers is marked not to be ordered from again
+     * @param int         $quantityDecimals the decimals its stock is counted in: 0 for a stock sold by the piece
+     * @param int|null    $supplierId       the supplier to order it from; null: none is active and still ordered from
+     * @param string|null $price            the price of that supplier, in its currency
+     * @param int|null    $linkLeadTimeDays the own lead time of the link to that supplier
      */
     public function __construct(
         public int $productSaleElementsId,
@@ -32,6 +36,12 @@ final readonly class ReplenishmentCandidate
         public float $threshold,
         public bool $hasDoNotReorder,
         public int $quantityDecimals,
+        public ?int $supplierId = null,
+        public ?string $supplierRef = null,
+        public ?string $price = null,
+        public ?float $packQuantity = null,
+        public ?float $minimumQuantity = null,
+        public ?int $linkLeadTimeDays = null,
     ) {
     }
 }
