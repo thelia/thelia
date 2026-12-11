@@ -31,6 +31,7 @@ use Thelia\Core\Event\Coupon\CouponDeleteEvent;
 use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\HttpFoundation\Session\Session;
+use Thelia\Domain\OrderApproval\Service\OrderApprovalPlacement;
 use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Promotion\Coupon\CouponFactory;
 use Thelia\Domain\Promotion\Coupon\Exception\CouponNoUsageLeftException;
@@ -85,6 +86,7 @@ class Coupon extends BaseAction implements EventSubscriberInterface
         ?CouponExclusionWriter $couponExclusionWriter = null,
         protected ?QuoteCartGuard $quoteCartGuard = null,
         ?OrderCouponWriter $orderCouponWriter = null,
+        protected ?OrderApprovalPlacement $orderApprovalPlacement = null,
     ) {
         // Last and optional so that a module building the action itself keeps its call.
         $this->couponExclusionWriter = $couponExclusionWriter ?? new CouponExclusionWriter();
@@ -212,6 +214,13 @@ class Coupon extends BaseAction implements EventSubscriberInterface
         // The discount of a quote is the one that was agreed: no promotion prices it again, and none
         // puts a gift on its lines.
         if ($this->quoteCartGuard?->isQuoteCart($cart)) {
+            return;
+        }
+
+        // Nor is the discount of a cart rebuilt from an accepted approval request, while the cart
+        // holds what was approved: the order carries the discount the approver saw and records the
+        // coupons frozen with the request. A cart changed since is priced like any other.
+        if ($cart instanceof Cart && true === $this->orderApprovalPlacement?->isStillApproved($cart)) {
             return;
         }
 
