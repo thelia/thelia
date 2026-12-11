@@ -15,6 +15,8 @@ declare(strict_types=1);
 namespace Thelia\Tests\Integration\Domain\Purchasing;
 
 use Symfony\Component\EventDispatcher\EventDispatcher;
+use Thelia\Domain\Pricing\CurrencyConverter;
+use Thelia\Domain\Purchasing\Cost\ReferenceCostProvider;
 use Thelia\Domain\Purchasing\Enum\SupplierSendingMode;
 use Thelia\Domain\Purchasing\Event\SupplierCreatedEvent;
 use Thelia\Domain\Purchasing\Event\SupplierDeletedEvent;
@@ -26,6 +28,7 @@ use Thelia\Domain\Purchasing\Supplier\SupplierContactData;
 use Thelia\Domain\Purchasing\Supplier\SupplierData;
 use Thelia\Domain\Purchasing\Supplier\SupplierService;
 use Thelia\Model\Currency;
+use Thelia\Model\Map\ProductSaleElementsSupplierTableMap;
 use Thelia\Model\ProductSaleElementsSupplierQuery;
 use Thelia\Model\SupplierClosureQuery;
 use Thelia\Model\SupplierContactQuery;
@@ -154,6 +157,24 @@ final class SupplierServiceTest extends IntegrationTestCase
         self::assertSame(0, SupplierContactQuery::create()->filterBySupplierId($supplier->getId())->count());
         self::assertSame(0, SupplierClosureQuery::create()->filterBySupplierId($supplier->getId())->count());
         self::assertContainsOnlyInstancesOf(SupplierDeletedEvent::class, array_filter($this->events, static fn (object $event): bool => $event instanceof SupplierDeletedEvent));
+    }
+
+    public function testDeletingTheMainSupplierHandsTheCombinationOverToTheNextLink(): void
+    {
+        [$saleElements, $alone] = $this->saleElements($this->createFixtureFactory(), 2);
+        $main = $this->service->create(new SupplierData(name: 'Main'));
+        $third = $this->link($this->service->create(new SupplierData(name: 'Third')), $saleElements, ['position' => 2]);
+        $second = $this->link($this->service->create(new SupplierData(name: 'Second')), $saleElements, ['position' => 1, 'price' => '5.000000']);
+        $this->link($main, $saleElements, ['isMain' => 1, 'position' => 0]);
+        $this->link($main, $alone, ['isMain' => 1]);
+
+        $this->service->delete((int) $main->getId());
+
+        ProductSaleElementsSupplierTableMap::clearInstancePool();
+        self::assertSame(1, (int) ProductSaleElementsSupplierQuery::create()->findPk($second->getId())?->getIsMain());
+        self::assertSame(0, (int) ProductSaleElementsSupplierQuery::create()->findPk($third->getId())?->getIsMain());
+        self::assertSame('5.000000', (new ReferenceCostProvider(new CurrencyConverter(), false))->forSaleElement((int) $saleElements->getId()), 'The reference cost follows the new main supplier.');
+        self::assertSame(0, ProductSaleElementsSupplierQuery::create()->filterByProductSaleElementsId($alone->getId())->count());
     }
 
     public function testAClosureCannotEndBeforeItStarts(): void
