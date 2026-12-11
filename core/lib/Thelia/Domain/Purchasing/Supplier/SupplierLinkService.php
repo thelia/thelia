@@ -42,16 +42,20 @@ final readonly class SupplierLinkService
     }
 
     /**
-     * Links the supplier to the sale element, or updates the link when there is one.
+     * Links the supplier to the sale element, or updates the link when there is one. An inactive
+     * supplier is offered nowhere: it keeps its links, and gets no new one.
      */
     public function attach(int $supplierId, int $productSaleElementsId, SupplierLinkData $data): ProductSaleElementsSupplier
     {
-        if (!SupplierQuery::create()->filterById($supplierId)->exists()) {
-            throw SupplierNotFoundException::withId($supplierId);
-        }
+        $supplier = SupplierQuery::create()->findPk($supplierId) ?? throw SupplierNotFoundException::withId($supplierId);
 
         if (!ProductSaleElementsQuery::create()->filterById($productSaleElementsId)->exists()) {
             throw SupplierLinkNotFoundException::forSaleElements($productSaleElementsId);
+        }
+
+        if (1 !== (int) $supplier->getActive()
+            && !ProductSaleElementsSupplierQuery::create()->filterBySupplierId($supplierId)->filterByProductSaleElementsId($productSaleElementsId)->exists()) {
+            throw new InvalidSupplierDataException('An inactive supplier cannot be linked to a combination.', 'supplierId');
         }
 
         // Refused before the transaction: a nested rollback would doom the caller's one, an import for one.
@@ -155,6 +159,11 @@ final readonly class SupplierLinkService
 
         if ([] === $siblings) {
             return 0;
+        }
+
+        // Copying creates links: an inactive supplier gets none.
+        if (1 !== (int) $link->getSupplier()->getActive()) {
+            throw new InvalidSupplierDataException('An inactive supplier cannot be linked to a combination.', 'supplierId');
         }
 
         $data = new SupplierLinkData(
