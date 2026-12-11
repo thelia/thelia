@@ -48,8 +48,8 @@ final class AdminCollectionContractTest extends ApiTestCase
         yield 'configs' => ['/api/admin/configs'];
         yield 'webhook_subscriptions' => ['/api/admin/webhook-subscriptions'];
         yield 'webhook_deliveries' => ['/api/admin/webhook-deliveries'];
-        // states: skipped — API Platform returns 404 "Invalid identifier
-        // value or configuration" (StateProvider config issue, not test-related)
+        yield 'countries' => ['/api/admin/countries'];
+        yield 'states' => ['/api/admin/states'];
         yield 'customer_titles' => ['/api/admin/customer_titles'];
         yield 'addresses' => ['/api/admin/addresses'];
         yield 'cart_addresses' => ['/api/admin/cart_addresses'];
