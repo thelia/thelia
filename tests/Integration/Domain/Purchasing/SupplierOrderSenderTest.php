@@ -134,6 +134,22 @@ final class SupplierOrderSenderTest extends IntegrationTestCase
         $this->sender()->send($order->getId(), null, [], 'en_US', null);
     }
 
+    public function testAShopWithoutAddressSendsNothingAndLeavesTheDraft(): void
+    {
+        [$order] = $this->draftOf(1);
+        ConfigQuery::write('store_email', '');
+        ConfigQuery::resetCache();
+
+        try {
+            $this->sender()->send($order->getId(), null, [], 'en_US', null);
+            self::fail('Without an address of the shop, nothing is sent.');
+        } catch (SupplierOrderNotSentException $notSent) {
+            self::assertSame(SupplierOrderNotSentException::NO_SHOP_ADDRESS, $notSent->getReason());
+        }
+
+        self::assertSame(SupplierOrderState::Draft->value, $this->reread($order)->getState());
+    }
+
     public function testTheOrderIsMailedToTheSupplierWithItsPdfAndTheShopInCopy(): void
     {
         $this->skipWithoutTheTemplates();

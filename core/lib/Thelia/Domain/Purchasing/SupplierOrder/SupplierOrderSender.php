@@ -71,6 +71,12 @@ final readonly class SupplierOrderSender
         }
 
         $to = self::validAddress($address);
+        $storeEmail = trim((string) ConfigQuery::getStoreEmail());
+
+        if ('' === $storeEmail) {
+            throw SupplierOrderNotSentException::noShopAddress();
+        }
+
         $copies = [];
 
         foreach ($copyTo as $copy) {
@@ -91,7 +97,6 @@ final readonly class SupplierOrderSender
         }
 
         try {
-            $storeEmail = (string) ConfigQuery::getStoreEmail();
             $email = $this->mailer->createEmailMessage(
                 self::MESSAGE_CODE,
                 [$storeEmail => (string) ConfigQuery::getStoreName()],
@@ -100,7 +105,7 @@ final readonly class SupplierOrderSender
                 $locale,
                 $copies,
                 [],
-                '' === $storeEmail ? [] : [$storeEmail => (string) ConfigQuery::getStoreName()],
+                [$storeEmail => (string) ConfigQuery::getStoreName()],
             );
             $email->attach($pdf, $order->getRef().'.pdf', 'application/pdf');
             $this->mailer->sendNow($email);
