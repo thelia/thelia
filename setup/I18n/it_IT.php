@@ -480,4 +480,10 @@ return [
     'Quote {{ quote_ref }} accepted on {{ config("store_name") }}' => 'Preventivo {{ quote_ref }} accettato su {{ config("store_name") }}',
     'Message sent to the shop managers when a buyer turns a quote down' => 'Messaggio inviato ai gestori del negozio quando un acquirente rifiuta un preventivo',
     'Quote {{ quote_ref }} rejected on {{ config("store_name") }}' => 'Preventivo {{ quote_ref }} rifiutato su {{ config("store_name") }}',
+    'Order approval request sent to the approvers of a company' => 'Richiesta di approvazione dell\'ordine inviata agli approvatori di un\'azienda',
+    'Order approval requested by {{ requester_name }} on {{ config("store_name") }}' => 'Approvazione dell\'ordine richiesta da {{ requester_name }} su {{ config("store_name") }}',
+    'Decision on an order approval request, sent to the buyer who asked' => 'Decisione su una richiesta di approvazione dell\'ordine, inviata all\'acquirente che l\'ha fatta',
+    '{% if status == "accepted" %}Your order on {{ config("store_name") }} is approved{% elseif status == "rejected" %}Your order on {{ config("store_name") }} is declined{% else %}Your order approval request on {{ config("store_name") }} is closed{% endif %}' => '{% if status == "accepted" %}Il tuo ordine su {{ config("store_name") }} è approvato{% elseif status == "rejected" %}Il tuo ordine su {{ config("store_name") }} è rifiutato{% else %}La tua richiesta di approvazione su {{ config("store_name") }} è chiusa{% endif %}',
+    'Reminder sent to the approvers of a company before an order approval request expires' => 'Promemoria inviato agli approvatori di un\'azienda prima della scadenza di una richiesta di approvazione dell\'ordine',
+    'An order approval request expires soon on {{ config("store_name") }}' => 'Una richiesta di approvazione dell\'ordine su {{ config("store_name") }} scade a breve',
 ];

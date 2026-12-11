@@ -17,6 +17,7 @@ namespace Thelia\Action;
 use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Exception\PropelException;
 use Propel\Runtime\Propel;
+use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -39,6 +40,7 @@ use Thelia\Domain\Customer\Exception\InvalidPasswordResetTokenException;
 use Thelia\Domain\Customer\Service\CustomerCodeManager;
 use Thelia\Domain\Customer\Service\CustomerGroupAssignment;
 use Thelia\Domain\Customer\Service\CustomerGuestConversionService;
+use Thelia\Domain\Customer\Service\CustomerPersonalDataProviderInterface;
 use Thelia\Domain\Customer\Service\CustomerTitleService;
 use Thelia\Domain\Customer\Service\PasswordResetService;
 use Thelia\Domain\Localization\Service\LangService;
@@ -76,6 +78,9 @@ class Customer extends BaseAction implements EventSubscriberInterface
         protected CustomerPaymentMethodService $customerPaymentMethodService,
         protected CustomerGroupAssignment $customerGroupAssignment,
         protected CompanyFacade $companyFacade,
+        /** @var iterable<CustomerPersonalDataProviderInterface> */
+        #[AutowireIterator('thelia.customer.personal_data_provider')]
+        protected iterable $personalDataProviders = [],
     ) {
     }
 
@@ -367,6 +372,14 @@ class Customer extends BaseAction implements EventSubscriberInterface
             }
 
             $tellProvidersToForget = $this->customerPaymentMethodService->forgetAllOf($customer, $connection);
+
+            // What the account leaves in rows that outlive it — the copies of its addresses on an
+            // order approval request, a module's own tables — is erased as an anonymization erases
+            // it: the foreign keys only empty the column that named the account.
+            foreach ($this->personalDataProviders as $provider) {
+                $provider->anonymizePersonalData($customer);
+            }
+
             $customer->delete($connection);
             $connection->commit();
         } catch (\Throwable $throwable) {

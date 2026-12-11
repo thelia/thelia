@@ -27,6 +27,7 @@ use Thelia\Domain\Checkout\Exception\CheckoutException;
 use Thelia\Domain\Checkout\Exception\CheckoutPlacementInProgressException;
 use Thelia\Domain\Checkout\Exception\ExpressCheckoutConfirmationDeniedException;
 use Thelia\Domain\Checkout\Exception\ExpressCheckoutRefusedException;
+use Thelia\Domain\Checkout\Exception\OrderApprovalRequestedException;
 use Thelia\Domain\Checkout\Service\ExpressCheckoutAmountService;
 use Thelia\Domain\Checkout\Service\ExpressCheckoutConfirmationService;
 use Thelia\Domain\Order\Exception\OrderPlacementConflictException;
@@ -93,6 +94,16 @@ final readonly class ExpressCheckoutController
             // As the checkout API answers them: a state of the shop rather than a bad
             // request — the same confirmation a moment earlier or later may go through.
             return new JsonResponse(['error' => $conflict->getMessage()], Response::HTTP_CONFLICT);
+        } catch (OrderApprovalRequestedException $approvalRequested) {
+            // Not a refusal: the company of the buyer sends the order to an approver. The cart is
+            // frozen and emptied, nothing was placed, and the module was told so (it releases what
+            // the wallet authorized). Answered as the placement of the front API answers it.
+            return new JsonResponse([
+                'approvalRequestId' => (int) $approvalRequested->request->getId(),
+                'status' => (string) $approvalRequested->request->getStatus(),
+                'expiresAt' => $approvalRequested->request->getExpiresAt()?->format(\DATE_ATOM),
+                'message' => $approvalRequested->getMessage(),
+            ], Response::HTTP_ACCEPTED);
         } catch (ExpressCheckoutRefusedException|CheckoutException $refusal) {
             return new JsonResponse(['error' => $refusal->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
         }

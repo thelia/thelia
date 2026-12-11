@@ -57,6 +57,7 @@ use Thelia\Domain\Order\Service\TaxProvider;
 use Thelia\Domain\Order\Service\TranslationProvider;
 use Thelia\Domain\Order\Service\VirtualProductContext;
 use Thelia\Domain\Order\Service\VirtualProductHandler;
+use Thelia\Domain\OrderApproval\Service\OrderApprovalPlacement;
 use Thelia\Domain\Payment\Enum\OrderPaymentPartState;
 use Thelia\Domain\Payment\Exception\PaymentCompositionRefusedException;
 use Thelia\Domain\Payment\OrderPaymentComposer;
@@ -120,6 +121,7 @@ readonly class OrderFacade
         private ?CompanyBillingAddressImposer $companyBillingAddress = null,
         private ?CreditPlacementGuard $creditPlacement = null,
         private ?QuotePlacement $quotePlacement = null,
+        private ?OrderApprovalPlacement $approvalPlacement = null,
     ) {
         // A facade built without them sells as a shop that does not reserve its stock.
         $this->sellableStock = $sellableStock ?? new SellableStock(new NoReservedQuantity(), new SaleUnitAvailableStock($saleUnitContext, $saleUnitStockResolver));
@@ -193,6 +195,15 @@ readonly class OrderFacade
         // order, and judged against their credit under the lock of their account when they are at the keyboard.
         $creditHold = $this->creditPlacement?->prepare($customer, $sessionOrder->getPaymentModuleId(), $recordConsentAnswers);
 
+        // A cart rebuilt from an accepted approval request is ordered as it was approved: in the
+        // currency it was frozen in, with the taxes frozen for its lines. Read off the cart: any
+        // other cart costs nothing here.
+        $approved = $this->approvalPlacement?->prepare($cart);
+
+        if (null !== $approved) {
+            $currency = $approved->currency;
+        }
+
         $connection = $this->orderTransactionManager->begin();
 
         /** @var list<StockMovement> $stockMovements what the order took from the stock, for the event sent once it is committed */
@@ -233,6 +244,14 @@ readonly class OrderFacade
             }
 
             $placedOrder = $this->orderFactory->createFromSessionOrder($sessionOrder, $currency, $lang, $cart, $customer);
+
+            // The postage the approver saw, whatever the carrier quotes for the cart now.
+            if (null !== $approved) {
+                $placedOrder
+                    ->setPostage($approved->postage)
+                    ->setPostageTax($approved->postageTax)
+                    ->setPostageTaxRuleTitle($approved->postageTaxRuleTitle);
+            }
 
             // Decided once, here, on the cart that is being turned into an order,
             // and never asked again afterwards: from now on the answer is the
@@ -360,7 +379,7 @@ readonly class OrderFacade
                 // lines worth zero: the totals are read back from those rows, so their
                 // absence is what keeps the amounts as invoiced once the buyer's number
                 // is revoked or the shop turns the setting off.
-                $taxDetails = $vatExempted ? [] : $this->taxProvider->computeTaxesForCartItem(
+                $taxDetails = $vatExempted ? [] : $approved?->taxesOf($cartItem) ?? $this->taxProvider->computeTaxesForCartItem(
                     $product,
                     $taxCountry,
                     (float) $cartItem->getPrice(),
@@ -419,20 +438,27 @@ readonly class OrderFacade
             // the service the shop is selling beside them. Nothing is written when the
             // buyer picked no wrapping, which is every order placed on a shop that offers
             // none — those orders are byte for byte the orders they were before.
-            $this->giftWrappingLineFactory->createFor(
-                $placedOrder,
-                $cart,
-                $taxCountry,
-                OrderAddressQuery::create()->findPk($placedOrder->getDeliveryOrderAddressId())?->getState(),
-                (string) $lang->getLocale(),
-                $connection,
-                $vatExempted,
-            );
+            // An approved cart is wrapped as it was frozen, or not at all when it was not.
+            if (null !== $approved) {
+                if (null !== $approved->giftWrapping) {
+                    $this->giftWrappingLineFactory->createFrozen($placedOrder, $approved->giftWrapping, $connection);
+                }
+            } else {
+                $this->giftWrappingLineFactory->createFor(
+                    $placedOrder,
+                    $cart,
+                    $taxCountry,
+                    OrderAddressQuery::create()->findPk($placedOrder->getDeliveryOrderAddressId())?->getState(),
+                    (string) $lang->getLocale(),
+                    $connection,
+                    $vatExempted,
+                );
+            }
 
             // The order is whole: judged on its own amount and on what the buyer ordered before it
             // over the period. A refusal rolls everything back, before the slot is taken.
             if (null !== $companyBuyer) {
-                $this->companyPlacement->verify($companyBuyer, $placedOrder, $connection);
+                $this->companyPlacement->verify($companyBuyer, $placedOrder, $connection, null !== $approved);
             }
 
             // The place in the delivery slot, taken by a conditional update like the stock
@@ -453,6 +479,11 @@ readonly class OrderFacade
             // left it, then counted in it, before the transaction ends.
             if (null !== $creditHold) {
                 $this->creditPlacement->verify($creditHold, $placedOrder, $connection);
+            }
+
+            // The approved request is this order's, once: a second order of it is rolled back here.
+            if (null !== $approved) {
+                $this->approvalPlacement?->claim($approved, $placedOrder, $connection);
             }
 
             // Allocate the ref from the gapless sequence as the very last

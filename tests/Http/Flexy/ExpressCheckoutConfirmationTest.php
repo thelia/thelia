@@ -23,22 +23,29 @@ use Thelia\Domain\Catalog\Stock\Exception\StockReservationRateLimitedException;
 use Thelia\Domain\Checkout\DTO\ExpressWalletAnswer;
 use Thelia\Domain\Checkout\Enum\CheckoutDisplayMode;
 use Thelia\Domain\Checkout\Enum\GuestCheckoutMode;
+use Thelia\Domain\Checkout\Exception\OrderApprovalRequestedException;
 use Thelia\Domain\Checkout\Service\ExpressCheckoutConfirmationToken;
 use Thelia\Domain\Checkout\Service\ExpressPaymentButtonCollector;
+use Thelia\Domain\Company\CompanyFacade;
+use Thelia\Domain\Company\Service\CompanyMembershipReader;
 use Thelia\Domain\Order\Exception\StockShortageException;
 use Thelia\Model\AreaDeliveryModule;
 use Thelia\Model\AreaDeliveryModuleQuery;
 use Thelia\Model\Cart;
 use Thelia\Model\CartQuery;
+use Thelia\Model\Company;
+use Thelia\Model\CompanyCustomerQuery;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\ConsentQuery;
 use Thelia\Model\Country;
 use Thelia\Model\CountryAreaQuery;
+use Thelia\Model\Customer;
 use Thelia\Model\CustomerQuery;
 use Thelia\Model\Event\OrderProductEvent;
 use Thelia\Model\Map\CartTableMap;
 use Thelia\Model\Module;
 use Thelia\Model\ModuleQuery;
+use Thelia\Model\OrderApprovalRequestQuery;
 use Thelia\Model\OrderQuery;
 use Thelia\Module\BaseModule;
 use Thelia\Tests\Support\Delivery\FixedPostageDeliveryModule;
@@ -190,6 +197,34 @@ final class ExpressCheckoutConfirmationTest extends GuestCheckoutTestCase
 
         self::assertNotNull($order);
         self::assertSame($account->getId(), $order->getCustomerId());
+    }
+
+    /**
+     * A buyer of a company whose orders all wait for an approver pays with a wallet: nothing is
+     * placed, the cart is frozen in an approval request, the module is told so, and the sheet is
+     * answered as the placement of the front API answers it.
+     */
+    public function testAWalletPaymentOfAnOrderThatWaitsForAnApproverIsAnsweredWithTheRequest(): void
+    {
+        $this->openASessionWithACart();
+        $account = $this->signInAsARealAccount();
+        $this->makeEveryOrderOfWaitForAnApprover($account);
+        $cart = $this->cartOf((int) $account->getId());
+        $this->prepareTheCheckoutOf($cart);
+        ExpressPaymentTestModule::$answer = $this->answerFor($cart);
+        $reported = $this->recordTheExpressPaymentsNotPlaced();
+
+        $this->confirm($this->tokenFor($cart));
+
+        $payload = $this->jsonAnswer(202);
+        $request = OrderApprovalRequestQuery::create()->findPk($payload['approvalRequestId']);
+
+        self::assertNotNull($request);
+        self::assertSame((int) $account->getId(), (int) $request->getCustomerId());
+        self::assertSame('pending', $payload['status']);
+        self::assertSame(0, OrderQuery::create()->filterByCartId($cart->getId())->count(), 'Nothing is placed.');
+        self::assertCount(1, $reported, 'The module is told nothing was placed, to release what the wallet authorized.');
+        self::assertInstanceOf(OrderApprovalRequestedException::class, $reported[0]->getReason());
     }
 
     /**
@@ -529,6 +564,20 @@ final class ExpressCheckoutConfirmationTest extends GuestCheckoutTestCase
      * A session with a guest identified through the checkout's own page, a cart that is
      * theirs, and the delivery chosen: what the checkout leaves before its payment step.
      */
+    private function makeEveryOrderOfWaitForAnApprover(Customer $account): void
+    {
+        $fixtures = $this->fixtures();
+        $company = (new Company())->setName('Express approvals');
+        $company->save($this->getPropelConnection());
+        $billing = $fixtures->address($fixtures->customer($fixtures->customerTitle()), $this->country);
+        $billing->setCompanyId($company->getId())->save($this->getPropelConnection());
+        $company->setBillingAddressId((int) $billing->getId())->save($this->getPropelConnection());
+
+        $this->getService(CompanyFacade::class)->attach($company, $account, 'buyer', null, null, null);
+        CompanyCustomerQuery::create()->findOneByCustomerId($account->getId())?->setApprovalAlways(1)->save($this->getPropelConnection());
+        $this->getService(CompanyMembershipReader::class)->reset();
+    }
+
     private function aGuestReadyToPay(): Cart
     {
         $this->openASessionWithACart();

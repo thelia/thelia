@@ -1787,4 +1787,13 @@ return [
     'Quote {{ quote_ref }} accepted on {{ config("store_name") }}' => 'Quote {{ quote_ref }} accepted on {{ config("store_name") }}',
     'Message sent to the shop managers when a buyer turns a quote down' => 'Message sent to the shop managers when a buyer turns a quote down',
     'Quote {{ quote_ref }} rejected on {{ config("store_name") }}' => 'Quote {{ quote_ref }} rejected on {{ config("store_name") }}',
+    'Days a pending order approval request waits for a decision before it expires (7 when invalid)' => 'Days a pending order approval request waits for a decision before it expires (7 when invalid)',
+    'Hours before the expiry of a pending order approval request at which the approvers are reminded (0 for no reminder)' => 'Hours before the expiry of a pending order approval request at which the approvers are reminded (0 for no reminder)',
+    'Let a buyer who may approve orders approve their own requests (1) or not (0)' => 'Let a buyer who may approve orders approve their own requests (1) or not (0)',
+    'Order approval request sent to the approvers of a company' => 'Order approval request sent to the approvers of a company',
+    'Order approval requested by {{ requester_name }} on {{ config("store_name") }}' => 'Order approval requested by {{ requester_name }} on {{ config("store_name") }}',
+    'Decision on an order approval request, sent to the buyer who asked' => 'Decision on an order approval request, sent to the buyer who asked',
+    '{% if status == "accepted" %}Your order on {{ config("store_name") }} is approved{% elseif status == "rejected" %}Your order on {{ config("store_name") }} is declined{% else %}Your order approval request on {{ config("store_name") }} is closed{% endif %}' => '{% if status == "accepted" %}Your order on {{ config("store_name") }} is approved{% elseif status == "rejected" %}Your order on {{ config("store_name") }} is declined{% else %}Your order approval request on {{ config("store_name") }} is closed{% endif %}',
+    'Reminder sent to the approvers of a company before an order approval request expires' => 'Reminder sent to the approvers of a company before an order approval request expires',
+    'An order approval request expires soon on {{ config("store_name") }}' => 'An order approval request expires soon on {{ config("store_name") }}',
 ];
