@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Bridge\Propel\Filter;
 
+use ApiPlatform\Metadata\Exception\InvalidArgumentException;
 use ApiPlatform\Metadata\Operation;
 use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\ActiveQuery\ModelCriteria;
@@ -43,26 +44,20 @@ class DateFilter extends AbstractFilter
         $conditions = [];
         $fieldPath = $this->getPropertyQueryPath($query, $property, $context);
 
-        foreach ($values as $key => $value) {
-            $conditionName = 'cond_'.$key;
+        $operators = [
+            self::PARAMETER_BEFORE => Criteria::LESS_EQUAL,
+            self::PARAMETER_STRICTLY_BEFORE => Criteria::LESS_THAN,
+            self::PARAMETER_AFTER => Criteria::GREATER_EQUAL,
+            self::PARAMETER_STRICTLY_AFTER => Criteria::GREATER_THAN,
+        ];
 
-            switch ($key) {
-                case self::PARAMETER_BEFORE:
-                    $query->addCond($conditionName, $fieldPath, $value, Criteria::LESS_EQUAL);
-                    break;
-                case self::PARAMETER_STRICTLY_BEFORE:
-                    $query->addCond($conditionName, $fieldPath, $value, Criteria::LESS_THAN);
-                    break;
-                case self::PARAMETER_AFTER:
-                    $query->addCond($conditionName, $fieldPath, $value, Criteria::GREATER_EQUAL);
-                    break;
-                case self::PARAMETER_STRICTLY_AFTER:
-                    $query->addCond($conditionName, $fieldPath, $value, Criteria::GREATER_THAN);
-                    break;
-                default:
-                    continue 2;
+        foreach ($values as $key => $value) {
+            if (!isset($operators[$key])) {
+                continue;
             }
 
+            $conditionName = 'cond_'.$key;
+            $query->addCond($conditionName, $fieldPath, $this->dateBound($property, $key, $value), $operators[$key]);
             $conditions[] = $conditionName;
         }
 
@@ -83,6 +78,24 @@ class DateFilter extends AbstractFilter
                 $query->addOr($fieldPath, null, Criteria::EQUAL);
                 $query->orderBy($fieldPath);
         }
+    }
+
+    /**
+     * A bound the database cannot read as a date is the client's mistake: API Platform's
+     * own exception makes it a 400, where Propel's would surface as a server error.
+     */
+    private function dateBound(string $property, string $key, mixed $value): string
+    {
+        if (\is_string($value)) {
+            try {
+                new \DateTimeImmutable($value);
+
+                return $value;
+            } catch (\Exception) {
+            }
+        }
+
+        throw new InvalidArgumentException(\sprintf('The "%s[%s]" filter expects a date.', $property, $key));
     }
 
     public function getDescription(string $resourceClass): array
