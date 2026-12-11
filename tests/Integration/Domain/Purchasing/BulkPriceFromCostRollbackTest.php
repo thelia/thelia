@@ -71,7 +71,7 @@ final class BulkPriceFromCostRollbackTest extends IntegrationTestCase
     {
         $factory = $this->createFixtureFactory();
         $category = $this->category = $factory->category();
-        $taxRule = $this->taxRule = $factory->taxRule();
+        $taxRule = $this->taxRule = $factory->taxRule(['isDefault' => false]);
         $seen = 0;
 
         for ($i = 0; $i < 3; ++$i) {
