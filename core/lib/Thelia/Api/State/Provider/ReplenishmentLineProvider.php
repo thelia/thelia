@@ -23,9 +23,13 @@ use Thelia\Api\Resource\ReplenishmentLine;
 use Thelia\Domain\Purchasing\Replenishment\ReplenishmentCalculator;
 use Thelia\Domain\Purchasing\Replenishment\ReplenishmentGroup;
 use Thelia\Domain\Purchasing\Replenishment\ReplenishmentItem;
+use Thelia\Domain\Purchasing\Replenishment\ReplenishmentPlan;
+use Thelia\Domain\Purchasing\Replenishment\ReplenishmentPlanCache;
 
 /**
- * Serves the replenishment computed now, line by line, in the order of the screen.
+ * Serves the replenishment computed now, line by line, in the order of the screen. One line is
+ * read from the plan kept a few minutes (ReplenishmentPlanCache), computed again when it is not
+ * there.
  *
  * @implements ProviderInterface<ReplenishmentLine>
  */
@@ -33,6 +37,7 @@ final readonly class ReplenishmentLineProvider implements ProviderInterface
 {
     public function __construct(
         private ReplenishmentCalculator $calculator,
+        private ReplenishmentPlanCache $cache,
         private Pagination $pagination,
     ) {
     }
@@ -44,15 +49,7 @@ final readonly class ReplenishmentLineProvider implements ProviderInterface
         if (!$operation instanceof CollectionOperationInterface) {
             $id = (int) ($uriVariables['id'] ?? 0);
 
-            foreach ($this->calculator->compute($today)->groups as $group) {
-                foreach ($group->items as $item) {
-                    if ($item->productSaleElementsId === $id) {
-                        return self::line($group, $item);
-                    }
-                }
-            }
-
-            return null;
+            return self::lineOf($this->cache->plan($today), $id) ?? self::lineOf($this->cache->refresh($today), $id);
         }
 
         $supplierId = filter_var($context['filters']['supplierId'] ?? null, \FILTER_VALIDATE_INT);
@@ -71,6 +68,19 @@ final readonly class ReplenishmentLineProvider implements ProviderInterface
         [, $offset, $itemsPerPage] = $this->pagination->getPagination($operation, $context);
 
         return new ArrayPaginator($lines, $offset, $itemsPerPage);
+    }
+
+    private static function lineOf(ReplenishmentPlan $plan, int $id): ?ReplenishmentLine
+    {
+        foreach ($plan->groups as $group) {
+            foreach ($group->items as $item) {
+                if ($item->productSaleElementsId === $id) {
+                    return self::line($group, $item);
+                }
+            }
+        }
+
+        return null;
     }
 
     private static function line(ReplenishmentGroup $group, ReplenishmentItem $item): ReplenishmentLine

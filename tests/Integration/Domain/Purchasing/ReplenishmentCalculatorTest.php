@@ -22,8 +22,10 @@ use Thelia\Domain\Purchasing\Replenishment\ReplenishmentCandidateReader;
 use Thelia\Domain\Purchasing\Replenishment\ReplenishmentDraftCreator;
 use Thelia\Domain\Purchasing\Replenishment\ReplenishmentItem;
 use Thelia\Domain\Purchasing\Replenishment\ReplenishmentPlan;
+use Thelia\Domain\Purchasing\Replenishment\ReplenishmentPlanCache;
 use Thelia\Domain\Purchasing\Supplier\OrderingSupplierResolver;
 use Thelia\Domain\Purchasing\SupplierOrder\Exception\SupplierOrderRefusedException;
+use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderReceiver;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderRefAllocator;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
 use Thelia\Domain\Sequence\GaplessSequenceGenerator;
@@ -247,6 +249,37 @@ final class ReplenishmentCalculatorTest extends IntegrationTestCase
         // what shows the first draft was not committed apart is that nothing was announced.
         self::assertSame([], $created, 'one transaction for the lot: no draft committed on its own');
         self::assertFalse($this->getPropelConnection()->isCommitable(), 'the whole lot rolled back');
+    }
+
+    public function testThePlanKeptIsForgottenWhenADraftIsCreatedOrAnOrderReceived(): void
+    {
+        $cache = $this->getService(ReplenishmentPlanCache::class);
+        $cache->clear();
+        $item = $this->stocked(0.0);
+        $supplier = $this->supplier();
+        $this->link($supplier, $item, ['isMain' => 1]);
+        $other = $this->stocked(0.0);
+        $this->link($supplier, $other, ['isMain' => 1]);
+
+        self::assertNotNull($cache->plan($this->today)->item($item->getId()));
+
+        $item->setQuantity(100.0)->save($this->getPropelConnection());
+        self::assertNotNull($cache->plan($this->today)->item($item->getId()), 'kept: a stock moved by hand shows within the lifetime');
+
+        [$draft] = $this->getService(ReplenishmentDraftCreator::class)->createDrafts([$supplier->getId() => [$other->getId() => 1.0]], 'en_US');
+        self::assertNull($cache->plan($this->today)->item($item->getId()), 'a draft created: computed again');
+
+        $item->setQuantity(0.0)->save($this->getPropelConnection());
+        self::assertNull($cache->plan($this->today)->item($item->getId()), 'kept again');
+
+        $this->getService(SupplierOrderService::class)->markSent($draft->getId(), $this->today);
+        $line = SupplierOrderLineQuery::create()->filterBySupplierOrderId($draft->getId())->findOne();
+        $item->setQuantity(100.0)->save($this->getPropelConnection());
+        $cache->refresh($this->today);
+        $item->setQuantity(0.0)->save($this->getPropelConnection());
+        $this->getService(SupplierOrderReceiver::class)->receive($draft->getId(), [$line?->getId() => 1.0], null);
+        self::assertNotNull($cache->plan($this->today)->item($item->getId()), 'a reception: computed again');
+        $cache->clear();
     }
 
     public function testCancelledAndUnpaidOrdersAreNotSales(): void
