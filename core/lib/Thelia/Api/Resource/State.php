@@ -37,6 +37,8 @@ use Thelia\Model\Map\StateTableMap;
         ),
         new GetCollection(
             uriTemplate: '/admin/states',
+            // The resource-level `id` link names the identifier of an item IRI; a collection has none.
+            uriVariables: [],
         ),
         new Get(
             uriTemplate: '/admin/states/{id}',

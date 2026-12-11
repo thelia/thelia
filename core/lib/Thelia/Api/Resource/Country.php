@@ -36,6 +36,8 @@ use Thelia\Model\Map\CountryTableMap;
         ),
         new GetCollection(
             uriTemplate: '/admin/countries',
+            // The resource-level `id` link names the identifier of an item IRI; a collection has none.
+            uriVariables: [],
         ),
         new Get(
             uriTemplate: '/admin/countries/{id}',
@@ -69,6 +71,8 @@ use Thelia\Model\Map\CountryTableMap;
     operations: [
         new GetCollection(
             uriTemplate: '/front/countries',
+            // The resource-level `id` link names the identifier of an item IRI; a collection has none.
+            uriVariables: [],
         ),
         new Get(
             uriTemplate: '/front/countries/{id}',
