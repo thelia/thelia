@@ -2006,6 +2006,7 @@ CREATE TABLE `order_product`
     `weight` VARCHAR(45),
     `ean_code` VARCHAR(255),
     `mpn` VARCHAR(255) COMMENT 'the manufacturer part number of the combination, copied when the order is placed so the documents keep the value sold',
+    `unit_cost` DECIMAL(16,6) COMMENT 'unit cost excluding taxes of the line in the default currency, frozen when the order is placed; NULL: unknown, never zero; set on product and bundle lines only',
     `unit_code` VARCHAR(16) COMMENT 'the unit of measure of the combination, copied when the order is placed so the documents keep the unit sold',
     `quantity_decimals` TINYINT DEFAULT 0 NOT NULL COMMENT 'the decimals the quantity of the combination carried when the order was placed',
     `tax_rule_title` VARCHAR(255),

@@ -1740,6 +1740,7 @@
     <column name="weight" size="45" type="VARCHAR" />
     <column name="ean_code" size="255" type="VARCHAR" />
     <column description="the manufacturer part number of the combination, copied when the order is placed so the documents keep the value sold" name="mpn" size="255" type="VARCHAR" />
+    <column description="unit cost excluding taxes of the line in the default currency, frozen when the order is placed; NULL: unknown, never zero; set on product and bundle lines only" name="unit_cost" scale="6" size="16" type="DECIMAL" />
     <column description="the unit of measure of the combination, copied when the order is placed so the documents keep the unit sold" name="unit_code" size="16" type="VARCHAR" />
     <column defaultValue="0" description="the decimals the quantity of the combination carried when the order was placed" name="quantity_decimals" required="true" type="TINYINT" />
     <column name="tax_rule_title" size="255" type="VARCHAR" />

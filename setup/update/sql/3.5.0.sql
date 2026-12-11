@@ -2141,4 +2141,16 @@ INSERT IGNORE INTO `message_i18n` (`id`, `locale`, `title`, `subject`) VALUES
     (@supplier_order_message_id, 'nl_NL', 'Inkooporder verstuurd naar een leverancier', 'Inkooporder {{ supplier_order_ref }} van {{ config("store_name") }}'),
     (@supplier_order_message_id, 'ru_RU', 'Заказ, отправленный поставщику', 'Заказ {{ supplier_order_ref }} от {{ config("store_name") }}');
 
+-- ---------------------------------------------------------------------
+-- Margins: the cost of each order line, frozen when the order is placed.
+-- The orders placed before keep an unknown cost (NULL): nothing is
+-- recomputed. Replaying the script changes nothing.
+-- ---------------------------------------------------------------------
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_product' AND `COLUMN_NAME` = 'unit_cost');
+SET @statement := IF(@add_column, 'ALTER TABLE `order_product` ADD COLUMN `unit_cost` DECIMAL(16,6) COMMENT ''unit cost excluding taxes of the line in the default currency, frozen when the order is placed; NULL: unknown, never zero; set on product and bundle lines only'' AFTER `mpn`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
 SET FOREIGN_KEY_CHECKS = 1;

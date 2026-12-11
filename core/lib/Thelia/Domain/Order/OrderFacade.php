@@ -413,6 +413,7 @@ readonly class OrderFacade
                         ...$lineArguments,
                         isPreorder: $packPreorder['isPreorder'],
                         restockDate: $packPreorder['restockDate'],
+                        componentQuantities: self::componentQuantitiesOf($components),
                     );
                 }
 
@@ -583,6 +584,26 @@ readonly class OrderFacade
      * The key a line of the order, or one component of a pack line, is known by between the
      * moment its stock is taken and the moment it is written.
      */
+    /**
+     * The quantity of each component sale element in the whole line of a pack, for the cost
+     * frozen on that line: a sale element chosen twice in the pack is counted twice.
+     *
+     * @param list<array{0: BundleOrderComponent, 1: VirtualProductContext, 2: string}> $plannedComponents
+     *
+     * @return array<int, float>
+     */
+    private static function componentQuantitiesOf(array $plannedComponents): array
+    {
+        $quantities = [];
+
+        foreach ($plannedComponents as [$component]) {
+            $id = (int) $component->productSaleElements->getId();
+            $quantities[$id] = ($quantities[$id] ?? 0.0) + $component->quantity;
+        }
+
+        return $quantities;
+    }
+
     private static function lineKey(\Thelia\Model\CartItem $cartItem, ?int $componentIndex = null): string
     {
         return $cartItem->getId().(null === $componentIndex ? '' : ':'.$componentIndex);
