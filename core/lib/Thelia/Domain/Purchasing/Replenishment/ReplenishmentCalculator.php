@@ -145,6 +145,7 @@ final readonly class ReplenishmentCalculator
             $this->settings->forecastDays(),
             $coverageDays,
             $this->groups($items, $candidates, $suppliers, $today),
+            $this->settings->forecastMode(),
         );
     }
 

@@ -14,6 +14,8 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Purchasing\Replenishment;
 
+use Thelia\Domain\Purchasing\Enum\SalesForecastMode;
+
 /**
  * What to order again, grouped by the supplier to order from: the suppliers by name, then the
  * group of the items without a supplier.
@@ -22,12 +24,14 @@ final readonly class ReplenishmentPlan
 {
     /**
      * @param list<ReplenishmentGroup> $groups
+     * @param SalesForecastMode        $forecastMode the forecast the shop asked for; an item may fall back on the simple one, see its forecast
      */
     public function __construct(
         public \DateTimeImmutable $today,
         public int $forecastDays,
         public int $coverageDays,
         public array $groups,
+        public SalesForecastMode $forecastMode = SalesForecastMode::Simple,
     ) {
     }
 

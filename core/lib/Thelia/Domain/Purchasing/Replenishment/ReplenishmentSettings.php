@@ -14,18 +14,21 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Purchasing\Replenishment;
 
+use Thelia\Domain\Purchasing\Enum\SalesForecastMode;
 use Thelia\Domain\Purchasing\Exception\InvalidReplenishmentSettingException;
 use Thelia\Model\ConfigQuery;
 
 /**
  * The two durations of the replenishment: the past days the sales forecast averages, and the days
  * of sales an order covers once delivered, each from 1 to MAXIMUM_DAYS days. A stored value
- * outside of them, or not a whole number, reads as the default; writing one is refused.
+ * outside of them, or not a whole number, reads as the default; writing one is refused. And how the
+ * sales are forecast, simply or by season: any other stored value reads as simple.
  */
 final readonly class ReplenishmentSettings
 {
     public const string FORECAST_DAYS = 'replenishment_forecast_days';
     public const string COVERAGE_DAYS = 'replenishment_coverage_days';
+    public const string FORECAST_MODE = 'sales_forecast_mode';
 
     public const int DEFAULT_FORECAST_DAYS = 90;
     public const int DEFAULT_COVERAGE_DAYS = 30;
@@ -41,6 +44,18 @@ final readonly class ReplenishmentSettings
     public function coverageDays(): int
     {
         return self::read(self::COVERAGE_DAYS, self::DEFAULT_COVERAGE_DAYS);
+    }
+
+    public function forecastMode(): SalesForecastMode
+    {
+        $stored = ConfigQuery::read(self::FORECAST_MODE, SalesForecastMode::Simple->value);
+
+        return \is_string($stored) ? SalesForecastMode::tryFrom($stored) ?? SalesForecastMode::Simple : SalesForecastMode::Simple;
+    }
+
+    public function saveForecastMode(SalesForecastMode $mode): void
+    {
+        ConfigQuery::write(self::FORECAST_MODE, $mode->value);
     }
 
     /**

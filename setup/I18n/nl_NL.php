@@ -517,6 +517,7 @@ return [
     'Format of the reference of a supplier order, a printf pattern for its sequence number (PO%08d when invalid)' => 'Formaat van de referentie van een leveranciersbestelling, een printf-patroon voor het volgnummer (PO%08d indien ongeldig)',
     'Days of past sales the replenishment forecast averages (90 when invalid)' => 'Dagen aan eerdere verkopen waarvan de aanvullingsprognose het gemiddelde neemt (90 indien ongeldig)',
     'Days of sales a replenishment order covers after its delivery (30 when invalid)' => 'Dagen aan verkopen die een aanvullingsbestelling na levering dekt (30 indien ongeldig)',
+    'How the replenishment forecasts the sales: simple (the average of the last days) or seasonal (the same period a year earlier, scaled by the trend); simple when invalid' => 'Methode van de verkoopprognose voor aanvulling: simple (gemiddelde van de laatste dagen) of seasonal (dezelfde periode vorig jaar, gecorrigeerd met de trend); simple indien ongeldig',
     'Purchase order sent to a supplier' => 'Inkooporder verstuurd naar een leverancier',
     'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}' => 'Inkooporder {{ supplier_order_ref }} van {{ config("store_name") }}',
 ];
