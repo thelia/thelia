@@ -1303,4 +1303,9 @@ return [
     'The cart of this quote no longer holds what was accepted: accept the quote again.' => 'The cart of this quote no longer holds what was accepted: accept the quote again.',
     'A quote can only be extended to a day after its current last day of validity.' => 'A quote can only be extended to a day after its current last day of validity.',
     'Your company account is suspended: quotes cannot be asked for or answered until it is reactivated.' => 'Your company account is suspended: quotes cannot be asked for or answered until it is reactivated.',
+    'The product sale element reference "%ref" does not exist' => 'The product sale element reference "%ref" does not exist',
+    'Several product sale elements have the reference "%ref": the row cannot tell which one' => 'Several product sale elements have the reference "%ref": the row cannot tell which one',
+    'The supplier id "%id" does not exist (reference "%ref")' => 'The supplier id "%id" does not exist (reference "%ref")',
+    'The value "%value" of the column %column is not a number (reference "%ref")' => 'The value "%value" of the column %column is not a number (reference "%ref")',
+    'The row of the reference "%ref" is refused: %reason' => 'The row of the reference "%ref" is refused: %reason',
 ];

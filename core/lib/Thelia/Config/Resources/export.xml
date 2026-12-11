@@ -65,6 +65,17 @@
             </export_descriptive>
         </export>
 
+        <export id="thelia.export.supplier_links" class="Thelia\Domain\DataTransfer\Export\Type\SupplierLinksExport" category_id="thelia.export.products">
+            <export_descriptive locale="fr_FR">
+                <title>Références et prix fournisseurs</title>
+                <description>Exporter, pour chaque déclinaison, ses fournisseurs avec leur référence, leur prix d'achat, leur conditionnement et leur délai. Le fichier se réimporte pour mettre à jour un tarif. Réservé aux administrateurs qui voient les prix d'achat.</description>
+            </export_descriptive>
+            <export_descriptive locale="en_US">
+                <title>Supplier references and prices</title>
+                <description>Export, for each product sale element, its suppliers with their reference, purchase price, pack and lead time. The file imports back to update a price list. Only for administrators who can see the purchase prices.</description>
+            </export_descriptive>
+        </export>
+
         <export id="thelia.export.taxed_prices" class="Thelia\Domain\DataTransfer\Export\Type\ProductTaxedPricesExport" category_id="thelia.export.products">
             <export_descriptive locale="fr_FR">
                 <title>Prix des produits TTC</title>
