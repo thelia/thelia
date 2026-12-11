@@ -21,6 +21,7 @@ use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Order\StatusAction\OrderStatusActionRunner;
 use Thelia\Domain\Order\StatusAction\RefusedStockPayload;
+use Thelia\Domain\Order\StatusAction\StockHeldByOrder;
 use Thelia\Domain\Order\StatusAction\StockOperationActionResolver;
 use Thelia\Domain\Order\StatusAction\StockOperationDecision;
 use Thelia\Model\Order;
@@ -48,6 +49,7 @@ final class StockOperationActionListener implements ResetInterface
     public function __construct(
         private readonly StockOperationActionResolver $resolver,
         private readonly OrderStatusActionRunner $runner,
+        private readonly StockHeldByOrder $stockHeld,
     ) {
         $this->reset();
     }
@@ -71,12 +73,39 @@ final class StockOperationActionListener implements ResetInterface
         }
 
         if (null === $resolution->decision) {
+            $this->keepTheFixedRuleToTheStockHeld($event);
+
             return;
         }
 
         $event
             ->setOperation($resolution->decision->operation)
             ->setDecidingActionId($resolution->decision->actionId);
+    }
+
+    /**
+     * The fixed rule reads the stock from the statuses: it does not know that a stock action
+     * left the stock as it is, or moved it another way, on an earlier change. It neither takes
+     * out again units that are still out, nor puts back units that never left.
+     */
+    private function keepTheFixedRuleToTheStockHeld(GetStockUpdateOperationOnOrderStatusChangeEvent $event): void
+    {
+        $operation = $event->getOperation();
+
+        if (GetStockUpdateOperationOnOrderStatusChangeEvent::DO_NOTHING === $operation) {
+            return;
+        }
+
+        $held = $this->stockHeld->isHeld($event->getOrder());
+
+        if (null === $held) {
+            return;
+        }
+
+        if ((GetStockUpdateOperationOnOrderStatusChangeEvent::INCREASE_STOCK === $operation && !$held)
+            || (GetStockUpdateOperationOnOrderStatusChangeEvent::DECREASE_STOCK === $operation && $held)) {
+            $event->setOperation(GetStockUpdateOperationOnOrderStatusChangeEvent::DO_NOTHING);
+        }
     }
 
     /**

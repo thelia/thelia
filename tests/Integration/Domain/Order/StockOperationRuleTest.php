@@ -128,6 +128,35 @@ final class StockOperationRuleTest extends ActionIntegrationTestCase
         self::assertSame(10.0, $this->stockOf($productSaleElements), 'A refund without a return of the goods leaves the stock as it is.');
     }
 
+    public function testTheCoreRuleDoesNotTakeOutAgainAStockAnActionKeptOutOnCancellation(): void
+    {
+        $this->stockAction(OrderStatusActionTrigger::ENTER, null, OrderStatus::CODE_CANCELED, AdjustStockAction::OPERATION_NONE);
+        $productSaleElements = $this->createProductSaleElements(10);
+        $order = $this->orderOf($productSaleElements, 3, OrderStatus::CODE_PAID);
+
+        $this->moveOrderTo($order, OrderStatus::CODE_CANCELED);
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+
+        self::assertSame(10.0, $this->stockOf($productSaleElements), 'The units the cancellation kept out of stock are still out: paid again, the order takes nothing.');
+
+        $this->moveOrderTo($order, OrderStatus::CODE_REFUNDED);
+
+        self::assertSame(13.0, $this->stockOf($productSaleElements), 'Once paid again, the order holds its units like any paid order: the refund puts them back.');
+    }
+
+    public function testTheCoreRuleDoesNotPutBackAStockAnActionNeverTookOnPayment(): void
+    {
+        $this->stockIsManagedOnOrderCreation(false);
+        $this->stockAction(OrderStatusActionTrigger::ENTER, null, OrderStatus::CODE_PAID, AdjustStockAction::OPERATION_NONE);
+        $productSaleElements = $this->createProductSaleElements(10);
+        $order = $this->orderOf($productSaleElements, 3, OrderStatus::CODE_NOT_PAID);
+
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+        $this->moveOrderTo($order, OrderStatus::CODE_CANCELED);
+
+        self::assertSame(10.0, $this->stockOf($productSaleElements), 'The payment took nothing: the cancellation puts nothing back.');
+    }
+
     public function testAStockActionOfACanonicalStatusAppliesToACustomStatusEquivalentToIt(): void
     {
         $this->factory->orderStatus(['code' => 'canceled_by_customer', 'equivalentCode' => OrderStatus::CODE_CANCELED]);
