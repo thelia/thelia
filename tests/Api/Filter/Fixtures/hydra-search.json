@@ -1,0 +1,6006 @@
+{
+    "/api/admin/addresses": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "createdAt[after]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[before]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[strictly_after]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[strictly_before]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "customer.id",
+                    "property": "customer.id",
+                    "required": false
+                },
+                {
+                    "variable": "customer.id[]",
+                    "property": "customer.id",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "isDefault",
+                    "property": "isDefault",
+                    "required": false
+                },
+                {
+                    "variable": "label",
+                    "property": "label",
+                    "required": false
+                },
+                {
+                    "variable": "label[]",
+                    "property": "label",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "updatedAt[after]",
+                    "property": "updatedAt",
+                    "required": false
+                },
+                {
+                    "variable": "updatedAt[before]",
+                    "property": "updatedAt",
+                    "required": false
+                },
+                {
+                    "variable": "updatedAt[strictly_after]",
+                    "property": "updatedAt",
+                    "required": false
+                },
+                {
+                    "variable": "updatedAt[strictly_before]",
+                    "property": "updatedAt",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/ai/connections": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "code",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "code[]",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[code]",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "order[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "provider",
+                    "property": "provider",
+                    "required": false
+                },
+                {
+                    "variable": "provider[]",
+                    "property": "provider",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/ai/consumption": {
+        "status": 200,
+        "search": null
+    },
+    "/api/admin/ai/models": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "connectionId",
+                    "property": "connectionId",
+                    "required": false
+                },
+                {
+                    "variable": "connectionId[]",
+                    "property": "connectionId",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "name",
+                    "property": "name",
+                    "required": false
+                },
+                {
+                    "variable": "order[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[name]",
+                    "property": "name",
+                    "required": false
+                },
+                {
+                    "variable": "order[provider]",
+                    "property": "provider",
+                    "required": false
+                },
+                {
+                    "variable": "provider",
+                    "property": "provider",
+                    "required": false
+                },
+                {
+                    "variable": "provider[]",
+                    "property": "provider",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/ai/tiers": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "tier",
+                    "property": "tier",
+                    "required": false
+                },
+                {
+                    "variable": "tier[]",
+                    "property": "tier",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/ai/usage-settings": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "usageId",
+                    "property": "usageId",
+                    "required": false
+                },
+                {
+                    "variable": "usageId[]",
+                    "property": "usageId",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/ai/usages": {
+        "status": 200,
+        "search": null
+    },
+    "/api/admin/attribute-templates": {
+        "status": 200,
+        "search": null
+    },
+    "/api/admin/attribute_avs": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "attribute.id",
+                    "property": "attribute.id",
+                    "required": false
+                },
+                {
+                    "variable": "attribute.id[]",
+                    "property": "attribute.id",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "locale",
+                    "property": "locale",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "title",
+                    "property": "title",
+                    "required": false
+                },
+                {
+                    "variable": "title[]",
+                    "property": "title",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/attributes": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "locale",
+                    "property": "locale",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "title",
+                    "property": "title",
+                    "required": false
+                },
+                {
+                    "variable": "title[]",
+                    "property": "title",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/block_groups": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "locale",
+                    "property": "locale",
+                    "required": false
+                },
+                {
+                    "variable": "order[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "slug",
+                    "property": "slug",
+                    "required": false
+                },
+                {
+                    "variable": "slug[]",
+                    "property": "slug",
+                    "required": false
+                },
+                {
+                    "variable": "title",
+                    "property": "title",
+                    "required": false
+                },
+                {
+                    "variable": "title[]",
+                    "property": "title",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/brand_documents": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "brand.id",
+                    "property": "brand.id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/brand_images": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "brand.id",
+                    "property": "brand.id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/brands": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "locale",
+                    "property": "locale",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "products.id",
+                    "property": "products.id",
+                    "required": false
+                },
+                {
+                    "variable": "products.id[]",
+                    "property": "products.id",
+                    "required": false
+                },
+                {
+                    "variable": "title",
+                    "property": "title",
+                    "required": false
+                },
+                {
+                    "variable": "title[]",
+                    "property": "title",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/cart_addresses": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/cart_items": {
+        "status": 200,
+        "search": null
+    },
+    "/api/admin/carts": {
+        "status": 200,
+        "search": null
+    },
+    "/api/admin/catalog_price_rules": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "active",
+                    "property": "active",
+                    "required": false
+                },
+                {
+                    "variable": "audienceMode",
+                    "property": "audienceMode",
+                    "required": false
+                },
+                {
+                    "variable": "audienceMode[]",
+                    "property": "audienceMode",
+                    "required": false
+                },
+                {
+                    "variable": "effectType",
+                    "property": "effectType",
+                    "required": false
+                },
+                {
+                    "variable": "effectType[]",
+                    "property": "effectType",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[endDate]",
+                    "property": "endDate",
+                    "required": false
+                },
+                {
+                    "variable": "order[priority]",
+                    "property": "priority",
+                    "required": false
+                },
+                {
+                    "variable": "order[startDate]",
+                    "property": "startDate",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/catalog_restrictions": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "customer.id",
+                    "property": "customer.id",
+                    "required": false
+                },
+                {
+                    "variable": "customerGroup.id",
+                    "property": "customerGroup.id",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "mode",
+                    "property": "mode",
+                    "required": false
+                },
+                {
+                    "variable": "mode[]",
+                    "property": "mode",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/categories": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[parent]",
+                    "property": "parent",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "parent",
+                    "property": "parent",
+                    "required": false
+                },
+                {
+                    "variable": "parent[]",
+                    "property": "parent",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/category_documents": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "category.id",
+                    "property": "category.id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/category_images": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "category.id",
+                    "property": "category.id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/companies": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "active",
+                    "property": "active",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "name",
+                    "property": "name",
+                    "required": false
+                },
+                {
+                    "variable": "order[createdAt]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "order[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[name]",
+                    "property": "name",
+                    "required": false
+                },
+                {
+                    "variable": "parentId",
+                    "property": "parentId",
+                    "required": false
+                },
+                {
+                    "variable": "parentId[]",
+                    "property": "parentId",
+                    "required": false
+                },
+                {
+                    "variable": "siret",
+                    "property": "siret",
+                    "required": false
+                },
+                {
+                    "variable": "siret[]",
+                    "property": "siret",
+                    "required": false
+                },
+                {
+                    "variable": "vatNumber",
+                    "property": "vatNumber",
+                    "required": false
+                },
+                {
+                    "variable": "vatNumber[]",
+                    "property": "vatNumber",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/company_customers": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "companyId",
+                    "property": "companyId",
+                    "required": false
+                },
+                {
+                    "variable": "companyId[]",
+                    "property": "companyId",
+                    "required": false
+                },
+                {
+                    "variable": "customerId",
+                    "property": "customerId",
+                    "required": false
+                },
+                {
+                    "variable": "customerId[]",
+                    "property": "customerId",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[createdAt]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "order[id]",
+                    "property": "id",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/company_roles": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "code",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "code[]",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "companyId",
+                    "property": "companyId",
+                    "required": false
+                },
+                {
+                    "variable": "companyId[]",
+                    "property": "companyId",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/configs": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "name",
+                    "property": "name",
+                    "required": false
+                },
+                {
+                    "variable": "name[]",
+                    "property": "name",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/content_documents": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "content.id",
+                    "property": "content.id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/content_images": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "content.id",
+                    "property": "content.id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/contents": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "contentFolders.defaultFolder",
+                    "property": "contentFolders.defaultFolder",
+                    "required": false
+                },
+                {
+                    "variable": "contentFolders.folder.id",
+                    "property": "contentFolders.folder.id",
+                    "required": false
+                },
+                {
+                    "variable": "contentFolders.folder.id[]",
+                    "property": "contentFolders.folder.id",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/countries": {
+        "status": 404
+    },
+    "/api/admin/currencies": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "byDefault",
+                    "property": "byDefault",
+                    "required": false
+                },
+                {
+                    "variable": "code",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "code[]",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/customer_group_product_prices": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "currency.id",
+                    "property": "currency.id",
+                    "required": false
+                },
+                {
+                    "variable": "customerGroup.id",
+                    "property": "customerGroup.id",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.id",
+                    "property": "productSaleElements.id",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/customer_groups": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "code",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "code[]",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "isDefault",
+                    "property": "isDefault",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/customer_payment_methods": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "customer.id",
+                    "property": "customer.id",
+                    "required": false
+                },
+                {
+                    "variable": "customer.id[]",
+                    "property": "customer.id",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/customer_titles": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "byDefault",
+                    "property": "byDefault",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/customers": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "createdAt[after]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[before]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[strictly_after]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[strictly_before]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "customerGroup.id",
+                    "property": "customerGroup.id",
+                    "required": false
+                },
+                {
+                    "variable": "customerGroup.id[]",
+                    "property": "customerGroup.id",
+                    "required": false
+                },
+                {
+                    "variable": "firstname",
+                    "property": "firstname",
+                    "required": false
+                },
+                {
+                    "variable": "firstname[]",
+                    "property": "firstname",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "lastname",
+                    "property": "lastname",
+                    "required": false
+                },
+                {
+                    "variable": "lastname[]",
+                    "property": "lastname",
+                    "required": false
+                },
+                {
+                    "variable": "order[createdAt]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "order[firstname]",
+                    "property": "firstname",
+                    "required": false
+                },
+                {
+                    "variable": "order[lastname]",
+                    "property": "lastname",
+                    "required": false
+                },
+                {
+                    "variable": "ref",
+                    "property": "ref",
+                    "required": false
+                },
+                {
+                    "variable": "ref[]",
+                    "property": "ref",
+                    "required": false
+                },
+                {
+                    "variable": "reseller",
+                    "property": "reseller",
+                    "required": false
+                },
+                {
+                    "variable": "updatedAt[after]",
+                    "property": "updatedAt",
+                    "required": false
+                },
+                {
+                    "variable": "updatedAt[before]",
+                    "property": "updatedAt",
+                    "required": false
+                },
+                {
+                    "variable": "updatedAt[strictly_after]",
+                    "property": "updatedAt",
+                    "required": false
+                },
+                {
+                    "variable": "updatedAt[strictly_before]",
+                    "property": "updatedAt",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/destination_restriction_countries": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "country.id",
+                    "property": "country.id",
+                    "required": false
+                },
+                {
+                    "variable": "country.id[]",
+                    "property": "country.id",
+                    "required": false
+                },
+                {
+                    "variable": "destinationRestriction.id",
+                    "property": "destinationRestriction.id",
+                    "required": false
+                },
+                {
+                    "variable": "destinationRestriction.id[]",
+                    "property": "destinationRestriction.id",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/destination_restrictions": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "active",
+                    "property": "active",
+                    "required": false
+                },
+                {
+                    "variable": "code",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "code[]",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/feature-templates": {
+        "status": 200,
+        "search": null
+    },
+    "/api/admin/feature_avs": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "feature.id",
+                    "property": "feature.id",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/features": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "locale",
+                    "property": "locale",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "title",
+                    "property": "title",
+                    "required": false
+                },
+                {
+                    "variable": "title[]",
+                    "property": "title",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/folder_documents": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "folder.id",
+                    "property": "folder.id",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/folder_images": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "folder.id",
+                    "property": "folder.id",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/folders": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "contentFolders.content.id",
+                    "property": "contentFolders.content.id",
+                    "required": false
+                },
+                {
+                    "variable": "contentFolders.content.id[]",
+                    "property": "contentFolders.content.id",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[parent]",
+                    "property": "parent",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "parent",
+                    "property": "parent",
+                    "required": false
+                },
+                {
+                    "variable": "parent[]",
+                    "property": "parent",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/item_block_groups": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "blockGroup.id",
+                    "property": "blockGroup.id",
+                    "required": false
+                },
+                {
+                    "variable": "blockGroup.id[]",
+                    "property": "blockGroup.id",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "itemId",
+                    "property": "itemId",
+                    "required": false
+                },
+                {
+                    "variable": "itemId[]",
+                    "property": "itemId",
+                    "required": false
+                },
+                {
+                    "variable": "itemType",
+                    "property": "itemType",
+                    "required": false
+                },
+                {
+                    "variable": "itemType[]",
+                    "property": "itemType",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/languages": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "active",
+                    "property": "active",
+                    "required": false
+                },
+                {
+                    "variable": "byDefault",
+                    "property": "byDefault",
+                    "required": false
+                },
+                {
+                    "variable": "code",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "code[]",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/library_image_tags": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "libraryImage.id",
+                    "property": "libraryImage.id",
+                    "required": false
+                },
+                {
+                    "variable": "libraryImage.id[]",
+                    "property": "libraryImage.id",
+                    "required": false
+                },
+                {
+                    "variable": "libraryTag.id",
+                    "property": "libraryTag.id",
+                    "required": false
+                },
+                {
+                    "variable": "libraryTag.id[]",
+                    "property": "libraryTag.id",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/library_images": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "locale",
+                    "property": "locale",
+                    "required": false
+                },
+                {
+                    "variable": "order[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "title",
+                    "property": "title",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/library_item_images": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "code",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "code[]",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "itemId",
+                    "property": "itemId",
+                    "required": false
+                },
+                {
+                    "variable": "itemId[]",
+                    "property": "itemId",
+                    "required": false
+                },
+                {
+                    "variable": "itemType",
+                    "property": "itemType",
+                    "required": false
+                },
+                {
+                    "variable": "itemType[]",
+                    "property": "itemType",
+                    "required": false
+                },
+                {
+                    "variable": "libraryImage.id",
+                    "property": "libraryImage.id",
+                    "required": false
+                },
+                {
+                    "variable": "libraryImage.id[]",
+                    "property": "libraryImage.id",
+                    "required": false
+                },
+                {
+                    "variable": "order[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/library_tags": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "colorCode",
+                    "property": "colorCode",
+                    "required": false
+                },
+                {
+                    "variable": "colorCode[]",
+                    "property": "colorCode",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "locale",
+                    "property": "locale",
+                    "required": false
+                },
+                {
+                    "variable": "order[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "title",
+                    "property": "title",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/module_configs": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "module.id",
+                    "property": "module.id",
+                    "required": false
+                },
+                {
+                    "variable": "name",
+                    "property": "name",
+                    "required": false
+                },
+                {
+                    "variable": "name[]",
+                    "property": "name",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/module_images": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "module.id",
+                    "property": "module.id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/modules": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "activate",
+                    "property": "activate",
+                    "required": false
+                },
+                {
+                    "variable": "category",
+                    "property": "category",
+                    "required": false
+                },
+                {
+                    "variable": "category[]",
+                    "property": "category",
+                    "required": false
+                },
+                {
+                    "variable": "code",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "code[]",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "hidden",
+                    "property": "hidden",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "mandatory",
+                    "property": "mandatory",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "type",
+                    "property": "type",
+                    "required": false
+                },
+                {
+                    "variable": "type[]",
+                    "property": "type",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/news_letters": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "email",
+                    "property": "email",
+                    "required": false
+                },
+                {
+                    "variable": "email[]",
+                    "property": "email",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "unsubscribed",
+                    "property": "unsubscribed",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/order_addresses": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/order_coupons": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "code",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "code[]",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order.id",
+                    "property": "order.id",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/order_payment_parts": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order.id",
+                    "property": "order.id",
+                    "required": false
+                },
+                {
+                    "variable": "order.id[]",
+                    "property": "order.id",
+                    "required": false
+                },
+                {
+                    "variable": "order[createdAt]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "order[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "state",
+                    "property": "state",
+                    "required": false
+                },
+                {
+                    "variable": "state[]",
+                    "property": "state",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/order_product_taxes": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "orderProduct.id",
+                    "property": "orderProduct.id",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/order_products": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order.id",
+                    "property": "order.id",
+                    "required": false
+                },
+                {
+                    "variable": "productRef",
+                    "property": "productRef",
+                    "required": false
+                },
+                {
+                    "variable": "productRef[]",
+                    "property": "productRef",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElementsId",
+                    "property": "productSaleElementsId",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElementsId[]",
+                    "property": "productSaleElementsId",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElementsRef",
+                    "property": "productSaleElementsRef",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElementsRef[]",
+                    "property": "productSaleElementsRef",
+                    "required": false
+                },
+                {
+                    "variable": "virtual",
+                    "property": "virtual",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/order_return_lines": {
+        "status": 404
+    },
+    "/api/admin/order_return_reasons": {
+        "status": 404
+    },
+    "/api/admin/order_return_statutes": {
+        "status": 404
+    },
+    "/api/admin/order_returns": {
+        "status": 404
+    },
+    "/api/admin/order_shipment_items": {
+        "status": 200,
+        "search": null
+    },
+    "/api/admin/order_shipments": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "deliveryRef",
+                    "property": "deliveryRef",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order.id",
+                    "property": "order.id",
+                    "required": false
+                },
+                {
+                    "variable": "order.id[]",
+                    "property": "order.id",
+                    "required": false
+                },
+                {
+                    "variable": "order.ref",
+                    "property": "order.ref",
+                    "required": false
+                },
+                {
+                    "variable": "order[createdAt]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "order[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[shippedAt]",
+                    "property": "shippedAt",
+                    "required": false
+                },
+                {
+                    "variable": "ref",
+                    "property": "ref",
+                    "required": false
+                },
+                {
+                    "variable": "status",
+                    "property": "status",
+                    "required": false
+                },
+                {
+                    "variable": "status[]",
+                    "property": "status",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/order_statutes": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "code",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "code[]",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/orders": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "createdAt[after]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[before]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[strictly_after]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[strictly_before]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "customer.id",
+                    "property": "customer.id",
+                    "required": false
+                },
+                {
+                    "variable": "customer.id[]",
+                    "property": "customer.id",
+                    "required": false
+                },
+                {
+                    "variable": "discount[gt]",
+                    "property": "discount",
+                    "required": false
+                },
+                {
+                    "variable": "discount[gte]",
+                    "property": "discount",
+                    "required": false
+                },
+                {
+                    "variable": "discount[lt]",
+                    "property": "discount",
+                    "required": false
+                },
+                {
+                    "variable": "discount[lte]",
+                    "property": "discount",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "invoiceOrderAddress.company",
+                    "property": "invoiceOrderAddress.company",
+                    "required": false
+                },
+                {
+                    "variable": "invoiceOrderAddress.firstname",
+                    "property": "invoiceOrderAddress.firstname",
+                    "required": false
+                },
+                {
+                    "variable": "invoiceOrderAddress.lastname",
+                    "property": "invoiceOrderAddress.lastname",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[orderStatus.code]",
+                    "property": "orderStatus.code",
+                    "required": false
+                },
+                {
+                    "variable": "orderStatus.code",
+                    "property": "orderStatus.code",
+                    "required": false
+                },
+                {
+                    "variable": "orderStatus.code[]",
+                    "property": "orderStatus.code",
+                    "required": false
+                },
+                {
+                    "variable": "order[createdAt]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "order[updatedAt]",
+                    "property": "updatedAt",
+                    "required": false
+                },
+                {
+                    "variable": "paymentModule.code",
+                    "property": "paymentModule.code",
+                    "required": false
+                },
+                {
+                    "variable": "ref",
+                    "property": "ref",
+                    "required": false
+                },
+                {
+                    "variable": "totalAmount",
+                    "property": "totalAmount",
+                    "required": false
+                },
+                {
+                    "variable": "totalAmount[]",
+                    "property": "totalAmount",
+                    "required": false
+                },
+                {
+                    "variable": "updatedAt[after]",
+                    "property": "updatedAt",
+                    "required": false
+                },
+                {
+                    "variable": "updatedAt[before]",
+                    "property": "updatedAt",
+                    "required": false
+                },
+                {
+                    "variable": "updatedAt[strictly_after]",
+                    "property": "updatedAt",
+                    "required": false
+                },
+                {
+                    "variable": "updatedAt[strictly_before]",
+                    "property": "updatedAt",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/price_list_assignments": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "customer.id",
+                    "property": "customer.id",
+                    "required": false
+                },
+                {
+                    "variable": "customerGroup.id",
+                    "property": "customerGroup.id",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "priceList.id",
+                    "property": "priceList.id",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/price_list_items": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[minQuantity]",
+                    "property": "minQuantity",
+                    "required": false
+                },
+                {
+                    "variable": "order[price]",
+                    "property": "price",
+                    "required": false
+                },
+                {
+                    "variable": "priceList.id",
+                    "property": "priceList.id",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.id",
+                    "property": "productSaleElements.id",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/price_lists": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "active",
+                    "property": "active",
+                    "required": false
+                },
+                {
+                    "variable": "code",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "code[]",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "currency.id",
+                    "property": "currency.id",
+                    "required": false
+                },
+                {
+                    "variable": "exclusive",
+                    "property": "exclusive",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[code]",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "order[priority]",
+                    "property": "priority",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/product_association_types": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "code",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "code[]",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "reciprocal",
+                    "property": "reciprocal",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/product_associations": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "associatedProduct.id",
+                    "property": "associatedProduct.id",
+                    "required": false
+                },
+                {
+                    "variable": "associatedProduct.id[]",
+                    "property": "associatedProduct.id",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "product.id",
+                    "property": "product.id",
+                    "required": false
+                },
+                {
+                    "variable": "product.id[]",
+                    "property": "product.id",
+                    "required": false
+                },
+                {
+                    "variable": "type.code",
+                    "property": "type.code",
+                    "required": false
+                },
+                {
+                    "variable": "type.code[]",
+                    "property": "type.code",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/product_bundle_items": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "bundleProduct.id",
+                    "property": "bundleProduct.id",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.id",
+                    "property": "productSaleElements.id",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/product_destination_restrictions": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "destinationRestriction.id",
+                    "property": "destinationRestriction.id",
+                    "required": false
+                },
+                {
+                    "variable": "destinationRestriction.id[]",
+                    "property": "destinationRestriction.id",
+                    "required": false
+                },
+                {
+                    "variable": "product.id",
+                    "property": "product.id",
+                    "required": false
+                },
+                {
+                    "variable": "product.id[]",
+                    "property": "product.id",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/product_documents": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "product.id",
+                    "property": "product.id",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/product_excluded_delivery_modules": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "module.id",
+                    "property": "module.id",
+                    "required": false
+                },
+                {
+                    "variable": "module.id[]",
+                    "property": "module.id",
+                    "required": false
+                },
+                {
+                    "variable": "product.id",
+                    "property": "product.id",
+                    "required": false
+                },
+                {
+                    "variable": "product.id[]",
+                    "property": "product.id",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/product_images": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "product.id",
+                    "property": "product.id",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/product_sale_elements": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "eanCode",
+                    "property": "eanCode",
+                    "required": false
+                },
+                {
+                    "variable": "eanCode[]",
+                    "property": "eanCode",
+                    "required": false
+                },
+                {
+                    "variable": "isDefault",
+                    "property": "isDefault",
+                    "required": false
+                },
+                {
+                    "variable": "mpn",
+                    "property": "mpn",
+                    "required": false
+                },
+                {
+                    "variable": "mpn[]",
+                    "property": "mpn",
+                    "required": false
+                },
+                {
+                    "variable": "newness",
+                    "property": "newness",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "order[ref]",
+                    "property": "ref",
+                    "required": false
+                },
+                {
+                    "variable": "product.id",
+                    "property": "product.id",
+                    "required": false
+                },
+                {
+                    "variable": "promo",
+                    "property": "promo",
+                    "required": false
+                },
+                {
+                    "variable": "ref",
+                    "property": "ref",
+                    "required": false
+                },
+                {
+                    "variable": "ref[]",
+                    "property": "ref",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/product_sale_elements_product_image": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "order[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "productImageId",
+                    "property": "productImageId",
+                    "required": false
+                },
+                {
+                    "variable": "productImageId[]",
+                    "property": "productImageId",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.product.id",
+                    "property": "productSaleElements.product.id",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElementsId",
+                    "property": "productSaleElementsId",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElementsId[]",
+                    "property": "productSaleElementsId",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/product_sale_elements_product_video": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "order[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.product.id",
+                    "property": "productSaleElements.product.id",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElementsId",
+                    "property": "productSaleElementsId",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElementsId[]",
+                    "property": "productSaleElementsId",
+                    "required": false
+                },
+                {
+                    "variable": "productVideoId",
+                    "property": "productVideoId",
+                    "required": false
+                },
+                {
+                    "variable": "productVideoId[]",
+                    "property": "productVideoId",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/product_videos": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "product.id",
+                    "property": "product.id",
+                    "required": false
+                },
+                {
+                    "variable": "provider",
+                    "property": "provider",
+                    "required": false
+                },
+                {
+                    "variable": "provider[]",
+                    "property": "provider",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/products": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "brand.id",
+                    "property": "brand.id",
+                    "required": false
+                },
+                {
+                    "variable": "brand.id[]",
+                    "property": "brand.id",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[after]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[before]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[strictly_after]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[strictly_before]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "depth",
+                    "property": "depth",
+                    "required": false
+                },
+                {
+                    "variable": "featureProducts.feature.id",
+                    "property": "featureProducts.feature.id",
+                    "required": false
+                },
+                {
+                    "variable": "featureProducts.feature.id[]",
+                    "property": "featureProducts.feature.id",
+                    "required": false
+                },
+                {
+                    "variable": "featureProducts.featureAv.id",
+                    "property": "featureProducts.featureAv.id",
+                    "required": false
+                },
+                {
+                    "variable": "featureProducts.featureAv.id[]",
+                    "property": "featureProducts.featureAv.id",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "locale",
+                    "property": "locale",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[productCategories.category.id]",
+                    "property": "productCategories.category.id",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[ref]",
+                    "property": "ref",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[taxRule.id]",
+                    "property": "taxRule.id",
+                    "required": false
+                },
+                {
+                    "variable": "order[createdAt]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "order[productCategories.createdAt]",
+                    "property": "productCategories.createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "order[productCategories.position]",
+                    "property": "productCategories.position",
+                    "required": false
+                },
+                {
+                    "variable": "order[ref]",
+                    "property": "ref",
+                    "required": false
+                },
+                {
+                    "variable": "order[title]",
+                    "property": "title",
+                    "required": false
+                },
+                {
+                    "variable": "order[updatedAt]",
+                    "property": "updatedAt",
+                    "required": false
+                },
+                {
+                    "variable": "productAssociatedContents.content.id",
+                    "property": "productAssociatedContents.content.id",
+                    "required": false
+                },
+                {
+                    "variable": "productAssociatedContents.content.id[]",
+                    "property": "productAssociatedContents.content.id",
+                    "required": false
+                },
+                {
+                    "variable": "productCategories.category.id",
+                    "property": "productCategories.category.id",
+                    "required": false
+                },
+                {
+                    "variable": "productCategories.category.id[]",
+                    "property": "productCategories.category.id",
+                    "required": false
+                },
+                {
+                    "variable": "productCategories.defaultCategory",
+                    "property": "productCategories.defaultCategory",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.eanCode",
+                    "property": "productSaleElements.eanCode",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.eanCode[]",
+                    "property": "productSaleElements.eanCode",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.isDefault",
+                    "property": "productSaleElements.isDefault",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.mpn",
+                    "property": "productSaleElements.mpn",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.mpn[]",
+                    "property": "productSaleElements.mpn",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.newness",
+                    "property": "productSaleElements.newness",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.productPrices.currency.id",
+                    "property": "productSaleElements.productPrices.currency.id",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.productPrices.currency.id[]",
+                    "property": "productSaleElements.productPrices.currency.id",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.productPrices.price[gt]",
+                    "property": "productSaleElements.productPrices.price",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.productPrices.price[gte]",
+                    "property": "productSaleElements.productPrices.price",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.productPrices.price[lt]",
+                    "property": "productSaleElements.productPrices.price",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.productPrices.price[lte]",
+                    "property": "productSaleElements.productPrices.price",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.productPrices.promoPrice[gt]",
+                    "property": "productSaleElements.productPrices.promoPrice",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.productPrices.promoPrice[gte]",
+                    "property": "productSaleElements.productPrices.promoPrice",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.productPrices.promoPrice[lt]",
+                    "property": "productSaleElements.productPrices.promoPrice",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.productPrices.promoPrice[lte]",
+                    "property": "productSaleElements.productPrices.promoPrice",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.promo",
+                    "property": "productSaleElements.promo",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.quantity[gt]",
+                    "property": "productSaleElements.quantity",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.quantity[gte]",
+                    "property": "productSaleElements.quantity",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.quantity[lt]",
+                    "property": "productSaleElements.quantity",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.quantity[lte]",
+                    "property": "productSaleElements.quantity",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.weight[gt]",
+                    "property": "productSaleElements.weight",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.weight[gte]",
+                    "property": "productSaleElements.weight",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.weight[lt]",
+                    "property": "productSaleElements.weight",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.weight[lte]",
+                    "property": "productSaleElements.weight",
+                    "required": false
+                },
+                {
+                    "variable": "ref",
+                    "property": "ref",
+                    "required": false
+                },
+                {
+                    "variable": "ref[]",
+                    "property": "ref",
+                    "required": false
+                },
+                {
+                    "variable": "taxRule.id",
+                    "property": "taxRule.id",
+                    "required": false
+                },
+                {
+                    "variable": "taxRule.id[]",
+                    "property": "taxRule.id",
+                    "required": false
+                },
+                {
+                    "variable": "title",
+                    "property": "title",
+                    "required": false
+                },
+                {
+                    "variable": "untaxed_price_order",
+                    "property": "untaxed_price_order",
+                    "required": false
+                },
+                {
+                    "variable": "updatedAt[after]",
+                    "property": "updatedAt",
+                    "required": false
+                },
+                {
+                    "variable": "updatedAt[before]",
+                    "property": "updatedAt",
+                    "required": false
+                },
+                {
+                    "variable": "updatedAt[strictly_after]",
+                    "property": "updatedAt",
+                    "required": false
+                },
+                {
+                    "variable": "updatedAt[strictly_before]",
+                    "property": "updatedAt",
+                    "required": false
+                },
+                {
+                    "variable": "virtual",
+                    "property": "virtual",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/quotes": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "companyId",
+                    "property": "companyId",
+                    "required": false
+                },
+                {
+                    "variable": "companyId[]",
+                    "property": "companyId",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[after]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[before]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[strictly_after]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[strictly_before]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "customerId",
+                    "property": "customerId",
+                    "required": false
+                },
+                {
+                    "variable": "customerId[]",
+                    "property": "customerId",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[createdAt]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "order[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[sentAt]",
+                    "property": "sentAt",
+                    "required": false
+                },
+                {
+                    "variable": "order[validUntil]",
+                    "property": "validUntil",
+                    "required": false
+                },
+                {
+                    "variable": "ref",
+                    "property": "ref",
+                    "required": false
+                },
+                {
+                    "variable": "state",
+                    "property": "state",
+                    "required": false
+                },
+                {
+                    "variable": "state[]",
+                    "property": "state",
+                    "required": false
+                },
+                {
+                    "variable": "validUntil[after]",
+                    "property": "validUntil",
+                    "required": false
+                },
+                {
+                    "variable": "validUntil[before]",
+                    "property": "validUntil",
+                    "required": false
+                },
+                {
+                    "variable": "validUntil[strictly_after]",
+                    "property": "validUntil",
+                    "required": false
+                },
+                {
+                    "variable": "validUntil[strictly_before]",
+                    "property": "validUntil",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/sale_unit_configs": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "name",
+                    "property": "name",
+                    "required": false
+                },
+                {
+                    "variable": "name[]",
+                    "property": "name",
+                    "required": false
+                },
+                {
+                    "variable": "saleUnit.id",
+                    "property": "saleUnit.id",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/sale_unit_module_configs": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "module.id",
+                    "property": "module.id",
+                    "required": false
+                },
+                {
+                    "variable": "name",
+                    "property": "name",
+                    "required": false
+                },
+                {
+                    "variable": "name[]",
+                    "property": "name",
+                    "required": false
+                },
+                {
+                    "variable": "saleUnit.id",
+                    "property": "saleUnit.id",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/sale_unit_product_prices": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "currency.id",
+                    "property": "currency.id",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.id",
+                    "property": "productSaleElements.id",
+                    "required": false
+                },
+                {
+                    "variable": "saleUnit.id",
+                    "property": "saleUnit.id",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/sale_unit_product_sale_elements": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.id",
+                    "property": "productSaleElements.id",
+                    "required": false
+                },
+                {
+                    "variable": "saleUnit.id",
+                    "property": "saleUnit.id",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/sale_units": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "active",
+                    "property": "active",
+                    "required": false
+                },
+                {
+                    "variable": "code",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "code[]",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/sales": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "active",
+                    "property": "active",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[endDate]",
+                    "property": "endDate",
+                    "required": false
+                },
+                {
+                    "variable": "order[startDate]",
+                    "property": "startDate",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/states": {
+        "status": 404
+    },
+    "/api/admin/subscription_plans": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "pausable",
+                    "property": "pausable",
+                    "required": false
+                },
+                {
+                    "variable": "product.id",
+                    "property": "product.id",
+                    "required": false
+                },
+                {
+                    "variable": "product.id[]",
+                    "property": "product.id",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/subscriptions": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "customer.id",
+                    "property": "customer.id",
+                    "required": false
+                },
+                {
+                    "variable": "customer.id[]",
+                    "property": "customer.id",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[createdAt]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "order[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[nextBillingAt]",
+                    "property": "nextBillingAt",
+                    "required": false
+                },
+                {
+                    "variable": "ref",
+                    "property": "ref",
+                    "required": false
+                },
+                {
+                    "variable": "ref[]",
+                    "property": "ref",
+                    "required": false
+                },
+                {
+                    "variable": "status",
+                    "property": "status",
+                    "required": false
+                },
+                {
+                    "variable": "status[]",
+                    "property": "status",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/tag-elements": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "elementId",
+                    "property": "elementId",
+                    "required": false
+                },
+                {
+                    "variable": "elementId[]",
+                    "property": "elementId",
+                    "required": false
+                },
+                {
+                    "variable": "elementKey",
+                    "property": "elementKey",
+                    "required": false
+                },
+                {
+                    "variable": "elementKey[]",
+                    "property": "elementKey",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/tags": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "label",
+                    "property": "label",
+                    "required": false
+                },
+                {
+                    "variable": "order[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[label]",
+                    "property": "label",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/tax_rules": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "isDefault",
+                    "property": "isDefault",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/taxes": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/templates": {
+        "status": 200,
+        "search": null
+    },
+    "/api/admin/webhook-deliveries": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "createdAt[after]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[before]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[strictly_after]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[strictly_before]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "deliveryUuid",
+                    "property": "deliveryUuid",
+                    "required": false
+                },
+                {
+                    "variable": "deliveryUuid[]",
+                    "property": "deliveryUuid",
+                    "required": false
+                },
+                {
+                    "variable": "event",
+                    "property": "event",
+                    "required": false
+                },
+                {
+                    "variable": "event[]",
+                    "property": "event",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[createdAt]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "order[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "status",
+                    "property": "status",
+                    "required": false
+                },
+                {
+                    "variable": "status[]",
+                    "property": "status",
+                    "required": false
+                },
+                {
+                    "variable": "subscriptionId",
+                    "property": "subscriptionId",
+                    "required": false
+                },
+                {
+                    "variable": "subscriptionId[]",
+                    "property": "subscriptionId",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/admin/webhook-subscriptions": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[status]",
+                    "property": "status",
+                    "required": false
+                },
+                {
+                    "variable": "order[title]",
+                    "property": "title",
+                    "required": false
+                },
+                {
+                    "variable": "status",
+                    "property": "status",
+                    "required": false
+                },
+                {
+                    "variable": "status[]",
+                    "property": "status",
+                    "required": false
+                },
+                {
+                    "variable": "title",
+                    "property": "title",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/filter_values": {
+        "status": 404
+    },
+    "/api/front/account/addresses": {
+        "status": 401
+    },
+    "/api/front/account/company/customers": {
+        "status": 401
+    },
+    "/api/front/account/company/roles": {
+        "status": 401
+    },
+    "/api/front/account/order_products": {
+        "status": 401
+    },
+    "/api/front/account/order_return_reasons": {
+        "status": 401
+    },
+    "/api/front/account/order_return_statutes": {
+        "status": 401
+    },
+    "/api/front/account/order_returns": {
+        "status": 401
+    },
+    "/api/front/account/order_shipments": {
+        "status": 401
+    },
+    "/api/front/account/orders": {
+        "status": 401
+    },
+    "/api/front/account/payment_methods": {
+        "status": 401
+    },
+    "/api/front/account/purchase-lists": {
+        "status": 401
+    },
+    "/api/front/account/quotes": {
+        "status": 401
+    },
+    "/api/front/account/subscriptions": {
+        "status": 401
+    },
+    "/api/front/attribute_avs": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "attribute.id",
+                    "property": "attribute.id",
+                    "required": false
+                },
+                {
+                    "variable": "attribute.id[]",
+                    "property": "attribute.id",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "locale",
+                    "property": "locale",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "title",
+                    "property": "title",
+                    "required": false
+                },
+                {
+                    "variable": "title[]",
+                    "property": "title",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/attributes": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "locale",
+                    "property": "locale",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "title",
+                    "property": "title",
+                    "required": false
+                },
+                {
+                    "variable": "title[]",
+                    "property": "title",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/block_groups": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "locale",
+                    "property": "locale",
+                    "required": false
+                },
+                {
+                    "variable": "order[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "slug",
+                    "property": "slug",
+                    "required": false
+                },
+                {
+                    "variable": "slug[]",
+                    "property": "slug",
+                    "required": false
+                },
+                {
+                    "variable": "title",
+                    "property": "title",
+                    "required": false
+                },
+                {
+                    "variable": "title[]",
+                    "property": "title",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/brands": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "locale",
+                    "property": "locale",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "products.id",
+                    "property": "products.id",
+                    "required": false
+                },
+                {
+                    "variable": "products.id[]",
+                    "property": "products.id",
+                    "required": false
+                },
+                {
+                    "variable": "title",
+                    "property": "title",
+                    "required": false
+                },
+                {
+                    "variable": "title[]",
+                    "property": "title",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/cart_items": {
+        "status": 200,
+        "search": null
+    },
+    "/api/front/categories": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[parent]",
+                    "property": "parent",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "parent",
+                    "property": "parent",
+                    "required": false
+                },
+                {
+                    "variable": "parent[]",
+                    "property": "parent",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/category_documents": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "category.id",
+                    "property": "category.id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/category_images": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "category.id",
+                    "property": "category.id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/content_documents": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "content.id",
+                    "property": "content.id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/content_images": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "content.id",
+                    "property": "content.id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/contents": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "contentFolders.defaultFolder",
+                    "property": "contentFolders.defaultFolder",
+                    "required": false
+                },
+                {
+                    "variable": "contentFolders.folder.id",
+                    "property": "contentFolders.folder.id",
+                    "required": false
+                },
+                {
+                    "variable": "contentFolders.folder.id[]",
+                    "property": "contentFolders.folder.id",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/countries": {
+        "status": 404
+    },
+    "/api/front/currencies": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "byDefault",
+                    "property": "byDefault",
+                    "required": false
+                },
+                {
+                    "variable": "code",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "code[]",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/customer_titles": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "byDefault",
+                    "property": "byDefault",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/delivery_modules": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/feature_avs": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "feature.id",
+                    "property": "feature.id",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/feature_products": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "order[feature.id]",
+                    "property": "feature.id",
+                    "required": false
+                },
+                {
+                    "variable": "order[featureAv.id]",
+                    "property": "featureAv.id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "order[product.id]",
+                    "property": "product.id",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/features": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "locale",
+                    "property": "locale",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "title",
+                    "property": "title",
+                    "required": false
+                },
+                {
+                    "variable": "title[]",
+                    "property": "title",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/folders": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "contentFolders.content.id",
+                    "property": "contentFolders.content.id",
+                    "required": false
+                },
+                {
+                    "variable": "contentFolders.content.id[]",
+                    "property": "contentFolders.content.id",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[parent]",
+                    "property": "parent",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "parent",
+                    "property": "parent",
+                    "required": false
+                },
+                {
+                    "variable": "parent[]",
+                    "property": "parent",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/languages": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "active",
+                    "property": "active",
+                    "required": false
+                },
+                {
+                    "variable": "byDefault",
+                    "property": "byDefault",
+                    "required": false
+                },
+                {
+                    "variable": "code",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "code[]",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/library_images": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "locale",
+                    "property": "locale",
+                    "required": false
+                },
+                {
+                    "variable": "order[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "title",
+                    "property": "title",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/library_item_images": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "code",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "code[]",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "itemId",
+                    "property": "itemId",
+                    "required": false
+                },
+                {
+                    "variable": "itemId[]",
+                    "property": "itemId",
+                    "required": false
+                },
+                {
+                    "variable": "itemType",
+                    "property": "itemType",
+                    "required": false
+                },
+                {
+                    "variable": "itemType[]",
+                    "property": "itemType",
+                    "required": false
+                },
+                {
+                    "variable": "libraryImage.id",
+                    "property": "libraryImage.id",
+                    "required": false
+                },
+                {
+                    "variable": "libraryImage.id[]",
+                    "property": "libraryImage.id",
+                    "required": false
+                },
+                {
+                    "variable": "order[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/library_tags": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "colorCode",
+                    "property": "colorCode",
+                    "required": false
+                },
+                {
+                    "variable": "colorCode[]",
+                    "property": "colorCode",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "locale",
+                    "property": "locale",
+                    "required": false
+                },
+                {
+                    "variable": "order[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "title",
+                    "property": "title",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/module_images": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "module.id",
+                    "property": "module.id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/order_statutes": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "code",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "code[]",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/payment/express-buttons": {
+        "status": 400
+    },
+    "/api/front/payment/modules": {
+        "status": 400
+    },
+    "/api/front/product_association_types": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "code",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "code[]",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "reciprocal",
+                    "property": "reciprocal",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/product_associations": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "associatedProduct.id",
+                    "property": "associatedProduct.id",
+                    "required": false
+                },
+                {
+                    "variable": "associatedProduct.id[]",
+                    "property": "associatedProduct.id",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "product.id",
+                    "property": "product.id",
+                    "required": false
+                },
+                {
+                    "variable": "product.id[]",
+                    "property": "product.id",
+                    "required": false
+                },
+                {
+                    "variable": "type.code",
+                    "property": "type.code",
+                    "required": false
+                },
+                {
+                    "variable": "type.code[]",
+                    "property": "type.code",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/product_bundle_items": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "bundleProduct.id",
+                    "property": "bundleProduct.id",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.id",
+                    "property": "productSaleElements.id",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/product_documents": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "product.id",
+                    "property": "product.id",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/product_images": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "product.id",
+                    "property": "product.id",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/product_sale_elements": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "eanCode",
+                    "property": "eanCode",
+                    "required": false
+                },
+                {
+                    "variable": "eanCode[]",
+                    "property": "eanCode",
+                    "required": false
+                },
+                {
+                    "variable": "isDefault",
+                    "property": "isDefault",
+                    "required": false
+                },
+                {
+                    "variable": "mpn",
+                    "property": "mpn",
+                    "required": false
+                },
+                {
+                    "variable": "mpn[]",
+                    "property": "mpn",
+                    "required": false
+                },
+                {
+                    "variable": "newness",
+                    "property": "newness",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "order[ref]",
+                    "property": "ref",
+                    "required": false
+                },
+                {
+                    "variable": "product.id",
+                    "property": "product.id",
+                    "required": false
+                },
+                {
+                    "variable": "promo",
+                    "property": "promo",
+                    "required": false
+                },
+                {
+                    "variable": "ref",
+                    "property": "ref",
+                    "required": false
+                },
+                {
+                    "variable": "ref[]",
+                    "property": "ref",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/product_sale_elements_product_image": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "order[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "productImageId",
+                    "property": "productImageId",
+                    "required": false
+                },
+                {
+                    "variable": "productImageId[]",
+                    "property": "productImageId",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.product.id",
+                    "property": "productSaleElements.product.id",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElementsId",
+                    "property": "productSaleElementsId",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElementsId[]",
+                    "property": "productSaleElementsId",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/product_sale_elements_product_video": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "order[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.product.id",
+                    "property": "productSaleElements.product.id",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElementsId",
+                    "property": "productSaleElementsId",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElementsId[]",
+                    "property": "productSaleElementsId",
+                    "required": false
+                },
+                {
+                    "variable": "productVideoId",
+                    "property": "productVideoId",
+                    "required": false
+                },
+                {
+                    "variable": "productVideoId[]",
+                    "property": "productVideoId",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/product_videos": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "product.id",
+                    "property": "product.id",
+                    "required": false
+                },
+                {
+                    "variable": "provider",
+                    "property": "provider",
+                    "required": false
+                },
+                {
+                    "variable": "provider[]",
+                    "property": "provider",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/products": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "brand.id",
+                    "property": "brand.id",
+                    "required": false
+                },
+                {
+                    "variable": "brand.id[]",
+                    "property": "brand.id",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[after]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[before]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[strictly_after]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[strictly_before]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "depth",
+                    "property": "depth",
+                    "required": false
+                },
+                {
+                    "variable": "featureProducts.feature.id",
+                    "property": "featureProducts.feature.id",
+                    "required": false
+                },
+                {
+                    "variable": "featureProducts.feature.id[]",
+                    "property": "featureProducts.feature.id",
+                    "required": false
+                },
+                {
+                    "variable": "featureProducts.featureAv.id",
+                    "property": "featureProducts.featureAv.id",
+                    "required": false
+                },
+                {
+                    "variable": "featureProducts.featureAv.id[]",
+                    "property": "featureProducts.featureAv.id",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "locale",
+                    "property": "locale",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[id]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[productCategories.category.id]",
+                    "property": "productCategories.category.id",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[ref]",
+                    "property": "ref",
+                    "required": false
+                },
+                {
+                    "variable": "not_in[taxRule.id]",
+                    "property": "taxRule.id",
+                    "required": false
+                },
+                {
+                    "variable": "order[createdAt]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "order[productCategories.createdAt]",
+                    "property": "productCategories.createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "order[productCategories.position]",
+                    "property": "productCategories.position",
+                    "required": false
+                },
+                {
+                    "variable": "order[ref]",
+                    "property": "ref",
+                    "required": false
+                },
+                {
+                    "variable": "order[title]",
+                    "property": "title",
+                    "required": false
+                },
+                {
+                    "variable": "order[updatedAt]",
+                    "property": "updatedAt",
+                    "required": false
+                },
+                {
+                    "variable": "productAssociatedContents.content.id",
+                    "property": "productAssociatedContents.content.id",
+                    "required": false
+                },
+                {
+                    "variable": "productAssociatedContents.content.id[]",
+                    "property": "productAssociatedContents.content.id",
+                    "required": false
+                },
+                {
+                    "variable": "productCategories.category.id",
+                    "property": "productCategories.category.id",
+                    "required": false
+                },
+                {
+                    "variable": "productCategories.category.id[]",
+                    "property": "productCategories.category.id",
+                    "required": false
+                },
+                {
+                    "variable": "productCategories.defaultCategory",
+                    "property": "productCategories.defaultCategory",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.eanCode",
+                    "property": "productSaleElements.eanCode",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.eanCode[]",
+                    "property": "productSaleElements.eanCode",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.isDefault",
+                    "property": "productSaleElements.isDefault",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.mpn",
+                    "property": "productSaleElements.mpn",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.mpn[]",
+                    "property": "productSaleElements.mpn",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.newness",
+                    "property": "productSaleElements.newness",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.productPrices.currency.id",
+                    "property": "productSaleElements.productPrices.currency.id",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.productPrices.currency.id[]",
+                    "property": "productSaleElements.productPrices.currency.id",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.productPrices.price[gt]",
+                    "property": "productSaleElements.productPrices.price",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.productPrices.price[gte]",
+                    "property": "productSaleElements.productPrices.price",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.productPrices.price[lt]",
+                    "property": "productSaleElements.productPrices.price",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.productPrices.price[lte]",
+                    "property": "productSaleElements.productPrices.price",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.productPrices.promoPrice[gt]",
+                    "property": "productSaleElements.productPrices.promoPrice",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.productPrices.promoPrice[gte]",
+                    "property": "productSaleElements.productPrices.promoPrice",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.productPrices.promoPrice[lt]",
+                    "property": "productSaleElements.productPrices.promoPrice",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.productPrices.promoPrice[lte]",
+                    "property": "productSaleElements.productPrices.promoPrice",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.promo",
+                    "property": "productSaleElements.promo",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.quantity[gt]",
+                    "property": "productSaleElements.quantity",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.quantity[gte]",
+                    "property": "productSaleElements.quantity",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.quantity[lt]",
+                    "property": "productSaleElements.quantity",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.quantity[lte]",
+                    "property": "productSaleElements.quantity",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.weight[gt]",
+                    "property": "productSaleElements.weight",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.weight[gte]",
+                    "property": "productSaleElements.weight",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.weight[lt]",
+                    "property": "productSaleElements.weight",
+                    "required": false
+                },
+                {
+                    "variable": "productSaleElements.weight[lte]",
+                    "property": "productSaleElements.weight",
+                    "required": false
+                },
+                {
+                    "variable": "ref",
+                    "property": "ref",
+                    "required": false
+                },
+                {
+                    "variable": "ref[]",
+                    "property": "ref",
+                    "required": false
+                },
+                {
+                    "variable": "taxRule.id",
+                    "property": "taxRule.id",
+                    "required": false
+                },
+                {
+                    "variable": "taxRule.id[]",
+                    "property": "taxRule.id",
+                    "required": false
+                },
+                {
+                    "variable": "title",
+                    "property": "title",
+                    "required": false
+                },
+                {
+                    "variable": "untaxed_price_order",
+                    "property": "untaxed_price_order",
+                    "required": false
+                },
+                {
+                    "variable": "updatedAt[after]",
+                    "property": "updatedAt",
+                    "required": false
+                },
+                {
+                    "variable": "updatedAt[before]",
+                    "property": "updatedAt",
+                    "required": false
+                },
+                {
+                    "variable": "updatedAt[strictly_after]",
+                    "property": "updatedAt",
+                    "required": false
+                },
+                {
+                    "variable": "updatedAt[strictly_before]",
+                    "property": "updatedAt",
+                    "required": false
+                },
+                {
+                    "variable": "virtual",
+                    "property": "virtual",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/sale_units": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "active",
+                    "property": "active",
+                    "required": false
+                },
+                {
+                    "variable": "code",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "code[]",
+                    "property": "code",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/sales": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "active",
+                    "property": "active",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[endDate]",
+                    "property": "endDate",
+                    "required": false
+                },
+                {
+                    "variable": "order[startDate]",
+                    "property": "startDate",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/subscription_plans": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "pausable",
+                    "property": "pausable",
+                    "required": false
+                },
+                {
+                    "variable": "product.id",
+                    "property": "product.id",
+                    "required": false
+                },
+                {
+                    "variable": "product.id[]",
+                    "property": "product.id",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/tax_rules": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "isDefault",
+                    "property": "isDefault",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/taxes": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/header-highlights": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "createdAt",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "createdAt[]",
+                    "property": "createdAt",
+                    "required": false
+                },
+                {
+                    "variable": "headerHighlights.displayType",
+                    "property": "headerHighlights.displayType",
+                    "required": false
+                },
+                {
+                    "variable": "id",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "id[]",
+                    "property": "id",
+                    "required": false
+                },
+                {
+                    "variable": "locale",
+                    "property": "locale",
+                    "required": false
+                },
+                {
+                    "variable": "order[headerHighlights.imageBlock]",
+                    "property": "headerHighlights.imageBlock",
+                    "required": false
+                },
+                {
+                    "variable": "title",
+                    "property": "title",
+                    "required": false
+                },
+                {
+                    "variable": "title[]",
+                    "property": "title",
+                    "required": false
+                },
+                {
+                    "variable": "updatedAt",
+                    "property": "updatedAt",
+                    "required": false
+                },
+                {
+                    "variable": "updatedAt[]",
+                    "property": "updatedAt",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/pickup_location_addresses": {
+        "status": 404
+    },
+    "/api/recently_viewed": {
+        "status": 200,
+        "search": null
+    }
+}
