@@ -30,8 +30,7 @@ use Thelia\Test\ApiTestCase;
  *   MX-CHARLIE "Shoe Blue"  hidden   20 EUR  3.0 kg  created 2021-01-10  other category
  *   MX-DELTA  "Green Cap"   visible  40 EUR  0.5 kg  created 2023-09-20  grandchild category
  *
- * The statuses given to a malformed input are today's: an assertion that freezes a 500 says
- * what happens, not what should.
+ * The statuses given to a malformed input are today's, so a change to them shows up here.
  */
 final class FilterBehaviourMatrixTest extends ApiTestCase
 {
@@ -212,15 +211,13 @@ final class FilterBehaviourMatrixTest extends ApiTestCase
         self::assertSame([self::BRAVO, self::CHARLIE], $this->refs('not_in[ref][]='.self::ALPHA.'&not_in[ref][]='.self::DELTA));
     }
 
-    public function testNotInAnswersTodaysStatusToAValueThatIsNotAList(): void
+    public function testNotInRefusesAValueThatIsNotAList(): void
     {
         $this->seedProducts();
 
-        // NotInFilter::filterProperty: json_decode(…, JSON_THROW_ON_ERROR) throws a JsonException on text that is not
-        // JSON, and an InvalidArgumentException on a JSON value that is not an array ("5"). Neither is in the
-        // exception_to_status map: 500 today.
-        self::assertSame(500, $this->statusOf($this->uri('not_in[ref]=notjson')));
-        self::assertSame(500, $this->statusOf($this->uri('not_in[ref]=5')));
+        // Text that is not JSON, and JSON that is not an array: the client's mistake.
+        self::assertSame(400, $this->statusOf($this->uri('not_in[ref]=notjson')));
+        self::assertSame(400, $this->statusOf($this->uri('not_in[ref]=5')));
     }
 
     // ------------------------------------------------------------------
@@ -246,13 +243,11 @@ final class FilterBehaviourMatrixTest extends ApiTestCase
         self::assertSame([self::ALPHA, self::DELTA], $this->refs('createdAt[after]=2022-01-01&createdAt[strictly_before]=2024-01-01'));
     }
 
-    public function testDateAnswersTodaysStatusToAValueThatIsNotADate(): void
+    public function testDateRefusesABoundThatIsNotADate(): void
     {
         $this->seedProducts();
 
-        // Nothing validates the bound: it goes to the database as a string, which compares it as it can. Only the
-        // status is frozen, the rows kept are the engine's.
-        self::assertSame(200, $this->statusOf($this->uri('createdAt[after]=notadate')));
+        self::assertSame(400, $this->statusOf($this->uri('createdAt[after]=notadate')));
     }
 
     // ------------------------------------------------------------------
