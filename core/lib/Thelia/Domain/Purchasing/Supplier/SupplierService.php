@@ -16,6 +16,7 @@ namespace Thelia\Domain\Purchasing\Supplier;
 
 use Propel\Runtime\Propel;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Thelia\Domain\Purchasing\Enum\SupplierSendingMode;
 use Thelia\Domain\Purchasing\Event\SupplierCreatedEvent;
 use Thelia\Domain\Purchasing\Event\SupplierDeletedEvent;
 use Thelia\Domain\Purchasing\Event\SupplierLinksChangedEvent;
@@ -223,6 +224,10 @@ final readonly class SupplierService
 
         if (null !== $data->leadTimeDays && $data->leadTimeDays < 0) {
             throw new InvalidSupplierDataException('A lead time cannot be negative.', 'leadTimeDays');
+        }
+
+        if (SupplierSendingMode::Automatic === $data->sendingMode && null === self::text($data->orderEmail, 'orderEmail')) {
+            throw new InvalidSupplierDataException('Orders can be sent at once only to a supplier with an order e-mail.', 'sendingMode');
         }
 
         $supplier
