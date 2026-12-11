@@ -1,0 +1,370 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * This file is part of the Thelia package.
+ * http://www.thelia.net
+ *
+ * (c) OpenStudio <info@thelia.net>
+ *
+ * For the full copyright and license information, please view the LICENSE
+ * file that was distributed with this source code.
+ */
+
+namespace Thelia\Tests\Integration\Domain\Order\UnpaidFollowup;
+
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\Mailer\MailerInterface;
+use Thelia\Core\Template\Parser\ParserResolver;
+use Thelia\Core\Template\TemplateHelperInterface;
+use Thelia\Domain\Order\Enum\OrderHistoryEventType;
+use Thelia\Domain\Order\Service\OrderHistoryRecorder;
+use Thelia\Domain\Order\UnpaidFollowup\DueUnpaidFollowup;
+use Thelia\Domain\Order\UnpaidFollowup\UnpaidFollowupOutcome;
+use Thelia\Domain\Order\UnpaidFollowup\UnpaidFollowupSettings;
+use Thelia\Domain\Order\UnpaidFollowup\UnpaidOrderFollowup;
+use Thelia\Domain\Order\UnpaidFollowup\UnpaidOrderPaymentLinkGenerator;
+use Thelia\Mailer\Exception\EmailNotSentException;
+use Thelia\Model\ConfigQuery;
+use Thelia\Model\Map\OrderTableMap;
+use Thelia\Model\Order;
+use Thelia\Model\OrderHistoryQuery;
+use Thelia\Model\OrderQuery;
+use Thelia\Model\OrderStatus;
+use Thelia\Model\OrderStatusQuery;
+use Thelia\Model\ProductSaleElements;
+use Thelia\Model\ProductSaleElementsQuery;
+use Thelia\Test\ActionIntegrationTestCase;
+use Thelia\Test\RecordingMailerFactory;
+
+/**
+ * The unpaid orders are reminded, then cancelled, as the schedule of the shop says, from the
+ * scheduled run: no request, no session, each step once per order.
+ */
+final class UnpaidOrderFollowupTest extends ActionIntegrationTestCase
+{
+    private const string REMINDER = 'order_unpaid_reminder';
+
+    private RecordingMailerFactory $mailer;
+
+    /** @var list<Request> */
+    private array $requestsTakenAway = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->mailer = $this->recordingMailer();
+        $this->schedule('[{"delay_hours": 24, "type": "reminder", "message": "order_unpaid_reminder"}, {"delay_hours": 72, "type": "reminder", "message": "order_unpaid_reminder"}]');
+        ConfigQuery::write(UnpaidFollowupSettings::EXCLUDED_PAYMENT_MODULES_CONFIG_KEY, '');
+    }
+
+    protected function tearDown(): void
+    {
+        $requestStack = $this->getService(RequestStack::class);
+
+        foreach (array_reverse($this->requestsTakenAway) as $request) {
+            $requestStack->push($request);
+        }
+
+        ConfigQuery::write(UnpaidFollowupSettings::SCHEDULE_CONFIG_KEY, '');
+        ConfigQuery::write(UnpaidFollowupSettings::EXCLUDED_PAYMENT_MODULES_CONFIG_KEY, '');
+        ConfigQuery::resetCache();
+
+        parent::tearDown();
+    }
+
+    public function testAnUnpaidOrderPastTheFirstDelayIsRemindedOnceAndItIsWritten(): void
+    {
+        $order = $this->unpaidOrder(hoursAgo: 25);
+        $this->takeTheRequestsAway();
+
+        self::assertSame([UnpaidFollowupOutcome::REMINDED], $this->followUpTheOrdersOfThisTest());
+
+        $sent = $this->mailer->parametersOfMessagesSent(self::REMINDER);
+        self::assertCount(1, $sent);
+        self::assertSame((int) $order->getId(), $sent[0]['order_id']);
+        self::assertSame($order->getRef(), $sent[0]['order_ref']);
+        self::assertSame(24, $sent[0]['followup_delay_hours']);
+        self::assertArrayHasKey('payment_url', $sent[0], 'The template is told whether there is a link back to the payment.');
+        self::assertSame([['step' => 'reminder', 'delay_hours' => 24, 'message_code' => self::REMINDER]], $this->followupHistoryOf($order));
+
+        self::assertSame([], $this->followUpTheOrdersOfThisTest(), 'The second run finds nothing to do.');
+        self::assertCount(1, $this->mailer->parametersOfMessagesSent(self::REMINDER));
+    }
+
+    public function testTheSecondReminderComesOnceItsDelayHasPassed(): void
+    {
+        $order = $this->unpaidOrder(hoursAgo: 25);
+        $this->followUpTheOrdersOfThisTest();
+        $this->age($order, hoursAgo: 80);
+
+        self::assertSame([UnpaidFollowupOutcome::REMINDED], $this->followUpTheOrdersOfThisTest());
+        self::assertSame([24, 72], array_column($this->followupHistoryOf($order), 'delay_hours'));
+    }
+
+    /**
+     * A run missed for days does not send the customer two reminders in a row.
+     */
+    public function testAnOrderPastTwoDelaysGetsTheLatestStepOnly(): void
+    {
+        $order = $this->unpaidOrder(hoursAgo: 100);
+
+        self::assertSame([UnpaidFollowupOutcome::REMINDED], $this->followUpTheOrdersOfThisTest());
+        self::assertSame([72], array_column($this->followupHistoryOf($order), 'delay_hours'));
+        self::assertSame([], $this->followUpTheOrdersOfThisTest());
+    }
+
+    public function testAnOrderYoungerThanTheFirstDelayIsLeftAlone(): void
+    {
+        $this->unpaidOrder(hoursAgo: 20);
+
+        self::assertSame([], $this->followUpTheOrdersOfThisTest());
+    }
+
+    public function testAPaidOrderIsNeverReminded(): void
+    {
+        $this->unpaidOrder(hoursAgo: 25, statusCode: OrderStatus::CODE_PAID);
+
+        self::assertSame([], $this->followUpTheOrdersOfThisTest());
+    }
+
+    public function testAnOrderPaidBetweenTheReadingAndItsTurnIsSkipped(): void
+    {
+        $order = $this->unpaidOrder(hoursAgo: 25);
+        $due = $this->followup()->dueFollowups(new \DateTimeImmutable(), 100);
+        $paid = OrderStatusQuery::create()->findOneByCode(OrderStatus::CODE_PAID);
+        OrderQuery::create()->filterById($order->getId())->update(['StatusId' => $paid?->getId()], $this->getPropelConnection());
+        OrderTableMap::clearInstancePool();
+
+        self::assertSame([UnpaidFollowupOutcome::SKIPPED], array_map(fn (DueUnpaidFollowup $followup): UnpaidFollowupOutcome => $this->followup()->apply($followup), $this->dueFor($order, $due)));
+        self::assertSame([], $this->mailer->parametersOfMessagesSent(self::REMINDER));
+    }
+
+    public function testACustomStatusThatStandsForNotPaidIsReminded(): void
+    {
+        $status = (new OrderStatus())
+            ->setCode('awaiting_wire_'.uniqid())
+            ->setEquivalentCode(OrderStatus::CODE_NOT_PAID)
+            ->setProtectedStatus(0);
+        $status->save($this->getPropelConnection());
+        $order = $this->unpaidOrder(hoursAgo: 25);
+        $order->setStatusId((int) $status->getId())->save($this->getPropelConnection());
+
+        self::assertSame([UnpaidFollowupOutcome::REMINDED], $this->followUpTheOrdersOfThisTest());
+    }
+
+    public function testAnExcludedPaymentModuleIsNeverFollowedUp(): void
+    {
+        ConfigQuery::write(UnpaidFollowupSettings::EXCLUDED_PAYMENT_MODULES_CONFIG_KEY, 'Cheque, NoSuchModule');
+        $this->unpaidOrder(hoursAgo: 25);
+
+        self::assertSame([], $this->followUpTheOrdersOfThisTest());
+    }
+
+    public function testNoScheduleSendsNothingAndCancelsNothing(): void
+    {
+        $this->schedule('');
+        $this->unpaidOrder(hoursAgo: 400);
+
+        self::assertSame([], $this->followUpTheOrdersOfThisTest());
+    }
+
+    public function testABrokenScheduleTurnsTheFollowUpOff(): void
+    {
+        $this->schedule('[{"delay_hours": 24, "type": "reminder", "message": "no_such_message"}]');
+        $this->unpaidOrder(hoursAgo: 25);
+
+        self::assertSame([], $this->followUpTheOrdersOfThisTest());
+    }
+
+    /**
+     * Through the status flow, the same way as a cancellation made by hand: the stock moves
+     * the same way for both.
+     */
+    public function testTheCancellationStepCancelsLikeAManualCancellation(): void
+    {
+        $this->schedule('[{"delay_hours": 24, "type": "reminder", "message": "order_unpaid_reminder"}, {"delay_hours": 168, "type": "cancel"}]');
+        $pse = $this->factory->productSaleElement($this->factory->product($this->factory->category(), $this->factory->taxRule(), $this->factory->currency()), ['quantity' => 50.0]);
+
+        $byHand = $this->unpaidOrder(hoursAgo: 1, pse: $pse);
+        $before = $this->stockOf($pse);
+        $byHand->setCancelled($this->getService(EventDispatcherInterface::class));
+        $movedByHand = $this->stockOf($pse) - $before;
+
+        $order = $this->unpaidOrder(hoursAgo: 200, pse: $pse);
+        $this->takeTheRequestsAway();
+        $before = $this->stockOf($pse);
+
+        self::assertSame([UnpaidFollowupOutcome::CANCELLED], $this->followUpTheOrdersOfThisTest());
+
+        OrderTableMap::clearInstancePool();
+        self::assertSame(OrderStatus::CODE_CANCELED, OrderQuery::create()->findPk($order->getId())?->getOrderStatus()?->getCode());
+        self::assertSame($movedByHand, $this->stockOf($pse) - $before);
+        self::assertSame([['step' => 'cancel', 'delay_hours' => 168]], $this->followupHistoryOf($order));
+        self::assertSame([], $this->mailer->parametersOfMessagesSent(self::REMINDER));
+    }
+
+    public function testAReminderThatDidNotLeaveIsTriedAgainOnTheNextRun(): void
+    {
+        $order = $this->unpaidOrder(hoursAgo: 25);
+        $this->mailer = new class($this->getService(TemplateHelperInterface::class), $this->getService(ParserResolver::class), $this->getService(MailerInterface::class)) extends RecordingMailerFactory {
+            public function sendEmailToCustomerOrFail(string $messageCode, \Thelia\Model\Customer $customer, array $messageParameters = []): void
+            {
+                throw new EmailNotSentException('invalid address');
+            }
+        };
+
+        self::assertSame([UnpaidFollowupOutcome::FAILED], $this->followUpTheOrdersOfThisTest());
+        self::assertSame([], $this->followupHistoryOf($order));
+
+        $this->mailer = $this->recordingMailer();
+
+        self::assertSame([UnpaidFollowupOutcome::REMINDED], $this->followUpTheOrdersOfThisTest());
+    }
+
+    public function testOneRunFollowsUpNoMoreThanItsLimit(): void
+    {
+        $this->unpaidOrder(hoursAgo: 25);
+        $this->unpaidOrder(hoursAgo: 25);
+
+        self::assertCount(1, $this->followup()->dueFollowups(new \DateTimeImmutable(), 1));
+    }
+
+    public function testTheDryRunListsTheDueStepsWithoutSendingAnything(): void
+    {
+        $order = $this->unpaidOrder(hoursAgo: 25);
+        $this->takeTheRequestsAway();
+        $tester = new CommandTester((new Application(self::$kernel))->find('order:unpaid-followup'));
+
+        self::assertSame(Command::SUCCESS, $tester->execute(['--dry-run' => true]));
+
+        self::assertStringContainsString(\sprintf('Order #%d: reminder at 24h (would be applied)', $order->getId()), $tester->getDisplay());
+        self::assertSame([], $this->followupHistoryOf($order));
+    }
+
+    public function testTheCommandDoesNothingWithoutASchedule(): void
+    {
+        $this->schedule('');
+        $order = $this->unpaidOrder(hoursAgo: 400);
+        $tester = new CommandTester((new Application(self::$kernel))->find('order:unpaid-followup'));
+
+        self::assertSame(Command::SUCCESS, $tester->execute([]));
+
+        self::assertStringContainsString('no step is due', $tester->getDisplay());
+        self::assertSame([], $this->followupHistoryOf($order));
+    }
+
+    /**
+     * @return list<UnpaidFollowupOutcome> the outcome of every step applied to the orders of this test
+     */
+    private function followUpTheOrdersOfThisTest(): array
+    {
+        $outcomes = [];
+
+        foreach ($this->followup()->dueFollowups(new \DateTimeImmutable(), 1000) as $followup) {
+            if (\in_array($followup->orderId, $this->ordersOfThisTest, true)) {
+                $outcomes[] = $this->followup()->apply($followup);
+            }
+        }
+
+        return $outcomes;
+    }
+
+    /** @var list<int> */
+    private array $ordersOfThisTest = [];
+
+    /**
+     * @param list<DueUnpaidFollowup> $due
+     *
+     * @return list<DueUnpaidFollowup>
+     */
+    private function dueFor(Order $order, array $due): array
+    {
+        return array_values(array_filter($due, static fn (DueUnpaidFollowup $followup): bool => $followup->orderId === (int) $order->getId()));
+    }
+
+    private function followup(): UnpaidOrderFollowup
+    {
+        return new UnpaidOrderFollowup(
+            $this->getService(UnpaidFollowupSettings::class),
+            $this->getService(UnpaidOrderPaymentLinkGenerator::class),
+            $this->getService(OrderHistoryRecorder::class),
+            $this->mailer,
+            $this->getService(EventDispatcherInterface::class),
+        );
+    }
+
+    private function unpaidOrder(int $hoursAgo, string $statusCode = OrderStatus::CODE_NOT_PAID, ?ProductSaleElements $pse = null): Order
+    {
+        $order = $this->factory->order(null, ['statusCode' => $statusCode]);
+
+        if (null !== $pse) {
+            $this->factory->orderProduct($order, ['productSaleElementsId' => $pse->getId(), 'productSaleElementsRef' => $pse->getRef(), 'quantity' => 2.0]);
+            $order->clearOrderProducts();
+        }
+
+        $this->age($order, $hoursAgo);
+        $this->ordersOfThisTest[] = (int) $order->getId();
+
+        return $order;
+    }
+
+    private function age(Order $order, int $hoursAgo): void
+    {
+        OrderQuery::create()
+            ->filterById($order->getId())
+            ->update(['CreatedAt' => (new \DateTimeImmutable())->modify(\sprintf('-%d hours', $hoursAgo))->format('Y-m-d H:i:s')], $this->getPropelConnection());
+        OrderTableMap::clearInstancePool();
+    }
+
+    private function schedule(string $json): void
+    {
+        ConfigQuery::write(UnpaidFollowupSettings::SCHEDULE_CONFIG_KEY, $json);
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function followupHistoryOf(Order $order): array
+    {
+        $payloads = [];
+
+        foreach (OrderHistoryQuery::create()->filterByOrderId($order->getId())->filterByEventType(OrderHistoryEventType::UNPAID_FOLLOWUP->value)->orderById()->find() as $entry) {
+            $payloads[] = $entry->getDecodedPayload();
+        }
+
+        return $payloads;
+    }
+
+    private function stockOf(ProductSaleElements $pse): float
+    {
+        \Thelia\Model\Map\ProductSaleElementsTableMap::clearInstancePool();
+
+        return (float) ProductSaleElementsQuery::create()->findPk($pse->getId())?->getQuantity();
+    }
+
+    private function recordingMailer(): RecordingMailerFactory
+    {
+        return new RecordingMailerFactory(
+            $this->getService(TemplateHelperInterface::class),
+            $this->getService(ParserResolver::class),
+            $this->getService(MailerInterface::class),
+        );
+    }
+
+    private function takeTheRequestsAway(): void
+    {
+        $requestStack = $this->getService(RequestStack::class);
+
+        while (null !== $request = $requestStack->pop()) {
+            $this->requestsTakenAway[] = $request;
+        }
+    }
+}

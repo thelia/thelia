@@ -147,7 +147,9 @@ INSERT INTO `config` (`id`, `name`, `value`, `secured`, `hidden`, `created_at`, 
 (136, 'search_log_retention_days', '90', 0, 0, NOW(), NOW()),
 (137, 'quote_mode', 'disabled', 0, 0, NOW(), NOW()),
 (138, 'quote_validity_days', '30', 0, 0, NOW(), NOW()),
-(139, 'quote_ref_format', 'QUO%08d', 0, 0, NOW(), NOW())
+(139, 'quote_ref_format', 'QUO%08d', 0, 0, NOW(), NOW()),
+(141, 'unpaid_order_followup_schedule', '', 0, 0, NOW(), NOW()),
+(142, 'unpaid_order_followup_excluded_payment_modules', '', 0, 0, NOW(), NOW())
 
 ;
 
@@ -2331,7 +2333,8 @@ INSERT INTO `message` (`id`, `name`, `secured`, `text_layout_file_name`, `text_t
 (19, 'quote_sent', NULL, NULL, 'quote_sent.txt', NULL, 'quote_sent.html', NOW(), NOW()),
 (20, 'quote_countered', NULL, NULL, 'quote_countered.txt', NULL, 'quote_countered.html', NOW(), NOW()),
 (21, 'quote_accepted', NULL, NULL, 'quote_accepted.txt', NULL, 'quote_accepted.html', NOW(), NOW()),
-(22, 'quote_rejected', NULL, NULL, 'quote_rejected.txt', NULL, 'quote_rejected.html', NOW(), NOW())
+(22, 'quote_rejected', NULL, NULL, 'quote_rejected.txt', NULL, 'quote_rejected.html', NOW(), NOW()),
+(23, 'order_unpaid_reminder', NULL, NULL, 'order_unpaid_reminder.txt', NULL, 'order_unpaid_reminder.html', NOW(), NOW())
 ;
 
 /**
@@ -2454,7 +2457,9 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (136, '{{ locale }}', {{ intl('Days a search stays in the search log before the maintenance purge removes it', locale) }}, NULL, NULL, NULL),
     (137, '{{ locale }}', {{ intl('How buyers ask for quotes: disabled (no quote), alongside (a quote or an immediate order) or only (an order only through a quote)', locale) }}, NULL, NULL, NULL),
     (138, '{{ locale }}', {{ intl('Days a quote stays valid after it is sent (30 when invalid)', locale) }}, NULL, NULL, NULL),
-    (139, '{{ locale }}', {{ intl('Format of the reference of a quote, a printf pattern for its sequence number (QUO%08d when invalid)', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
+    (139, '{{ locale }}', {{ intl('Format of the reference of a quote, a printf pattern for its sequence number (QUO%08d when invalid)', locale) }}, NULL, NULL, NULL),
+    (141, '{{ locale }}', {{ intl('Unpaid order follow-up: its steps as JSON, in hours from the creation of the order (empty = no reminder and no cancellation)', locale) }}, NULL, NULL, NULL),
+    (142, '{{ locale }}', {{ intl('Payment modules whose unpaid orders are never followed up, as codes separated by commas (bank transfer, cheque)', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
 
 {% endfor %}
 ;
@@ -4243,7 +4248,8 @@ INSERT INTO `message_i18n` (`id`, `locale`, `title`, `subject`, `text_message`, 
     (19, '{{ locale }}', {{ intl('Message sent to the customer when the shop sends a quote', locale) }}, {{ intl('Your quote {{ quote_ref }} on {{ config("store_name") }}', locale) }}, NULL, NULL),
     (20, '{{ locale }}', {{ intl('Message sent to the shop managers when a buyer counters a quote', locale) }}, {{ intl('Counter-proposal on quote {{ quote_ref }} on {{ config("store_name") }}', locale) }}, NULL, NULL),
     (21, '{{ locale }}', {{ intl('Message sent to the shop managers when a buyer accepts a quote', locale) }}, {{ intl('Quote {{ quote_ref }} accepted on {{ config("store_name") }}', locale) }}, NULL, NULL),
-    (22, '{{ locale }}', {{ intl('Message sent to the shop managers when a buyer turns a quote down', locale) }}, {{ intl('Quote {{ quote_ref }} rejected on {{ config("store_name") }}', locale) }}, NULL, NULL){% if not loop.last %},{% endif %}
+    (22, '{{ locale }}', {{ intl('Message sent to the shop managers when a buyer turns a quote down', locale) }}, {{ intl('Quote {{ quote_ref }} rejected on {{ config("store_name") }}', locale) }}, NULL, NULL),
+    (23, '{{ locale }}', {{ intl('Reminder sent to the customer of an unpaid order', locale) }}, {{ intl('Your order {{ order_ref }} on {{ config("store_name") }} is waiting for its payment', locale) }}, NULL, NULL){% if not loop.last %},{% endif %}
 
 {% endfor %}
 ;

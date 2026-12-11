@@ -53,4 +53,5 @@ return [
     'Counter-proposal on quote {{ quote_ref }} on {{ config("store_name") }}' => 'Protinávrh k nabídce {{ quote_ref }} na {{ config("store_name") }}',
     'Quote {{ quote_ref }} accepted on {{ config("store_name") }}' => 'Nabídka {{ quote_ref }} přijata na {{ config("store_name") }}',
     'Quote {{ quote_ref }} rejected on {{ config("store_name") }}' => 'Nabídka {{ quote_ref }} zamítnuta na {{ config("store_name") }}',
+    'Your order {{ order_ref }} on {{ config("store_name") }} is waiting for its payment' => 'Vaše objednávka {{ order_ref }} v {{ config("store_name") }} čeká na platbu',
 ];

@@ -1207,4 +1207,8 @@ return [
     'Quote {{ quote_ref }} accepted on {{ config("store_name") }}' => 'Angebot {{ quote_ref }} angenommen bei {{ config("store_name") }}',
     'Message sent to the shop managers when a buyer turns a quote down' => 'Nachricht an die Shop-Verantwortlichen, wenn ein Käufer ein Angebot ablehnt',
     'Quote {{ quote_ref }} rejected on {{ config("store_name") }}' => 'Angebot {{ quote_ref }} abgelehnt bei {{ config("store_name") }}',
+    'Unpaid order follow-up: its steps as JSON, in hours from the creation of the order (empty = no reminder and no cancellation)' => 'Nachverfolgung unbezahlter Bestellungen: ihre Schritte als JSON, in Stunden ab Anlage der Bestellung (leer = weder Erinnerung noch Stornierung)',
+    'Payment modules whose unpaid orders are never followed up, as codes separated by commas (bank transfer, cheque)' => 'Zahlungsmodule, deren unbezahlte Bestellungen nie nachverfolgt werden, als kommagetrennte Codes (Überweisung, Scheck)',
+    'Reminder sent to the customer of an unpaid order' => 'Erinnerung an den Kunden einer unbezahlten Bestellung',
+    'Your order {{ order_ref }} on {{ config("store_name") }} is waiting for its payment' => 'Ihre Bestellung {{ order_ref }} bei {{ config("store_name") }} wartet auf die Zahlung',
 ];
