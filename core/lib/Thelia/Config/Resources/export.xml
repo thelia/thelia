@@ -231,9 +231,9 @@
                 </description>
             </export_descriptive>
             <export_descriptive locale="fr_FR">
-                <title>Journal des prises de contrôle</title>
+                <title>Journal des endossements</title>
                 <description>
-                    Les fois où un administrateur a agi au nom d'un client : début et fin, motif de fin, administrateur, client, adresse IP et commandes passées. Réservé aux administrateurs qui peuvent voir le journal des prises de contrôle.
+                    Les fois où un administrateur a agi au nom d'un client : début et fin, motif de fin, administrateur, client, adresse IP et commandes passées. Réservé aux administrateurs qui peuvent voir le journal des endossements.
                 </description>
             </export_descriptive>
         </export>

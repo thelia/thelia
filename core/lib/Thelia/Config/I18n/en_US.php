@@ -1349,4 +1349,13 @@ return [
     'The value "%value" of the column %column must be 0 or 1 (product sale element id %id)' => 'The value "%value" of the column %column must be 0 or 1 (product sale element id %id)',
     'Line %line has %count cell(s) where the header has %expected: the line was refused' => 'Line %line has %count cell(s) where the header has %expected: the line was refused',
     'The purchase prices of the file were not imported: writing them needs the right on the purchase prices. The other columns were.' => 'The purchase prices of the file were not imported: writing them needs the right on the purchase prices. The other columns were.',
+    'Started at' => 'Started at',
+    'Ended at' => 'Ended at',
+    'End reason' => 'End reason',
+    'Administrator login' => 'Administrator login',
+    'Administrator id' => 'Administrator id',
+    'Customer name' => 'Customer name',
+    'Customer id' => 'Customer id',
+    'IP address' => 'IP address',
+    'Orders placed' => 'Orders placed',
 ];
