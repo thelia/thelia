@@ -1362,4 +1362,9 @@ return [
     'The cart of this quote no longer holds what was accepted: accept the quote again.' => 'Le panier de ce devis ne contient plus ce qui a été accepté : acceptez à nouveau le devis.',
     'A quote can only be extended to a day after its current last day of validity.' => 'Un devis ne peut être prolongé qu\'à un jour postérieur à sa date de validité actuelle.',
     'Your company account is suspended: quotes cannot be asked for or answered until it is reactivated.' => 'Le compte de votre société est suspendu : aucun devis ne peut être demandé ni traité tant qu\'il n\'est pas réactivé.',
+    'The product sale element reference "%ref" does not exist' => 'La référence de déclinaison « %ref » n\'existe pas',
+    'Several product sale elements have the reference "%ref": the row cannot tell which one' => 'Plusieurs déclinaisons ont la référence « %ref » : la ligne ne peut pas dire laquelle',
+    'The supplier id "%id" does not exist (reference "%ref")' => 'Le fournisseur d\'id « %id » n\'existe pas (référence « %ref »)',
+    'The value "%value" of the column %column is not a number (reference "%ref")' => 'La valeur « %value » de la colonne %column n\'est pas un nombre (référence « %ref »)',
+    'The row of the reference "%ref" is refused: %reason' => 'La ligne de la référence « %ref » est refusée : %reason',
 ];

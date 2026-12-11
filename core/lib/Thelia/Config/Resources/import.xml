@@ -44,6 +44,35 @@
             </import_descriptive>
         </import>
 
+        <import id="thelia.import.supplier_links" class="Thelia\Domain\DataTransfer\Import\Type\SupplierLinksImport" category_id="thelia.import.products">
+            <import_descriptive locale="fr_FR">
+                <title>Importer les références et prix fournisseurs</title>
+                <description>
+                    <![CDATA[
+                    Le fichier de l'export « Références et prix fournisseurs », modifié. Colonnes obligatoires :
+                    <ul>
+                        <li>ref : la référence de la déclinaison</li>
+                        <li>supplier_id : l'id du fournisseur</li>
+                    </ul>
+                    Colonnes facultatives, seules celles présentes changent : supplier_ref, price (hors taxes, dans la devise du fournisseur), pack_quantity, minimum_quantity, lead_time_days, do_not_reorder (1 ou 0). Une ligne dont la référence est inconnue est refusée avec son motif, les autres passent.
+                    ]]>
+                </description>
+            </import_descriptive>
+            <import_descriptive locale="en_US">
+                <title>Import the supplier references and prices</title>
+                <description>
+                    <![CDATA[
+                    The file of the "Supplier references and prices" export, edited. Required columns:
+                    <ul>
+                        <li>ref: the reference of the product sale element</li>
+                        <li>supplier_id: the id of the supplier</li>
+                    </ul>
+                    Optional columns, only the ones in the file change: supplier_ref, price (excluding taxes, in the currency of the supplier), pack_quantity, minimum_quantity, lead_time_days, do_not_reorder (1 or 0). A row whose reference is unknown is refused with its reason, the others go through.
+                    ]]>
+                </description>
+            </import_descriptive>
+        </import>
+
         <import id="thelia.import.product_destination_restriction" class="Thelia\Domain\DataTransfer\Import\Type\ProductDestinationRestrictionImport" category_id="thelia.import.products">
             <import_descriptive locale="fr_FR">
                 <title>Importer les restrictions de destination des produits</title>
