@@ -180,6 +180,32 @@ final class SupplierLinkServiceTest extends IntegrationTestCase
         self::assertSame(6.0, (float) $query($unlinked->getId())?->getPackQuantity(), 'The other values are copied.');
     }
 
+    public function testAnInactiveSupplierGetsNoNewLinkButKeepsItsOwn(): void
+    {
+        [$linked, $other] = $this->saleElements($this->createFixtureFactory(), 2);
+        $supplier = $this->supplier();
+        $link = $this->service->attach($supplier->getId(), $linked->getId(), new SupplierLinkData(price: '3'));
+        $supplier->setActive(0)->save($this->getPropelConnection());
+
+        $updated = $this->service->attach($supplier->getId(), $linked->getId(), new SupplierLinkData(price: '4'));
+        self::assertSame($link->getId(), $updated->getId(), 'Its existing link is still updated.');
+
+        try {
+            $this->service->attach($supplier->getId(), $other->getId(), new SupplierLinkData());
+            self::fail('A new link to an inactive supplier should be refused.');
+        } catch (InvalidSupplierDataException $refusal) {
+            self::assertSame('supplierId', $refusal->getField());
+        }
+
+        try {
+            $this->service->copyToSiblings($link->getId());
+            self::fail('Copying the link of an inactive supplier should be refused.');
+        } catch (InvalidSupplierDataException) {
+        }
+
+        self::assertSame(0, ProductSaleElementsSupplierQuery::create()->filterByProductSaleElementsId($other->getId())->count());
+    }
+
     public function testDeletingASaleElementTakesItsLinks(): void
     {
         [$saleElements] = $this->saleElements($this->createFixtureFactory(), 2);

@@ -94,6 +94,18 @@ final class SupplierLinksDataTransferTest extends IntegrationTestCase
         self::assertSame([$sizes[1]->getId()], $import->changedSaleElementsIds());
     }
 
+    public function testARowLinkingAnInactiveSupplierIsRefusedWithItsReason(): void
+    {
+        [, $sizes] = $this->tShirt();
+        $inactive = $this->supplier(['name' => 'Asleep', 'active' => 0]);
+
+        $refusal = $this->import()->importData(['ref' => $sizes[0]->getRef(), 'supplier_id' => $inactive->getId(), 'supplier_ref' => 'Z']);
+
+        self::assertNotNull($refusal);
+        self::assertStringContainsString('inactive supplier', $refusal);
+        self::assertSame(0, ProductSaleElementsSupplierQuery::create()->filterBySupplierId($inactive->getId())->count());
+    }
+
     public function testAPriceThatIsNotANumberRefusesTheRow(): void
     {
         [$supplier, $sizes] = $this->tShirt();
