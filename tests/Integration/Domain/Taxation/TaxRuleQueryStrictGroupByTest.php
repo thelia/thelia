@@ -70,6 +70,18 @@ final class TaxRuleQueryStrictGroupByTest extends IntegrationTestCase
         self::assertSame([$first->getId(), $second->getId()], $this->taxIds($taxes));
     }
 
+    public function testStateWithItsOwnRowsGetsTheTaxesOfThoseRows(): void
+    {
+        [$taxRule, $country] = $this->createRuleWithTwoTaxes();
+        $state = $this->createState($country, 'XS');
+        $stateTax = $this->createFixtureFactory()->tax(['title' => 'State', 'requirements' => ['percent' => '8']]);
+        $this->createRule($taxRule, $country, $stateTax, 1, $state);
+
+        $taxes = TaxRuleQuery::create()->getTaxCalculatorCollection($taxRule, $country, $state);
+
+        self::assertSame([$stateTax->getId()], $this->taxIds($taxes));
+    }
+
     /**
      * @return array{TaxRule, Country, Tax, Tax}
      */
@@ -101,11 +113,12 @@ final class TaxRuleQueryStrictGroupByTest extends IntegrationTestCase
         return $state;
     }
 
-    private function createRule(TaxRule $taxRule, Country $country, Tax $tax, int $position): void
+    private function createRule(TaxRule $taxRule, Country $country, Tax $tax, int $position, ?State $state = null): void
     {
         (new TaxRuleCountry())
             ->setTaxRuleId($taxRule->getId())
             ->setCountryId($country->getId())
+            ->setStateId($state?->getId())
             ->setTaxId($tax->getId())
             ->setPosition($position)
             ->save($this->getPropelConnection());
