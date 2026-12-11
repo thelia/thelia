@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Domain\DataTransfer;
 
+use Thelia\Core\Archiver\ArchiverManager;
 use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Core\Serializer\SerializerManager;
@@ -24,9 +25,13 @@ use Thelia\Domain\DataTransfer\Export\ResourceRestrictedExportInterface;
 use Thelia\Domain\DataTransfer\Export\SaleUnitScopedExportInterface;
 use Thelia\Domain\DataTransfer\ExportHandler;
 use Thelia\Domain\DataTransfer\Job\ExportJobLauncher;
+use Thelia\Domain\DataTransfer\Job\JobLifecycle;
 use Thelia\Domain\DataTransfer\Job\JobStatus;
+use Thelia\Domain\DataTransfer\Job\RunExportJobHandler;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
+use Thelia\Domain\SaleUnit\Access\AdminSaleUnitScope;
 use Thelia\Model\ConfigQuery;
+use Thelia\Model\ExportJob;
 use Thelia\Model\ExportQuery;
 use Thelia\Model\LangQuery;
 use Thelia\Model\OrderProduct;
@@ -175,6 +180,22 @@ final class OverstockExportTest extends IntegrationTestCase
         self::assertSame('220', $refused['Surplus quantity']);
         self::assertSame('550', $all['Value of the surplus'], 'a superadministrator holds every right');
         self::assertSame('550', $console['Value of the surplus'], 'no administrator behind a job run from the console');
+    }
+
+    public function testAHandlerBuiltWithoutASecurityContextGivesAnAdministratorNoCost(): void
+    {
+        $admin = $this->factory->admin();
+        $withoutContext = new RunExportJobHandler(
+            $this->getService(ExportHandler::class),
+            $this->getService(SerializerManager::class),
+            $this->getService(ArchiverManager::class),
+            $this->getService(JobLifecycle::class),
+            $this->getService(AdminSaleUnitScope::class),
+        );
+        $mayRead = new \ReflectionMethod($withoutContext, 'mayReadPurchasePrices');
+
+        self::assertFalse($mayRead->invoke($withoutContext, (new ExportJob())->setAdminId($admin->getId())), 'a superadministrator, but nobody to ask the right to');
+        self::assertTrue($mayRead->invoke($withoutContext, new ExportJob()), 'no administrator behind the job: the console');
     }
 
     private function jobFile(?int $adminId): string
