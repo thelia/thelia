@@ -162,6 +162,23 @@ final class OverstockCalculatorTest extends IntegrationTestCase
         self::assertSame([$dear->getId(), $cheap->getId(), $unknown->getId()], array_map(static fn (OverstockRow $row): int => $row->productSaleElementsId, $listed));
     }
 
+    public function testTheSeasonalForecastOverMoreThanAYearKeepsItsDailyRate(): void
+    {
+        ConfigQuery::write('sales_forecast_mode', 'seasonal');
+        $item = $this->stocked(2000.0);
+        $item->getProduct()?->setCreatedAt($this->today->modify('-400 days'))->save($this->getPropelConnection());
+        $this->sold($item, 365.0, 265);
+        $this->sold($item, 90.0, 10);
+        $this->sold($item, 90.0, 375);
+
+        $row = $this->rowOf($item, 730);
+
+        // 455 sold over the 365 days since a year ago, as many as the days read: 455 / 365 a day.
+        self::assertNotNull($row);
+        self::assertEqualsWithDelta(455.0 / 365.0, $row->perDay, 0.0001, 'not diluted over 730 days that are half to come');
+        self::assertEqualsWithDelta(2000.0 - 455.0 / 365.0 * 730, $row->surplus, 0.01);
+    }
+
     public function testBundlesVirtualProductsAndItemsOrderedAtEachSaleAreLeftOut(): void
     {
         $virtual = $this->selling(400.0);
