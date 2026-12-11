@@ -33,6 +33,7 @@ use Thelia\Core\Archiver\ArchiverInterface;
 use Thelia\Core\Archiver\ArchiverManager;
 use Thelia\Core\Event\ExportEvent;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Core\Security\SecurityContext;
 use Thelia\Core\Serializer\SerializerManager;
 use Thelia\Domain\DataTransfer\DataTransferProgress;
 use Thelia\Domain\DataTransfer\EventListener\RemovedJobRowListener;
@@ -307,6 +308,7 @@ final class ExportJobTest extends IntegrationTestCase
             $this->getService(ArchiverManager::class),
             $this->lifecycle($bus, 'sync://'),
             $this->getService(AdminSaleUnitScope::class),
+            $this->getService(SecurityContext::class),
         );
         $handler(new RunExportJob($job->getId()));
 
@@ -1487,6 +1489,7 @@ final class ExportJobTest extends IntegrationTestCase
             $this->getService(ArchiverManager::class),
             $this->lifecycle($bus),
             $this->getService(AdminSaleUnitScope::class),
+            $this->getService(SecurityContext::class),
         );
     }
 

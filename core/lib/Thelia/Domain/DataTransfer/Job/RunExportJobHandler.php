@@ -50,7 +50,7 @@ final readonly class RunExportJobHandler
         private ArchiverManager $archiverManager,
         private JobLifecycle $lifecycle,
         private AdminSaleUnitScope $saleUnitScope,
-        private SecurityContext $securityContext,
+        private ?SecurityContext $securityContext = null,
     ) {
     }
 
@@ -153,7 +153,7 @@ final readonly class RunExportJobHandler
     /**
      * Whether the administrator who asked for the export may read the purchase prices: the
      * file of a job no administrator asked for (the console) is not narrowed, and one whose
-     * administrator is gone gets no price.
+     * administrator is gone gets no price, nor does one run by a handler built without a security context.
      */
     private function mayReadPurchasePrices(ExportJob $job): bool
     {
@@ -165,7 +165,7 @@ final readonly class RunExportJobHandler
 
         $admin = AdminQuery::create()->findPk($adminId);
 
-        return null !== $admin && $this->securityContext->isUserGranted(['ADMIN'], [AdminResources::PURCHASE_PRICE], [], [AccessManager::VIEW], $admin);
+        return null !== $admin && null !== $this->securityContext && $this->securityContext->isUserGranted(['ADMIN'], [AdminResources::PURCHASE_PRICE], [], [AccessManager::VIEW], $admin);
     }
 
     /**
