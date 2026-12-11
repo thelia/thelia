@@ -81,6 +81,50 @@ final readonly class ReferenceCostProvider
     }
 
     /**
+     * The cost of a pack: the sum of the costs of its components, each times its quantity in
+     * the pack. A single component without cost makes the cost of the pack unknown: a partial
+     * sum would read as a cost, and the margin of the pack would be overstated.
+     *
+     * @param array<int, float> $quantitiesBySaleElementId the quantity of each component in the pack
+     *
+     * @return string|null a decimal of scale 6, null when unknown or when the pack has no component
+     */
+    public function forComposition(array $quantitiesBySaleElementId): ?string
+    {
+        if ([] === $quantitiesBySaleElementId) {
+            return null;
+        }
+
+        $costs = $this->forSaleElements(array_keys($quantitiesBySaleElementId));
+        $total = 0;
+
+        foreach ($quantitiesBySaleElementId as $saleElementsId => $quantity) {
+            $cost = $costs[$saleElementsId] ?? null;
+
+            if (null === $cost) {
+                return null;
+            }
+
+            // Whole millionths times a quantity of at most three decimals: exact well past any price.
+            $total += (int) round(self::micro($cost) * $quantity);
+        }
+
+        return self::fromMicro($total);
+    }
+
+    private static function micro(string $decimal): int
+    {
+        [$whole, $fraction] = array_pad(explode('.', $decimal, 2), 2, '');
+
+        return (int) $whole * 1_000_000 + (int) str_pad(substr($fraction, 0, 6), 6, '0');
+    }
+
+    private static function fromMicro(int $micro): string
+    {
+        return intdiv($micro, 1_000_000).'.'.str_pad((string) ($micro % 1_000_000), 6, '0', \STR_PAD_LEFT);
+    }
+
+    /**
      * Whether the shop stores a purchase price on its combinations (the column ships apart from the suppliers).
      */
     public function hasPurchasePriceColumn(): bool
