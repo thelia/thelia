@@ -23,6 +23,7 @@ use Thelia\Domain\Purchasing\Event\SupplierOrderStateChangedEvent;
 use Thelia\Domain\Purchasing\SupplierOrder\Exception\SupplierOrderRefusedException;
 use Thelia\Domain\Purchasing\SupplierOrder\ExpectedQuantityReader;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierAcknowledgement;
+use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderDocumentContext;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Currency;
@@ -438,6 +439,34 @@ final class SupplierOrderServiceTest extends IntegrationTestCase
         $this->expectExceptionObject(SupplierOrderRefusedException::lineReceived($line->getId()));
 
         $this->service->removeLine($line->getId());
+    }
+
+    public function testWhatTheSupplierReadsIsTheOrderSentAndDated(): void
+    {
+        [$first, $second] = $this->saleElements($this->factory, 2);
+        $supplier = $this->supplier(['leadTimeDays' => 5]);
+        $order = $this->service->createDraft($supplier->getId());
+        $this->service->addLine($order->getId(), $first->getId(), 1.0, 'en_US');
+        $context = $this->getService(SupplierOrderDocumentContext::class);
+        $read = [];
+
+        $this->service->markSent($order->getId(), new \DateTimeImmutable('2026-12-01'), true, null, static function (SupplierOrder $held) use ($context, &$read): void {
+            $read[] = $context->build($held, 'en_US');
+        });
+
+        self::assertSame('sent', $read[0]['supplier_order']['state']);
+        self::assertSame('2026-12-01', $read[0]['supplier_order']['sent_at']);
+        self::assertSame('2026-12-06', $read[0]['supplier_order']['expected_on']);
+        self::assertSame(['2026-12-06'], array_column($read[0]['lines'], 'expected_on'));
+
+        // A line added after sending is dated before the order is sent again.
+        $this->service->addLine($order->getId(), $second->getId(), 1.0, 'en_US');
+        $this->service->markSent($order->getId(), new \DateTimeImmutable('2026-12-03'), true, null, static function (SupplierOrder $held) use ($context, &$read): void {
+            $read[] = $context->build($held, 'en_US');
+        });
+
+        self::assertSame('2026-12-01', $read[1]['supplier_order']['sent_at'], 'sent first on the 1st');
+        self::assertSame(['2026-12-06', '2026-12-08'], array_column($read[1]['lines'], 'expected_on'));
     }
 
     public function testAWriteHeldOnTheOrderReadsWhatAnotherRequestChanged(): void

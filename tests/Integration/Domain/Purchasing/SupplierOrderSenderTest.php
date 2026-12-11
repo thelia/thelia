@@ -50,12 +50,16 @@ final class SupplierOrderSenderTest extends IntegrationTestCase
     /** @var list<Email> */
     private array $delivered = [];
 
+    /** @var list<array<string, mixed>> what each e-mail was written from */
+    private array $contexts = [];
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->factory = $this->createFixtureFactory();
         $this->service = $this->getService(SupplierOrderService::class);
         $this->delivered = [];
+        $this->contexts = [];
         ConfigQuery::write('store_name', 'Acme Shop');
         ConfigQuery::write('store_email', 'shop@acme.example');
         ConfigQuery::resetCache();
@@ -68,15 +72,21 @@ final class SupplierOrderSenderTest extends IntegrationTestCase
         parent::tearDown();
     }
 
-    public function testTheDocumentCarriesTheAgreedVariablesAndNothingOfTheCustomer(): void
+    public function testTheFirstSendingCarriesTheAgreedVariablesDatedAndNothingOfTheCustomer(): void
     {
-        [$order, $supplier] = $this->draftOf(3, ['price' => '4.5']);
+        $this->skipWithoutTheTemplates();
+        [$order, $supplier] = $this->draftOf(3, ['price' => '4.5', 'leadTimeDays' => 4]);
         $customer = $this->factory->customer($this->factory->customerTitle());
         $customerOrder = $this->factory->order($customer);
         $order->setOrderId($customerOrder->getId())->save($this->getPropelConnection());
-        $this->service->markSent($order->getId(), new \DateTimeImmutable('2026-12-11'));
+        $today = new \DateTimeImmutable('today');
 
-        $context = $this->getService(SupplierOrderDocumentContext::class)->build($this->reread($order), 'fr_FR', 'Merci de confirmer la date.');
+        // The draft is sent as it is: what the e-mail and its document are written from is read
+        // once the order is marked as sent and dated.
+        $this->sender()->send($order->getId(), 'Merci de confirmer la date.', [], 'fr_FR', null);
+
+        self::assertCount(1, $this->contexts);
+        $context = $this->contexts[0];
 
         self::assertSame(['supplier_order', 'supplier', 'lines', 'totals', 'locale', 'document_locale', 'supplier_order_ref', 'custom_message'], array_keys($context));
         self::assertSame(['id', 'ref', 'state', 'currency_code', 'sent_at', 'expected_on', 'acknowledgement_ref', 'source_order_ref', 'payment_terms'], array_keys($context['supplier_order']));
@@ -85,7 +95,10 @@ final class SupplierOrderSenderTest extends IntegrationTestCase
         self::assertSame(['total_excluding_taxes', 'line_count'], array_keys($context['totals']));
 
         self::assertSame('sent', $context['supplier_order']['state']);
-        self::assertSame('2026-12-11', $context['supplier_order']['sent_at']);
+        self::assertSame($today->format('Y-m-d'), $context['supplier_order']['sent_at']);
+        self::assertNotNull($context['supplier_order']['expected_on']);
+        self::assertNotContains(null, array_column($context['lines'], 'expected_on'), 'every line is dated');
+        self::assertSame($context['supplier_order']['expected_on'], max(array_column($context['lines'], 'expected_on')));
         self::assertSame($customerOrder->getRef(), $context['supplier_order']['source_order_ref']);
         self::assertSame('30 jours fin de mois', $context['supplier_order']['payment_terms']);
         self::assertSame('Textiles Martin', $context['supplier']['name']);
@@ -240,12 +253,20 @@ final class SupplierOrderSenderTest extends IntegrationTestCase
             $this->service,
             $this->getService(SupplierOrderPdfService::class),
             $this->getService(SupplierOrderDocumentContext::class),
-            new RecordingMailerFactory(
-                $this->getService(TemplateHelperInterface::class),
-                $this->getService(ParserResolver::class),
-                $this->getService(MailerInterface::class),
-                $transport,
-            ),
+            new class($this->contexts, $this->getService(TemplateHelperInterface::class), $this->getService(ParserResolver::class), $this->getService(MailerInterface::class), $transport) extends RecordingMailerFactory {
+                /** @param list<array<string, mixed>> $contexts */
+                public function __construct(private array &$contexts, TemplateHelperInterface $templateHelper, ParserResolver $parserResolver, MailerInterface $mailer, TransportInterface $transport)
+                {
+                    parent::__construct($templateHelper, $parserResolver, $mailer, $transport);
+                }
+
+                public function createEmailMessage(string $messageCode, array $from, array $to, array $messageParameters = [], ?string $locale = null, array $cc = [], array $bcc = [], array $replyTo = []): Email
+                {
+                    $this->contexts[] = $messageParameters;
+
+                    return parent::createEmailMessage($messageCode, $from, $to, $messageParameters, $locale, $cc, $bcc, $replyTo);
+                }
+            },
         );
     }
 

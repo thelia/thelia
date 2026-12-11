@@ -190,10 +190,12 @@ final readonly class SupplierOrderService
      * skipped; the order expects the latest. Sending an order again after a change keeps the dates
      * already given and clears the call to send it again.
      *
-     * @param bool        $emailed whether it left by e-mail, from SupplierOrderSender
-     * @param string|null $message the message that went with it, kept on the order
+     * @param bool                                 $emailed whether it left by e-mail, from SupplierOrderSender
+     * @param string|null                          $message the message that went with it, kept on the order
+     * @param (\Closure(SupplierOrder): void)|null $deliver sends the order, held and dated as the supplier
+     *                                                      will read it; what it throws leaves the order as it was
      */
-    public function markSent(int $id, \DateTimeImmutable $sentAt, bool $emailed = false, ?string $message = null): SupplierOrder
+    public function markSent(int $id, \DateTimeImmutable $sentAt, bool $emailed = false, ?string $message = null, ?\Closure $deliver = null): SupplierOrder
     {
         return $this->write(function (ConnectionInterface $connection) use ($id, $sentAt, $emailed, $message): array {
             $order = $this->lockOrder($id, $connection);
@@ -225,7 +227,7 @@ final readonly class SupplierOrderService
             $events[] = new SupplierOrderSentEvent($order, $emailed);
 
             return [$order, self::saleElementsOf($lines), $events];
-        });
+        }, $deliver);
     }
 
     /**
@@ -482,16 +484,17 @@ final readonly class SupplierOrderService
     }
 
     /**
-     * Runs a write in a transaction, refreshes the restock dates it touched, then sends its
-     * events once committed.
+     * Runs a write in a transaction, refreshes the restock dates it touched, hands the result to
+     * what must succeed for the write to stand, then sends its events once committed.
      *
      * @template T
      *
      * @param callable(ConnectionInterface): array{0: T, 1: list<int>, 2: list<SupplierOrderEvent>} $write
+     * @param (\Closure(T): void)|null                                                              $beforeCommit
      *
      * @return T
      */
-    private function write(callable $write): mixed
+    private function write(callable $write, ?\Closure $beforeCommit = null): mixed
     {
         $connection = Propel::getWriteConnection(SupplierOrderTableMap::DATABASE_NAME);
         $connection->beginTransaction();
@@ -499,6 +502,11 @@ final readonly class SupplierOrderService
         try {
             [$result, $touchedSaleElements, $events] = $write($connection);
             $this->restockDateUpdater->refresh($touchedSaleElements, $connection);
+
+            if (null !== $beforeCommit) {
+                $beforeCommit($result);
+            }
+
             $connection->commit();
         } catch (\Throwable $exception) {
             $connection->rollBack();

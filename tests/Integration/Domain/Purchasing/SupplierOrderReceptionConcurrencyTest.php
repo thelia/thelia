@@ -34,7 +34,8 @@ use Thelia\Tests\Integration\Domain\OrderReturn\CompetingRequestTrait;
 
 /**
  * Two receptions of the same order, from two sessions: the second waits for the first and reads
- * what it left, so the stock is never raised twice. The rows are committed, and removed after.
+ * what it left, so the stock is never raised twice. A sending that fails is read from another
+ * session too: only what was committed counts. The rows are committed, and removed after.
  */
 final class SupplierOrderReceptionConcurrencyTest extends IntegrationTestCase
 {
@@ -185,6 +186,33 @@ final class SupplierOrderReceptionConcurrencyTest extends IntegrationTestCase
 
         self::assertSame(5.0, $this->stockOf($saleElements->getId()), 'the three still expected, not the five ordered');
         self::assertSame('received', SupplierOrderQuery::create()->findPk($order->getId())?->getState());
+    }
+
+    public function testAnOrderWhoseDeliveryFailsStaysADraftWithoutDates(): void
+    {
+        $product = $this->committedProduct();
+        $supplier = new \Thelia\Model\Supplier();
+        $supplier->setName('Concurrent supplier')->setCurrencyId(Currency::getDefaultCurrency()->getId())->setLeadTimeDays(3)->save();
+        $this->supplierId = $supplier->getId();
+
+        $service = $this->getService(SupplierOrderService::class);
+        $order = $service->createDraft($supplier->getId());
+        $this->orderId = $order->getId();
+        $line = $service->addLine($order->getId(), $product->getDefaultSaleElements()->getId(), 1.0, 'en_US');
+
+        try {
+            $service->markSent($order->getId(), new \DateTimeImmutable('2026-12-01'), true, 'Hello', static function (): void {
+                throw new \RuntimeException('The mail server is down.');
+            });
+            self::fail('The failure of the delivery reaches the caller.');
+        } catch (\RuntimeException $failure) {
+            self::assertSame('The mail server is down.', $failure->getMessage());
+        }
+
+        // Read from another session: only what was committed.
+        $row = $this->otherSession->query('SELECT `state`, `sent_at`, `expected_on`, `message` FROM `supplier_order` WHERE `id` = '.(int) $order->getId())->fetch(\PDO::FETCH_ASSOC);
+        self::assertSame(['state' => 'draft', 'sent_at' => null, 'expected_on' => null, 'message' => null], $row);
+        self::assertNull($this->otherSession->query('SELECT `expected_on` FROM `supplier_order_line` WHERE `id` = '.(int) $line->getId())->fetchColumn());
     }
 
     private function committedProduct(): Product
