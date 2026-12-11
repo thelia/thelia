@@ -40,6 +40,7 @@ use Thelia\Api\Bridge\Propel\Filter\OrderFilter;
 use Thelia\Api\Bridge\Propel\Filter\PromotionFilter;
 use Thelia\Api\Bridge\Propel\Filter\SearchFilter;
 use Thelia\Api\Bridge\Propel\Validator\GtinConstraint;
+use Thelia\Api\Security\PurchasePriceVoter;
 use Thelia\Api\State\Processor\ProductSaleElementsStockProcessor;
 use Thelia\Domain\Catalog\Product\Identifier\InvalidMpnException;
 use Thelia\Domain\Catalog\Quantity\InvalidQuantityRuleException;
@@ -418,7 +419,11 @@ class ProductSaleElements implements PropelResourceInterface
         Product::GROUP_ADMIN_WRITE,
         Product::GROUP_ADMIN_READ_SINGLE,
     ])]
-    #[ApiProperty(description: 'Unit cost of the combination, in the currency of the shop accounts. Null: not entered, which is not a cost of zero. Never exposed to the front.')]
+    #[ApiProperty(
+        description: 'Unit cost of the combination, in the currency of the shop accounts. Null: not entered, which is not a cost of zero. Never exposed to the front. Needs the right on the purchase prices.',
+        security: 'is_granted("'.PurchasePriceVoter::VIEW.'")',
+        securityPostDenormalize: 'is_granted("'.PurchasePriceVoter::UPDATE.'")',
+    )]
     #[PositiveOrZero(groups: [self::GROUP_ADMIN_WRITE, Product::GROUP_ADMIN_WRITE])]
     public ?float $purchasePrice = null;
 
