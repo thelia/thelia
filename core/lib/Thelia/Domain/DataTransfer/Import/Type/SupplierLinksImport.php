@@ -17,9 +17,11 @@ namespace Thelia\Domain\DataTransfer\Import\Type;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Thelia\Core\Translation\Translator;
 use Thelia\Domain\DataTransfer\Import\AbstractImport;
+use Thelia\Domain\DataTransfer\Import\AdminScopedImportInterface;
 use Thelia\Domain\Purchasing\Exception\InvalidSupplierDataException;
 use Thelia\Domain\Purchasing\Supplier\SupplierLinkData;
 use Thelia\Domain\Purchasing\Supplier\SupplierLinkService;
+use Thelia\Model\Admin;
 use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Model\ProductSaleElementsSupplier;
 use Thelia\Model\ProductSaleElementsSupplierQuery;
@@ -31,8 +33,11 @@ use Thelia\Model\SupplierQuery;
  * id of the supplier, and links them when they are not yet. Only the columns of the file
  * change; a row with an unknown reference is refused with its reason, the others go through.
  */
-class SupplierLinksImport extends AbstractImport
+class SupplierLinksImport extends AbstractImport implements AdminScopedImportInterface
 {
+    /** The columns that hold a purchase price: read only with the right on the purchase prices. */
+    public const PRICE_COLUMNS = ['price'];
+
     protected array $mandatoryColumns = [
         'ref',
         'supplier_id',
@@ -50,6 +55,40 @@ class SupplierLinksImport extends AbstractImport
     /** @var array<int, true> by sale element id, the ones a row wrote */
     private array $changedSaleElements = [];
 
+    private ?Admin $admin = null;
+
+    /** Closed until the right is checked: a price is only written by who may write it. */
+    private bool $mayWritePrices = false;
+
+    private bool $pricesIgnored = false;
+
+    public function setAdmin(?Admin $admin): void
+    {
+        $this->admin = $admin;
+    }
+
+    public function getAdmin(): ?Admin
+    {
+        return $this->admin;
+    }
+
+    /**
+     * Whether the price columns of the file are written. Decided when the import begins, from
+     * the rights of the administrator who launched it; the console may.
+     */
+    public function allowPrices(bool $mayWritePrices): void
+    {
+        $this->mayWritePrices = $mayWritePrices;
+    }
+
+    /**
+     * Whether the file carried prices the import left out, to say it once in its report.
+     */
+    public function pricesWereIgnored(): bool
+    {
+        return $this->pricesIgnored;
+    }
+
     /**
      * The sale elements whose links the rows written so far changed, for the listeners told at
      * the end of the import.
@@ -63,6 +102,15 @@ class SupplierLinksImport extends AbstractImport
 
     public function importData(array $data): ?string
     {
+        if (!$this->mayWritePrices) {
+            foreach (self::PRICE_COLUMNS as $column) {
+                if (\array_key_exists($column, $data)) {
+                    $this->pricesIgnored = true;
+                    unset($data[$column]);
+                }
+            }
+        }
+
         $translator = Translator::getInstance();
         $reference = trim(self::cellText($data['ref']));
         $saleElementsIds = '' === $reference ? [] : ProductSaleElementsQuery::create()->filterByRef($reference)->select(['Id'])->limit(2)->find()->getData();

@@ -18,18 +18,41 @@ use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\ImportEvent;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Core\Security\AccessManager;
+use Thelia\Core\Security\Resource\AdminResources;
+use Thelia\Core\Security\SecurityContext;
+use Thelia\Core\Translation\Translator;
 use Thelia\Domain\DataTransfer\Import\Type\SupplierLinksImport;
 use Thelia\Domain\Purchasing\Event\SupplierLinksChangedEvent;
 
 /**
- * Tells the listeners of the supplier links what an import of them changed, once, at the
- * end of the import: the import type is built without the container and cannot tell them
- * itself.
+ * The supplier links import is built without the container: this listener decides, when it
+ * begins, whether its prices may be written, and tells, once it is over, the listeners of the
+ * supplier links what it changed and the report that its prices were left out.
  */
 final readonly class ImportedSupplierLinksAnnouncer
 {
-    public function __construct(private EventDispatcherInterface $dispatcher)
+    public function __construct(
+        private EventDispatcherInterface $dispatcher,
+        private SecurityContext $securityContext,
+    ) {
+    }
+
+    /**
+     * The prices of the file are written only by an administrator who may write the purchase
+     * prices, or from the console.
+     */
+    #[AsEventListener(event: TheliaEvents::IMPORT_BEGIN)]
+    public function onImportBegin(ImportEvent $event): void
     {
+        $import = $event->getImport();
+
+        if (!$import instanceof SupplierLinksImport) {
+            return;
+        }
+
+        $admin = $import->getAdmin();
+        $import->allowPrices(null === $admin || $this->securityContext->isUserGranted(['ADMIN'], [AdminResources::PURCHASE_PRICE], [], [AccessManager::UPDATE], $admin));
     }
 
     #[AsEventListener(event: TheliaEvents::IMPORT_FINISHED)]
@@ -37,8 +60,17 @@ final readonly class ImportedSupplierLinksAnnouncer
     {
         $import = $event->getImport();
 
-        if ($import instanceof SupplierLinksImport && [] !== $import->changedSaleElementsIds()) {
+        if (!$import instanceof SupplierLinksImport) {
+            return;
+        }
+
+        if ([] !== $import->changedSaleElementsIds()) {
             $this->dispatcher->dispatch(new SupplierLinksChangedEvent($import->changedSaleElementsIds()));
+        }
+
+        // Said once for the file, not once per row.
+        if ($import->pricesWereIgnored()) {
+            $event->setErrors([...$event->getErrors(), Translator::getInstance()->trans('The purchase prices of the file were not imported: writing them needs the right on the purchase prices. The other columns were.')]);
         }
     }
 }

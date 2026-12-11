@@ -24,6 +24,8 @@ use Thelia\Domain\DataTransfer\Exception\JobRefusedException;
 use Thelia\Domain\DataTransfer\ImportHandler;
 use Thelia\Log\Tlog;
 use Thelia\Messenger\JobFailureMessage;
+use Thelia\Model\Admin;
+use Thelia\Model\AdminQuery;
 use Thelia\Model\ImportJob;
 use Thelia\Model\ImportJobQuery;
 use Thelia\Model\Map\ImportJobTableMap;
@@ -135,7 +137,23 @@ final readonly class RunImportJobHandler
             static function () use ($heartbeat, $jobId): void {
                 $heartbeat->beat(JobTable::Import, $jobId);
             },
+            self::adminOf($job),
         );
+    }
+
+    /**
+     * The administrator who launched the import. One deleted since keeps no right: an empty
+     * administrator, not the console's null, which has them all.
+     */
+    private static function adminOf(ImportJob $job): ?Admin
+    {
+        $adminId = $job->getAdminId();
+
+        if (null === $adminId) {
+            return null;
+        }
+
+        return AdminQuery::create()->findPk($adminId) ?? new Admin();
     }
 
     private function recordOutcome(ImportJob $job, ImportEvent $event): void
