@@ -41,6 +41,9 @@ class TokenProvider
     protected ?string $token = null;
     protected ?SessionInterface $session = null;
 
+    /** Whether $token was drawn while no session was there to hold it (CLI, or a caller between two requests). */
+    private bool $drawnWithoutSession = false;
+
     /**
      * @param bool $acceptTokenInQueryString a token read from the URL leaks through access logs, browser
      *                                       history and Referer headers, so it is refused. Set the
@@ -61,16 +64,29 @@ class TokenProvider
     /**
      * The service is built before the first request, so the token of the session is read when it is
      * used, never kept from the construction: the session holds the token, this object only keeps it
-     * when there is no session (CLI).
+     * when there is no session (CLI). A token drawn without a session, then posted to a request, is
+     * handed to that session when it has none yet, as the provider always accepted it; one drawn for
+     * a session never passes to another.
      */
     private function assignTokenFromSession(): void
     {
         $session = $this->mainSession();
 
-        if ($session instanceof SessionInterface) {
-            $stored = $session->get($this->tokenName);
-            $this->token = \is_string($stored) && '' !== $stored ? $stored : null;
+        if (!$session instanceof SessionInterface) {
+            return;
         }
+
+        $stored = $session->get($this->tokenName);
+
+        if (\is_string($stored) && '' !== $stored) {
+            $this->token = $stored;
+        } elseif (null !== $this->token && $this->drawnWithoutSession) {
+            $session->set($this->tokenName, $this->token);
+        } else {
+            $this->token = null;
+        }
+
+        $this->drawnWithoutSession = false;
     }
 
     /**
@@ -84,11 +100,18 @@ class TokenProvider
         $this->assignTokenFromSession();
 
         if (null === $this->token) {
-            $this->token = $this->getToken();
-            $this->mainSession()?->set($this->tokenName, $this->token);
+            $this->storeToken($this->getToken());
         }
 
         return $this->token;
+    }
+
+    private function storeToken(string $token): void
+    {
+        $this->token = $token;
+        $session = $this->mainSession();
+        $session?->set($this->tokenName, $token);
+        $this->drawnWithoutSession = !$session instanceof SessionInterface;
     }
 
     private function mainSession(): ?SessionInterface
@@ -205,8 +228,7 @@ class TokenProvider
      */
     protected function refreshToken(): void
     {
-        $this->token = $this->getToken();
-        $this->mainSession()?->set($this->tokenName, $this->token);
+        $this->storeToken($this->getToken());
     }
 
     /**
