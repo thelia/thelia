@@ -35,6 +35,9 @@ class TokenProvider
     /** Name of the HTTP header a script sends the token in. */
     public const TOKEN_HEADER = 'X-CSRF-Token';
 
+    /** Session key of the token, the default of the `thelia.token_id` parameter. */
+    public const SESSION_KEY = 'thelia.token_provider';
+
     protected ?string $token = null;
     protected ?SessionInterface $session = null;
 
