@@ -55,34 +55,44 @@ class TokenProvider
         $this->assignTokenFromSession();
     }
 
+    /**
+     * The service is built before the first request, so the token of the session is read when it is
+     * used, never kept from the construction: the session holds the token, this object only keeps it
+     * when there is no session (CLI).
+     */
     private function assignTokenFromSession(): void
     {
-        if (null !== $this->token) {
-            return;
-        }
-
-        $session = $this->requestStack->getMainRequest()?->getSession();
+        $session = $this->mainSession();
 
         if ($session instanceof SessionInterface) {
-            $this->token = $session->get($this->tokenName);
+            $stored = $session->get($this->tokenName);
+            $this->token = \is_string($stored) && '' !== $stored ? $stored : null;
         }
     }
 
     /**
+     * The token of the session, drawn once for the whole session: every page rendered in any tab
+     * carries the same value, so opening a page does not revoke the forms already open.
+     *
      * @throws RandomException
      */
     public function assignToken(): ?string
     {
+        $this->assignTokenFromSession();
+
         if (null === $this->token) {
             $this->token = $this->getToken();
-            $session = $this->requestStack->getMainRequest()?->getSession();
-
-            if ($session instanceof SessionInterface) {
-                $session->set($this->tokenName, $this->token);
-            }
+            $this->mainSession()?->set($this->tokenName, $this->token);
         }
 
         return $this->token;
+    }
+
+    private function mainSession(): ?SessionInterface
+    {
+        $request = $this->requestStack->getMainRequest();
+
+        return $request instanceof Request && $request->hasSession() ? $request->getSession() : null;
     }
 
     /**
@@ -192,8 +202,8 @@ class TokenProvider
      */
     protected function refreshToken(): void
     {
-        $this->token = null;
-        $this->assignToken();
+        $this->token = $this->getToken();
+        $this->mainSession()?->set($this->tokenName, $this->token);
     }
 
     /**
