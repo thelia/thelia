@@ -19,6 +19,7 @@ use Symfony\Component\HttpFoundation\UriSigner;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Routing\RequestContext;
 use Thelia\Core\Serializer\SerializerManager;
+use Thelia\Core\Translation\Translator;
 use Thelia\Domain\Accounting\AccountingChart;
 use Thelia\Domain\DataTransfer\ExportHandler;
 use Thelia\Domain\Reporting\Mailing\ReportDeliveryMode;
@@ -110,6 +111,29 @@ final class ReportMailerTest extends ReportMailingTestCase
 
         self::assertSame(['Commandes', 'Commandes payées', 'Chiffre d\'affaires TTC', 'Panier moyen'], array_column($this->renderedWith()[0]['summary'], 'label'));
         self::assertSame((new \DateTimeImmutable('yesterday'))->format('d/m/Y'), $this->renderedWith()[0]['period_start'], 'short, in the language of the mailing');
+    }
+
+    public function testTheHeadersOfTheFileAreWrittenInTheLanguageOfTheMailing(): void
+    {
+        $this->orderYesterday();
+
+        $this->mailer()->send($this->mailing(exportRef: 'thelia.export.sales_by_product', locale: 'fr_FR'), $this->yesterday());
+        $this->mailer()->send($this->mailing(exportRef: 'thelia.export.sales_by_product', locale: 'en_US'), $this->yesterday());
+
+        self::assertStringContainsString('Référence produit', $this->headerLineOfAttachment(0));
+        self::assertStringNotContainsString('Product reference', $this->headerLineOfAttachment(0));
+        self::assertStringContainsString('Product reference', $this->headerLineOfAttachment(1));
+    }
+
+    public function testTheLocaleOfTheTranslatorIsTheSameAfterTheSend(): void
+    {
+        $this->orderYesterday();
+        $translator = Translator::getInstance();
+        $translator->setLocale('en_US');
+
+        $this->mailer()->send($this->mailing(exportRef: 'thelia.export.sales_by_product', locale: 'fr_FR'), $this->yesterday());
+
+        self::assertSame('en_US', $translator->getLocale());
     }
 
     public function testAPeriodWithoutDataGetsAMailThatSaysSoAndCarriesNoFile(): void
@@ -296,6 +320,11 @@ final class ReportMailerTest extends ReportMailingTestCase
         self::assertStringContainsString('20.00', $taxes[0]['value']);
         self::assertStringContainsString('4.00', $taxes[1]['value']);
         self::assertSame('1', $taxes[2]['value']);
+    }
+
+    private function headerLineOfAttachment(int $index): string
+    {
+        return strtok($this->mailerFactory()->attachedBodies[$index], "\n");
     }
 
     private function mailer(?ReportDownloadLinkGenerator $linkGenerator = null): ReportMailer
