@@ -235,15 +235,11 @@ abstract class AbstractExport implements \Iterator
         }
 
         if ($this->language instanceof Lang && null !== $this->orderAndAliases) {
-            $previousLocale = Translator::getInstance()->getLocale();
-
-            Translator::getInstance()->setLocale($this->language->getLocale());
-
+            // The locale is given, not set: the Translator answers with the locale of the
+            // session of the request when there is one, whatever it was set to.
             foreach ($this->orderAndAliases as &$alias) {
-                $alias = Translator::getInstance()->trans($alias);
+                $alias = Translator::getInstance()->trans($alias, [], null, $this->language->getLocale());
             }
-
-            Translator::getInstance()->setLocale($previousLocale);
         }
 
         return $this;
