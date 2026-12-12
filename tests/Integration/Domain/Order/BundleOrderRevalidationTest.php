@@ -295,10 +295,16 @@ final class BundleOrderRevalidationTest extends ActionIntegrationTestCase
             $statements,
             static fn (string $statement): bool => str_contains($statement, 'product_bundle_item') || str_contains($statement, 'ProductIsBundle'),
         )), 'Neither the composition of a pack nor the reader of its components is asked.');
-        self::assertCount(2, array_filter(
+        $saleElementsReads = array_filter(
             $statements,
             static fn (string $statement): bool => str_starts_with($statement, 'SELECT') && str_contains($statement, 'FROM `product_sale_elements`'),
-        ), 'The stock of each line is read once, as before the packs.');
+        );
+        $costReads = array_filter(
+            $saleElementsReads,
+            static fn (string $statement): bool => str_contains($statement, '`purchase_price` IS NOT NULL'),
+        );
+        self::assertCount(2, array_diff_key($saleElementsReads, $costReads), 'The stock of each line is read once, as before the packs.');
+        self::assertCount(1, $costReads, 'The purchase prices of the lines are read once, for the whole order.');
     }
 
     /**
