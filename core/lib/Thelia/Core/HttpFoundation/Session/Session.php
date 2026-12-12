@@ -187,7 +187,9 @@ class Session extends BaseSession
     public function setCustomerUser(?UserInterface $user): static
     {
         if (null !== $user) {
-            $this->renewIdOnAuthentication($this->getCustomerUser(), $user);
+            // An admin already signed in on this browser owns the form token: a customer logging in
+            // on the storefront in another tab must not void the back office forms open in the first.
+            $this->renewIdOnAuthentication($this->getCustomerUser(), $user, keepFormToken: null !== $this->getAdminUser());
         }
 
         $this->set('thelia.customer_user', $user);
@@ -255,7 +257,7 @@ class Session extends BaseSession
      * before the login, or for the previous user of the browser, must not sign the requests
      * of the user who just logged in.
      */
-    private function renewIdOnAuthentication(mixed $previous, UserInterface $user): void
+    private function renewIdOnAuthentication(mixed $previous, UserInterface $user, bool $keepFormToken = false): void
     {
         if ($previous instanceof UserInterface && $previous->getId() === $user->getId()) {
             return;
@@ -266,7 +268,10 @@ class Session extends BaseSession
         }
 
         $this->migrate();
-        $this->remove(TokenProvider::SESSION_KEY);
+
+        if (!$keepFormToken) {
+            $this->remove(TokenProvider::SESSION_KEY);
+        }
     }
 
     public function getAdminUser(): mixed
