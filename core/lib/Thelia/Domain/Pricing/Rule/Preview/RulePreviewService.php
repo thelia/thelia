@@ -21,7 +21,6 @@ use Thelia\Domain\Pricing\Rule\Engine\PriceChainEvaluator;
 use Thelia\Domain\Pricing\Rule\Engine\RuleEffect;
 use Thelia\Domain\Pricing\Rule\Scope\ScopeMaterializer;
 use Thelia\Domain\Pricing\Rule\Storage\BasePriceLoader;
-use Thelia\Domain\Pricing\Rule\Storage\BasePrices;
 use Thelia\Domain\Pricing\Rule\Storage\RuleEffectFactory;
 use Thelia\Domain\Pricing\Rule\Storage\ScopeReader;
 use Thelia\Domain\Pricing\Rule\Storage\TaxCalculatorLoader;
@@ -112,11 +111,8 @@ class RulePreviewService
             return [];
         }
 
-        $basePrices = $this->basePriceLoader->load($productSaleElementsIds);
-        $taxCalculators = $this->taxCalculatorLoader->forProducts(array_map(
-            static fn (BasePrices $prices): int => $prices->productId,
-            $basePrices,
-        ));
+        $basePrices = $this->basePriceLoader->load($productSaleElementsIds, (int) $currency->getId());
+        $taxCalculators = $this->taxCalculatorLoader->forBasePrices($basePrices);
 
         $runningRules = [];
 

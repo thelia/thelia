@@ -114,11 +114,10 @@ final readonly class AvailabilityFilter implements TheliaFilterInterface, Thelia
         $inStock = $total;
 
         if (ConfigQuery::checkAvailableStock()) {
-            $inStock = \count($this->inStockProducts()
+            // Counted by the database: the facet needs the number, not the thousands of ids.
+            $inStock = $this->inStockProducts()
                 ->filterById($resourceIds, Criteria::IN)
-                ->select(['Id'])
-                ->find()
-                ->getData());
+                ->count();
         }
 
         // A value no product holds is not offered: it would narrow the listing to nothing.

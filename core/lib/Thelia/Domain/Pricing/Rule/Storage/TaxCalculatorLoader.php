@@ -57,4 +57,17 @@ class TaxCalculatorLoader
 
         return $calculators;
     }
+
+    /**
+     * @param array<array-key, BasePrices> $basePrices
+     *
+     * @return array<int, TaxCalculatorInterface> keyed by product id
+     */
+    public function forBasePrices(array $basePrices): array
+    {
+        return $this->forProducts(array_map(
+            static fn (BasePrices $prices): int => $prices->productId,
+            array_values($basePrices),
+        ));
+    }
 }

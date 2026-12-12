@@ -393,20 +393,69 @@ class Calculator implements TaxCalculatorInterface
             throw new TaxEngineException('BAD AMOUNT FORMAT', TaxEngineException::BAD_AMOUNT_FORMAT);
         }
 
-        $taxedPrice = $untaxedPrice;
-        $currentPosition = 1;
-        $currentTax = 0;
-
         if ($taxCollection instanceof OrderProductTaxCollection) {
             $taxCollection = new OrderProductTaxCollection();
         }
 
+        return $this->taxedPriceWith(
+            $untaxedPrice,
+            static fn (Tax $tax): TaxTypeInterface => $tax->getTypeInstance(),
+            $taxCollection,
+            $askedLocale,
+        );
+    }
+
+    /**
+     * The taxed price of each amount, as getTaxedPrice() gives it one by one, with the type of
+     * each tax resolved once for the whole batch instead of once per amount (an event and the
+     * reading of its requirements every time): a listing prices thousands of amounts on the
+     * same rule. The type service is shared by every tax of its type, so each tax works on a
+     * copy that keeps its own requirements.
+     *
+     * @param array<array-key, float> $untaxedPrices
+     *
+     * @return array<array-key, int|float> keyed as the amounts were
+     *
+     * @throws PropelException
+     */
+    public function getTaxedPrices(array $untaxedPrices): array
+    {
+        if (!$this->taxRulesCollection instanceof ObjectCollection) {
+            throw new TaxEngineException('Tax rules collection is empty in Calculator::getTaxedPrices', TaxEngineException::UNDEFINED_TAX_RULES_COLLECTION);
+        }
+
+        if (null === $this->product) {
+            throw new TaxEngineException('Product is empty in Calculator::getTaxedPrices', TaxEngineException::UNDEFINED_PRODUCT);
+        }
+
+        /** @var array<int, TaxTypeInterface> $typeByTaxId */
+        $typeByTaxId = [];
+        $typeOf = static function (Tax $tax) use (&$typeByTaxId): TaxTypeInterface {
+            return $typeByTaxId[(int) $tax->getId()] ??= clone $tax->getTypeInstance();
+        };
+
+        $taxedPrices = [];
+
+        foreach ($untaxedPrices as $key => $untaxedPrice) {
+            $taxedPrices[$key] = $this->taxedPriceWith((float) $untaxedPrice, $typeOf, null, null);
+        }
+
+        return $taxedPrices;
+    }
+
+    /**
+     * @param callable(Tax): TaxTypeInterface $typeOf
+     */
+    private function taxedPriceWith(float $untaxedPrice, callable $typeOf, ?OrderProductTaxCollection $taxCollection, ?string $askedLocale): float
+    {
+        $taxedPrice = $untaxedPrice;
+        $currentPosition = 1;
+        $currentTax = 0;
+
         /** @var Tax $taxRule */
         foreach ($this->taxRulesCollection as $taxRule) {
             $position = (int) $taxRule->getTaxRuleCountryPosition();
-
-            /** @var BaseTaxType $taxType */
-            $taxType = $taxRule->getTypeInstance();
+            $taxType = $typeOf($taxRule);
 
             if ($currentPosition !== $position) {
                 $taxedPrice += $currentTax;

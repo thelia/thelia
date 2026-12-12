@@ -157,10 +157,7 @@ class PublicPriceSegmentWriter
         }
 
         $basePrices = $this->basePriceLoader->load(array_keys($covering));
-        $taxCalculators = $this->taxCalculatorLoader->forProducts(array_map(
-            static fn (BasePrices $prices): int => $prices->productId,
-            $basePrices,
-        ));
+        $taxCalculators = $this->taxCalculatorLoader->forBasePrices($basePrices);
 
         $rows = [];
 

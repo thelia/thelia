@@ -39,11 +39,15 @@ class BasePriceLoader
     }
 
     /**
+     * A reader that prices in one currency names it: the prices then hold that currency alone.
+     * Converting a whole category into every currency a fresh install seeds costs more than
+     * the rest of the page.
+     *
      * @param list<int> $productSaleElementsIds
      *
      * @return array<int, BasePrices> keyed by sale element id
      */
-    public function load(array $productSaleElementsIds): array
+    public function load(array $productSaleElementsIds, ?int $currencyId = null): array
     {
         $productSaleElementsIds = array_values(array_unique(array_map('intval', $productSaleElementsIds)));
 
@@ -52,7 +56,18 @@ class BasePriceLoader
         }
 
         $defaultCurrencyId = (int) Currency::getDefaultCurrency()->getId();
-        $currencies = CurrencyQuery::create()->find();
+        $currencyQuery = CurrencyQuery::create();
+
+        if (null !== $currencyId) {
+            $currencyQuery->filterById($currencyId);
+        }
+
+        $currencies = $currencyQuery->find();
+        $factors = [];
+
+        foreach ($currencies as $currency) {
+            $factors[(int) $currency->getId()] = $this->currencyConverter->factor($currency);
+        }
 
         $statement = Propel::getConnection(ProductPriceTableMap::DATABASE_NAME)->query(\sprintf(
             'SELECT pse.id AS pse_id, pse.product_id AS product_id, pse.promo AS promo, pp.currency_id AS currency_id, pp.price AS price, pp.promo_price AS promo_price, pp.from_default_currency AS from_default_currency
@@ -91,26 +106,21 @@ class BasePriceLoader
             $priceByCurrency = [];
             $promoPriceByCurrency = [];
 
-            foreach ($currencies as $currency) {
-                $currencyId = (int) $currency->getId();
-
-                if (isset($row['explicit'][$currencyId])) {
-                    [$priceByCurrency[$currencyId], $promoPriceByCurrency[$currencyId]] = $row['explicit'][$currencyId];
+            // The factor is the one CurrencyConverter::fromDefaultCurrency() multiplies by, read
+            // once per currency rather than once per amount.
+            foreach ($factors as $pricedCurrencyId => $factor) {
+                if (isset($row['explicit'][$pricedCurrencyId])) {
+                    [$priceByCurrency[$pricedCurrencyId], $promoPriceByCurrency[$pricedCurrencyId]] = $row['explicit'][$pricedCurrencyId];
 
                     continue;
                 }
 
-                if (null === $row['default']) {
+                if (null === $row['default'] || null === $factor) {
                     continue;
                 }
 
-                $price = $this->currencyConverter->fromDefaultCurrency($row['default'][0], $currency);
-                $promoPrice = $this->currencyConverter->fromDefaultCurrency($row['default'][1], $currency);
-
-                if (null !== $price && null !== $promoPrice) {
-                    $priceByCurrency[$currencyId] = $price;
-                    $promoPriceByCurrency[$currencyId] = $promoPrice;
-                }
+                $priceByCurrency[$pricedCurrencyId] = $row['default'][0] * $factor;
+                $promoPriceByCurrency[$pricedCurrencyId] = $row['default'][1] * $factor;
             }
 
             $prices[$pseId] = new BasePrices($pseId, $row['product_id'], $priceByCurrency, $promoPriceByCurrency, $row['promo']);
