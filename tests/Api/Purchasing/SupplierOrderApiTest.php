@@ -15,13 +15,8 @@ declare(strict_types=1);
 namespace Thelia\Tests\Api\Purchasing;
 
 use PHPUnit\Framework\Attributes\DataProvider;
-use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
-use Thelia\Domain\Catalog\Stock\StockLevelAnnouncer;
-use Thelia\Domain\Pricing\CurrencyConverter;
-use Thelia\Domain\Purchasing\SupplierOrder\RestockDateUpdater;
-use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderReceiver;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
 use Thelia\Model\Currency;
 use Thelia\Model\ProductSaleElementsQuery;
@@ -194,19 +189,14 @@ final class SupplierOrderApiTest extends ApiTestCase
         SupplierOrderLineQuery::create()->filterById($line->getId())->update(['UnitPrice' => '4.5']);
         $service->markSent($order->getId(), new \DateTimeImmutable('2026-12-01'));
 
-        return [$order->getId(), [$line->getId()]];
+        return [$order->getId(), [$line->getId()], $saleElements->getId()];
     }
 
-    /** A shop told it has a purchase price column the test database lacks: writing it fails loudly. */
-    private function receiverThatWritesThePurchasePrice(): void
+    private function purchasePrice(int $productSaleElementsId): ?string
     {
-        static::getContainer()->set(SupplierOrderReceiver::class, new SupplierOrderReceiver(
-            $this->getService(StockLevelAnnouncer::class),
-            $this->getService(RestockDateUpdater::class),
-            $this->getService(CurrencyConverter::class),
-            $this->getService(EventDispatcherInterface::class),
-            true,
-        ));
+        self::forgetPooledModels();
+
+        return ProductSaleElementsQuery::create()->findPk($productSaleElementsId)?->getPurchasePrice();
     }
 
     /**
@@ -221,31 +211,31 @@ final class SupplierOrderApiTest extends ApiTestCase
     public function testAReceptionWithoutTheRightOnPurchasePricesNeverWritesThem(bool $explicit): void
     {
         $this->client->disableReboot();
-        $this->receiverThatWritesThePurchasePrice();
-        [$orderId] = $this->sentOrderToReceive();
+        [$orderId, , $saleElementsId] = $this->sentOrderToReceive();
+        self::assertNull($this->purchasePrice($saleElementsId));
         $buyer = $this->authenticateAsAdmin($this->factory->restrictedAdmin([AdminResources::SUPPLIER_ORDER => [AccessManager::VIEW, AccessManager::UPDATE]]));
 
         $received = $this->jsonRequest('POST', '/api/admin/supplier_orders/'.$orderId.'/receive', $this->receptionAsksForThePurchasePrice($explicit), $buyer, 'json');
 
         self::assertSame(200, $received->getStatusCode(), (string) $received->getContent());
         self::assertSame('received', json_decode((string) $received->getContent(), true, flags: \JSON_THROW_ON_ERROR)['state']);
+        self::assertNull($this->purchasePrice($saleElementsId), 'The reception leaves the purchase price alone.');
     }
 
     public function testAReceptionWithTheRightOnPurchasePricesWritesThem(): void
     {
         $this->client->disableReboot();
-        $this->receiverThatWritesThePurchasePrice();
-        [$orderId] = $this->sentOrderToReceive();
+        [$orderId, , $saleElementsId] = $this->sentOrderToReceive();
+        self::assertNull($this->purchasePrice($saleElementsId));
         $manager = $this->authenticateAsAdmin($this->factory->restrictedAdmin([
             AdminResources::SUPPLIER_ORDER => [AccessManager::VIEW, AccessManager::UPDATE],
             AdminResources::PURCHASE_PRICE => [AccessManager::VIEW, AccessManager::UPDATE],
         ]));
 
-        $this->client->catchExceptions(false);
-        // The receiver reaches the purchase price column, which this database lacks.
-        $this->expectExceptionMessageMatches('/purchase_price/');
+        $received = $this->jsonRequest('POST', '/api/admin/supplier_orders/'.$orderId.'/receive', ['all' => true], $manager, 'json');
 
-        $this->jsonRequest('POST', '/api/admin/supplier_orders/'.$orderId.'/receive', ['all' => true], $manager, 'json');
+        self::assertSame(200, $received->getStatusCode(), (string) $received->getContent());
+        self::assertEqualsWithDelta(4.5, (float) $this->purchasePrice($saleElementsId), 0.000001, 'The purchase price takes the unit price of the line.');
     }
 
     /**
