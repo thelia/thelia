@@ -209,6 +209,35 @@ final class TokenProviderTest extends TestCase
         self::assertSame($otherToken, $otherSession->get(self::SESSION_KEY));
     }
 
+    public function testATokenDrawnBetweenTwoRequestsIsAcceptedByTheNextSession(): void
+    {
+        // A caller (a test, a command) draws a token while no request runs, then posts it: the
+        // session of that request has no token yet and takes this one, as it always did.
+        $stack = new RequestStack();
+        $provider = new TokenProvider($stack, $this->createStub(TranslatorInterface::class), self::SESSION_KEY);
+        $token = (string) $provider->assignToken();
+
+        $session = new Session(new MockArraySessionStorage());
+        $stack->push($this->requestOf($session));
+
+        self::assertTrue($provider->checkToken($token));
+        self::assertSame($token, $session->get(self::SESSION_KEY));
+        self::assertSame($token, $provider->assignToken(), 'the pages rendered afterwards carry it too');
+    }
+
+    public function testATokenThatASessionAlreadyHoldsIsNotReplacedByOneDrawnWithoutSession(): void
+    {
+        $stack = new RequestStack();
+        $provider = new TokenProvider($stack, $this->createStub(TranslatorInterface::class), self::SESSION_KEY);
+        $drawnAlone = (string) $provider->assignToken();
+
+        $stack->push($this->requestWithSession());
+
+        self::assertSame(self::TOKEN, $provider->assignToken());
+        $this->expectException(TokenAuthenticationException::class);
+        $provider->checkToken($drawnAlone);
+    }
+
     public function testWithoutAnyRequestATokenIsStillAssignedAndChecked(): void
     {
         $provider = new TokenProvider(new RequestStack(), $this->createStub(TranslatorInterface::class), self::SESSION_KEY);
