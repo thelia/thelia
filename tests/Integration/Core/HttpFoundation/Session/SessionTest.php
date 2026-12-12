@@ -73,4 +73,18 @@ final class SessionTest extends IntegrationTestCase
 
         self::assertNull($session->get(TokenProvider::SESSION_KEY), 'the next admin of the browser does not inherit the token of the previous one');
     }
+
+    public function testACustomerLoggingInBesideASignedInAdminKeepsTheFormsOfTheBackOffice(): void
+    {
+        $factory = $this->createFixtureFactory();
+
+        $session = new Session(new MockArraySessionStorage());
+        $session->start();
+        $session->setAdminUser($factory->admin());
+        $session->set(TokenProvider::SESSION_KEY, 'drawn-for-the-admin');
+
+        $session->setCustomerUser($factory->customer($factory->customerTitle()));
+
+        self::assertSame('drawn-for-the-admin', $session->get(TokenProvider::SESSION_KEY));
+    }
 }
