@@ -90,7 +90,10 @@ jobs:
     # from its development branch, against the core of the run: a change of the
     # core that breaks the screens of the theme is caught here, before the merge,
     # and not on the next pull request of the theme. It runs on PHP 8.3 only, in
-    # THEME_SHARDS jobs: the theme's own CI covers the other versions.
+    # one job: the theme's own CI covers the other versions. The job plays the
+    # suite in THEME_PROCESSES processes at once, each on its own test database
+    # (TEST_TOKEN), which keeps a pull request within the 20 jobs the
+    # organisation runs at a time.
     #
     # PHP 8.6 is a signal for now: its jobs run on main and on a run by hand,
     # not on a pull request nor in the merge queue. Tests that fail there are
@@ -101,7 +104,7 @@ jobs:
     #
     # On a push to main, 8.3, 8.4 and 8.5 run again only when the `plan` job did
     # not find them green on the commit (see there).
-    name: ${{ matrix.group }}${{ ((matrix.group == 'integration' || matrix.group == 'theme') && format(' {0}/3', matrix.shard)) || (matrix.group == 'api' && format(' {0}/2', matrix.shard)) || '' }} (PHP ${{ matrix.php }})
+    name: ${{ matrix.group }}${{ (matrix.group == 'integration' && format(' {0}/3', matrix.shard)) || (matrix.group == 'api' && format(' {0}/2', matrix.shard)) || '' }} (PHP ${{ matrix.php }})
     needs: plan
     # `plan` only runs on a push: without this condition, its being skipped
     # would skip this job too.
@@ -130,6 +133,8 @@ jobs:
           - { php: '8.4', group: theme }
           - { php: '8.5', group: theme }
           - { php: '8.6', group: theme }
+          - { group: theme, shard: 2 }
+          - { group: theme, shard: 3 }
         include:
           - { group: integration, suites: integration }
           - { group: api, suites: api }
@@ -144,7 +149,11 @@ jobs:
     env:
       INTEGRATION_SHARDS: 3
       API_SHARDS: 2
-      THEME_SHARDS: 3
+      # The theme suite is cut into THEME_PARTS parts by file (bin/test-shard),
+      # dealt in turn to THEME_PROCESSES processes: small parts even out the
+      # split by hash, which leaves one part twice as long as another.
+      THEME_PARTS: 6
+      THEME_PROCESSES: 2
       PHP_CS_FIXER_IGNORE_ENV: 1
       # Without a token, Flex silently skips the thelia/thelia-recipes endpoint
       # and the GitHub archives the theme branches are downloaded from are rate
@@ -301,6 +310,26 @@ jobs:
           php bin/console sass:build --env=test --no-debug
           php bin/console cache:warmup --env=test --no-debug
 
+      - name: Build a test database for each process of the theme group
+        if: matrix.group == 'theme'
+        # Process k works on test_k, with its own container and Propel models
+        # (Thelia\Test\TestToken). The databases are built at once; the assets
+        # built above are shared.
+        run: |
+          pids=()
+          for token in $(seq "$THEME_PROCESSES"); do
+            ( export TEST_TOKEN=$token; php bin/test-prepare && php bin/console cache:warmup --env=test --no-debug ) > "$RUNNER_TEMP/prepare-$token.log" 2>&1 &
+            pids+=("$!")
+          done
+          status=0
+          for pid in "${pids[@]}"; do wait "$pid" || status=1; done
+          for token in $(seq "$THEME_PROCESSES"); do
+            echo "::group::test database of process $token"
+            cat "$RUNNER_TEMP/prepare-$token.log"
+            echo "::endgroup::"
+          done
+          exit "$status"
+
       - name: Run the ${{ matrix.group }} tests
         id: tests
         if: matrix.group != 'static'
@@ -315,28 +344,52 @@ jobs:
         #   composer test:integration -- $(php bin/test-shard tests/Integration 2 3)
         #   composer test:api -- $(php bin/test-shard tests/Api 2 2)
         # The theme group has no composer script: it runs the theme's own PHPUnit
-        # configuration, from the root of the project, as the theme's CI does.
+        # configuration, from the root of the project, as the theme's CI does. Each
+        # process plays its parts one after the other and writes to its own log,
+        # printed once all are done; the JUnit reports of the parts are merged into
+        # one, as the skipped-tests job reads one report per suite and job.
         run: |
+          play_theme_parts() {
+            local token=$1 part status=0 files
+            for part in $(seq "$token" "$THEME_PROCESSES" "$THEME_PARTS"); do
+              files=$(php bin/test-shard templates/backOffice/default-twig/tests "$part" "$THEME_PARTS") && [ -n "$files" ] || { echo "::error::No theme test file for part $part/$THEME_PARTS"; status=1; continue; }
+              echo "=== part $part/$THEME_PARTS, $(echo "$files" | wc -l) files"
+              php vendor/bin/phpunit -c templates/backOffice/default-twig/phpunit.xml.dist --do-not-cache-result $files --log-junit "$RUNNER_TEMP/theme-parts/$part.xml" || status=1
+            done
+            return "$status"
+          }
+
           status=0
           mkdir -p "$RUNNER_TEMP/junit"
           for suite in ${{ matrix.suites }}; do
+            if [ "$suite" = theme ]; then
+              mkdir -p "$RUNNER_TEMP/theme-parts"
+              pids=()
+              for token in $(seq "$THEME_PROCESSES"); do
+                ( export TEST_TOKEN=$token; play_theme_parts "$token" ) > "$RUNNER_TEMP/theme-$token.log" 2>&1 &
+                pids+=("$!")
+              done
+              for pid in "${pids[@]}"; do wait "$pid" || status=1; done
+              for token in $(seq "$THEME_PROCESSES"); do
+                echo "::group::theme, process $token"
+                cat "$RUNNER_TEMP/theme-$token.log"
+                echo "::endgroup::"
+              done
+              php -r '$merged = new DOMDocument("1.0", "UTF-8"); $root = $merged->appendChild($merged->createElement("testsuites")); foreach (array_slice($argv, 1) as $file) { $part = new DOMDocument(); if ($part->load($file)) { foreach ($part->documentElement->childNodes as $node) { $root->appendChild($merged->importNode($node, true)); } } } echo $merged->saveXML();' -- "$RUNNER_TEMP"/theme-parts/*.xml > "$RUNNER_TEMP/junit/theme.xml" || status=1
+              continue
+            fi
             files=
             directory=
             shards=
             case "$suite" in
               integration) directory=tests/Integration; shards=$INTEGRATION_SHARDS ;;
               api) directory=tests/Api; shards=$API_SHARDS ;;
-              theme) directory=templates/backOffice/default-twig/tests; shards=$THEME_SHARDS ;;
             esac
             if [ -n "$directory" ]; then
               files=$(php bin/test-shard "$directory" "${{ matrix.shard }}" "$shards") && [ -n "$files" ] || { echo "::error::No test file for shard ${{ matrix.shard }}/$shards"; status=1; continue; }
             fi
             echo "::group::$suite"
-            if [ "$suite" = theme ]; then
-              php vendor/bin/phpunit -c templates/backOffice/default-twig/phpunit.xml.dist $files --log-junit "$RUNNER_TEMP/junit/$suite.xml" || status=1
-            else
-              composer "test:$suite" -- $files --log-junit "$RUNNER_TEMP/junit/$suite.xml" || status=1
-            fi
+            composer "test:$suite" -- $files --log-junit "$RUNNER_TEMP/junit/$suite.xml" || status=1
             echo "::endgroup::"
           done
           if [ "$status" -ne 0 ] && [ "${{ matrix.php }}" = '8.6' ]; then
@@ -349,7 +402,7 @@ jobs:
         if: ${{ !cancelled() && matrix.group != 'static' }}
         uses: actions/upload-artifact@v7
         with:
-          name: junit-php${{ matrix.php }}-${{ matrix.group }}${{ (matrix.group == 'integration' || matrix.group == 'api' || matrix.group == 'theme') && format('-{0}', matrix.shard) || '' }}
+          name: junit-php${{ matrix.php }}-${{ matrix.group }}${{ (matrix.group == 'integration' || matrix.group == 'api') && format('-{0}', matrix.shard) || '' }}
           path: ${{ runner.temp }}/junit/*.xml
           retention-days: 30
           if-no-files-found: warn
@@ -367,7 +420,7 @@ jobs:
         if: ${{ !cancelled() && matrix.group != 'static' }}
         uses: actions/upload-artifact@v7
         with:
-          name: test-log-php${{ matrix.php }}-${{ matrix.group }}${{ (matrix.group == 'integration' || matrix.group == 'api' || matrix.group == 'theme') && format('-{0}', matrix.shard) || '' }}
+          name: test-log-php${{ matrix.php }}-${{ matrix.group }}${{ (matrix.group == 'integration' || matrix.group == 'api') && format('-{0}', matrix.shard) || '' }}
           path: var/log/test.log
           retention-days: 30
           if-no-files-found: warn
