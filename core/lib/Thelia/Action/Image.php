@@ -324,10 +324,10 @@ class Image extends BaseCachedFile implements EventSubscriberInterface
             $event->getAllowZoom(),
         );
 
-        // Rotate if required
+        // Rotate if required: no rotation asked reads as null, which Imagick refuses as an angle.
         $rotation = $event->getRotation();
 
-        if (0 !== $rotation) {
+        if (null !== $rotation && 0 !== $rotation) {
             $image->rotate($rotation, $bg_color);
         }
 
