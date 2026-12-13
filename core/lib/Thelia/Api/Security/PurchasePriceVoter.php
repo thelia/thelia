@@ -38,8 +38,32 @@ final class PurchasePriceVoter extends Voter
         self::UPDATE => AccessManager::UPDATE,
     ];
 
+    private int $withheld = 0;
+
     public function __construct(private readonly SecurityContext $securityContext)
     {
+    }
+
+    /**
+     * Runs the work with the purchase prices refused to everyone, whatever the current token: for
+     * what leaves the shop or is kept for other readers, such as the body of a webhook, which must
+     * not depend on who triggered it.
+     *
+     * @template T
+     *
+     * @param callable(): T $work
+     *
+     * @return T
+     */
+    public function whileWithheld(callable $work): mixed
+    {
+        ++$this->withheld;
+
+        try {
+            return $work();
+        } finally {
+            --$this->withheld;
+        }
     }
 
     protected function supports(string $attribute, mixed $subject): bool
@@ -49,6 +73,10 @@ final class PurchasePriceVoter extends Voter
 
     protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token, ?Vote $vote = null): bool
     {
+        if ($this->withheld > 0) {
+            return false;
+        }
+
         $admin = $token->getUser();
 
         if (!$admin instanceof Admin) {

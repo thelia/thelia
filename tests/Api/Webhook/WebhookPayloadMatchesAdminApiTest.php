@@ -22,7 +22,8 @@ use Thelia\Test\ApiTestCase;
  * The body of a webhook is the order as the admin API shows it. A payload built from the
  * serialization has to be checked against the real response, on a cache that was cleared
  * and warmed: a warm-up once removed the extension attributes of the API responses, and
- * the payload lost fields without any error.
+ * the payload lost fields without any error. Only what needs the right on the purchase prices
+ * stays out of it, read here by an administrator who holds that right.
  */
 final class WebhookPayloadMatchesAdminApiTest extends ApiTestCase
 {
@@ -41,7 +42,7 @@ final class WebhookPayloadMatchesAdminApiTest extends ApiTestCase
         $gained = array_filter(array_diff_key($payload, $api), static fn (mixed $value): bool => null !== $value);
 
         self::assertNotEmpty($api);
-        self::assertSame([], $lost, 'The payload lost fields compared with the admin API.');
+        self::assertSame(['margin'], $lost, 'The payload lost fields compared with the admin API, besides the margin a webhook never carries.');
         self::assertSame([], $gained, 'The payload carries values the admin API does not show. The API only leaves out what is null.');
         self::assertSame($api['ref'], $payload['ref']);
         self::assertSame($api['id'], $payload['id']);
