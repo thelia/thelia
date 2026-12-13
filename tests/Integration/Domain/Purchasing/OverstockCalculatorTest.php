@@ -166,7 +166,7 @@ final class OverstockCalculatorTest extends IntegrationTestCase
     {
         ConfigQuery::write('sales_forecast_mode', 'seasonal');
         $item = $this->stocked(2000.0);
-        $item->getProduct()?->setCreatedAt($this->today->modify('-400 days'))->save($this->getPropelConnection());
+        $item->getProduct()?->setCreatedAt($this->today->modify('-500 days'))->save($this->getPropelConnection());
         $this->sold($item, 365.0, 265);
         $this->sold($item, 90.0, 10);
         $this->sold($item, 90.0, 375);
