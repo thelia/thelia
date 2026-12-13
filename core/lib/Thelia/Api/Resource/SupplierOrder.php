@@ -91,9 +91,9 @@ use Thelia\Model\SupplierOrderLineQuery;
             normalizationContext: ['groups' => [self::GROUP_ADMIN_READ, self::GROUP_ADMIN_READ_SINGLE]],
             openapi: new OpenApiOperation(
                 summary: 'E-mail the purchase order to the supplier',
-                description: 'The PDF goes to the order address of the supplier, with the message, and the addresses of copyTo in copy; then the order is sent. Nothing changes when the e-mail fails.',
+                description: 'The PDF goes to the order address of the supplier, with the message, and in copy to the address of the shop when copyTo holds it, the only address it takes; then the order is sent. Nothing changes when the e-mail fails.',
                 requestBody: new OpenApiRequestBody(content: new \ArrayObject(['application/json' => ['schema' => ['type' => 'object', 'properties' => ['message' => ['type' => 'string'], 'copyTo' => ['type' => 'array', 'items' => ['type' => 'string']], 'locale' => ['type' => 'string']]]]])),
-                responses: ['409' => new OpenApiResponse(description: 'The order cannot be sent in its state.'), '422' => new OpenApiResponse(description: 'No line, no valid address, or the e-mail failed.')],
+                responses: ['409' => new OpenApiResponse(description: 'The order cannot be sent in its state.'), '422' => new OpenApiResponse(description: 'No line, no valid address, a copy to another address than the shop, or the e-mail failed.')],
             ),
             input: false,
             read: false,

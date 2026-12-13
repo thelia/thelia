@@ -18,6 +18,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
+use Thelia\Model\ConfigQuery;
 use Thelia\Model\Currency;
 use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Model\SupplierOrderLineQuery;
@@ -274,6 +275,40 @@ final class SupplierOrderApiTest extends ApiTestCase
         self::assertSame('4.500000', $order['lines'][0]['unitPrice']);
         $line = json_decode((string) $this->jsonRequest('GET', '/api/admin/supplier_order_lines/'.$lineId, token: $manager)->getContent(), true, flags: \JSON_THROW_ON_ERROR);
         self::assertSame('4.500000', $line['unitPrice']);
+    }
+
+    public function testTheOrderIsCopiedToTheAddressOfTheShopAndNoOtherOne(): void
+    {
+        $this->client->disableReboot();
+        $storeEmail = ConfigQuery::getStoreEmail();
+        ConfigQuery::write('store_email', 'shop@acme.example');
+        ConfigQuery::resetCache();
+
+        try {
+            [$saleElements] = $this->saleElements($this->factory, 1);
+            $supplier = $this->supplier();
+            $supplier->setOrderEmail('orders@supplier.example')->save($this->getPropelConnection());
+            $service = $this->getService(SupplierOrderService::class);
+            $order = $service->createDraft($supplier->getId());
+            $service->addLine($order->getId(), $saleElements->getId(), 2.0, 'en_US');
+            $token = $this->authenticateAsAdmin();
+
+            foreach ([['someone@elsewhere.example'], ['shop@acme.example', 'someone@elsewhere.example']] as $copyTo) {
+                $sent = $this->jsonRequest('POST', '/api/admin/supplier_orders/'.$order->getId().'/send', ['message' => 'Hello', 'copyTo' => $copyTo], $token, 'json');
+
+                self::assertSame(422, $sent->getStatusCode(), (string) $sent->getContent());
+                self::assertStringContainsString('copyTo', (string) $sent->getContent(), 'refused for the copy, not for another reason');
+                self::forgetPooledModels();
+                self::assertSame('draft', SupplierOrderQuery::create()->findPk($order->getId())?->getState(), 'nothing left the shop');
+            }
+
+            $sent = $this->jsonRequest('POST', '/api/admin/supplier_orders/'.$order->getId().'/send', ['copyTo' => [' shop@acme.example ']], $token, 'json');
+            self::assertSame(200, $sent->getStatusCode(), (string) $sent->getContent());
+            self::assertSame('sent', json_decode((string) $sent->getContent(), true, flags: \JSON_THROW_ON_ERROR)['state'], 'the shop may keep a copy');
+        } finally {
+            ConfigQuery::write('store_email', (string) $storeEmail);
+            ConfigQuery::resetCache();
+        }
     }
 
     #[DataProvider('theWaysToAskForThePurchasePrice')]
