@@ -21,6 +21,7 @@ use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
 use Thelia\Model\Currency;
 use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Model\SupplierOrderLineQuery;
+use Thelia\Model\SupplierOrderQuery;
 use Thelia\Test\ApiTestCase;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\Trait\ForgetsPooledModels;
@@ -205,6 +206,74 @@ final class SupplierOrderApiTest extends ApiTestCase
     private function receptionAsksForThePurchasePrice(bool $explicit): array
     {
         return $explicit ? ['all' => true, 'updatePurchasePrice' => true] : ['all' => true];
+    }
+
+    public function testABuyerWithoutTheRightOnPurchasePricesReadsNoPriceNorTotal(): void
+    {
+        $this->client->disableReboot();
+        [$orderId, [$lineId]] = $this->sentOrderToReceive();
+        $supplierId = (int) SupplierOrderQuery::create()->findPk($orderId)?->getSupplierId();
+        $buyer = $this->authenticateAsAdmin($this->factory->restrictedAdmin([AdminResources::SUPPLIER_ORDER => [AccessManager::VIEW, AccessManager::UPDATE]]));
+
+        $line = $this->jsonRequest('GET', '/api/admin/supplier_order_lines/'.$lineId, token: $buyer);
+        self::assertSame(200, $line->getStatusCode(), (string) $line->getContent());
+        self::assertArrayNotHasKey('unitPrice', json_decode((string) $line->getContent(), true, flags: \JSON_THROW_ON_ERROR), 'only the right on purchase prices shows them');
+
+        $single = $this->jsonRequest('GET', '/api/admin/supplier_orders/'.$orderId, token: $buyer, format: 'json');
+        self::assertSame(200, $single->getStatusCode(), (string) $single->getContent());
+        $order = json_decode((string) $single->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertArrayNotHasKey('totalExcludingTaxes', $order);
+        self::assertCount(1, $order['lines']);
+        self::assertArrayNotHasKey('unitPrice', $order['lines'][0]);
+        self::assertSame(2.0, (float) $order['lines'][0]['quantity'], 'the rest of the line is still read');
+
+        $list = $this->jsonRequest('GET', '/api/admin/supplier_orders?supplierId='.$supplierId, token: $buyer, format: 'json');
+        self::assertSame(200, $list->getStatusCode(), (string) $list->getContent());
+        $members = json_decode((string) $list->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertSame([$orderId], array_column($members, 'id'));
+        self::assertArrayNotHasKey('totalExcludingTaxes', $members[0]);
+        self::assertStringNotContainsString('4.5', (string) $list->getContent().$single->getContent().$line->getContent());
+    }
+
+    public function testABuyerWithoutTheRightOnPurchasePricesCannotWriteThePriceOfALine(): void
+    {
+        $this->client->disableReboot();
+        $buyer = $this->authenticateAsAdmin($this->factory->restrictedAdmin([AdminResources::SUPPLIER_ORDER => [AccessManager::VIEW, AccessManager::UPDATE]]));
+        $service = $this->getService(SupplierOrderService::class);
+        [$saleElements] = $this->saleElements($this->factory, 1);
+        $supplier = $this->supplier();
+        $this->link($supplier, $saleElements, ['price' => '4.5']);
+        $order = $service->createDraft($supplier->getId());
+        $lineId = (int) $service->addLine($order->getId(), $saleElements->getId(), 2.0, 'en_US')->getId();
+
+        $priced = $this->jsonRequest('PATCH', '/api/admin/supplier_order_lines/'.$lineId, ['quantity' => 3, 'unitPrice' => '1.00'], $buyer, 'merge-patch+json');
+        self::assertSame(403, $priced->getStatusCode(), (string) $priced->getContent());
+        self::forgetPooledModels();
+        $stored = SupplierOrderLineQuery::create()->findPk($lineId);
+        self::assertSame('4.500000', $stored?->getUnitPrice(), 'the price is left as it was');
+        self::assertSame(2.0, (float) $stored?->getQuantity(), 'nothing of the refused request is written');
+
+        $quantity = $this->jsonRequest('PATCH', '/api/admin/supplier_order_lines/'.$lineId, ['quantity' => 3], $buyer, 'merge-patch+json');
+        self::assertSame(200, $quantity->getStatusCode(), (string) $quantity->getContent());
+        self::assertArrayNotHasKey('unitPrice', json_decode((string) $quantity->getContent(), true, flags: \JSON_THROW_ON_ERROR));
+        self::forgetPooledModels();
+        self::assertSame('4.500000', SupplierOrderLineQuery::create()->findPk($lineId)?->getUnitPrice(), 'a quantity alone keeps the price');
+    }
+
+    public function testABuyerWithTheRightOnPurchasePricesReadsAndWritesThem(): void
+    {
+        $this->client->disableReboot();
+        [$orderId, [$lineId]] = $this->sentOrderToReceive();
+        $manager = $this->authenticateAsAdmin($this->factory->restrictedAdmin([
+            AdminResources::SUPPLIER_ORDER => [AccessManager::VIEW, AccessManager::UPDATE],
+            AdminResources::PURCHASE_PRICE => [AccessManager::VIEW, AccessManager::UPDATE],
+        ]));
+
+        $order = json_decode((string) $this->jsonRequest('GET', '/api/admin/supplier_orders/'.$orderId, token: $manager, format: 'json')->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertSame('9.000000', $order['totalExcludingTaxes']);
+        self::assertSame('4.500000', $order['lines'][0]['unitPrice']);
+        $line = json_decode((string) $this->jsonRequest('GET', '/api/admin/supplier_order_lines/'.$lineId, token: $manager)->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertSame('4.500000', $line['unitPrice']);
     }
 
     #[DataProvider('theWaysToAskForThePurchasePrice')]

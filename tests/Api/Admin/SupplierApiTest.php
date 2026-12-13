@@ -19,6 +19,7 @@ use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Model\Admin;
 use Thelia\Model\Currency;
 use Thelia\Model\Map\ProductSaleElementsSupplierTableMap;
+use Thelia\Model\Map\SupplierTableMap;
 use Thelia\Model\ProductSaleElements;
 use Thelia\Model\ProductSaleElementsSupplier;
 use Thelia\Model\ProductSaleElementsSupplierQuery;
@@ -152,6 +153,54 @@ final class SupplierApiTest extends ApiTestCase
         $stored = ProductSaleElementsSupplierQuery::create()->findPk($link->getId());
         self::assertSame('NEW', $stored?->getSupplierRef());
         self::assertSame('12.340000', $stored?->getPrice());
+    }
+
+    public function testWithoutThePurchasePriceRightTheCommercialTermsAreNeitherReadNorWritten(): void
+    {
+        $supplier = $this->supplier('Terms');
+        $supplier->setMinimumOrderAmount('250.500000')->setFreeShippingAmount('900.750000')->save();
+        $token = $this->authenticateAsAdmin($this->restrictedAdmin([AdminResources::SUPPLIER => self::ALL_ACCESSES]));
+
+        $read = $this->jsonRequest('GET', '/api/admin/suppliers/'.$supplier->getId(), token: $token);
+        self::assertJsonResponseSuccessful($read);
+        $data = json_decode((string) $read->getContent(), true);
+        self::assertSame('Terms', $data['name']);
+        self::assertArrayNotHasKey('minimumOrderAmount', $data);
+        self::assertArrayNotHasKey('freeShippingAmount', $data);
+
+        foreach (['minimumOrderAmount', 'freeShippingAmount'] as $field) {
+            $patched = $this->jsonRequest('PATCH', '/api/admin/suppliers/'.$supplier->getId(), [$field => '1', 'note' => 'changed'], $token, 'merge-patch+json');
+            self::assertSame(403, $patched->getStatusCode(), $field.': '.$patched->getContent());
+            self::assertSame(403, $this->jsonRequest('POST', '/api/admin/suppliers', ['name' => 'With terms', $field => '1'], $token)->getStatusCode(), $field);
+        }
+
+        SupplierTableMap::clearInstancePool();
+        $stored = SupplierQuery::create()->findPk($supplier->getId());
+        self::assertSame('250.500000', $stored?->getMinimumOrderAmount());
+        self::assertSame('900.750000', $stored?->getFreeShippingAmount());
+        self::assertNull($stored?->getNote(), 'a refused request writes nothing');
+        self::assertNull(SupplierQuery::create()->findOneByName('With terms'));
+
+        $patched = $this->jsonRequest('PATCH', '/api/admin/suppliers/'.$supplier->getId(), ['note' => 'changed'], $token, 'merge-patch+json');
+        self::assertJsonResponseSuccessful($patched);
+        SupplierTableMap::clearInstancePool();
+        self::assertSame('250.500000', SupplierQuery::create()->findPk($supplier->getId())?->getMinimumOrderAmount(), 'another change keeps the terms');
+    }
+
+    public function testWithThePurchasePriceRightTheCommercialTermsAreReadAndWritten(): void
+    {
+        $supplier = $this->supplier('Terms');
+        $token = $this->authenticateAsAdmin($this->restrictedAdmin([
+            AdminResources::SUPPLIER => self::ALL_ACCESSES,
+            AdminResources::PURCHASE_PRICE => self::ALL_ACCESSES,
+        ]));
+
+        $patched = $this->jsonRequest('PATCH', '/api/admin/suppliers/'.$supplier->getId(), ['minimumOrderAmount' => '250.5', 'freeShippingAmount' => '900.75'], $token, 'merge-patch+json');
+        self::assertJsonResponseSuccessful($patched);
+
+        $data = json_decode((string) $this->jsonRequest('GET', '/api/admin/suppliers/'.$supplier->getId(), token: $token)->getContent(), true);
+        self::assertSame('250.500000', $data['minimumOrderAmount']);
+        self::assertSame('900.750000', $data['freeShippingAmount']);
     }
 
     public function testTheStorefrontNeverSeesASupplierNorItsPrice(): void

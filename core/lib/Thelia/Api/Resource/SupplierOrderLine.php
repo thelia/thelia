@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
+use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -23,6 +24,7 @@ use ApiPlatform\OpenApi\Model\Operation as OpenApiOperation;
 use ApiPlatform\OpenApi\Model\RequestBody as OpenApiRequestBody;
 use Propel\Runtime\Map\TableMap;
 use Symfony\Component\Serializer\Annotation\Groups;
+use Thelia\Api\Security\PurchasePriceVoter;
 use Thelia\Api\State\Processor\SupplierOrderProcessor;
 use Thelia\Model\Map\SupplierOrderLineTableMap;
 
@@ -61,6 +63,7 @@ use Thelia\Model\Map\SupplierOrderLineTableMap;
             requirements: ['id' => '\d+'],
             openapi: new OpenApiOperation(
                 summary: 'Change the quantity and the price of a line',
+                description: 'Writing unitPrice needs the update right on the purchase prices: without it, the request is refused.',
                 requestBody: new OpenApiRequestBody(content: new \ArrayObject(['application/merge-patch+json' => ['schema' => ['type' => 'object', 'required' => ['quantity'], 'properties' => [
                     'quantity' => ['type' => 'number'],
                     'unitPrice' => ['type' => 'string', 'nullable' => true],
@@ -112,6 +115,10 @@ class SupplierOrderLine implements PropelResourceInterface
     public ?string $title = null;
 
     #[Groups([self::GROUP_ADMIN_READ])]
+    #[ApiProperty(
+        description: 'Unit price excluding taxes, in the currency of the order. Null: not entered. Needs the right on the purchase prices, to read it and to write it.',
+        security: 'is_granted("'.PurchasePriceVoter::VIEW.'")',
+    )]
     public ?string $unitPrice = null;
 
     #[Groups([self::GROUP_ADMIN_READ])]
