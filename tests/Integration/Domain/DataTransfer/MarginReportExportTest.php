@@ -24,6 +24,7 @@ use Thelia\Domain\DataTransfer\ExportHandler;
 use Thelia\Model\ExportQuery;
 use Thelia\Model\LangQuery;
 use Thelia\Model\OrderStatus;
+use Thelia\Domain\DataTransfer\Export\Type\MarginByProductExport;
 use Thelia\Test\IntegrationTestCase;
 
 /**
@@ -97,6 +98,17 @@ final class MarginReportExportTest extends IntegrationTestCase
         self::assertSame('20', $rows[1]['Revenue excl. tax without cost']);
         self::assertSame('15', $rows[2]['Margin']);
         self::assertSame('44.44', $rows[2]['Share of the revenue without cost (%)']);
+    }
+
+    public function testAFormulaInTheReferenceOrTheLabelIsNeutralizedBeforeTheSerializer(): void
+    {
+        // The CSV serializer neutralizes every cell itself; a serializer of a module that writes a spreadsheet may not.
+        $line = (new MarginByProductExport())->beforeSerialize(['reference' => '=SUM(1+1)', 'label' => '@HYPERLINK("http://example.org")', 'quantity' => 3, 'margin' => -5.5]);
+
+        self::assertSame("'=SUM(1+1)", $line['reference']);
+        self::assertSame("'@HYPERLINK(\"http://example.org\")", $line['label']);
+        self::assertSame(3, $line['quantity']);
+        self::assertSame(-5.5, $line['margin'], 'A figure is not text.');
     }
 
     /**

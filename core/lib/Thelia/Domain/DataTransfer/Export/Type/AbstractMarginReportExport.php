@@ -18,6 +18,7 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Domain\DataTransfer\Export\ReportSummaryLine;
 use Thelia\Domain\DataTransfer\Export\ResourceRestrictedExportInterface;
+use Thelia\Domain\DataTransfer\Export\SpreadsheetFormulaGuard;
 use Thelia\Domain\Purchasing\Enum\MarginGrouping;
 use Thelia\Domain\Purchasing\Margin\MarginCalculator;
 use Thelia\Domain\Purchasing\Margin\MarginReportRow;
@@ -49,6 +50,14 @@ abstract class AbstractMarginReportExport extends AbstractSalesReportExport impl
     public function requiredResource(): string
     {
         return AdminResources::PURCHASE_PRICE;
+    }
+
+    /**
+     * The references and the labels are typed by people (a product title, the name of a supplier): a value that starts like a formula is not run by a spreadsheet.
+     */
+    public function beforeSerialize(array $data): array
+    {
+        return SpreadsheetFormulaGuard::neutralizeColumns(parent::beforeSerialize($data), ['reference', 'label']);
     }
 
     /**
