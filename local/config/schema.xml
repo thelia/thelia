@@ -1796,6 +1796,13 @@
     <column name="action" size="255" type="VARCHAR" />
     <column name="message" type="LONGVARCHAR" />
     <column name="request" type="CLOB" />
+    <index name="idx_admin_log_resource_resource_id">
+      <index-column name="resource" />
+      <index-column name="resource_id" />
+    </index>
+    <index name="idx_admin_log_created_at">
+      <index-column name="created_at" />
+    </index>
     <behavior name="timestampable" />
   </table>
   <table isCrossRef="true" name="content_folder" namespace="Thelia\Model">
