@@ -97,11 +97,13 @@ abstract class AbstractStockReportExport extends ArrayAbstractExport implements 
             throw new DataTransferNoDataFoundException(Translator::getInstance()->trans('No data found for your export.'));
         }
 
-        // An amount is written as a number, two decimals at most, and an empty one stays empty.
+        // An amount is written as a number, two decimals at most, and an empty one stays empty. The cost of
+        // a unit keeps four, as in the overstock: a cost of 0.0042 is not a cost of zero, and the cost times the
+        // quantity gives the value of the same file.
         return array_map(static function (array $row): array {
-            foreach (['cost', 'selling_price', 'value', 'selling_value', 'rotation'] as $column) {
+            foreach (['cost' => 4, 'selling_price' => 2, 'value' => 2, 'selling_value' => 2, 'rotation' => 2] as $column => $decimals) {
                 if (isset($row[$column])) {
-                    $row[$column] = round((float) $row[$column], 2) + 0.0;
+                    $row[$column] = round((float) $row[$column], $decimals) + 0.0;
                 }
             }
 

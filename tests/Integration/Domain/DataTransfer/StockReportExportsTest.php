@@ -243,6 +243,15 @@ final class StockReportExportsTest extends IntegrationTestCase
         self::assertSame([self::PREFIX.'PLAIN'], array_column($this->mine($rows), 0));
     }
 
+    public function testTheCostOfAUnitKeepsFourDecimalsSoThatAVerySmallCostIsNotZero(): void
+    {
+        $this->product('CHEAP', price: 10.0, quantity: 100, purchase: '0.004200');
+
+        [, $rows] = $this->csv(StockValuationExport::class, null);
+
+        self::assertSame([[self::PREFIX.'CHEAP', 'Product CHEAP', '100', '0.0042', '10', '0.42', '1000']], $this->mine($rows));
+    }
+
     public function testTheRotationLeavesOutVirtualProductsAndKeepsASoldOutReferenceThatSold(): void
     {
         $this->product('FAST', price: 10.0, quantity: 2);
