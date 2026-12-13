@@ -59,6 +59,18 @@ final class SupplierCalendarTest extends IntegrationTestCase
         self::assertSame('2026-07-31', $arrival->format('Y-m-d'));
     }
 
+    public function testAnEmptyLeadTimeDuringAClosureArrivesOnTheFirstDayOpen(): void
+    {
+        $supplier = $this->supplier();
+        $this->closure($supplier, '2026-08-01', '2026-08-21');
+
+        $zero = $this->calendar->arrivalDate($supplier->getId(), new \DateTimeImmutable('2026-08-10'), LeadTime::resolve(null, null));
+        $one = $this->calendar->arrivalDate($supplier->getId(), new \DateTimeImmutable('2026-08-10'), new LeadTime(1, true));
+
+        self::assertSame('2026-08-22', $one->format('Y-m-d'));
+        self::assertSame('2026-08-22', $zero->format('Y-m-d'), 'a closed supplier delivers nothing during its closure');
+    }
+
     public function testADepartureDuringAClosureOnlyCountsTheDaysLeftAfterIt(): void
     {
         $supplier = $this->supplier();
