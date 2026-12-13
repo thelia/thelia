@@ -152,6 +152,23 @@ final class SeasonalSalesForecastTest extends IntegrationTestCase
         self::assertSame(SalesForecastMode::Seasonal, $forecasts[$older->getId()]->method, 'created before the whole trend period of last year');
     }
 
+    public function testAHorizonBeyondAYearReadsTheYearBeforeAndNoDayToCome(): void
+    {
+        [$item] = $this->saleElements($this->factory);
+        $this->createdOn($item, '2023-01-10');
+        $this->sold($item, 365.0, '2024-06-20');
+        $this->sold($item, 90.0, '2024-04-01');
+        $this->sold($item, 90.0, '2025-05-01');
+        $forecast = $this->getService(SalesForecastInterface::class);
+
+        $aYear = $forecast->forecast([$item->getId() => 365], $this->today)[$item->getId()];
+        $longer = $forecast->forecast([$item->getId() => 400], $this->today)[$item->getId()];
+
+        self::assertSame(SalesForecastMode::Seasonal, $aYear->method);
+        self::assertEqualsWithDelta(455.0 / 365.0, $aYear->perDay, 0.000001, 'the 455 sold over the year to today, the trend at 1');
+        self::assertEqualsWithDelta($aYear->perDay, $longer->perDay, 0.000001, 'past a year, the days still to come sold nothing yet: they do not dilute the rate');
+    }
+
     public function testThePeriodOfLastYearStartsOnTheSameDayAcrossThe29thOfFebruary(): void
     {
         [$item, $longer] = $this->saleElements($this->factory, 2);

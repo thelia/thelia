@@ -24,7 +24,7 @@ use Thelia\Model\ProductSaleElementsQuery;
  * The sales of the same period a year earlier, scaled by how the activity moved since: for an item
  * whose sales follow the seasons, the average of the last days misses the season to come.
  *
- * The period forecast starts today and lasts the horizon of the item; a year earlier is 365 days
+ * The period forecast starts today and lasts the horizon of the item, a year at most; a year earlier is 365 days
  * back, or 366 when a 29th of February lies in the year: the period of last year starts on the
  * same day of the calendar and keeps its length. Its sales per day are multiplied by the trend:
  * the sales of the last TREND_DAYS days over those of the same days a year earlier, kept between
@@ -65,8 +65,12 @@ final readonly class SeasonalSalesForecast implements SalesForecastInterface
         }
 
         $today = $today->setTime(0, 0);
-        $yearAgo = $today->modify(\sprintf('-%d days', self::daysInTheYearBefore($today)));
-        $longest = max(1, max($horizonDaysByPseId));
+        $yearDays = self::daysInTheYearBefore($today);
+        $yearAgo = $today->modify(\sprintf('-%d days', $yearDays));
+        // Past a year, the days of last year are days still to come, which sold nothing yet: the
+        // period of last year stops at today, whatever horizon is asked.
+        $horizonDaysByPseId = array_map(static fn (int $horizon): int => min(max(1, $horizon), $yearDays), $horizonDaysByPseId);
+        $longest = max($horizonDaysByPseId);
         $simpleDays = $this->settings->forecastDays();
         $ids = array_keys($horizonDaysByPseId);
 
@@ -86,7 +90,6 @@ final readonly class SeasonalSalesForecast implements SalesForecastInterface
         $forecasts = [];
 
         foreach ($horizonDaysByPseId as $id => $horizon) {
-            $horizon = max(1, $horizon);
             $samePeriodLastYear = $sold->overFirstDays($id, $horizon);
             $trendPeriodLastYear = $sold->in($id, 'recent_last_year');
 
