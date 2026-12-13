@@ -32,6 +32,7 @@ use Thelia\Api\Bridge\Propel\Filter\SearchFilter;
 use Thelia\Api\Security\PurchasePriceVoter;
 use Thelia\Api\State\Processor\SupplierOrderProcessor;
 use Thelia\Core\Security\AccessManager;
+use Thelia\Domain\Purchasing\SupplierOrder\ExpectedQuantityReader;
 use Thelia\Domain\Purchasing\SupplierOrder\ReceptionProgress;
 use Thelia\Model\Map\SupplierOrderTableMap;
 use Thelia\Model\SupplierOrder as SupplierOrderModel;
@@ -520,7 +521,7 @@ class SupplierOrder implements PropelResourceInterface
 
             $date = $line->getConfirmedOn() ?? $line->getExpectedOn();
 
-            if ($awaitingGoods && $date instanceof \DateTimeInterface && $date->format('Y-m-d') < $today && ReceptionProgress::stillExpected($line) > 0) {
+            if ($awaitingGoods && $date instanceof \DateTimeInterface && $date->format('Y-m-d') < $today && ReceptionProgress::stillExpected($line) > ExpectedQuantityReader::NOTHING) {
                 $late = true;
             }
 
