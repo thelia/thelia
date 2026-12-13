@@ -17,16 +17,19 @@ namespace Thelia\Domain\Reporting\Mailing;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Exception\InvalidArgumentException;
 use Symfony\Component\Mime\Exception\RfcComplianceException;
+use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Core\Serializer\SerializerManager;
 use Thelia\Domain\DataTransfer\Exception\DataTransferNoDataFoundException;
 use Thelia\Domain\DataTransfer\Export\ExportStorage;
 use Thelia\Domain\DataTransfer\Export\MailableReportInterface;
 use Thelia\Domain\DataTransfer\Export\ReportSummaryLine;
+use Thelia\Domain\DataTransfer\Export\ResourceRestrictedExportInterface;
 use Thelia\Domain\DataTransfer\ExportHandler;
 use Thelia\Log\Tlog;
 use Thelia\Mailer\Exception\EmailNotSentException;
 use Thelia\Mailer\MailerFactory;
 use Thelia\Model\ConfigQuery;
+use Thelia\Model\Export;
 use Thelia\Model\Lang;
 use Thelia\Model\LangQuery;
 use Thelia\Model\ReportMailing;
@@ -39,6 +42,10 @@ use Thelia\Model\ReportMailing;
  * behind a signed link that expires. An empty period still gets its e-mail, which says so.
  * The mail is handed to the server at once: the queue would carry the whole file inside
  * the message.
+ *
+ * A report restricted to the right on the purchase prices and margins is never mailed: its
+ * recipients are not checked for that right (an address outside the shop has none), and the
+ * costs and margins stay out of e-mails.
  */
 final readonly class ReportMailer
 {
@@ -63,6 +70,14 @@ final readonly class ReportMailer
     public function send(ReportMailing $mailing, \DateTimeImmutable $reference, ?array $onlyRecipients = null, ?\Closure $onServed = null): ReportMailingResult
     {
         $export = $this->exportHandler->getExportByRef((string) $mailing->getExportRef(), true);
+
+        if ($this->holdsPurchasePrices($export)) {
+            // Written at the level the log keeps by default: the report is silently not sent otherwise.
+            Tlog::getInstance()->addError(\sprintf('Report mailing #%d not sent: the report "%s" holds purchase prices and margins, which are never mailed.', (int) $mailing->getId(), (string) $export->getRef()));
+
+            return new ReportMailingResult([], [], [], true, ReportDeliveryMode::None);
+        }
+
         $period = ReportPeriod::from((string) $mailing->getPeriod())->resolve($reference);
         $locale = (string) $mailing->getLocale();
         $language = LangQuery::create()->findOneByLocale($locale) ?? Lang::getDefaultLanguage();
@@ -160,6 +175,20 @@ final readonly class ReportMailer
         }
 
         return $result;
+    }
+
+    /**
+     * Whether the export is restricted to the right on the purchase prices and margins.
+     */
+    private function holdsPurchasePrices(Export $export): bool
+    {
+        if (!$export->isHandlerAvailable()) {
+            return false;
+        }
+
+        $handler = $export->getHandleClassInstance();
+
+        return $handler instanceof ResourceRestrictedExportInterface && AdminResources::PURCHASE_PRICE === $handler->requiredResource();
     }
 
     /**
