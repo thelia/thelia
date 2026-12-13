@@ -74,6 +74,7 @@ final readonly class SharedCachePolicy
      *                                                                       shared, the parameter `thelia.shared_cache.never_shared_prefixes`,
      *                                                                       read without their slashes and case
      * @param iterable<SharedCacheContributorInterface> $contributors        the modules that add views of their own to {@see self::SHAREABLE_VIEWS}
+     * @param SessionCsrfTokens                         $sessionCsrfTokens   whether the page holds a CSRF token kept in the session
      */
     public function __construct(
         private CatalogActivityProbe $catalogActivityProbe,
@@ -82,6 +83,7 @@ final readonly class SharedCachePolicy
         private array $neverSharedPrefixes = self::SENSITIVE_PREFIXES,
         #[AutowireIterator(SharedCacheContributorInterface::TAG)]
         iterable $contributors = [],
+        private SessionCsrfTokens $sessionCsrfTokens = new SessionCsrfTokens(),
     ) {
         $views = self::SHAREABLE_VIEWS;
 
@@ -129,6 +131,13 @@ final readonly class SharedCachePolicy
         }
 
         if ($response->headers->hasCacheControlDirective('no-store') || !$this->keyCollector->isComplete()) {
+            return false;
+        }
+
+        // A form whose token is kept in the session is the visitor's own: shared, its token would
+        // be refused to every other visitor. A form shown on a shared page takes a stateless token
+        // id (`framework.csrf_protection.stateless_token_ids`).
+        if ($this->sessionCsrfTokens->wereHandedOut()) {
             return false;
         }
 
