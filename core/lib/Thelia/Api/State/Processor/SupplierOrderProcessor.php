@@ -34,6 +34,7 @@ use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderReceiver;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderSender;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
 use Thelia\Model\Admin;
+use Thelia\Model\ConfigQuery;
 use Thelia\Model\Lang;
 use Thelia\Model\Map\SupplierOrderLineTableMap;
 use Thelia\Model\Map\SupplierOrderTableMap;
@@ -140,6 +141,16 @@ final readonly class SupplierOrderProcessor implements ProcessorInterface
 
         if (!\is_array($copyTo) || !array_is_list($copyTo) || [] !== array_filter($copyTo, static fn (mixed $address): bool => !\is_string($address))) {
             throw new UnprocessableEntityHttpException('"copyTo" is a list of addresses.');
+        }
+
+        // The order and the message leave from the address of the shop: as in the back office, the
+        // copy goes back to the shop and nowhere else.
+        $storeEmail = trim((string) ConfigQuery::getStoreEmail());
+
+        foreach ($copyTo as $copy) {
+            if ('' !== trim($copy) && ('' === $storeEmail || 0 !== strcasecmp(trim($copy), $storeEmail))) {
+                throw new UnprocessableEntityHttpException('"copyTo" only takes the e-mail address of the shop.');
+            }
         }
 
         return $this->sender->send($id, self::text($body, 'message'), $copyTo, $this->locale($body), $adminId);
