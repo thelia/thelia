@@ -28,6 +28,7 @@ use Symfony\Component\Serializer\Annotation\Groups;
 use Symfony\Component\Validator\Constraints\Callback;
 use Symfony\Component\Validator\Constraints\Choice;
 use Symfony\Component\Validator\Constraints\Length;
+use Symfony\Component\Validator\Constraints\LessThan;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\NotNull;
 use Symfony\Component\Validator\Constraints\Positive;
@@ -49,6 +50,7 @@ use Thelia\Domain\Catalog\Quantity\QuantityScale;
 use Thelia\Domain\Catalog\Quantity\UnitCode;
 use Thelia\Domain\Catalog\Stock\OutOfStockPolicy;
 use Thelia\Domain\Purchasing\Supplier\OrderingSupplierResolver;
+use Thelia\Domain\Purchasing\Supplier\SupplierAmount;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
 use Thelia\Model\ProductSaleElementsQuery;
 
@@ -425,6 +427,8 @@ class ProductSaleElements implements PropelResourceInterface
         securityPostDenormalize: 'is_granted("'.PurchasePriceVoter::UPDATE.'")',
     )]
     #[PositiveOrZero(groups: [self::GROUP_ADMIN_WRITE, Product::GROUP_ADMIN_WRITE])]
+    // DECIMAL(16,6) holds ten digits before the point, as the amounts of a supplier.
+    #[LessThan(value: SupplierAmount::LIMIT, groups: [self::GROUP_ADMIN_WRITE, Product::GROUP_ADMIN_WRITE])]
     public ?float $purchasePrice = null;
 
     #[Relation(targetResource: Brand::class, relationAlias: 'ManufacturerBrand')]
