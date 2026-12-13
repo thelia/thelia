@@ -15,16 +15,19 @@ declare(strict_types=1);
 namespace Thelia\Domain\Purchasing\Replenishment;
 
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Thelia\Domain\Purchasing\Event\SupplierDeletedEvent;
 use Thelia\Domain\Purchasing\Event\SupplierLinksChangedEvent;
 use Thelia\Domain\Purchasing\Event\SupplierOrderCreatedEvent;
+use Thelia\Domain\Purchasing\Event\SupplierOrderLinesChangedEvent;
 use Thelia\Domain\Purchasing\Event\SupplierOrderReceivedEvent;
 use Thelia\Domain\Purchasing\Event\SupplierOrderReceptionCancelledEvent;
 use Thelia\Domain\Purchasing\Event\SupplierOrderStateChangedEvent;
+use Thelia\Domain\Purchasing\Event\SupplierUpdatedEvent;
 
 /**
  * Forgets the replenishment kept once what it is computed from changes through the purchasing
- * services: a draft created, an order sent or cancelled, a reception or its cancellation, the
- * suppliers of an article.
+ * services: a draft created or its lines changed, an order sent or cancelled, a reception or its
+ * cancellation, the suppliers of an article, a supplier changed (lead time, closures, state) or deleted.
  */
 final readonly class ReplenishmentPlanCacheInvalidator implements EventSubscriberInterface
 {
@@ -40,6 +43,9 @@ final readonly class ReplenishmentPlanCacheInvalidator implements EventSubscribe
             SupplierOrderReceivedEvent::class => 'forget',
             SupplierOrderReceptionCancelledEvent::class => 'forget',
             SupplierLinksChangedEvent::class => 'forget',
+            SupplierOrderLinesChangedEvent::class => 'forget',
+            SupplierUpdatedEvent::class => 'forget',
+            SupplierDeletedEvent::class => 'forget',
         ];
     }
 

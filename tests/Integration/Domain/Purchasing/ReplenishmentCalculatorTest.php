@@ -24,6 +24,7 @@ use Thelia\Domain\Purchasing\Replenishment\ReplenishmentItem;
 use Thelia\Domain\Purchasing\Replenishment\ReplenishmentPlan;
 use Thelia\Domain\Purchasing\Replenishment\ReplenishmentPlanCache;
 use Thelia\Domain\Purchasing\Supplier\OrderingSupplierResolver;
+use Thelia\Domain\Purchasing\Supplier\SupplierService;
 use Thelia\Domain\Purchasing\SupplierOrder\Exception\SupplierOrderRefusedException;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderReceiver;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderRefAllocator;
@@ -279,6 +280,28 @@ final class ReplenishmentCalculatorTest extends IntegrationTestCase
         $item->setQuantity(0.0)->save($this->getPropelConnection());
         $this->getService(SupplierOrderReceiver::class)->receive($draft->getId(), [$line?->getId() => 1.0], null);
         self::assertNotNull($cache->plan($this->today)->item($item->getId()), 'a reception: computed again');
+        $cache->clear();
+    }
+
+    public function testThePlanKeptIsForgottenWhenASupplierOrTheLinesOfADraftChange(): void
+    {
+        $cache = $this->getService(ReplenishmentPlanCache::class);
+        $cache->clear();
+        $item = $this->stocked(0.0);
+        $supplier = $this->supplier(['leadTimeDays' => 5]);
+        $this->link($supplier, $item, ['isMain' => 1]);
+        $other = $this->stocked(0.0);
+        $this->link($supplier, $other, ['isMain' => 1]);
+
+        self::assertSame($this->today->modify('+5 days')->format('Y-m-d'), $cache->plan($this->today)->item($item->getId())?->arrivalOn->format('Y-m-d'));
+
+        $this->getService(SupplierService::class)->addClosure($supplier->getId(), $this->today, $this->today->modify('+10 days'), null);
+        self::assertSame($this->today->modify('+15 days')->format('Y-m-d'), $cache->plan($this->today)->item($item->getId())?->arrivalOn->format('Y-m-d'), 'a closure added: computed again');
+
+        $draft = $this->getService(SupplierOrderService::class)->createDraft($supplier->getId());
+        self::assertSame(0.0, $cache->plan($this->today)->item($item->getId())?->expected->inDraft);
+        $this->getService(SupplierOrderService::class)->addLine($draft->getId(), $item->getId(), 3.0, 'en_US');
+        self::assertSame(3.0, $cache->plan($this->today)->item($item->getId())?->expected->inDraft, 'a line added to a draft: computed again');
         $cache->clear();
     }
 
