@@ -20,12 +20,13 @@ use Thelia\Core\Serializer\SerializerManager;
 use Thelia\Domain\DataTransfer\Export\MailableReportInterface;
 use Thelia\Domain\DataTransfer\Export\ResourceRestrictedExportInterface;
 use Thelia\Domain\DataTransfer\Export\SaleUnitScopedExportInterface;
+use Thelia\Domain\DataTransfer\Export\Type\MarginByProductExport;
 use Thelia\Domain\DataTransfer\ExportHandler;
 use Thelia\Model\ExportQuery;
 use Thelia\Model\LangQuery;
 use Thelia\Model\OrderStatus;
-use Thelia\Domain\DataTransfer\Export\Type\MarginByProductExport;
 use Thelia\Test\IntegrationTestCase;
+use Thelia\Tests\Support\Order\RecordsStatements;
 
 /**
  * The margin reports sit with the sales reports: exported, mailed and scheduled like them, and
@@ -33,6 +34,8 @@ use Thelia\Test\IntegrationTestCase;
  */
 final class MarginReportExportTest extends IntegrationTestCase
 {
+    use RecordsStatements;
+
     /** @var list<string> */
     private array $files = [];
 
@@ -109,6 +112,30 @@ final class MarginReportExportTest extends IntegrationTestCase
         self::assertSame("'@HYPERLINK(\"http://example.org\")", $line['label']);
         self::assertSame(3, $line['quantity']);
         self::assertSame(-5.5, $line['margin'], 'A figure is not text.');
+    }
+
+    public function testTheFileAndTheSummaryOfAnEmailedReportShareOneComputation(): void
+    {
+        $factory = $this->createFixtureFactory();
+        $order = $factory->order(null, ['statusCode' => OrderStatus::CODE_PAID]);
+        $order->setCreatedAt(new \DateTime('2001-06-15 12:00:00'))->save($this->getPropelConnection());
+        $factory->orderProduct($order, ['productRef' => 'ONCE', 'price' => '25.000000', 'promoPrice' => '25.000000'])->setUnitCost('10.000000')->save($this->getPropelConnection());
+
+        $export = new MarginByProductExport();
+        $export->setLang(LangQuery::create()->findOneByLocale('en_US'));
+        $export->setRangeDate(['start' => new \DateTime('2001-06-01 00:00:00'), 'end' => new \DateTime('2001-06-30 23:59:59')]);
+
+        $rows = [];
+        $computing = $this->statementsDuring(static function () use ($export, &$rows): void {
+            $rows = (new \ReflectionMethod($export, 'getData'))->invoke($export);
+        });
+        $summarizing = $this->statementsDuring(static fn () => $export->summarize());
+
+        $readsTheLines = static fn (array $statements): array => array_values(array_filter($statements, static fn (string $sql): bool => str_contains($sql, 'order_product')));
+
+        self::assertNotSame([], $readsTheLines($computing), 'the file computes the report');
+        self::assertSame([], $readsTheLines($summarizing), 'the summary reads the rows of the file');
+        self::assertSame('ONCE', $rows[0]['reference']);
     }
 
     /**

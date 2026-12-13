@@ -45,6 +45,9 @@ abstract class AbstractMarginReportExport extends AbstractSalesReportExport impl
         'share_without_cost' => 'Share of the revenue without cost (%)',
     ];
 
+    /** @var array{string, list<MarginReportRow>}|null the rows of the last computation, with the key of what they were computed for */
+    private ?array $computed = null;
+
     abstract protected function grouping(): MarginGrouping;
 
     public function requiredResource(): string
@@ -109,13 +112,21 @@ abstract class AbstractMarginReportExport extends AbstractSalesReportExport impl
     }
 
     /**
+     * The rows of the report, computed once for the same period, sale units and language: the file and
+     * the summary of an e-mailed report read them both.
+     *
      * @return list<MarginReportRow>
      */
     private function rows(): array
     {
         $criteria = $this->criteria();
+        $key = serialize([$criteria->from->format('Y-m-d H:i:s'), $criteria->to->format('Y-m-d H:i:s'), $criteria->saleUnitIds, $this->grouping(), $this->locale()]);
 
-        return (new MarginCalculator())->report($criteria->from, $criteria->to, $this->grouping(), $criteria->saleUnitIds, $this->locale());
+        if (null === $this->computed || $this->computed[0] !== $key) {
+            $this->computed = [$key, (new MarginCalculator())->report($criteria->from, $criteria->to, $this->grouping(), $criteria->saleUnitIds, $this->locale())];
+        }
+
+        return $this->computed[1];
     }
 
     /**
