@@ -745,6 +745,8 @@ class ProductSaleElement extends BaseAction implements EventSubscriberInterface
             // The date the merchant entered: the one the supplier orders of the original set is not the clone's.
             ->setRestockDate($originalProductPSE->getEnteredRestockDate())
             ->setLowStockThreshold($originalProductPSE->getLowStockThreshold())
+            // Bought as the original is; an unknown cost stays unknown, not zero.
+            ->setPurchasePrice(null === $originalProductPSE->getPurchasePrice() ? null : (float) $originalProductPSE->getPurchasePrice())
             // The clone is sold as the original is, and keeps a stock with its decimals.
             ->setQuantityRule(self::quantityRuleOf($originalProductPSE))
             ->setTaxRuleId((int) $event->getOriginalProduct()->getTaxRuleId())

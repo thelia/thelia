@@ -480,6 +480,25 @@ final class ProductSaleElementActionTest extends ActionIntegrationTestCase
         self::assertSame(0, $clonedPse->getNewness());
     }
 
+    public function testACloneKeepsThePurchasePriceAndAnUnknownOneStaysUnknown(): void
+    {
+        foreach (['12.345678', null] as $purchasePrice) {
+            $product = $this->factory->product($this->factory->category(), $this->factory->taxRule(), $this->factory->currency());
+            $product->setLocale('en_US')->setTitle('Bought at a price')->save();
+            $original = ProductSaleElementsQuery::create()->filterByProductId($product->getId())->findOne();
+            self::assertNotNull($original);
+            $original->setPurchasePrice($purchasePrice)->save();
+
+            $event = new ProductCloneEvent($product->getRef().'-CLONE', 'en_US', $product);
+            $this->dispatch($event, TheliaEvents::PRODUCT_CLONE);
+
+            ProductSaleElementsTableMap::clearInstancePool();
+            $cloned = ProductSaleElementsQuery::create()->filterByProductId($event->getClonedProduct()?->getId())->findOne();
+            self::assertNotNull($cloned);
+            self::assertSame($purchasePrice, $cloned->getPurchasePrice(), 'the cost of the original; no cost is not a cost of zero');
+        }
+    }
+
     public function testACloneOrderedFromItsSupplierKeepsItsSuppliers(): void
     {
         $currency = $this->factory->currency();
