@@ -229,7 +229,7 @@ final class StockReportExportsTest extends TestCase
         self::assertNull(DormantStockExport::validDays($filters[DormantStockExport::FILTER_DAYS] ?? null));
     }
 
-    public function testAmountsAreWrittenAsNumbersWithTwoDecimalsAtMost(): void
+    public function testAmountsAreWrittenAsNumbersWithTwoDecimalsAtMostAndTheUnitCostWithFour(): void
     {
         $this->answerWith([[
             'reference' => 'SKU',
@@ -244,7 +244,7 @@ final class StockReportExportsTest extends TestCase
 
         $rows = $this->read(StockRotationExport::class);
 
-        self::assertSame(12.35, $rows[0]['cost']);
+        self::assertSame(12.3456, $rows[0]['cost']);
         self::assertSame(1.24, $rows[0]['selling_price']);
         self::assertSame('0', (string) $rows[0]['value'], 'A negative zero is written as zero.');
         self::assertSame(7.0, $rows[0]['selling_value']);
