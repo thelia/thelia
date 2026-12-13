@@ -73,6 +73,18 @@ final readonly class SupplierCalendar
         $index = 0;
         $count = \count($closures);
 
+        // No lead time: the goods come the same day, unless the supplier is closed that day; then
+        // on its first day open, as a lead time of one day counted from the departure would give.
+        if ($remaining <= 0) {
+            foreach ($closures as $closure) {
+                if ($closure->contains($day)) {
+                    return $closure->endsOn->modify('+1 day');
+                }
+            }
+
+            return $day;
+        }
+
         while ($remaining > 0) {
             $day = $day->modify('+1 day');
 
