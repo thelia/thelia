@@ -26,8 +26,8 @@ use Thelia\Model\OrderStatus;
 
 /**
  * What the stock exports share: the rows of the "Reports > Stock" screen of the back office, put end
- * to end. A combination is a row, a virtual product has no stock and is left out. The sales are the
- * orders the shop has been paid for, a status equivalent to paid counting as paid, as in the margins
+ * to end. A combination is a row, a virtual product has no stock and is left out, and so is a bundle,
+ * whose stock is the one of its components. The sales are the orders the shop has been paid for, a status equivalent to paid counting as paid, as in the margins
  * and the forecast; a line is the sale of the combination it kept the id of, and of the one holding its
  * reference when it kept no id (a wrapping, an order of the oldest versions).
  *

@@ -90,7 +90,7 @@ final class StockReportExportsTest extends TestCase
     {
         $this->read(DormantStockExport::class);
 
-        $this->assertSql(self::valuedCombinations('p.virtual = 0 AND '.self::WITHOUT_SALE).' ORDER BY t.quantity DESC, t.reference');
+        $this->assertSql(self::valuedCombinations('p.virtual = 0 AND p.is_bundle = 0 AND '.self::WITHOUT_SALE).' ORDER BY t.quantity DESC, t.reference');
         self::assertSame(1, $this->executions);
     }
 
@@ -98,7 +98,7 @@ final class StockReportExportsTest extends TestCase
     {
         $this->read(StockValuationExport::class, null, true);
 
-        $this->assertSql(self::valuedCombinations('p.virtual = 0 AND pse.quantity > 0').' ORDER BY value DESC, t.reference');
+        $this->assertSql(self::valuedCombinations('p.virtual = 0 AND p.is_bundle = 0 AND pse.quantity > 0').' ORDER BY value DESC, t.reference');
     }
 
     public function testTheRotationReadsTheSalesOfEveryCombination(): void
@@ -113,7 +113,7 @@ final class StockReportExportsTest extends TestCase
                 FROM product_sale_elements pse
                 JOIN product p ON p.id = pse.product_id
                 LEFT JOIN product_i18n pi ON pi.id = p.id AND pi.locale = :locale
-                WHERE p.virtual = 0
+                WHERE p.virtual = 0 AND p.is_bundle = 0
             ) t
             WHERE t.sold > 0 OR t.quantity > 0
             ORDER BY rotation ASC, t.sold DESC, t.reference',
@@ -124,7 +124,7 @@ final class StockReportExportsTest extends TestCase
     {
         $this->read(StockValuationExport::class);
 
-        $this->assertSql(self::valuedCombinations('p.virtual = 0 AND pse.quantity > 0').' ORDER BY selling_value DESC, t.reference', 'told nothing, the order does not follow the costs');
+        $this->assertSql(self::valuedCombinations('p.virtual = 0 AND p.is_bundle = 0 AND pse.quantity > 0').' ORDER BY selling_value DESC, t.reference', 'told nothing, the order does not follow the costs');
         self::assertSame([[':locale', 'fr_FR']], $this->bound, 'A period is bound only for a period report.');
     }
 

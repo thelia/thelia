@@ -48,6 +48,6 @@ class StockValuationExport extends AbstractStockReportExport
     private function sql(): string
     {
         // Sorted by the value at cost, the order alone would tell the costs: without the right, by the value at the selling price.
-        return self::valuedCombinationsSql('p.virtual = 0 AND pse.quantity > 0').' ORDER BY '.($this->purchasePrices ? 'value' : 'selling_value').' DESC, t.reference';
+        return self::valuedCombinationsSql('p.virtual = 0 AND p.is_bundle = 0 AND pse.quantity > 0').' ORDER BY '.($this->purchasePrices ? 'value' : 'selling_value').' DESC, t.reference';
     }
 }
