@@ -307,6 +307,54 @@ final class UpdateScriptTest extends TestCase
     }
 
     /**
+     * The wording a variable or a message is given must be the one of the fresh install, language
+     * by language: a title left out, or seeded as NULL where the install has one, shows an updated
+     * shop (in Czech, in Italian) a screen the fresh install does not. A row with no title is as
+     * good as no row, and is not judged.
+     *
+     * @return iterable<string, array{string, string}>
+     */
+    public static function translatedSeeds(): iterable
+    {
+        yield 'variables' => ['config', 'config_i18n'];
+        yield 'messages' => ['message', 'message_i18n'];
+    }
+
+    #[DataProvider('translatedSeeds')]
+    public function testThePendingUpdateScriptSeedsTheTitlesOfTheFreshInstall(string $table, string $translation): void
+    {
+        $titled = static fn (array $byName): array => array_map(static fn (array $titles): array => array_filter($titles, static fn (?string $title): bool => null !== $title), $byName);
+        $fresh = $titled($this->titlesByName($this->freshInstallSeed(), $table, $translation));
+        $pending = $titled($this->titlesByName($this->pendingScript(), $table, $translation));
+        $differing = [];
+        $judged = 0;
+
+        foreach ($pending as $name => $titles) {
+            if (!isset($fresh[$name])) {
+                continue;
+            }
+
+            ++$judged;
+            ksort($titles);
+            ksort($fresh[$name]);
+
+            if ($fresh[$name] !== $titles) {
+                $differing[] = \sprintf('%s (script: %s; install: %s)', $name, implode(', ', array_keys($titles)), implode(', ', array_keys($fresh[$name])));
+            }
+        }
+
+        if (0 === $judged) {
+            self::markTestSkipped(\sprintf('%s seeds no %s of the fresh install yet.', $this->pendingScriptName(), $table));
+        }
+
+        self::assertSame(
+            [],
+            $differing,
+            \sprintf('%s seeds these rows of `%s` with other titles than setup/insert.sql, language by language: an updated shop shows what a fresh install does not.', $this->pendingScriptName(), $translation),
+        );
+    }
+
+    /**
      * A forced AUTO_INCREMENT on a table the script seeds nothing into is a
      * dump artefact: it comes from the developer database the DDL was exported
      * from, and it makes the first row of an updated shop take an id the fresh
@@ -571,6 +619,72 @@ final class UpdateScriptTest extends TestCase
         }
 
         return $statements;
+    }
+
+    /**
+     * The titles a script gives a variable or a message, locale by locale, by the name of the row: the fresh
+     * install tells the row by its id, a script by the id it reads back into a variable or by a SELECT on the name.
+     *
+     * @return array<string, array<string, string|null>>
+     */
+    private function titlesByName(string $sql, string $table, string $translation): array
+    {
+        $literal = "NULL|'(?:[^'\\\\]|\\\\.|'')*'";
+        $names = [];
+        $titles = [];
+
+        // The id of a row: the fresh install writes it, a script reads it back into a variable.
+        foreach ($this->blocksOf($sql, $table) as $body) {
+            preg_match_all("/^\\s*\\((\\d+),\\s*'([^']+)'/m", $body, $rows, \PREG_SET_ORDER);
+
+            foreach ($rows as [, $id, $name]) {
+                $names[$id] = $name;
+            }
+        }
+
+        preg_match_all('/SET\\s+(@\\w+)\\s*:=\\s*\\(SELECT\\s+`id`\\s+FROM\\s+`'.$table."`\\s+WHERE\\s+`name`\\s*=\\s*'([^']+)'\\)/i", $sql, $variables, \PREG_SET_ORDER);
+
+        foreach ($variables as [, $variable, $name]) {
+            $names[$variable] = $name;
+        }
+
+        foreach ($this->blocksOf($sql, $translation) as $body) {
+            preg_match_all("/^\\s*\\(\\s*(\\d+|@\\w+),\\s*'([a-z]{2}_[A-Z]{2})',\\s*(".$literal.')/m', $body, $rows, \PREG_SET_ORDER);
+
+            foreach ($rows as [, $id, $locale, $title]) {
+                if (isset($names[$id])) {
+                    $titles[$names[$id]][$locale] = 'NULL' === $title ? null : self::unquote($title);
+                }
+            }
+
+            preg_match_all('/SELECT\\s+`'.$table."`\\.`id`,\\s*'([a-z]{2}_[A-Z]{2})',\\s*(".$literal.')[^;]*?FROM\\s+`'.$table.'`\\s+WHERE\\s+`'.$table."`\\.`name`\\s*=\\s*'([^']+)'/s", $body, $selects, \PREG_SET_ORDER);
+
+            foreach ($selects as [, $locale, $title, $name]) {
+                $titles[$name][$locale] = 'NULL' === $title ? null : self::unquote($title);
+            }
+        }
+
+        return $titles;
+    }
+
+    /**
+     * What the INSERTs into a table write, statement by statement: the text from its INSERT up to the next one.
+     *
+     * @return list<string>
+     */
+    private function blocksOf(string $sql, string $table): array
+    {
+        $chunks = preg_split('/^(?=INSERT\s+(?:IGNORE\s+)?INTO\s+`)/mi', $sql) ?: [];
+
+        return array_values(array_filter(
+            $chunks,
+            static fn (string $chunk): bool => 1 === preg_match('/^INSERT\s+(?:IGNORE\s+)?INTO\s+`'.preg_quote($table, '/').'`/i', $chunk),
+        ));
+    }
+
+    private static function unquote(string $literal): string
+    {
+        return strtr(substr($literal, 1, -1), ["''" => "'", "\\'" => "'", '\\"' => '"', '\\\\' => '\\']);
     }
 
     private function firstLineOf(string $statement): string

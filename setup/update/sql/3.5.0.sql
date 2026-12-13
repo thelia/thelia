@@ -2127,7 +2127,7 @@ INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`,
 SET @supplier_order_ref_format_config_id := (SELECT `id` FROM `config` WHERE `name` = 'supplier_order_ref_format');
 
 INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`) VALUES
-    (@supplier_order_ref_format_config_id, 'cs_CZ', NULL, NULL, NULL, NULL),
+    (@supplier_order_ref_format_config_id, 'cs_CZ', 'Formát čísla objednávky u dodavatele, vzor printf pro jeho pořadové číslo (PO%08d, pokud je neplatný)', NULL, NULL, NULL),
     (@supplier_order_ref_format_config_id, 'de_DE', 'Format der Referenz einer Lieferantenbestellung, ein printf-Muster für die Folgenummer (PO%08d, wenn ungültig)', NULL, NULL, NULL),
     (@supplier_order_ref_format_config_id, 'en_US', 'Format of the reference of a supplier order, a printf pattern for its sequence number (PO%08d when invalid)', NULL, NULL, NULL),
     (@supplier_order_ref_format_config_id, 'es_ES', 'Formato de la referencia de un pedido a proveedor, un patrón printf para su número de secuencia (PO%08d si no es válido)', NULL, NULL, NULL),
@@ -2142,7 +2142,7 @@ INSERT IGNORE INTO `message` (`name`, `secured`, `text_template_file_name`, `htm
 SET @supplier_order_message_id := (SELECT `id` FROM `message` WHERE `name` = 'supplier_order');
 
 INSERT IGNORE INTO `message_i18n` (`id`, `locale`, `title`, `subject`) VALUES
-    (@supplier_order_message_id, 'cs_CZ', NULL, 'Objednávka {{ supplier_order_ref }} od {{ config("store_name") }}'),
+    (@supplier_order_message_id, 'cs_CZ', 'Objednávka odeslaná dodavateli', 'Objednávka {{ supplier_order_ref }} od {{ config("store_name") }}'),
     (@supplier_order_message_id, 'de_DE', 'An einen Lieferanten gesendete Bestellung', 'Bestellung {{ supplier_order_ref }} von {{ config("store_name") }}'),
     (@supplier_order_message_id, 'en_US', 'Purchase order sent to a supplier', 'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}'),
     (@supplier_order_message_id, 'es_ES', 'Pedido enviado a un proveedor', 'Pedido {{ supplier_order_ref }} de {{ config("store_name") }}'),
@@ -2278,6 +2278,9 @@ INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`,
     ('dashboard_low_stock_limit', '5', 0, 0, NOW(), NOW());
 
 INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`)
+SELECT `config`.`id`, 'cs_CZ', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'dashboard_low_stock_limit'
+UNION ALL
 SELECT `config`.`id`, 'de_DE', 'Anzahl der Produkte, die das Dashboard als knapp im Bestand auflistet, von 0 bis 100 (5 bei ungültigem Wert)', NULL, NULL, NULL
 FROM `config` WHERE `config`.`name` = 'dashboard_low_stock_limit'
 UNION ALL
@@ -2288,6 +2291,9 @@ SELECT `config`.`id`, 'es_ES', 'Número de productos que el panel lista con stoc
 FROM `config` WHERE `config`.`name` = 'dashboard_low_stock_limit'
 UNION ALL
 SELECT `config`.`id`, 'fr_FR', 'Nombre de produits que le tableau de bord liste comme en stock bas, de 0 à 100 (5 si invalide)', NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'dashboard_low_stock_limit'
+UNION ALL
+SELECT `config`.`id`, 'it_IT', NULL, NULL, NULL, NULL
 FROM `config` WHERE `config`.`name` = 'dashboard_low_stock_limit'
 UNION ALL
 SELECT `config`.`id`, 'nl_NL', 'Aantal producten dat het dashboard toont als bijna uitverkocht, van 0 tot 100 (5 bij een ongeldige waarde)', NULL, NULL, NULL
