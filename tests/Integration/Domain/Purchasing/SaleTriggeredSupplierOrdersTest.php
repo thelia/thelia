@@ -492,6 +492,29 @@ final class SaleTriggeredSupplierOrdersTest extends ActionIntegrationTestCase
         self::assertSame(SupplierOrderAlert::SupplierInactive->value, $supplierOrder->getAlert());
     }
 
+    public function testCancellingAnOrderKeepsWhatAnotherPaidOrderStillLacks(): void
+    {
+        $supplier = $this->supplier();
+        $saleElements = $this->orderedFromSupplier($supplier, 0.0);
+        ProductSaleElementsSupplierQuery::create()->filterBySupplierId($supplier->getId())->filterByProductSaleElementsId($saleElements->getId())->update(['PackQuantity' => 6.0]);
+        $first = $this->orderOf([[$saleElements, 1.0]]);
+        $second = $this->orderOf([[$saleElements, 1.0]]);
+        $this->moveOrderTo($first, OrderStatus::CODE_PAID);
+        $this->moveOrderTo($second, OrderStatus::CODE_PAID);
+        self::assertSame(0, SupplierOrderQuery::create()->filterByOrderId($second->getId())->count(), 'precondition: the pack of the first covers the second');
+
+        $this->moveOrderTo($first, OrderStatus::CODE_CANCELED);
+
+        SupplierOrderTableMap::clearInstancePool();
+        $open = 0.0;
+        foreach (SupplierOrderLineQuery::create()->filterByProductSaleElementsId($saleElements->getId())->useSupplierOrderQuery()->filterByState(SupplierOrderState::Cancelled->value, Criteria::NOT_EQUAL)->endUse()->find() as $line) {
+            $open += (float) $line->getQuantity();
+        }
+        $pse = ProductSaleElementsQuery::create()->findPk($saleElements->getId());
+        self::assertSame(-1.0, (float) $pse->getQuantity());
+        self::assertSame(6.0, $open, 'the paid second order still lacks one: the pack stays ordered');
+    }
+
     private function orderedFromSupplier(Supplier $supplier, float $stock): ProductSaleElements
     {
         $saleElements = $this->saleElements($this->factory)[0];
