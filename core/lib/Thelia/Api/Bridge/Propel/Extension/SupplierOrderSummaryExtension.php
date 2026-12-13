@@ -18,6 +18,7 @@ use ApiPlatform\Metadata\Operation;
 use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Api\Resource\SupplierOrder;
 use Thelia\Domain\Purchasing\Enum\SupplierOrderState;
+use Thelia\Domain\Purchasing\SupplierOrder\ExpectedQuantityReader;
 use Thelia\Model\SupplierOrderQuery;
 
 /**
@@ -54,10 +55,12 @@ final readonly class SupplierOrderSummaryExtension implements QueryCollectionExt
             "(CASE WHEN `supplier_order`.`state` IN ('%s', '%s') AND EXISTS (SELECT 1 FROM `supplier_order_line` `late_line`"
             .' WHERE `late_line`.`supplier_order_id` = `supplier_order`.`id`'
             ." AND COALESCE(`late_line`.`confirmed_on`, `late_line`.`expected_on`) < '%s'"
-            .' AND COALESCE(`late_line`.`confirmed_quantity`, `late_line`.`quantity`) - `late_line`.`received_quantity` > 0) THEN 1 ELSE 0 END)',
+            .' AND COALESCE(`late_line`.`confirmed_quantity`, `late_line`.`quantity`) - `late_line`.`received_quantity` > %F) THEN 1 ELSE 0 END)',
             SupplierOrderState::Sent->value,
             SupplierOrderState::PartiallyReceived->value,
             (new \DateTimeImmutable('today'))->format('Y-m-d'),
+            // The quantities are doubles: 0.3 then 0.6 received leave a crumb of 0.9 that is nothing.
+            ExpectedQuantityReader::NOTHING,
         ), self::LATE);
 
         $query->withColumn(

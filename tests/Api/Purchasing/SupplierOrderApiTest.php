@@ -154,6 +154,39 @@ final class SupplierOrderApiTest extends ApiTestCase
         self::assertSame([], array_values($readOrderByOrder), 'the lines are summed with the orders, not read order by order');
     }
 
+    public function testALineReceivedInPartsThatAddUpToItsQuantityIsNotLate(): void
+    {
+        $this->client->disableReboot();
+        $token = $this->authenticateAsAdmin();
+        [$saleElements, $other] = $this->saleElements($this->factory, 2);
+        $supplier = $this->supplier();
+        $service = $this->getService(SupplierOrderService::class);
+        $order = $service->createDraft($supplier->getId());
+        $line = $service->addLine($order->getId(), $saleElements->getId(), 0.9, 'en_US');
+        $awaited = $service->addLine($order->getId(), $other->getId(), 1.0, 'en_US');
+        $service->markSent($order->getId(), new \DateTimeImmutable('2020-01-06'));
+        // The other line is awaited later: the order still waits for goods, without being late for them.
+        $confirmed = $this->jsonRequest('POST', '/api/admin/supplier_orders/'.$order->getId().'/confirm', ['lines' => [['lineId' => $awaited->getId(), 'confirmedOn' => (new \DateTimeImmutable('+1 month'))->format('Y-m-d')]]], $token, 'json');
+        self::assertSame(200, $confirmed->getStatusCode(), (string) $confirmed->getContent());
+
+        foreach ([0.3, 0.6] as $quantity) {
+            self::forgetPooledModels();
+            $received = (float) SupplierOrderLineQuery::create()->findPk($line->getId())?->getReceivedQuantity();
+            $response = $this->jsonRequest('POST', '/api/admin/supplier_orders/'.$order->getId().'/receive', ['lines' => [['lineId' => $line->getId(), 'quantity' => $quantity, 'receivedQuantity' => $received]]], $token, 'json');
+            self::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
+        }
+
+        self::forgetPooledModels();
+        $stored = SupplierOrderLineQuery::create()->findPk($line->getId());
+        self::assertNotSame(0.0, (float) $stored?->getQuantity() - (float) $stored?->getReceivedQuantity(), 'a double column leaves a crumb: the case under test');
+        self::assertSame('partially_received', SupplierOrderQuery::create()->findPk($order->getId())?->getState());
+
+        $list = $this->jsonRequest('GET', '/api/admin/supplier_orders?supplierId='.$supplier->getId(), token: $token, format: 'json');
+        self::assertSame([false], array_column(json_decode((string) $list->getContent(), true, flags: \JSON_THROW_ON_ERROR), 'late'), 'the list');
+        $single = $this->jsonRequest('GET', '/api/admin/supplier_orders/'.$order->getId(), token: $token, format: 'json');
+        self::assertFalse(json_decode((string) $single->getContent(), true, flags: \JSON_THROW_ON_ERROR)['late'], 'the order read alone');
+    }
+
     public function testWhatTheStateDoesNotAllowIsAConflict(): void
     {
         $token = $this->authenticateAsAdmin();
