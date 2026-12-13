@@ -16,8 +16,13 @@ namespace Thelia\Tests\Api\Webhook;
 
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
+use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
+use Thelia\Api\Security\PurchasePriceVoter;
 use Thelia\Domain\Customer\DTO\CustomerRegisterDTO;
 use Thelia\Domain\Customer\Service\CustomerRegistrationService;
+use Thelia\Domain\Webhook\WebhookPublisher;
 use Thelia\Domain\Webhook\WebhookStatus;
 use Thelia\Model\OrderProductTax;
 use Thelia\Model\WebhookSubscription;
@@ -141,5 +146,43 @@ final class WebhookEventsThroughRealPathsTest extends ApiTestCase
         self::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
         self::assertSame(['product.updated'], array_column(array_column($this->requests, 'body'), 'type'));
         self::assertSame($product->getId(), $this->requests[0]['body']['data']['id']);
+    }
+
+    public function testAProductWrittenByASuperAdministratorPublishesNoPurchasePrice(): void
+    {
+        $factory = $this->createFixtureFactory();
+        $product = $factory->product($factory->category(), $factory->taxRule(), $factory->currency());
+        $product->getDefaultSaleElements()->setPurchasePrice('12.345678')->save();
+
+        $response = $this->jsonRequest('PATCH', '/api/admin/products/'.$product->getId(), ['visible' => false, 'i18ns' => ['en_US' => ['title' => 'Written by a super administrator', 'locale' => 'en_US']]], $this->authenticateAsAdmin(), 'merge-patch+json');
+
+        self::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
+        self::assertSame(['product.updated'], array_column(array_column($this->requests, 'body'), 'type'));
+        $published = json_encode($this->requests[0]['body'], \JSON_THROW_ON_ERROR);
+        self::assertStringContainsString('"productSaleElements"', $published, 'the combinations are published');
+        self::assertStringNotContainsString('purchasePrice', $published, 'a webhook never carries the purchase prices, whoever wrote the product');
+        self::assertStringNotContainsString('12.345678', $published);
+        self::assertStringNotContainsString('12.3456', $published);
+    }
+
+    public function testAnOrderPlacedByASuperAdministratorPublishesNoCostNorMargin(): void
+    {
+        $factory = $this->createFixtureFactory();
+        $customer = $factory->customer($factory->customerTitle());
+        $template = $factory->order($customer);
+        $line = $factory->orderProduct($template);
+        $line->setUnitCost('3.210000')->save();
+        $superAdministrator = $factory->admin();
+        static::getContainer()->get(TokenStorageInterface::class)->setToken(new UsernamePasswordToken($superAdministrator, 'api', $superAdministrator->getRoles()));
+        self::assertTrue(static::getContainer()->get(AuthorizationCheckerInterface::class)->isGranted(PurchasePriceVoter::VIEW), 'the event comes from someone who may see the costs');
+
+        static::getContainer()->get(WebhookPublisher::class)->publish('order.created', $template);
+
+        self::assertSame(['order.created'], array_column(array_column($this->requests, 'body'), 'type'));
+        $published = json_encode($this->requests[0]['body'], \JSON_THROW_ON_ERROR);
+        self::assertStringContainsString('"orderProducts"', $published, 'the lines are published');
+        self::assertStringNotContainsString('unitCost', $published);
+        self::assertStringNotContainsString('"margin"', $published);
+        self::assertTrue(static::getContainer()->get(AuthorizationCheckerInterface::class)->isGranted(PurchasePriceVoter::VIEW), 'the right is back once the body is built');
     }
 }

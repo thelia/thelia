@@ -17,6 +17,7 @@ namespace Thelia\Domain\Webhook;
 use Propel\Runtime\ActiveRecord\ActiveRecordInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 use Thelia\Api\Bridge\Propel\Service\ApiResourcePropelTransformerService;
+use Thelia\Api\Security\PurchasePriceVoter;
 
 final readonly class WebhookPayloadBuilder
 {
@@ -24,6 +25,7 @@ final readonly class WebhookPayloadBuilder
         private WebhookEventCatalog $catalog,
         private ApiResourcePropelTransformerService $transformer,
         private NormalizerInterface $normalizer,
+        private PurchasePriceVoter $purchasePriceVoter,
     ) {
     }
 
@@ -39,9 +41,13 @@ final readonly class WebhookPayloadBuilder
         $resourceClass = $this->catalog->resource($eventName);
         $context = ['groups' => $this->catalog->groups($eventName), 'resource_class' => $resourceClass];
 
-        $resource = $this->transformer->modelToResource($resourceClass, $subject, $context);
+        // The body goes to a third party and stays in the deliveries, read by whoever manages the
+        // webhooks: the purchase prices and the margins never enter it, whoever triggered the event.
+        return $this->purchasePriceVoter->whileWithheld(function () use ($resourceClass, $subject, $context): array {
+            $resource = $this->transformer->modelToResource($resourceClass, $subject, $context);
 
-        return $this->normalizer->normalize($resource, 'json', $context);
+            return $this->normalizer->normalize($resource, 'json', $context);
+        });
     }
 
     /**
