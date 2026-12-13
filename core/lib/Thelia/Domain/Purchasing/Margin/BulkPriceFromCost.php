@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Domain\Purchasing\Margin;
 
 use Propel\Runtime\ActiveQuery\Criteria;
+use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Propel;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\ProductSaleElement\ProductSaleElementUpdateEvent;
@@ -144,7 +145,7 @@ final readonly class BulkPriceFromCost
 
         try {
             foreach ($changes as $line) {
-                $this->write($line, $currency);
+                $this->write($line, $currency, $connection);
             }
 
             $connection->commit();
@@ -157,9 +158,13 @@ final readonly class BulkPriceFromCost
         return \count($changes);
     }
 
-    private function write(BulkPricePreviewLine $line, Currency $currency): void
+    private function write(BulkPricePreviewLine $line, Currency $currency, ConnectionInterface $connection): void
     {
-        $row = ProductSaleElementsQuery::create()->findPk($line->saleElementsId)
+        // The update writes back the stock the event carries: it is read held (SELECT … FOR UPDATE)
+        // until the commit, from the database rather than from the memory of Propel, so a sale paid
+        // meanwhile waits for the prices instead of being put back in stock by them.
+        ProductSaleElementsTableMap::removeInstanceFromPool($line->saleElementsId);
+        $row = ProductSaleElementsQuery::create()->filterById($line->saleElementsId)->lockForUpdate()->findOne($connection)
             ?? throw new \RuntimeException(\sprintf('The combination %d no longer exists.', $line->saleElementsId));
         $current = ProductPriceQuery::create()
             ->filterByProductSaleElementsId($line->saleElementsId)
