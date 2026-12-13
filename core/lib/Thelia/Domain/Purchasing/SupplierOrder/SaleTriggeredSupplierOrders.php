@@ -145,7 +145,8 @@ final readonly class SaleTriggeredSupplierOrders
 
     /**
      * Sends at once the drafts of the suppliers set to the automatic mode; an e-mail that fails
-     * leaves the draft, flagged. A supplier inactive, or set to the manual mode, gets nothing.
+     * leaves the draft, flagged. A supplier inactive, or set to the manual mode, gets nothing, and
+     * neither does a draft flagged at its creation: the merchant decides on it first.
      *
      * @param list<int> $supplierOrderIds
      */
@@ -156,7 +157,8 @@ final readonly class SaleTriggeredSupplierOrders
             $supplier = null === $supplierOrder ? null : SupplierQuery::create()->findPk($supplierOrder->getSupplierId());
 
             if (null === $supplierOrder || null === $supplier || !self::sendsAtOnce($supplier)
-                || SupplierOrderState::Draft !== SupplierOrderState::tryFrom((string) $supplierOrder->getState())) {
+                || SupplierOrderState::Draft !== SupplierOrderState::tryFrom((string) $supplierOrder->getState())
+                || null !== SupplierOrderAlert::fromStored($supplierOrder->getAlert())) {
                 continue;
             }
 

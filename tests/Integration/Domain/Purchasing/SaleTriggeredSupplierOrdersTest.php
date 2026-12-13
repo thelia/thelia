@@ -476,6 +476,22 @@ final class SaleTriggeredSupplierOrdersTest extends ActionIntegrationTestCase
         self::assertCount(1, $this->linesOf($this->onlySupplierOrderOf($committed, $supplier)));
     }
 
+    public function testAnAutomaticSupplierMarkedNotToReorderFromKeepsTheFlaggedDraft(): void
+    {
+        $this->skipWithoutTheTemplates();
+        $supplier = $this->supplier();
+        $supplier->setSendingMode(SupplierSendingMode::Automatic->value)->setOrderEmail('achats@martin.example')->save();
+        $saleElements = $this->orderedFromSupplier($supplier, 0.0);
+        ProductSaleElementsSupplierQuery::create()->filterByProductSaleElementsId($saleElements->getId())->update(['DoNotReorder' => 1]);
+        $order = $this->orderOf([[$saleElements, 1.0]]);
+
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+
+        $supplierOrder = $this->onlySupplierOrderOf($order, $supplier);
+        self::assertSame(SupplierOrderState::Draft->value, $supplierOrder->getState(), 'A link marked not to reorder from is not sent automatically.');
+        self::assertSame(SupplierOrderAlert::SupplierInactive->value, $supplierOrder->getAlert());
+    }
+
     private function orderedFromSupplier(Supplier $supplier, float $stock): ProductSaleElements
     {
         $saleElements = $this->saleElements($this->factory)[0];
