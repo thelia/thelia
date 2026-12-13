@@ -63,6 +63,24 @@ final class ProductPurchasePriceApiTest extends ApiTestCase
         self::assertSame(422, $response->getStatusCode(), (string) $response->getContent());
     }
 
+    public function testAPurchasePriceTheColumnCannotHoldIsAValidationError(): void
+    {
+        $combination = $this->combination();
+        $token = $this->authenticateAsAdmin();
+
+        foreach ([100000000000, 1e10] as $tooHigh) {
+            $response = $this->jsonRequest('PATCH', '/api/admin/product_sale_elements/'.$combination->getId(), ['purchasePrice' => $tooHigh], $token, 'merge-patch+json');
+
+            self::assertSame(422, $response->getStatusCode(), (string) $response->getContent());
+            self::assertStringContainsString('purchasePrice', (string) $response->getContent());
+        }
+
+        $response = $this->jsonRequest('PATCH', '/api/admin/product_sale_elements/'.$combination->getId(), ['purchasePrice' => 9999999999.5], $token, 'merge-patch+json');
+        self::assertJsonResponseSuccessful($response);
+        ProductSaleElementsTableMap::clearInstancePool();
+        self::assertSame('9999999999.500000', (string) ProductSaleElementsQuery::create()->findPk($combination->getId())?->getPurchasePrice(), 'the highest the column holds');
+    }
+
     public function testTheFrontNeverReadsThePurchasePrice(): void
     {
         $combination = $this->combination();
