@@ -35,6 +35,7 @@ use Thelia\Model\Map\SupplierOrderTableMap;
 use Thelia\Model\SupplierOrder;
 use Thelia\Model\SupplierOrderLine;
 use Thelia\Model\SupplierOrderReception;
+use Thelia\Model\SupplierOrderReceptionLine;
 use Thelia\Model\SupplierOrderReceptionLineQuery;
 use Thelia\Model\SupplierOrderReceptionQuery;
 
@@ -158,14 +159,16 @@ final readonly class SupplierOrderReceiver
 
             $lines = $this->linesOf($id, $connection);
             $byLine = [];
+            $receptionLines = SupplierOrderReceptionLineQuery::create()->filterBySupplierOrderReceptionId($reception->getId())->find($connection);
 
-            foreach (SupplierOrderReceptionLineQuery::create()->filterBySupplierOrderReceptionId($reception->getId())->find($connection) as $receptionLine) {
+            foreach ($receptionLines as $receptionLine) {
                 $byLine[(int) $receptionLine->getSupplierOrderLineId()] = ($byLine[(int) $receptionLine->getSupplierOrderLineId()] ?? 0.0) + (float) $receptionLine->getQuantity();
             }
 
             $byLine = array_map(static fn (float $quantity): float => -$quantity, $byLine);
             $changes = $this->moveStock($lines, $byLine, $connection);
             self::addToReceived($byLine, $connection);
+            self::putPurchasePricesBack($receptionLines, $lines, $connection);
 
             $reception
                 ->setCancelledAt(new \DateTime())
@@ -232,11 +235,8 @@ final readonly class SupplierOrderReceiver
 
             $changes = $this->moveStock($lines, $quantities, $connection);
             self::addToReceived($quantities, $connection);
-            self::recordReceptionLines((int) $reception->getId(), $quantities, $connection);
-
-            if ($updatePurchasePrice) {
-                $this->updatePurchasePrices($order, $lines, $quantities, $connection);
-            }
+            $priceChanges = $updatePurchasePrice ? $this->updatePurchasePrices($order, $lines, $quantities, $connection) : [];
+            self::recordReceptionLines((int) $reception->getId(), $quantities, $lines, $priceChanges, $connection);
 
             $events = $this->settleState($order, $id, $connection);
             $order->save($connection);
@@ -339,21 +339,63 @@ final readonly class SupplierOrderReceiver
     }
 
     /**
-     * @param array<int, float> $quantitiesByLineId
+     * Each line keeps the purchase price the reception found and the one it wrote, so that its
+     * cancellation can put the first back.
+     *
+     * @param array<int, float>                            $quantitiesByLineId
+     * @param array<int, SupplierOrderLine>                $lines
+     * @param array<int, array{0: string|null, 1: string}> $priceChanges       the price before and the price written, by sale element id
      */
-    private static function recordReceptionLines(int $receptionId, array $quantitiesByLineId, ConnectionInterface $connection): void
+    private static function recordReceptionLines(int $receptionId, array $quantitiesByLineId, array $lines, array $priceChanges, ConnectionInterface $connection): void
     {
         $rows = [];
         $parameters = [];
 
         foreach ($quantitiesByLineId as $lineId => $quantity) {
-            $rows[] = '(?, ?, ?)';
-            array_push($parameters, $receptionId, (int) $lineId, $quantity);
+            [$before, $written] = $priceChanges[(int) $lines[$lineId]->getProductSaleElementsId()] ?? [null, null];
+            $rows[] = '(?, ?, ?, ?, ?)';
+            array_push($parameters, $receptionId, (int) $lineId, $quantity, $before, $written);
         }
 
         $connection
-            ->prepare('INSERT INTO `supplier_order_reception_line` (`supplier_order_reception_id`, `supplier_order_line_id`, `quantity`) VALUES '.implode(', ', $rows))
+            ->prepare('INSERT INTO `supplier_order_reception_line` (`supplier_order_reception_id`, `supplier_order_line_id`, `quantity`, `purchase_price_before`, `purchase_price_written`) VALUES '.implode(', ', $rows))
             ->execute($parameters);
+    }
+
+    /**
+     * A cancelled reception puts back the purchase price it wrote, unless the price changed since:
+     * a later reception or a price entered by hand stands.
+     *
+     * @param iterable<SupplierOrderReceptionLine> $receptionLines
+     * @param array<int, SupplierOrderLine>        $lines          the lines of the order, by id
+     *
+     * @return list<int> the sale elements whose price came back
+     */
+    private static function putPurchasePricesBack(iterable $receptionLines, array $lines, ConnectionInterface $connection): array
+    {
+        $restored = [];
+        $statement = $connection->prepare(\sprintf(
+            'UPDATE `%s` SET `purchase_price` = ? WHERE `id` = ? AND `purchase_price` = ?',
+            ProductSaleElementsTableMap::TABLE_NAME,
+        ));
+
+        foreach ($receptionLines as $receptionLine) {
+            $written = $receptionLine->getPurchasePriceWritten();
+            $saleElementsId = ($lines[(int) $receptionLine->getSupplierOrderLineId()] ?? null)?->getProductSaleElementsId();
+
+            if (null === $written || null === $saleElementsId || isset($restored[(int) $saleElementsId])) {
+                continue;
+            }
+
+            $statement->execute([$receptionLine->getPurchasePriceBefore(), (int) $saleElementsId, $written]);
+
+            if ($statement->rowCount() > 0) {
+                $restored[(int) $saleElementsId] = true;
+                ProductSaleElementsTableMap::removeInstanceFromPool((int) $saleElementsId);
+            }
+        }
+
+        return array_keys($restored);
     }
 
     /**
@@ -362,14 +404,16 @@ final readonly class SupplierOrderReceiver
      *
      * @param array<int, SupplierOrderLine> $lines
      * @param array<int, float>             $quantitiesByLineId
+     *
+     * @return array<int, array{0: string|null, 1: string}> the price before and the price written, by sale element id
      */
-    private function updatePurchasePrices(SupplierOrder $order, array $lines, array $quantitiesByLineId, ConnectionInterface $connection): void
+    private function updatePurchasePrices(SupplierOrder $order, array $lines, array $quantitiesByLineId, ConnectionInterface $connection): array
     {
         /** @var Currency|null $currency */
         $currency = CurrencyQuery::create()->findPk($order->getCurrencyId(), $connection);
 
         if (null === $currency) {
-            return;
+            return [];
         }
 
         $prices = [];
@@ -391,7 +435,19 @@ final readonly class SupplierOrderReceiver
         }
 
         if ([] === $prices) {
-            return;
+            return [];
+        }
+
+        $before = $connection->prepare(\sprintf(
+            'SELECT `id`, `purchase_price` FROM `%s` WHERE `id` IN (%s) FOR UPDATE',
+            ProductSaleElementsTableMap::TABLE_NAME,
+            implode(', ', array_keys($prices)),
+        ));
+        $before->execute();
+        $changes = [];
+
+        foreach ($before->fetchAll(\PDO::FETCH_NUM) as [$id, $price]) {
+            $changes[(int) $id] = [null === $price ? null : (string) $price, $prices[(int) $id]];
         }
 
         [$case, $parameters] = self::caseOf($prices);
@@ -408,6 +464,8 @@ final readonly class SupplierOrderReceiver
         foreach (array_keys($prices) as $saleElementsId) {
             ProductSaleElementsTableMap::removeInstanceFromPool($saleElementsId);
         }
+
+        return $changes;
     }
 
     /**

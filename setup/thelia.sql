@@ -7239,6 +7239,8 @@ CREATE TABLE `supplier_order_reception_line`
     `supplier_order_reception_id` INTEGER NOT NULL,
     `supplier_order_line_id` INTEGER NOT NULL,
     `quantity` DOUBLE NOT NULL,
+    `purchase_price_before` DECIMAL(16,6) COMMENT 'the purchase price of the combination before this reception wrote it; NULL: it had none',
+    `purchase_price_written` DECIMAL(16,6) COMMENT 'the purchase price this reception wrote on the combination; NULL: it wrote none, its cancellation leaves the price alone',
     PRIMARY KEY (`id`),
     INDEX `idx_so_reception_line_reception_id` (`supplier_order_reception_id`),
     INDEX `idx_so_reception_line_line_id` (`supplier_order_line_id`),
