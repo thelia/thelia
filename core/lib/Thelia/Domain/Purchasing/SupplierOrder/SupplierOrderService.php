@@ -315,7 +315,7 @@ final readonly class SupplierOrderService
 
             $this->markChangedAfterSending($order, $connection);
 
-            return [$line, self::saleElementsOf([$line]), []];
+            return [$line, self::saleElementsOf([$line]), $this->settleAfterLineChange($order, $connection)];
         });
     }
 
@@ -334,8 +334,34 @@ final readonly class SupplierOrderService
             $line->delete($connection);
             $this->markChangedAfterSending($order, $connection);
 
-            return [null, $touched, []];
+            return [null, $touched, $this->settleAfterLineChange($order, $connection)];
         });
+    }
+
+    /**
+     * A line cut down or taken off an order already partly received may leave nothing more to wait
+     * for: the order moves to received, as a reception or a confirmation would move it.
+     *
+     * @return list<SupplierOrderEvent>
+     */
+    private function settleAfterLineChange(SupplierOrder $order, ConnectionInterface $connection): array
+    {
+        $state = SupplierOrderState::from((string) $order->getState());
+
+        if (SupplierOrderState::PartiallyReceived !== $state) {
+            return [];
+        }
+
+        $progress = ReceptionProgress::stateOf($this->linesOf($order, $connection));
+
+        if ($progress === $state || SupplierOrderState::Sent === $progress) {
+            return [];
+        }
+
+        $event = $this->moveTo($order, $progress);
+        $order->save($connection);
+
+        return [$event];
     }
 
     /**
