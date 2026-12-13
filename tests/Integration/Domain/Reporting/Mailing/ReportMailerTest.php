@@ -31,6 +31,7 @@ use Thelia\Model\ConfigQuery;
 use Thelia\Model\CurrencyQuery;
 use Thelia\Model\OrderProductTax;
 use Thelia\Model\OrderStatus;
+use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Tests\Support\Filesystem\TestVarCleaner;
 
 final class ReportMailerTest extends ReportMailingTestCase
@@ -349,7 +350,7 @@ final class ReportMailerTest extends ReportMailingTestCase
     {
         $order = $this->factory->order(null, ['statusCode' => OrderStatus::CODE_PAID]);
         $order->setCreatedAt(new \DateTime($at))->save($this->getPropelConnection());
-        $this->factory->orderProduct($order, ['productSaleElementsRef' => $combinationRef, 'quantity' => 1]);
+        $this->factory->orderProduct($order, ['productSaleElementsRef' => $combinationRef, 'productSaleElementsId' => (int) ProductSaleElementsQuery::create()->findOneByRef($combinationRef)?->getId(), 'quantity' => 1]);
     }
 
     private function headerLineOfAttachment(int $index): string

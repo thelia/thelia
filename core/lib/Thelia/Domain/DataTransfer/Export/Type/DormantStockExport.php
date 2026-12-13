@@ -82,10 +82,7 @@ class DormantStockExport extends AbstractStockReportExport implements Filterable
         $this->rangeDate = ['start' => $now->modify('-'.$this->days.' days'), 'end' => $now];
 
         return $this->rowsOf(
-            self::valuedCombinationsSql('p.virtual = 0 AND NOT EXISTS (
-                SELECT 1 FROM order_product op '.self::salesJoin().'
-                WHERE op.product_sale_elements_ref = pse.ref
-            )').' ORDER BY t.quantity DESC, t.reference',
+            self::valuedCombinationsSql('p.virtual = 0 AND '.self::withoutSaleSql('pse')).' ORDER BY t.quantity DESC, t.reference',
             true,
         );
     }

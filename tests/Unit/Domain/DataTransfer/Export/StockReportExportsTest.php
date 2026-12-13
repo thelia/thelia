@@ -46,6 +46,12 @@ final class StockReportExportsTest extends TestCase
     private const SALES_JOIN = 'JOIN `order` o ON o.id = op.order_id AND o.created_at BETWEEN :from AND :to
         JOIN order_status os ON os.id = o.status_id AND os.code IN (:status0, :status1, :status2)';
 
+    private const SOLD = 'COALESCE((SELECT SUM(op.quantity) FROM order_product op '.self::SALES_JOIN.' WHERE op.product_sale_elements_id = pse.id), 0)
+        + COALESCE((SELECT SUM(op.quantity) FROM order_product op '.self::SALES_JOIN.' WHERE COALESCE(op.product_sale_elements_id, 0) = 0 AND op.product_sale_elements_ref = pse.ref), 0)';
+
+    private const WITHOUT_SALE = 'NOT EXISTS (SELECT 1 FROM order_product op '.self::SALES_JOIN.' WHERE op.product_sale_elements_id = pse.id)
+        AND NOT EXISTS (SELECT 1 FROM order_product op '.self::SALES_JOIN.' WHERE COALESCE(op.product_sale_elements_id, 0) = 0 AND op.product_sale_elements_ref = pse.ref)';
+
     private string $previousDatasource;
 
     private ?Translator $previousTranslator;
@@ -83,10 +89,7 @@ final class StockReportExportsTest extends TestCase
     {
         $this->read(DormantStockExport::class);
 
-        $this->assertSql(self::valuedCombinations('p.virtual = 0 AND NOT EXISTS (
-                SELECT 1 FROM order_product op '.self::SALES_JOIN.'
-                WHERE op.product_sale_elements_ref = pse.ref
-            )').' ORDER BY t.quantity DESC, t.reference');
+        $this->assertSql(self::valuedCombinations('p.virtual = 0 AND '.self::WITHOUT_SALE).' ORDER BY t.quantity DESC, t.reference');
         self::assertSame(1, $this->executions);
     }
 
@@ -102,18 +105,17 @@ final class StockReportExportsTest extends TestCase
         $this->read(StockRotationExport::class);
 
         $this->assertSql(
-            'SELECT pse.ref AS reference, pi.title AS title, pse.quantity AS quantity, COALESCE(s.sold, 0) AS sold,
-                ROUND(COALESCE(s.sold, 0) / NULLIF(pse.quantity + COALESCE(s.sold, 0) / 2, 0), 2) AS rotation
-            FROM product_sale_elements pse
-            JOIN product p ON p.id = pse.product_id
-            LEFT JOIN product_i18n pi ON pi.id = p.id AND pi.locale = :locale
-            LEFT JOIN (
-                SELECT op.product_sale_elements_ref AS ref, SUM(op.quantity) AS sold
-                FROM order_product op '.self::SALES_JOIN.'
-                GROUP BY op.product_sale_elements_ref
-            ) s ON s.ref = pse.ref
-            WHERE p.virtual = 0 AND (s.sold IS NOT NULL OR pse.quantity > 0)
-            ORDER BY rotation ASC, sold DESC, pse.ref',
+            'SELECT t.reference, t.title, t.quantity, t.sold,
+                ROUND(t.sold / NULLIF(t.quantity + t.sold / 2, 0), 2) AS rotation
+            FROM (
+                SELECT pse.ref AS reference, pi.title AS title, pse.quantity AS quantity, '.self::SOLD.' AS sold
+                FROM product_sale_elements pse
+                JOIN product p ON p.id = pse.product_id
+                LEFT JOIN product_i18n pi ON pi.id = p.id AND pi.locale = :locale
+                WHERE p.virtual = 0
+            ) t
+            WHERE t.sold > 0 OR t.quantity > 0
+            ORDER BY rotation ASC, t.sold DESC, t.reference',
         );
     }
 

@@ -44,18 +44,17 @@ class StockRotationExport extends AbstractStockReportExport
     protected function getData(): array|string|ModelCriteria
     {
         return $this->rowsOf(
-            'SELECT pse.ref AS reference, pi.title AS title, pse.quantity AS quantity, COALESCE(s.sold, 0) AS sold,
-                ROUND(COALESCE(s.sold, 0) / NULLIF(pse.quantity + COALESCE(s.sold, 0) / 2, 0), 2) AS rotation
-            FROM product_sale_elements pse
-            JOIN product p ON p.id = pse.product_id
-            LEFT JOIN product_i18n pi ON pi.id = p.id AND pi.locale = :locale
-            LEFT JOIN (
-                SELECT op.product_sale_elements_ref AS ref, SUM(op.quantity) AS sold
-                FROM order_product op '.self::salesJoin().'
-                GROUP BY op.product_sale_elements_ref
-            ) s ON s.ref = pse.ref
-            WHERE p.virtual = 0 AND (s.sold IS NOT NULL OR pse.quantity > 0)
-            ORDER BY rotation ASC, sold DESC, pse.ref',
+            'SELECT t.reference, t.title, t.quantity, t.sold,
+                ROUND(t.sold / NULLIF(t.quantity + t.sold / 2, 0), 2) AS rotation
+            FROM (
+                SELECT pse.ref AS reference, pi.title AS title, pse.quantity AS quantity, '.self::soldSql('pse').' AS sold
+                FROM product_sale_elements pse
+                JOIN product p ON p.id = pse.product_id
+                LEFT JOIN product_i18n pi ON pi.id = p.id AND pi.locale = :locale
+                WHERE p.virtual = 0
+            ) t
+            WHERE t.sold > 0 OR t.quantity > 0
+            ORDER BY rotation ASC, t.sold DESC, t.reference',
             true,
         );
     }
