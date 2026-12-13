@@ -25,9 +25,11 @@ use Thelia\Core\Serializer\SerializerManager;
 use Thelia\Domain\DataTransfer\Exception\JobRefusedException;
 use Thelia\Domain\DataTransfer\Export\ExportStorage;
 use Thelia\Domain\DataTransfer\Export\ReportingExportInterface;
+use Thelia\Domain\DataTransfer\Export\ResourceRestrictedExportInterface;
 use Thelia\Domain\DataTransfer\ExportHandler;
 use Thelia\Domain\SaleUnit\Access\AdminSaleUnitScope;
 use Thelia\Model\AdminQuery;
+use Thelia\Model\Export;
 use Thelia\Model\ExportJob;
 use Thelia\Model\ExportJobQuery;
 
@@ -75,6 +77,7 @@ final readonly class RunExportJobHandler
     {
         // The row goes with its export (ON DELETE CASCADE): a job always has one.
         $export = $job->getExport();
+        $this->refuseWithoutTheRightOnTheResource($job, $export);
         // The format may have gone with its module since the export was asked for.
         if (!$this->serializerManager->has($job->getSerializer())) {
             throw new JobRefusedException(\sprintf('The format "%s" is no longer available on this server.', $job->getSerializer()));
@@ -112,6 +115,32 @@ final readonly class RunExportJobHandler
         );
 
         $this->record($job, $event, $archiver instanceof ArchiverInterface ? $archiver->getExtension() : $serializer->getExtension());
+    }
+
+    /**
+     * An export restricted to a resource is run only for an administrator who may still see that resource:
+     * the right may have been withdrawn since the job was launched, and the launch may not have come from
+     * the back office. The console, where no administrator asked, may, as for the imports.
+     */
+    private function refuseWithoutTheRightOnTheResource(ExportJob $job, Export $export): void
+    {
+        $adminId = $job->getAdminId();
+
+        if (null === $adminId || !$export->isHandlerAvailable()) {
+            return;
+        }
+
+        $handler = $export->getHandleClassInstance();
+
+        if (!$handler instanceof ResourceRestrictedExportInterface) {
+            return;
+        }
+
+        $admin = AdminQuery::create()->findPk($adminId);
+
+        if (null === $admin || null === $this->securityContext || !$this->securityContext->isUserGranted(['ADMIN'], [$handler->requiredResource()], [], [AccessManager::VIEW], $admin)) {
+            throw new JobRefusedException(\sprintf('This export needs the right to view "%s".', $handler->requiredResource()));
+        }
     }
 
     /**
