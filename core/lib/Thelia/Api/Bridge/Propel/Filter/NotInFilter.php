@@ -70,8 +70,9 @@ class NotInFilter extends AbstractFilter
             throw new \RuntimeException(\sprintf('Property "%s" does not exist in class "%s".', $property, $resourceClass));
         }
 
-        $property = ucfirst($property);
-        $query->filterBy($property, $value, Criteria::NOT_IN);
+        // addUsingOperator() ANDs the condition with the ones already set on the column
+        // (price, stock...), where filterBy() would replace them.
+        $query->addUsingOperator($fieldPath, $value, Criteria::NOT_IN);
     }
 
     public function getDescription(string $resourceClass): array
