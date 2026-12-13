@@ -225,6 +225,24 @@ final class StockReportExportsTest extends IntegrationTestCase
         self::assertSame([self::PREFIX.'IDLE'], array_column($this->mine($rows), 0), 'the two sold, with or without the id');
     }
 
+    public function testTheBundlesAreLeftOutOfTheValuationTheRotationAndTheDormantStock(): void
+    {
+        $bundle = $this->product('BUNDLE', price: 10.0, quantity: 5);
+        $bundle->setIsBundle(1)->save($this->getPropelConnection());
+        $this->product('PLAIN', price: 10.0, quantity: 5);
+        $this->sell(self::PREFIX.'BUNDLE', 1, '2001-02-10 10:00:00', saleElement: $this->saleElementOf('BUNDLE'));
+        $this->sell(self::PREFIX.'PLAIN', 1, '2001-02-10 10:00:00');
+
+        [, $rows] = $this->csv(StockValuationExport::class, null);
+        self::assertSame([self::PREFIX.'PLAIN'], array_column($this->mine($rows), 0), 'the stock of a bundle is the one of its components');
+
+        [, $rows] = $this->csv(StockRotationExport::class, $this->firstQuarter());
+        self::assertSame([self::PREFIX.'PLAIN'], array_column($this->mine($rows), 0));
+
+        [, $rows] = $this->csv(DormantStockExport::class, null);
+        self::assertSame([self::PREFIX.'PLAIN'], array_column($this->mine($rows), 0));
+    }
+
     public function testTheRotationLeavesOutVirtualProductsAndKeepsASoldOutReferenceThatSold(): void
     {
         $this->product('FAST', price: 10.0, quantity: 2);

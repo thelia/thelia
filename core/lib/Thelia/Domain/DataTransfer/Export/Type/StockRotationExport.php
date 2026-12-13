@@ -51,7 +51,7 @@ class StockRotationExport extends AbstractStockReportExport
                 FROM product_sale_elements pse
                 JOIN product p ON p.id = pse.product_id
                 LEFT JOIN product_i18n pi ON pi.id = p.id AND pi.locale = :locale
-                WHERE p.virtual = 0
+                WHERE p.virtual = 0 AND p.is_bundle = 0
             ) t
             WHERE t.sold > 0 OR t.quantity > 0
             ORDER BY rotation ASC, t.sold DESC, t.reference',
