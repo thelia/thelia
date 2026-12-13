@@ -59,6 +59,29 @@ final class SupplierLinksDataTransferTest extends IntegrationTestCase
         self::assertCount(3, $sizes);
     }
 
+    public function testReferencesThatStartLikeAFormulaComeBackAsTheyWereExported(): void
+    {
+        [$supplier, $sizes] = $this->tShirt();
+        $sizes[0]->setRef('-TS-'.$sizes[0]->getId())->save($this->getPropelConnection());
+
+        foreach (['-A12', '=B7', "'quoted"] as $index => $supplierRef) {
+            ProductSaleElementsSupplierQuery::create()->filterBySupplierId($supplier->getId())->filterByProductSaleElementsId($sizes[$index]->getId())->update(['SupplierRef' => $supplierRef]);
+        }
+
+        $before = $this->linkValues($supplier);
+        $rows = $this->exportedRows($supplier);
+        self::assertContains("'-A12", array_column($rows, 'supplier_ref'), 'the export keeps a spreadsheet from running the reference');
+        self::assertContains("'-TS-".$sizes[0]->getId(), array_column($rows, 'ref'));
+
+        $import = $this->import();
+        foreach ($rows as $row) {
+            self::assertNull($import->importData($row));
+        }
+
+        self::assertSame($before, $this->linkValues($supplier), 'the apostrophe of the export is taken off, the one of a reference kept');
+        self::assertSame(0, $import->getImportedRows());
+    }
+
     public function testChangingTwoPricesInTheFileChangesOnlyThoseTwo(): void
     {
         [$supplier, $sizes] = $this->tShirt();

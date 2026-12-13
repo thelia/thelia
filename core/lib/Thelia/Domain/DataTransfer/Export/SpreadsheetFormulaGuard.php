@@ -41,6 +41,21 @@ final class SpreadsheetFormulaGuard
     }
 
     /**
+     * The value as it was before neutralize(), for a file exported then imported again: only the
+     * quote neutralize() would have added comes off, a quote that belongs to the value stays.
+     */
+    public static function restore(mixed $value): mixed
+    {
+        if (!\is_string($value) || !str_starts_with($value, "'")) {
+            return $value;
+        }
+
+        $original = substr($value, 1);
+
+        return self::neutralize($original) === $value ? $original : $value;
+    }
+
+    /**
      * @param array<string, mixed> $row
      * @param list<string>         $columns
      *

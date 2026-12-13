@@ -17,6 +17,7 @@ namespace Thelia\Domain\DataTransfer\Import\Type;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Core\Translation\Translator;
+use Thelia\Domain\DataTransfer\Export\SpreadsheetFormulaGuard;
 use Thelia\Domain\DataTransfer\Import\AbstractImport;
 use Thelia\Domain\DataTransfer\Import\AdminScopedImportInterface;
 use Thelia\Domain\DataTransfer\Import\ResourceRestrictedImportInterface;
@@ -40,6 +41,9 @@ class SupplierLinksImport extends AbstractImport implements AdminScopedImportInt
 {
     /** The columns that hold a purchase price: read only with the right on the purchase prices. */
     public const PRICE_COLUMNS = ['price'];
+
+    /** The columns read back that the export keeps a spreadsheet from running as a formula. */
+    private const array FORMULA_GUARDED_COLUMNS = ['ref', 'supplier_ref'];
 
     protected array $mandatoryColumns = [
         'ref',
@@ -119,6 +123,13 @@ class SupplierLinksImport extends AbstractImport implements AdminScopedImportInt
                     $this->pricesIgnored = true;
                     unset($data[$column]);
                 }
+            }
+        }
+
+        // A reference such as -A12 left the shop as '-A12: it comes back as it was.
+        foreach (self::FORMULA_GUARDED_COLUMNS as $column) {
+            if (\array_key_exists($column, $data) && \is_string($data[$column])) {
+                $data[$column] = SpreadsheetFormulaGuard::restore(trim($data[$column]));
             }
         }
 
