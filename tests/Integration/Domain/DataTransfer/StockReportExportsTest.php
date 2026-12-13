@@ -166,6 +166,29 @@ final class StockReportExportsTest extends IntegrationTestCase
         ], $this->mine($rows), 'The slowest first; a reference without a sale turns over zero times, one without stock or sale is not listed.');
     }
 
+    public function testASaleInAStatusEquivalentToPaidIsASaleForTheRotationAndTheDormantStock(): void
+    {
+        $this->factory->orderStatus(['code' => 'stockrpt_custom', 'equivalentCode' => OrderStatus::CODE_PAID]);
+        $this->product('PARTIAL', price: 10.0, quantity: 8);
+        $this->product('CUSTOM', price: 10.0, quantity: 8);
+        $this->product('UNSOLD', price: 10.0, quantity: 8);
+        $this->sell(self::PREFIX.'PARTIAL', 4, '2001-02-10 10:00:00', 'partially_shipped');
+        $this->sell(self::PREFIX.'CUSTOM', 2, '2001-02-10 10:00:00', 'stockrpt_custom');
+
+        [, $rows] = $this->csv(StockRotationExport::class, $this->firstQuarter());
+
+        self::assertSame([
+            [self::PREFIX.'UNSOLD', 'Product UNSOLD', '8', '0', '0'],
+            [self::PREFIX.'CUSTOM', 'Product CUSTOM', '8', '2', '0.22'],
+            [self::PREFIX.'PARTIAL', 'Product PARTIAL', '8', '4', '0.4'],
+        ], $this->mine($rows), 'partially_shipped is equivalent to paid out of the box, a merchant status too');
+
+        $this->sell(self::PREFIX.'UNSOLD', 1, '-10 days', 'stockrpt_custom');
+        [, $rows] = $this->csv(DormantStockExport::class, null);
+
+        self::assertNotContains(self::PREFIX.'UNSOLD', array_column($this->mine($rows), 0), 'a sale in a status equivalent to paid is a sale');
+    }
+
     public function testTwoCombinationsSharingARefDoNotShareTheirSales(): void
     {
         $this->product('TWINA', price: 10.0, quantity: 8);

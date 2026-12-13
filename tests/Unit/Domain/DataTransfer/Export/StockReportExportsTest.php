@@ -44,7 +44,8 @@ final class StockReportExportsTest extends TestCase
     private const PRICE = 'IF(pse.promo = 1 AND pp.promo_price IS NOT NULL, pp.promo_price, pp.price)';
 
     private const SALES_JOIN = 'JOIN `order` o ON o.id = op.order_id AND o.created_at BETWEEN :from AND :to
-        JOIN order_status os ON os.id = o.status_id AND os.code IN (:status0, :status1, :status2)';
+        JOIN order_status os ON os.id = o.status_id
+            AND IF(os.protected_status = 1, os.code, COALESCE(NULLIF(os.equivalent_code, \'\'), os.code)) IN (:status0, :status1, :status2)';
 
     private const SOLD = 'COALESCE((SELECT SUM(op.quantity) FROM order_product op '.self::SALES_JOIN.' WHERE op.product_sale_elements_id = pse.id), 0)
         + COALESCE((SELECT SUM(op.quantity) FROM order_product op '.self::SALES_JOIN.' WHERE COALESCE(op.product_sale_elements_id, 0) = 0 AND op.product_sale_elements_ref = pse.ref), 0)';
