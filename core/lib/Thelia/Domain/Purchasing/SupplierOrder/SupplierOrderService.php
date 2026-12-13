@@ -21,6 +21,7 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Domain\Purchasing\Enum\SupplierOrderState;
 use Thelia\Domain\Purchasing\Event\SupplierOrderCreatedEvent;
 use Thelia\Domain\Purchasing\Event\SupplierOrderEvent;
+use Thelia\Domain\Purchasing\Event\SupplierOrderLinesChangedEvent;
 use Thelia\Domain\Purchasing\Event\SupplierOrderSentEvent;
 use Thelia\Domain\Purchasing\Event\SupplierOrderStateChangedEvent;
 use Thelia\Domain\Purchasing\Supplier\LeadTime;
@@ -99,7 +100,7 @@ final readonly class SupplierOrderService
             $line = self::putLine($order, $saleElements, $quantity, $locale, $connection);
             $this->markChangedAfterSending($order, $connection);
 
-            return [$line, [(int) $saleElements->getId()], []];
+            return [$line, [(int) $saleElements->getId()], [new SupplierOrderLinesChangedEvent($order)]];
         });
     }
 
@@ -315,7 +316,7 @@ final readonly class SupplierOrderService
 
             $this->markChangedAfterSending($order, $connection);
 
-            return [$line, self::saleElementsOf([$line]), $this->settleAfterLineChange($order, $connection)];
+            return [$line, self::saleElementsOf([$line]), [new SupplierOrderLinesChangedEvent($order), ...$this->settleAfterLineChange($order, $connection)]];
         });
     }
 
@@ -334,7 +335,7 @@ final readonly class SupplierOrderService
             $line->delete($connection);
             $this->markChangedAfterSending($order, $connection);
 
-            return [null, $touched, $this->settleAfterLineChange($order, $connection)];
+            return [null, $touched, [new SupplierOrderLinesChangedEvent($order), ...$this->settleAfterLineChange($order, $connection)]];
         });
     }
 
