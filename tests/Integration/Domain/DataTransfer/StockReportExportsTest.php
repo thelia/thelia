@@ -29,6 +29,8 @@ use Thelia\Model\Order;
 use Thelia\Model\OrderStatus;
 use Thelia\Model\Product;
 use Thelia\Model\ProductPriceQuery;
+use Thelia\Model\ProductQuery;
+use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Model\ProductSaleElementsSupplier;
 use Thelia\Model\Supplier;
 use Thelia\Test\FixtureFactory;
@@ -162,6 +164,42 @@ final class StockReportExportsTest extends IntegrationTestCase
             [self::PREFIX.'UNPAID', 'Product UNPAID', '5', '0', '0'],
             [self::PREFIX.'SLOW', 'Product SLOW', '8', '4', '0.4'],
         ], $this->mine($rows), 'The slowest first; a reference without a sale turns over zero times, one without stock or sale is not listed.');
+    }
+
+    public function testTwoCombinationsSharingARefDoNotShareTheirSales(): void
+    {
+        $this->product('TWINA', price: 10.0, quantity: 8);
+        $twin = $this->product('TWINB', price: 10.0, quantity: 8);
+        $twin->getDefaultSaleElements()->setRef(self::PREFIX.'TWINA')->save($this->getPropelConnection());
+        $this->sell(self::PREFIX.'TWINA', 4, '2001-02-10 10:00:00', saleElement: $this->saleElementOf('TWINA'));
+
+        [, $rows] = $this->csv(StockRotationExport::class, $this->firstQuarter());
+        self::assertSame(['0', '4'], array_column($this->mine($rows), 3), 'one sale, counted once, by the combination it names');
+
+        $this->sell(self::PREFIX.'TWINA', 1, '-10 days', saleElement: $this->saleElementOf('TWINA'));
+        [, $rows] = $this->csv(DormantStockExport::class, null);
+        self::assertSame(1, \count($this->mine($rows)), 'the twin that sold nothing is dormant, the one that sold is not');
+    }
+
+    public function testALineWithoutTheIdOfItsCombinationIsASaleOfTheCombinationOfItsReference(): void
+    {
+        $this->product('LEGACY', price: 10.0, quantity: 8);
+        $this->product('NULLID', price: 10.0, quantity: 8);
+        $this->product('IDLE', price: 10.0, quantity: 8);
+        $this->sell(self::PREFIX.'LEGACY', 4, '2001-02-10 10:00:00', saleElement: 0);
+        $line = $this->sell(self::PREFIX.'NULLID', 2, '2001-02-10 10:00:00')->getOrderProducts()->getFirst();
+        // No update(): Propel would empty the instance pool; a wrapping line is saved without id, as here.
+        $line->setProductSaleElementsId(null)->save($this->getPropelConnection());
+
+        [, $rows] = $this->csv(StockRotationExport::class, $this->firstQuarter());
+        self::assertSame([[self::PREFIX.'IDLE', '0'], [self::PREFIX.'NULLID', '2'], [self::PREFIX.'LEGACY', '4']], array_map(static fn (array $row): array => [$row[0], $row[3]], $this->mine($rows)));
+
+        $this->sell(self::PREFIX.'LEGACY', 1, '-10 days', saleElement: 0);
+        $recent = $this->sell(self::PREFIX.'NULLID', 1, '-10 days')->getOrderProducts()->getFirst();
+        $recent->setProductSaleElementsId(null)->save($this->getPropelConnection());
+
+        [, $rows] = $this->csv(DormantStockExport::class, null);
+        self::assertSame([self::PREFIX.'IDLE'], array_column($this->mine($rows), 0), 'the two sold, with or without the id');
     }
 
     public function testTheRotationLeavesOutVirtualProductsAndKeepsASoldOutReferenceThatSold(): void
@@ -332,12 +370,24 @@ final class StockReportExportsTest extends IntegrationTestCase
             ->save($this->getPropelConnection());
     }
 
-    private function sell(string $combinationRef, int $quantity, string $at, string $status = OrderStatus::CODE_PAID): Order
+    private function saleElementOf(string $name): int
+    {
+        return (int) ProductQuery::create()->findOneByRef(self::PREFIX.$name)->getDefaultSaleElements()->getId();
+    }
+
+    /**
+     * @param int|null $saleElement the id the line keeps of its combination: the one holding the reference by default, 0 for a line that kept none
+     */
+    private function sell(string $combinationRef, int $quantity, string $at, string $status = OrderStatus::CODE_PAID, ?int $saleElement = null): Order
     {
         $order = $this->factory->order($this->factory->customer($this->factory->customerTitle()), ['statusCode' => $status, 'postage' => '0.000000']);
         $order->setCreatedAt(new \DateTime($at));
         $order->save($this->getPropelConnection());
-        $this->factory->orderProduct($order, ['productSaleElementsRef' => $combinationRef, 'quantity' => $quantity]);
+        $this->factory->orderProduct($order, [
+            'productSaleElementsRef' => $combinationRef,
+            'productSaleElementsId' => $saleElement ?? (int) ProductSaleElementsQuery::create()->findOneByRef($combinationRef)?->getId(),
+            'quantity' => $quantity,
+        ]);
 
         return $order;
     }

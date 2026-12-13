@@ -27,7 +27,9 @@ use Thelia\Model\OrderStatus;
 /**
  * What the stock exports share: the rows of the "Reports > Stock" screen of the back office, put end
  * to end. A combination is a row, a virtual product has no stock and is left out. The sales are the
- * orders the shop has been paid for (paid, processing, sent), by the reference their lines kept.
+ * orders the shop has been paid for (paid, processing, sent); a line is the sale of the combination it
+ * kept the id of, and of the one holding its reference when it kept no id (a wrapping, an order of the
+ * oldest versions).
  *
  * The cost of a unit is its reference cost, the one of the margins: the purchase price of the
  * combination, else the price of its main supplier. It stays empty when unknown, which is not a cost
@@ -147,6 +149,27 @@ abstract class AbstractStockReportExport extends ArrayAbstractExport implements 
 
         return 'JOIN `order` o ON o.id = op.order_id AND o.created_at BETWEEN :from AND :to
             JOIN order_status os ON os.id = o.status_id AND os.code IN ('.$placeholders.')';
+    }
+
+    /**
+     * The quantity sold in the period by the combination named $combination, zero when it sold nothing.
+     * A line is the sale of the combination whose id it kept; the lines that kept none (NULL or 0: the
+     * wrappings, the orders of the oldest versions) are matched by reference, so that two combinations
+     * sharing a reference do not share the sales of the lines that do name them.
+     */
+    protected static function soldSql(string $combination): string
+    {
+        return 'COALESCE((SELECT SUM(op.quantity) FROM order_product op '.self::salesJoin().' WHERE op.product_sale_elements_id = '.$combination.'.id), 0)
+            + COALESCE((SELECT SUM(op.quantity) FROM order_product op '.self::salesJoin().' WHERE COALESCE(op.product_sale_elements_id, 0) = 0 AND op.product_sale_elements_ref = '.$combination.'.ref), 0)';
+    }
+
+    /**
+     * The condition that the combination named $combination has no sale in the period.
+     */
+    protected static function withoutSaleSql(string $combination): string
+    {
+        return 'NOT EXISTS (SELECT 1 FROM order_product op '.self::salesJoin().' WHERE op.product_sale_elements_id = '.$combination.'.id)
+            AND NOT EXISTS (SELECT 1 FROM order_product op '.self::salesJoin().' WHERE COALESCE(op.product_sale_elements_id, 0) = 0 AND op.product_sale_elements_ref = '.$combination.'.ref)';
     }
 
     /**
