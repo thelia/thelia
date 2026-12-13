@@ -485,4 +485,61 @@ final class ImageActionTest extends ActionIntegrationTestCase
         $event->getImageObject();
         self::assertSame(1, $countingImagine->opens, 'A second demand must reuse the decoded image, not decode it again.');
     }
+
+    /**
+     * An image processed without a rotation is not turned at all: the Imagick driver
+     * refused the empty angle it was handed (a deprecation on every thumbnail). An angle
+     * is still applied as before.
+     */
+    public function testProcessImageTurnsTheImageOnlyWhenARotationIsAsked(): void
+    {
+        if (!class_exists(\Imagick::class)) {
+            self::markTestSkipped('The Imagick extension is not installed.');
+        }
+
+        $sourceFile = sys_get_temp_dir().\DIRECTORY_SEPARATOR.uniqid('thelia_test_rotation_').'.png';
+        $source = imagecreatetruecolor(40, 20);
+        imagepng($source, $sourceFile);
+        $this->trackFileForCleanup($sourceFile);
+
+        $action = new class(new FileManager([])) extends ImageAction {
+            protected function createImagineInstance(): ImagickImagine|GmagickImagine|GdImagine
+            {
+                return new ImagickImagine();
+            }
+        };
+
+        $deprecations = [];
+        set_error_handler(static function (int $level, string $message) use (&$deprecations): bool {
+            $deprecations[] = $message;
+
+            return true;
+        }, \E_DEPRECATED);
+
+        try {
+            $unturned = (new ImageEvent())
+                ->setSourceFilepath($sourceFile)
+                ->setCacheSubdirectory(self::CACHE_SUBDIRECTORY)
+                ->setWidth(40);
+            $action->processImage($unturned, TheliaEvents::IMAGE_PROCESS, new EventDispatcher());
+
+            $turned = (new ImageEvent())
+                ->setSourceFilepath($sourceFile)
+                ->setCacheSubdirectory(self::CACHE_SUBDIRECTORY)
+                ->setWidth(40)
+                ->setRotation(90);
+            $action->processImage($turned, TheliaEvents::IMAGE_PROCESS, new EventDispatcher());
+        } finally {
+            restore_error_handler();
+        }
+
+        foreach ([$unturned, $turned] as $event) {
+            $this->trackFileForCleanup((string) $event->getCacheFilepath());
+            $this->trackFileForCleanup($event->getCacheOriginalFilepath());
+        }
+
+        self::assertSame([], $deprecations);
+        self::assertSame([40, 20], \array_slice((array) getimagesize((string) $unturned->getCacheFilepath()), 0, 2));
+        self::assertSame([20, 40], \array_slice((array) getimagesize((string) $turned->getCacheFilepath()), 0, 2));
+    }
 }
