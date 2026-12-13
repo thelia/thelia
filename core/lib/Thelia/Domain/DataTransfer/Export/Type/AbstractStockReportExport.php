@@ -27,9 +27,9 @@ use Thelia\Model\OrderStatus;
 /**
  * What the stock exports share: the rows of the "Reports > Stock" screen of the back office, put end
  * to end. A combination is a row, a virtual product has no stock and is left out. The sales are the
- * orders the shop has been paid for (paid, processing, sent); a line is the sale of the combination it
- * kept the id of, and of the one holding its reference when it kept no id (a wrapping, an order of the
- * oldest versions).
+ * orders the shop has been paid for, a status equivalent to paid counting as paid, as in the margins
+ * and the forecast; a line is the sale of the combination it kept the id of, and of the one holding its
+ * reference when it kept no id (a wrapping, an order of the oldest versions).
  *
  * The cost of a unit is its reference cost, the one of the margins: the purchase price of the
  * combination, else the price of its main supplier. It stays empty when unknown, which is not a cost
@@ -143,12 +143,18 @@ abstract class AbstractStockReportExport extends ArrayAbstractExport implements 
         return (int) Currency::getDefaultCurrency()->getId();
     }
 
+    /**
+     * The orders of the period whose status stands for paid, processing or sent, for an order line named op.
+     * A custom status stands for the code it declares as its equivalent (a native one for its own), as
+     * OrderStatus::getEffectiveCode() reads it: so the sales are those of the margins and of the forecast.
+     */
     protected static function salesJoin(): string
     {
         $placeholders = implode(', ', array_map(static fn (int $index): string => ':status'.$index, array_keys(self::SALE_STATUS_CODES)));
 
         return 'JOIN `order` o ON o.id = op.order_id AND o.created_at BETWEEN :from AND :to
-            JOIN order_status os ON os.id = o.status_id AND os.code IN ('.$placeholders.')';
+            JOIN order_status os ON os.id = o.status_id
+                AND IF(os.protected_status = 1, os.code, COALESCE(NULLIF(os.equivalent_code, \'\'), os.code)) IN ('.$placeholders.')';
     }
 
     /**
