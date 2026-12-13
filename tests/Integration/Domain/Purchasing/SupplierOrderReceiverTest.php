@@ -330,6 +330,60 @@ final class SupplierOrderReceiverTest extends IntegrationTestCase
         self::assertSame([[$saleElements->getId(), 1.0, 5.0]], $this->stockChanges);
     }
 
+    public function testCancellingAReceptionPutsBackThePurchasePriceItWrote(): void
+    {
+        [$saleElements] = $this->stocked([0.0]);
+        $saleElements->setPurchasePrice('3.000000')->save();
+        $supplier = $this->supplier();
+        $this->link($supplier, $saleElements, ['price' => '4.5']);
+        $order = $this->service->createDraft($supplier->getId());
+        $this->service->addLine($order->getId(), $saleElements->getId(), 2.0, 'en_US');
+        $this->service->markSent($order->getId(), new \DateTimeImmutable('2026-12-01'));
+        $this->receiver->receiveAll($order->getId(), null, true);
+
+        $this->receiver->cancelLastReception($order->getId(), null);
+
+        self::assertSame(0.0, $this->stockOf($saleElements));
+        self::assertSame('3.000000', ProductSaleElementsQuery::create()->findPk($saleElements->getId())->getPurchasePrice(), 'the reception no longer exists, its price should not stay');
+    }
+
+    public function testCancellingAReceptionLeavesAPurchasePriceChangedSince(): void
+    {
+        [$saleElements] = $this->stocked([0.0]);
+        $saleElements->setPurchasePrice('3.000000')->save();
+        $supplier = $this->supplier();
+        $this->link($supplier, $saleElements, ['price' => '4.5']);
+        $order = $this->service->createDraft($supplier->getId());
+        $this->service->addLine($order->getId(), $saleElements->getId(), 2.0, 'en_US');
+        $this->service->markSent($order->getId(), new \DateTimeImmutable('2026-12-01'));
+        $this->receiver->receiveAll($order->getId(), null, true);
+        ProductSaleElementsQuery::create()->findPk($saleElements->getId())->setPurchasePrice('6.000000')->save();
+
+        $this->receiver->cancelLastReception($order->getId(), null);
+
+        self::assertSame('6.000000', ProductSaleElementsQuery::create()->findPk($saleElements->getId())->getPurchasePrice(), 'entered by hand after the reception');
+    }
+
+    public function testCancellingTwoReceptionsPutsBackEachPriceInTurn(): void
+    {
+        [$saleElements] = $this->stocked([0.0]);
+        $supplier = $this->supplier();
+        $this->link($supplier, $saleElements, ['price' => '4.5']);
+        $order = $this->service->createDraft($supplier->getId());
+        $line = $this->service->addLine($order->getId(), $saleElements->getId(), 4.0, 'en_US');
+        $this->service->markSent($order->getId(), new \DateTimeImmutable('2026-12-01'));
+        $this->receiver->receive($order->getId(), [$line->getId() => 2.0], null);
+        $this->service->updateLine($line->getId(), 4.0, '5');
+        $this->receiver->receiveAll($order->getId(), null);
+        self::assertSame('5.000000', ProductSaleElementsQuery::create()->findPk($saleElements->getId())->getPurchasePrice());
+
+        $this->receiver->cancelLastReception($order->getId(), null);
+        self::assertSame('4.500000', ProductSaleElementsQuery::create()->findPk($saleElements->getId())->getPurchasePrice());
+
+        $this->receiver->cancelLastReception($order->getId(), null);
+        self::assertNull(ProductSaleElementsQuery::create()->findPk($saleElements->getId())->getPurchasePrice(), 'it had none before the first reception');
+    }
+
     public function testRemovingTheOnlyLineLeftToReceiveMovesTheOrderToReceived(): void
     {
         [$first, $second] = $this->stocked([0.0, 0.0]);

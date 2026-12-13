@@ -2080,6 +2080,8 @@ SET @statement := IF(@create_table, 'CREATE TABLE `supplier_order_reception_line
     `supplier_order_reception_id` INTEGER NOT NULL,
     `supplier_order_line_id` INTEGER NOT NULL,
     `quantity` DOUBLE NOT NULL,
+    `purchase_price_before` DECIMAL(16,6) COMMENT \'the purchase price of the combination before this reception wrote it; NULL: it had none\',
+    `purchase_price_written` DECIMAL(16,6) COMMENT \'the purchase price this reception wrote on the combination; NULL: it wrote none, its cancellation leaves the price alone\',
     PRIMARY KEY (`id`),
     INDEX `idx_so_reception_line_reception_id` (`supplier_order_reception_id`),
     INDEX `idx_so_reception_line_line_id` (`supplier_order_line_id`),
@@ -2097,6 +2099,14 @@ SET @statement := IF(@create_table, 'CREATE TABLE `supplier_order_reception_line
 PREPARE create_table_statement FROM @statement;
 EXECUTE create_table_statement;
 DEALLOCATE PREPARE create_table_statement;
+
+-- A base that ran an earlier draft of this script has the table without the columns that let a
+-- cancelled reception put back the purchase price it wrote.
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'supplier_order_reception_line' AND `COLUMN_NAME` = 'purchase_price_before');
+SET @statement := IF(@add_column, 'ALTER TABLE `supplier_order_reception_line` ADD COLUMN `purchase_price_before` DECIMAL(16,6) COMMENT \'the purchase price of the combination before this reception wrote it; NULL: it had none\' AFTER `quantity`, ADD COLUMN `purchase_price_written` DECIMAL(16,6) COMMENT \'the purchase price this reception wrote on the combination; NULL: it wrote none, its cancellation leaves the price alone\' AFTER `purchase_price_before`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
 
 SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'product_sale_elements' AND `COLUMN_NAME` = 'entered_restock_date');
 SET @statement := IF(@add_column, 'ALTER TABLE `product_sale_elements` ADD COLUMN `entered_restock_date` DATE COMMENT ''restock date the merchant entered; restock_date shows it again once no sent supplier order expects the combination'' AFTER `low_stock_threshold`', 'DO 0');

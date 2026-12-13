@@ -4424,6 +4424,8 @@
     <column name="supplier_order_reception_id" required="true" type="INTEGER" />
     <column name="supplier_order_line_id" required="true" type="INTEGER" />
     <column name="quantity" required="true" type="DOUBLE" />
+    <column description="the purchase price of the combination before this reception wrote it; NULL: it had none" name="purchase_price_before" scale="6" size="16" type="DECIMAL" />
+    <column description="the purchase price this reception wrote on the combination; NULL: it wrote none, its cancellation leaves the price alone" name="purchase_price_written" scale="6" size="16" type="DECIMAL" />
     <foreign-key foreignTable="supplier_order_reception" name="fk_so_reception_line_reception_id" onDelete="CASCADE" onUpdate="RESTRICT">
       <reference foreign="id" local="supplier_order_reception_id" />
     </foreign-key>
