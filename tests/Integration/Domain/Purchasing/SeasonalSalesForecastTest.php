@@ -129,6 +129,29 @@ final class SeasonalSalesForecastTest extends IntegrationTestCase
         }
     }
 
+    public function testAnArticleCreatedDuringTheTrendPeriodOfLastYearKeepsTheSimpleForecast(): void
+    {
+        // A year ago is 2024-06-15; the trend of last year reads the 90 days to it, from 2024-03-18.
+        [$item] = $this->saleElements($this->factory);
+        [$older] = $this->saleElements($this->factory);
+        $this->createdOn($item, '2024-05-01');
+        $this->createdOn($older, '2024-03-17');
+
+        foreach ([$item, $older] as $article) {
+            // Sold since it exists only: 45 in the trend period of last year, half of what a full period would show.
+            $this->sold($article, 45.0, '2024-05-20');
+            $this->sold($article, 50.0, '2024-06-20');
+            $this->sold($article, 90.0, '2025-05-01');
+        }
+
+        $forecasts = $this->getService(SalesForecastInterface::class)->forecast([$item->getId() => 50, $older->getId() => 50], $this->today);
+
+        self::assertSame(SalesForecastMode::Simple, $forecasts[$item->getId()]->method, 'the trend of last year would count days before the article existed');
+        self::assertSame(SeasonalSalesForecast::NEW_ARTICLE, $forecasts[$item->getId()]->fallbackReason);
+        self::assertEqualsWithDelta(1.0, $forecasts[$item->getId()]->perDay, 0.000001, '90 sold over the last 90 days, not the doubled trend');
+        self::assertSame(SalesForecastMode::Seasonal, $forecasts[$older->getId()]->method, 'created before the whole trend period of last year');
+    }
+
     public function testThePeriodOfLastYearStartsOnTheSameDayAcrossThe29thOfFebruary(): void
     {
         [$item, $longer] = $this->saleElements($this->factory, 2);

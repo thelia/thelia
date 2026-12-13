@@ -30,8 +30,10 @@ use Thelia\Model\ProductSaleElementsQuery;
  * the sales of the last TREND_DAYS days over those of the same days a year earlier, kept between
  * LOWEST_TREND and HIGHEST_TREND so that a single peak or gap does not swing the order.
  *
- * An item whose product is less than a year old, or that sold nothing in one of the two periods of
- * last year, keeps the simple forecast, with the reason why.
+ * An item whose product did not exist yet when the trend period of last year started (a year and
+ * TREND_DAYS days ago), or that sold nothing in one of the two periods of last year, keeps the
+ * simple forecast, with the reason why: days before the product existed sold nothing, and would
+ * swell the trend.
  */
 final readonly class SeasonalSalesForecast implements SalesForecastInterface
 {
@@ -39,7 +41,7 @@ final readonly class SeasonalSalesForecast implements SalesForecastInterface
     public const float LOWEST_TREND = 0.5;
     public const float HIGHEST_TREND = 2.0;
 
-    /** The product of the item was created less than a year ago. */
+    /** The product of the item was created after the trend period of last year started. */
     public const string NEW_ARTICLE = 'new_article';
 
     /** Nothing sold in the period forecast, a year earlier. */
@@ -68,17 +70,19 @@ final readonly class SeasonalSalesForecast implements SalesForecastInterface
         $simpleDays = $this->settings->forecastDays();
         $ids = array_keys($horizonDaysByPseId);
 
+        $trendPeriodLastYear = SimpleSalesForecast::lastDays(self::TREND_DAYS, $yearAgo);
+
         // The periods of the simple forecast and of last year in the same query.
         $sold = $this->soldQuantities->sold(
             $ids,
             [
                 'simple' => SimpleSalesForecast::lastDays($simpleDays, $today),
                 'recent' => SimpleSalesForecast::lastDays(self::TREND_DAYS, $today),
-                'recent_last_year' => SimpleSalesForecast::lastDays(self::TREND_DAYS, $yearAgo),
+                'recent_last_year' => $trendPeriodLastYear,
             ],
             [$yearAgo, $yearAgo->modify(\sprintf('+%d days', $longest))],
         );
-        $newArticles = $this->newArticles($ids, $yearAgo);
+        $newArticles = $this->newArticles($ids, $trendPeriodLastYear[0]);
         $forecasts = [];
 
         foreach ($horizonDaysByPseId as $id => $horizon) {
@@ -134,9 +138,9 @@ final readonly class SeasonalSalesForecast implements SalesForecastInterface
     /**
      * @param list<int> $ids
      *
-     * @return array<int, true> the items whose product was created after the day given
+     * @return array<int, true> the items whose product was created on the day given or after it
      */
-    private function newArticles(array $ids, \DateTimeImmutable $yearAgo): array
+    private function newArticles(array $ids, \DateTimeImmutable $since): array
     {
         $newArticles = [];
 
@@ -145,7 +149,7 @@ final readonly class SeasonalSalesForecast implements SalesForecastInterface
             $found = ProductSaleElementsQuery::create()
                 ->filterById($batch, Criteria::IN)
                 ->useProductQuery()
-                    ->filterByCreatedAt($yearAgo, Criteria::GREATER_EQUAL)
+                    ->filterByCreatedAt($since, Criteria::GREATER_EQUAL)
                 ->endUse()
                 ->select([ProductSaleElementsTableMap::COL_ID])
                 ->find()
