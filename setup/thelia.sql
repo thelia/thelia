@@ -3099,7 +3099,9 @@ CREATE TABLE `admin_log`
     `request` LONGTEXT,
     `created_at` DATETIME,
     `updated_at` DATETIME,
-    PRIMARY KEY (`id`)
+    PRIMARY KEY (`id`),
+    INDEX `idx_admin_log_resource_resource_id` (`resource`, `resource_id`),
+    INDEX `idx_admin_log_created_at` (`created_at`)
 ) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
 
 -- ---------------------------------------------------------------------
