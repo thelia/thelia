@@ -26,11 +26,15 @@ use Thelia\Domain\Purchasing\Supplier\OrderingSupplierResolver;
 use Thelia\Log\Tlog;
 use Thelia\Model\Lang;
 use Thelia\Model\Map\OrderProductTableMap;
+use Thelia\Model\Map\ProductSaleElementsTableMap;
 use Thelia\Model\Order;
 use Thelia\Model\OrderProduct;
+use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Model\ProductSaleElementsSupplierQuery;
 use Thelia\Model\Supplier;
 use Thelia\Model\SupplierOrder;
+use Thelia\Model\SupplierOrderLine;
+use Thelia\Model\SupplierOrderLineQuery;
 use Thelia\Model\SupplierOrderQuery;
 use Thelia\Model\SupplierQuery;
 
@@ -172,7 +176,9 @@ final readonly class SaleTriggeredSupplierOrders
     }
 
     /**
-     * A customer order cancelled: its supplier orders still drafts are cancelled; those already
+     * A customer order cancelled: its supplier orders still drafts are cancelled, unless other paid
+     * orders now count on them (a pack or a minimum ordered more than this order needed): those
+     * drafts keep only what the stock and the other open orders leave short. The orders already
      * sent are flagged, for the shop to tell the supplier.
      *
      * @return list<SupplierOrder> the orders cancelled or flagged
@@ -186,7 +192,7 @@ final readonly class SaleTriggeredSupplierOrders
 
             try {
                 if (SupplierOrderState::Draft === $state) {
-                    $touched[] = $this->service->cancel((int) $supplierOrder->getId());
+                    $touched[] = $this->keepWhatIsStillShort($supplierOrder) ?? $this->service->cancel((int) $supplierOrder->getId());
                 } elseif (\in_array($state, [SupplierOrderState::Sent, SupplierOrderState::PartiallyReceived, SupplierOrderState::Received], true)) {
                     $this->flag($supplierOrder, SupplierOrderAlert::SourceOrderCancelled);
                     $touched[] = $supplierOrder;
@@ -197,6 +203,54 @@ final readonly class SaleTriggeredSupplierOrders
         }
 
         return $touched;
+    }
+
+    /**
+     * The draft of a cancelled customer order, cut down to what the stock and the other open supplier
+     * orders still leave short once it is gone; null when nothing is short, the draft to cancel.
+     */
+    private function keepWhatIsStillShort(SupplierOrder $draft): ?SupplierOrder
+    {
+        $lines = SupplierOrderLineQuery::create()
+            ->filterBySupplierOrderId((int) $draft->getId())
+            ->filterByProductSaleElementsId(null, Criteria::ISNOTNULL)
+            ->find();
+
+        if (0 === $lines->count()) {
+            return null;
+        }
+
+        $ids = array_values(array_unique(array_map(static fn (SupplierOrderLine $line): int => (int) $line->getProductSaleElementsId(), iterator_to_array($lines))));
+        /** @var array<int|string, float|string> $stocks */
+        $stocks = ProductSaleElementsQuery::create()
+            ->filterById($ids, Criteria::IN)
+            ->select([ProductSaleElementsTableMap::COL_ID, ProductSaleElementsTableMap::COL_QUANTITY])
+            ->find()
+            ->toKeyValue(ProductSaleElementsTableMap::COL_ID, ProductSaleElementsTableMap::COL_QUANTITY);
+        $expected = $this->expected->forSaleElements($ids);
+        $short = [];
+
+        foreach ($lines as $line) {
+            $id = (int) $line->getProductSaleElementsId();
+            $withoutThisLine = $expected[$id]->total - (float) $line->getQuantity();
+            $short[(int) $line->getId()] = self::quantityToOrder((float) ($stocks[$id] ?? 0.0), $withoutThisLine);
+        }
+
+        if (max($short) <= ExpectedQuantityReader::NOTHING) {
+            return null;
+        }
+
+        foreach ($lines as $line) {
+            $lineId = (int) $line->getId();
+
+            if ($short[$lineId] <= ExpectedQuantityReader::NOTHING) {
+                $this->service->removeLine($lineId);
+            } else {
+                $this->service->updateLine($lineId, $short[$lineId], $line->getUnitPrice());
+            }
+        }
+
+        return SupplierOrderQuery::create()->findPk((int) $draft->getId());
     }
 
     /** An alert the event that settles it makes pointless is taken off. */
