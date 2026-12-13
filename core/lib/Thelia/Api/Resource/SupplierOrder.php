@@ -29,6 +29,7 @@ use Symfony\Component\Serializer\Annotation\Groups;
 use Thelia\Api\Bridge\Propel\Extension\SupplierOrderSummaryExtension;
 use Thelia\Api\Bridge\Propel\Filter\OrderFilter;
 use Thelia\Api\Bridge\Propel\Filter\SearchFilter;
+use Thelia\Api\Security\PurchasePriceVoter;
 use Thelia\Api\State\Processor\SupplierOrderProcessor;
 use Thelia\Core\Security\AccessManager;
 use Thelia\Domain\Purchasing\SupplierOrder\ReceptionProgress;
@@ -266,7 +267,10 @@ class SupplierOrder implements PropelResourceInterface
     #[Groups([self::GROUP_ADMIN_READ])]
     public ?string $alert = null;
 
-    #[ApiProperty(description: 'Excluding taxes, in the currency of the order: the lines with a price.')]
+    #[ApiProperty(
+        description: 'Excluding taxes, in the currency of the order: the lines with a price. Needs the right on the purchase prices, as the unitPrice of the lines does.',
+        security: 'is_granted("'.PurchasePriceVoter::VIEW.'")',
+    )]
     #[Groups([self::GROUP_ADMIN_READ])]
     public ?string $totalExcludingTaxes = null;
 

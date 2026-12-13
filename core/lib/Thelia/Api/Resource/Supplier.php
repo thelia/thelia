@@ -32,6 +32,7 @@ use Symfony\Component\Validator\Constraints\PositiveOrZero;
 use Thelia\Api\Bridge\Propel\Filter\BooleanFilter;
 use Thelia\Api\Bridge\Propel\Filter\OrderFilter;
 use Thelia\Api\Bridge\Propel\Filter\SearchFilter;
+use Thelia\Api\Security\PurchasePriceVoter;
 use Thelia\Api\State\Processor\SupplierProcessor;
 use Thelia\Domain\Purchasing\Enum\SupplierSendingMode;
 use Thelia\Model\Map\SupplierTableMap;
@@ -120,11 +121,19 @@ class Supplier implements PropelResourceInterface
     public ?int $leadTimeDays = null;
 
     #[Groups([self::GROUP_ADMIN_READ_SINGLE, self::GROUP_ADMIN_WRITE])]
-    #[ApiProperty(description: 'Minimum amount of an order excluding taxes, in the currency of the supplier. Null: none.')]
+    #[ApiProperty(
+        description: 'Minimum amount of an order excluding taxes, in the currency of the supplier. Null: none. Needs the right on the purchase prices, to read it and to write it.',
+        security: 'is_granted("'.PurchasePriceVoter::VIEW.'")',
+        securityPostDenormalize: 'is_granted("'.PurchasePriceVoter::UPDATE.'")',
+    )]
     public ?string $minimumOrderAmount = null;
 
     #[Groups([self::GROUP_ADMIN_READ_SINGLE, self::GROUP_ADMIN_WRITE])]
-    #[ApiProperty(description: 'Amount excluding taxes from which delivery is free, in the currency of the supplier. Null: none.')]
+    #[ApiProperty(
+        description: 'Amount excluding taxes from which delivery is free, in the currency of the supplier. Null: none. Needs the right on the purchase prices, to read it and to write it.',
+        security: 'is_granted("'.PurchasePriceVoter::VIEW.'")',
+        securityPostDenormalize: 'is_granted("'.PurchasePriceVoter::UPDATE.'")',
+    )]
     public ?string $freeShippingAmount = null;
 
     #[Groups([self::GROUP_ADMIN_READ_SINGLE, self::GROUP_ADMIN_WRITE])]

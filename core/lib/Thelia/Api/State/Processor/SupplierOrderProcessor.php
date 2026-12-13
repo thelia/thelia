@@ -18,6 +18,7 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -215,6 +216,12 @@ final readonly class SupplierOrderProcessor implements ProcessorInterface
     private function updateLine(int $id): \Thelia\Model\SupplierOrderLine
     {
         $body = $this->body(['quantity', 'unitPrice']);
+
+        // As for the purchase price of a combination: a refusal says so, instead of a 200 that kept the old price.
+        if (\array_key_exists('unitPrice', $body) && !$this->security->isGranted(PurchasePriceVoter::UPDATE)) {
+            throw new AccessDeniedHttpException('Writing the price of a line needs the update right on the purchase prices.');
+        }
+
         // What the request leaves out keeps its value as the database has it, not as Propel remembers it.
         SupplierOrderLineTableMap::removeInstanceFromPool($id);
         $line = SupplierOrderLineQuery::create()->findPk($id) ?? throw SupplierOrderRefusedException::lineNotFound($id);
