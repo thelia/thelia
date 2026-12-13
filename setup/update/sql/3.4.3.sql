@@ -9,7 +9,7 @@ SET FOREIGN_KEY_CHECKS = 0;
 -- entries. Each index is added only when missing, so the script can be
 -- replayed. InnoDB builds them without blocking writes, but on a large table
 -- the build still takes a while: purge the old entries first
--- (`admin-log:purge`).
+-- (`maintenance:purge`, `purification_admin_logs_days`).
 -- ---------------------------------------------------------------------
 
 SET @add_index := (SELECT COUNT(*) = 0 FROM `information_schema`.`STATISTICS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'admin_log' AND `INDEX_NAME` = 'idx_admin_log_resource_resource_id');
