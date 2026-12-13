@@ -330,6 +330,18 @@ final class SupplierOrderReceiverTest extends IntegrationTestCase
         self::assertSame([[$saleElements->getId(), 1.0, 5.0]], $this->stockChanges);
     }
 
+    public function testRemovingTheOnlyLineLeftToReceiveMovesTheOrderToReceived(): void
+    {
+        [$first, $second] = $this->stocked([0.0, 0.0]);
+        [$order, $lines] = $this->sentOrderOf([[$first, 10.0], [$second, 10.0]]);
+        $this->receiver->receive($order->getId(), [$lines[0]->getId() => 10.0], null);
+        self::assertSame(SupplierOrderState::PartiallyReceived->value, $this->freshOrder($order)->getState());
+
+        $this->service->removeLine($lines[1]->getId());
+
+        self::assertSame(SupplierOrderState::Received->value, $this->freshOrder($order)->getState(), 'everything left is received');
+    }
+
     public function testAReceptionWritesThePriceOfItsLineAsThePurchasePrice(): void
     {
         [$saleElements] = $this->stocked([0.0]);
