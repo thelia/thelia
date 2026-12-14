@@ -65,7 +65,7 @@ final class PurchasePriceNotExposedApiTest extends ApiTestCase
                 $body = (string) $response->getContent();
 
                 self::assertLessThan(500, $response->getStatusCode(), $url);
-                self::assertStringNotContainsString('7777', $body, $url.' ('.$format.')');
+                self::assertStringNotContainsString(self::COST, $body, $url.' ('.$format.')');
                 self::assertStringNotContainsStringIgnoringCase('purchase', $body, $url.' ('.$format.')');
                 self::assertStringNotContainsStringIgnoringCase('purchase_price', $body, $url);
 

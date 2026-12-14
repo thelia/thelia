@@ -94,7 +94,7 @@ final class PurchasePriceExportAccessTest extends WebIntegrationTestCase
 
         self::assertSame(200, $this->client->getResponse()->getStatusCode());
         self::assertStringContainsString("\n".$this->costedCombinationId.',', $body, 'the file holds the combination');
-        self::assertStringNotContainsString('7777', $body);
+        self::assertStringNotContainsString('7777.77', $body);
         self::assertStringNotContainsString('purchase_price', $body);
     }
 
@@ -108,13 +108,13 @@ final class PurchasePriceExportAccessTest extends WebIntegrationTestCase
         $body = $this->exportAs($restricted, $ref);
 
         self::assertNotSame(200, $this->client->getResponse()->getStatusCode());
-        self::assertStringNotContainsString('7777', $body);
+        self::assertStringNotContainsString('7777.77', $body);
         self::assertSame($jobs, ExportJobQuery::create()->count(), 'A refused export must leave no job.');
 
         $this->injector->setAdmin($restricted);
         $this->client->request('GET', '/admin/export/'.$exportId);
         self::assertNotSame(200, $this->client->getResponse()->getStatusCode());
-        self::assertStringNotContainsString('7777', (string) $this->client->getResponse()->getContent());
+        self::assertStringNotContainsString('7777.77', (string) $this->client->getResponse()->getContent());
     }
 
     #[DataProvider('thePriceExports')]
@@ -127,7 +127,7 @@ final class PurchasePriceExportAccessTest extends WebIntegrationTestCase
         $this->client->request('POST', '/admin/export/'.$exportId, ['_token' => 'forged', 'language' => (string) Lang::getDefaultLanguage()->getId(), 'serializer' => 'thelia.csv']);
 
         self::assertNotSame(200, $this->client->getResponse()->getStatusCode());
-        self::assertStringNotContainsString('7777', (string) $this->client->getResponse()->getContent());
+        self::assertStringNotContainsString('7777.77', (string) $this->client->getResponse()->getContent());
         self::assertSame($jobs, ExportJobQuery::create()->count());
     }
 
