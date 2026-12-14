@@ -163,6 +163,38 @@ final class CreditNoteReader
         return $lines;
     }
 
+    /**
+     * What a credit note gives back is located by its order: the order it was issued for,
+     * and the country of its own invoice address for a credit note without order.
+     *
+     * @param list<int> $creditNoteIds
+     *
+     * @return array<int, array{orderId: ?int, country: ?string}> by credit note
+     */
+    public function origins(array $creditNoteIds): array
+    {
+        if ([] === $creditNoteIds) {
+            return [];
+        }
+
+        $statement = $this->connection()->prepare(\sprintf(
+            'SELECT cn.id, cn.order_id, c.isoalpha2 FROM credit_note cn LEFT JOIN credit_note_address a ON a.id = cn.invoice_address_id LEFT JOIN country c ON c.id = a.country_id WHERE cn.id IN (%s)',
+            implode(', ', array_fill(0, \count($creditNoteIds), '?')),
+        ));
+        $statement->execute($creditNoteIds);
+
+        $origins = [];
+
+        foreach ($statement->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+            $origins[(int) $row['id']] = [
+                'orderId' => null !== $row['order_id'] ? (int) $row['order_id'] : null,
+                'country' => null !== $row['isoalpha2'] ? (string) $row['isoalpha2'] : null,
+            ];
+        }
+
+        return $origins;
+    }
+
     private function connection(): ConnectionInterface
     {
         return Propel::getConnection(OrderTableMap::DATABASE_NAME);

@@ -23,12 +23,16 @@ use Thelia\Model\OrderProductTaxQuery;
  * The amounts an order froze when it was placed: the unit price and taxes of each line, at
  * the promotional price when the line was in promotion, and the shares of its postage by rule.
  * Read as plain rows, a batch of orders in three queries, without models to keep in memory.
+ *
+ * Each line and each share also says the country whose rules taxed it (null on an order
+ * placed before that was kept, or on a line no tax was written for), and each line whether
+ * it was a product that is not shipped.
  */
 final readonly class FrozenOrderAmounts
 {
     /**
-     * @param list<array{quantity: float, unitPrice: float, unitTaxes: list<float>}> $lines
-     * @param list<array{untaxed: float, tax: float}>                                $postageShares
+     * @param list<array{quantity: float, unitPrice: float, unitTaxes: list<float>, virtual: bool, taxCountry: ?string}> $lines
+     * @param list<array{untaxed: float, tax: float, taxCountry: ?string}>                                               $postageShares
      */
     public function __construct(
         public array $lines,
@@ -50,14 +54,14 @@ final readonly class FrozenOrderAmounts
         $lineRows = OrderProductQuery::create()
             ->filterByOrderId($orderIds, Criteria::IN)
             ->orderById()
-            ->select(['Id', 'OrderId', 'Quantity', 'Price', 'PromoPrice', 'WasInPromo'])
+            ->select(['Id', 'OrderId', 'Quantity', 'Price', 'PromoPrice', 'WasInPromo', 'Virtual'])
             ->find()
             ->getData();
 
         $taxRows = [] === $lineRows ? [] : OrderProductTaxQuery::create()
             ->filterByOrderProductId(array_map(static fn (array $row): int => (int) $row['Id'], $lineRows), Criteria::IN)
             ->orderById()
-            ->select(['OrderProductId', 'Amount', 'PromoAmount'])
+            ->select(['OrderProductId', 'Amount', 'PromoAmount', 'TaxCountry'])
             ->find()
             ->getData();
 
@@ -78,13 +82,15 @@ final readonly class FrozenOrderAmounts
                     static fn (array $tax): float => (float) ($promo ? $tax['PromoAmount'] : $tax['Amount']),
                     $taxesByLine[(int) $row['Id']] ?? [],
                 ),
+                'virtual' => 1 === (int) $row['Virtual'],
+                'taxCountry' => self::countryOf($taxesByLine[(int) $row['Id']] ?? []),
             ];
         }
 
         $postageShares = array_fill_keys($orderIds, []);
 
-        foreach (OrderPostageTaxQuery::create()->filterByOrderId($orderIds, Criteria::IN)->orderById()->select(['OrderId', 'UntaxedAmount', 'Amount'])->find()->getData() as $row) {
-            $postageShares[(int) $row['OrderId']][] = ['untaxed' => (float) $row['UntaxedAmount'], 'tax' => (float) $row['Amount']];
+        foreach (OrderPostageTaxQuery::create()->filterByOrderId($orderIds, Criteria::IN)->orderById()->select(['OrderId', 'UntaxedAmount', 'Amount', 'TaxCountry'])->find()->getData() as $row) {
+            $postageShares[(int) $row['OrderId']][] = ['untaxed' => (float) $row['UntaxedAmount'], 'tax' => (float) $row['Amount'], 'taxCountry' => self::countryOf([$row])];
         }
 
         $amounts = [];
@@ -94,5 +100,22 @@ final readonly class FrozenOrderAmounts
         }
 
         return $amounts;
+    }
+
+    /**
+     * The country the taxes of a line were computed for: the first one kept, the taxes of a
+     * line being all computed for the same country.
+     *
+     * @param list<array<string, mixed>> $taxRows
+     */
+    private static function countryOf(array $taxRows): ?string
+    {
+        foreach ($taxRows as $row) {
+            if (\is_string($row['TaxCountry'] ?? null) && '' !== $row['TaxCountry']) {
+                return $row['TaxCountry'];
+            }
+        }
+
+        return null;
     }
 }
