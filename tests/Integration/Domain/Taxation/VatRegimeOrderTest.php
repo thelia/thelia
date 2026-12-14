@@ -20,6 +20,7 @@ use Thelia\Core\Event\Order\OrderPaymentEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Domain\Checkout\Service\CheckoutPaymentService;
+use Thelia\Domain\Checkout\Service\GiftWrappingProvider;
 use Thelia\Domain\Taxation\Enum\VatExemptionMode;
 use Thelia\Domain\Taxation\Enum\VatRegime;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorFactoryInterface;
@@ -28,6 +29,7 @@ use Thelia\Model\CartAddress;
 use Thelia\Model\CartItem;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Country;
+use Thelia\Model\GiftWrapping;
 use Thelia\Model\ModuleQuery;
 use Thelia\Model\Order;
 use Thelia\Model\OrderProductQuery;
@@ -162,6 +164,21 @@ final class VatRegimeOrderTest extends ActionIntegrationTestCase
         $order = $this->checkout($fixtures);
 
         self::assertSame([['19.0000', 'DE'], ['19.0000', 'DE']], $this->taxTraceOf($order));
+    }
+
+    public function testTheGiftWrappingKeepsTheRateAndTheCountryThatTaxedIt(): void
+    {
+        $this->configure(VatRegime::ONE_STOP_SHOP);
+        $fixtures = $this->cartDeliveredTo('DE');
+        $wrapping = (new GiftWrapping())->setCode('regime-box-'.uniqid())->setPrice('5')->setTaxRuleId((int) $this->taxRule()->getId())->setActive(1);
+        $wrapping->setLocale('en_US')->setTitle('Box');
+        $wrapping->save($this->getPropelConnection());
+        $fixtures['cart']->setGiftWrappingId((int) $wrapping->getId())->save($this->getPropelConnection());
+        $this->getService(GiftWrappingProvider::class)->forgetCache();
+
+        $order = $this->checkout($fixtures);
+
+        self::assertSame([['19.0000', 'DE'], ['19.0000', 'DE']], $this->taxTraceOf($order), 'The wrapping line and the product line.');
     }
 
     public function testARateChangedAfterTheOrderLeavesItsTraceAsItWas(): void
