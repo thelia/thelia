@@ -158,7 +158,9 @@ INSERT INTO `config` (`id`, `name`, `value`, `secured`, `hidden`, `created_at`, 
 (147, 'sales_forecast_mode', 'simple', 0, 0, NOW(), NOW()),
 (148, 'overstock_coverage_days', '180', 0, 0, NOW(), NOW()),
 (149, 'replenishment_default_lead_time_days', '7', 0, 0, NOW(), NOW()),
-(150, 'price_list_tier_policy', 'lowest', 0, 0, NOW(), NOW())
+(150, 'price_list_tier_policy', 'lowest', 0, 0, NOW(), NOW()),
+(151, 'vat_regime', 'per_country_rules', 0, 0, NOW(), NOW()),
+(152, 'oss_threshold', '10000', 0, 0, NOW(), NOW())
 
 ;
 
@@ -2484,7 +2486,9 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (147, '{{ locale }}', {{ intl('How the replenishment forecasts the sales: simple (the average of the last days) or seasonal (the same period a year earlier, scaled by the trend), simple when invalid', locale) }}, NULL, NULL, NULL),
     (148, '{{ locale }}', {{ intl('Days of forecast sales a stock may cover before the overstock report lists it (180 when invalid)', locale) }}, NULL, NULL, NULL),
     (149, '{{ locale }}', {{ intl('Lead time in days counted for an article when neither its supplier link nor its supplier has one, 0 for a delivery the same day (7 when invalid)', locale) }}, NULL, NULL, NULL),
-    (150, '{{ locale }}', {{ intl('How a quantity tier of a price list meets the promotion and the discounts: lowest (the lowest price wins), tier (the tier is final) or compose (the tier applies on top of them)', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
+    (150, '{{ locale }}', {{ intl('How a quantity tier of a price list meets the promotion and the discounts: lowest (the lowest price wins), tier (the tier is final) or compose (the tier applies on top of them)', locale) }}, NULL, NULL, NULL),
+    (151, '{{ locale }}', {{ intl('VAT a consumer of another member state pays: per_country_rules (the tax rules of the delivery country), national (the VAT of the shop country) or one_stop_shop (the VAT of the consumer country), per_country_rules when invalid', locale) }}, NULL, NULL, NULL),
+    (152, '{{ locale }}', {{ intl('Yearly amount excluding VAT of the sales to consumers of other member states above which the one-stop shop is due (10000 when invalid)', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
 
 {% endfor %}
 ;

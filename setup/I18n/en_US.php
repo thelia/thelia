@@ -1810,4 +1810,6 @@ return [
     'Purchase order sent to a supplier' => 'Purchase order sent to a supplier',
     'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}' => 'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}',
     'Number of products the dashboard lists as running low on stock, from 0 to 100 (5 when invalid)' => 'Number of products the dashboard lists as running low on stock, from 0 to 100 (5 when invalid)',
+    'VAT a consumer of another member state pays: per_country_rules (the tax rules of the delivery country), national (the VAT of the shop country) or one_stop_shop (the VAT of the consumer country), per_country_rules when invalid' => 'VAT a consumer of another member state pays: per_country_rules (the tax rules of the delivery country), national (the VAT of the shop country) or one_stop_shop (the VAT of the consumer country), per_country_rules when invalid',
+    'Yearly amount excluding VAT of the sales to consumers of other member states above which the one-stop shop is due (10000 when invalid)' => 'Yearly amount excluding VAT of the sales to consumers of other member states above which the one-stop shop is due (10000 when invalid)',
 ];

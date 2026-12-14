@@ -523,4 +523,6 @@ return [
     'Purchase order sent to a supplier' => 'Inkooporder verstuurd naar een leverancier',
     'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}' => 'Inkooporder {{ supplier_order_ref }} van {{ config("store_name") }}',
     'Number of products the dashboard lists as running low on stock, from 0 to 100 (5 when invalid)' => 'Aantal producten dat het dashboard toont als bijna uitverkocht, van 0 tot 100 (5 bij een ongeldige waarde)',
+    'VAT a consumer of another member state pays: per_country_rules (the tax rules of the delivery country), national (the VAT of the shop country) or one_stop_shop (the VAT of the consumer country), per_country_rules when invalid' => 'Btw die een consument uit een andere lidstaat betaalt: per_country_rules (belastingregels van het leveringsland), national (btw van het land van de winkel) of one_stop_shop (btw van het land van de consument), per_country_rules indien ongeldig',
+    'Yearly amount excluding VAT of the sales to consumers of other member states above which the one-stop shop is due (10000 when invalid)' => 'Jaarbedrag exclusief btw van de verkopen aan consumenten in andere lidstaten waarboven het éénloketsysteem geldt (10000 indien ongeldig)',
 ];

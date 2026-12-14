@@ -2414,4 +2414,74 @@ WHERE `locale` IN ('en_US', 'es_ES') AND `datetime_format` = 'm-d-Y h:i:s';
 UPDATE `lang` SET `datetime_format` = 'd/m/Y H:i:s'
 WHERE `locale` = 'it_IT' AND `datetime_format` = 'd/m/y H:i:s';
 
+-- VAT regime (#335): per_country_rules keeps what Thelia has always done, so an upgrade changes no price
+
+INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`, `updated_at`) VALUES
+    ('vat_regime', 'per_country_rules', 0, 0, NOW(), NOW());
+
+SET @vat_regime_config_id := (SELECT `id` FROM `config` WHERE `name` = 'vat_regime');
+
+INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`) VALUES
+    (@vat_regime_config_id, 'cs_CZ', 'DPH, kterou platí spotřebitel z jiného členského státu: per_country_rules (daňová pravidla země doručení), national (DPH země obchodu) nebo one_stop_shop (DPH země spotřebitele), per_country_rules, pokud je neplatná', NULL, NULL, NULL),
+    (@vat_regime_config_id, 'de_DE', 'MwSt., die ein Verbraucher eines anderen Mitgliedstaats zahlt: per_country_rules (Steuerregeln des Lieferlandes), national (MwSt. des Shop-Landes) oder one_stop_shop (MwSt. des Verbraucherlandes), per_country_rules wenn ungültig', NULL, NULL, NULL),
+    (@vat_regime_config_id, 'en_US', 'VAT a consumer of another member state pays: per_country_rules (the tax rules of the delivery country), national (the VAT of the shop country) or one_stop_shop (the VAT of the consumer country), per_country_rules when invalid', NULL, NULL, NULL),
+    (@vat_regime_config_id, 'es_ES', 'IVA que paga un consumidor de otro Estado miembro: per_country_rules (reglas de impuestos del país de entrega), national (IVA del país de la tienda) o one_stop_shop (IVA del país del consumidor), per_country_rules si no es válido', NULL, NULL, NULL),
+    (@vat_regime_config_id, 'fr_FR', 'TVA que paie un consommateur d''un autre État membre : per_country_rules (règles de taxe du pays de livraison), national (TVA du pays de la boutique) ou one_stop_shop (TVA du pays du consommateur), per_country_rules si invalide', NULL, NULL, NULL),
+    (@vat_regime_config_id, 'it_IT', 'IVA pagata da un consumatore di un altro Stato membro: per_country_rules (regole fiscali del paese di consegna), national (IVA del paese del negozio) o one_stop_shop (IVA del paese del consumatore), per_country_rules se non valido', NULL, NULL, NULL),
+    (@vat_regime_config_id, 'nl_NL', 'Btw die een consument uit een andere lidstaat betaalt: per_country_rules (belastingregels van het leveringsland), national (btw van het land van de winkel) of one_stop_shop (btw van het land van de consument), per_country_rules indien ongeldig', NULL, NULL, NULL),
+    (@vat_regime_config_id, 'ru_RU', 'НДС, который платит потребитель из другого государства-члена: per_country_rules (налоговые правила страны доставки), national (НДС страны магазина) или one_stop_shop (НДС страны потребителя), per_country_rules, если значение недопустимо', NULL, NULL, NULL);
+
+INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`, `updated_at`) VALUES
+    ('oss_threshold', '10000', 0, 0, NOW(), NOW());
+
+SET @oss_threshold_config_id := (SELECT `id` FROM `config` WHERE `name` = 'oss_threshold');
+
+INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`) VALUES
+    (@oss_threshold_config_id, 'cs_CZ', 'Roční částka bez DPH prodejů spotřebitelům z jiných členských států, nad kterou se uplatní jednotné kontaktní místo (10000, pokud je neplatná)', NULL, NULL, NULL),
+    (@oss_threshold_config_id, 'de_DE', 'Jährlicher Nettobetrag der Verkäufe an Verbraucher anderer Mitgliedstaaten, ab dem der One-Stop-Shop gilt (10000, wenn ungültig)', NULL, NULL, NULL),
+    (@oss_threshold_config_id, 'en_US', 'Yearly amount excluding VAT of the sales to consumers of other member states above which the one-stop shop is due (10000 when invalid)', NULL, NULL, NULL),
+    (@oss_threshold_config_id, 'es_ES', 'Importe anual sin IVA de las ventas a consumidores de otros Estados miembros a partir del cual se aplica la ventanilla única (10000 si no es válido)', NULL, NULL, NULL),
+    (@oss_threshold_config_id, 'fr_FR', 'Montant annuel hors TVA des ventes aux consommateurs d''autres États membres au-delà duquel le guichet unique s''impose (10000 si invalide)', NULL, NULL, NULL),
+    (@oss_threshold_config_id, 'it_IT', 'Importo annuo al netto dell''IVA delle vendite a consumatori di altri Stati membri oltre il quale si applica lo sportello unico (10000 se non valido)', NULL, NULL, NULL),
+    (@oss_threshold_config_id, 'nl_NL', 'Jaarbedrag exclusief btw van de verkopen aan consumenten in andere lidstaten waarboven het éénloketsysteem geldt (10000 indien ongeldig)', NULL, NULL, NULL),
+    (@oss_threshold_config_id, 'ru_RU', 'Годовая сумма без НДС продаж потребителям других государств-членов, выше которой применяется единое окно (10000, если значение недопустимо)', NULL, NULL, NULL);
+
+-- VAT regime (#335): the rate and the country that taxed each line, frozen on the order
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_product_tax' AND `COLUMN_NAME` = 'tax_rate');
+SET @statement := IF(@add_column, 'ALTER TABLE `order_product_tax` ADD COLUMN `tax_rate` DECIMAL(10,4) COMMENT ''the percentage the tax applied, NULL for a tax of a fixed amount and for an order placed before it was kept'' AFTER `promo_amount`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_product_tax' AND `COLUMN_NAME` = 'tax_country');
+SET @statement := IF(@add_column, 'ALTER TABLE `order_product_tax` ADD COLUMN `tax_country` VARCHAR(2) COMMENT ''the ISO alpha-2 code of the country whose rules taxed it, NULL for an order placed before it was kept'' AFTER `tax_rate`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_postage_tax' AND `COLUMN_NAME` = 'tax_rate');
+SET @statement := IF(@add_column, 'ALTER TABLE `order_postage_tax` ADD COLUMN `tax_rate` DECIMAL(10,4) COMMENT ''the percentage the tax applied, NULL for a tax of a fixed amount and for an order placed before it was kept'' AFTER `amount`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_postage_tax' AND `COLUMN_NAME` = 'tax_country');
+SET @statement := IF(@add_column, 'ALTER TABLE `order_postage_tax` ADD COLUMN `tax_country` VARCHAR(2) COMMENT ''the ISO alpha-2 code of the country whose rules taxed it, NULL for an order placed before it was kept'' AFTER `tax_rate`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order' AND `COLUMN_NAME` = 'tax_country');
+SET @statement := IF(@add_column, 'ALTER TABLE `order` ADD COLUMN `tax_country` VARCHAR(2) COMMENT ''the ISO alpha-2 code of the country whose rules taxed the shipped goods and the postage, NULL for an order placed before it was kept'' AFTER `postage_tax_rule_title`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_version' AND `COLUMN_NAME` = 'tax_country');
+SET @statement := IF(@add_column, 'ALTER TABLE `order_version` ADD COLUMN `tax_country` VARCHAR(2) COMMENT ''the ISO alpha-2 code of the country whose rules taxed the shipped goods and the postage, NULL for an order placed before it was kept'' AFTER `postage_tax_rule_title`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
 SET FOREIGN_KEY_CHECKS = 1;
