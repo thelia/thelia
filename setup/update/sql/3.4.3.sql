@@ -33,4 +33,12 @@ DEALLOCATE PREPARE add_index_statement;
 
 UPDATE `admin` SET `password_renew_token` = NULL WHERE `password_renew_token` = '';
 
+-- ---------------------------------------------------------------------
+-- Version of the 3.4.3 patch release
+-- ---------------------------------------------------------------------
+
+UPDATE `config` SET `value`='3.4.3' WHERE `name`='thelia_version';
+UPDATE `config` SET `value`='3' WHERE `name`='thelia_release_version';
+UPDATE `config` SET `value`='' WHERE `name`='thelia_extra_version';
+
 SET FOREIGN_KEY_CHECKS = 1;
