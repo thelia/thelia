@@ -286,6 +286,40 @@ final class AdjustStockActionTest extends ActionIntegrationTestCase
         );
     }
 
+    /**
+     * Run by a caller that moves the stock of an order by itself, the action follows the rule of
+     * the order creation, edition and status change: a virtual product moves no stock, a physical
+     * one of the same order still does.
+     */
+    public function testAVirtualProductMovesNoStockWhenTheActionIsRunByItself(): void
+    {
+        ConfigQuery::write('check-available-stock', '1');
+        ConfigQuery::resetCache();
+
+        $download = $this->createProductSaleElements(0);
+        $download->getProduct()->setVirtual(1)->save();
+        $book = $this->createProductSaleElements(3);
+        $order = $this->factory->order(null, ['statusCode' => OrderStatus::CODE_PROCESSING]);
+        $this->addOrderProduct($order, $download, 1);
+        $this->addOrderProduct($order, $book, 1);
+        OrderProductQuery::create()
+            ->filterByOrderId($order->getId())
+            ->filterByProductSaleElementsId($download->getId())
+            ->update(['ProductRef' => $download->getProduct()->getRef(), 'Virtual' => 1]);
+        $order->clearOrderProducts();
+
+        $action = $this->getService(AdjustStockAction::class);
+        $action->execute(new OrderStatusActionContext($order, $this->orderStatus(OrderStatus::CODE_PROCESSING), $this->orderStatus(OrderStatus::CODE_SENT), [AdjustStockAction::FIELD_OPERATION => AdjustStockAction::OPERATION_DECREASE]));
+
+        self::assertSame(0.0, $this->stockOf($download), 'A virtual product at stock 0 is not refused and moves no stock.');
+        self::assertSame(2.0, $this->stockOf($book), 'A physical product of the same order leaves the stock.');
+
+        $action->execute(new OrderStatusActionContext($order, $this->orderStatus(OrderStatus::CODE_SENT), $this->orderStatus(OrderStatus::CODE_PROCESSING), [AdjustStockAction::FIELD_OPERATION => AdjustStockAction::OPERATION_INCREASE]));
+
+        self::assertSame(0.0, $this->stockOf($download), 'Nothing is given back for a virtual product.');
+        self::assertSame(3.0, $this->stockOf($book));
+    }
+
     private function reserveStock(): void
     {
         ConfigQuery::write('check-available-stock', '1');
