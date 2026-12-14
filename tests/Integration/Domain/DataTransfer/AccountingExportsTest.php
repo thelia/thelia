@@ -374,6 +374,7 @@ final class AccountingExportsTest extends ActionIntegrationTestCase
     {
         yield 'sales journal' => ['thelia.export.sales_journal'];
         yield 'tax summary' => ['thelia.export.tax_summary'];
+        yield 'VAT by country' => ['thelia.export.vat_by_country'];
     }
 
     #[DataProvider('accountingExports')]

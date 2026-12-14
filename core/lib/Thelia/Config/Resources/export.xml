@@ -193,6 +193,21 @@
             </export_descriptive>
         </export>
 
+        <export id="thelia.export.vat_by_country" class="Thelia\Domain\DataTransfer\Export\Type\OneStopShopExport" category_id="thelia.export.orders">
+            <export_descriptive locale="en_US">
+                <title>VAT by country</title>
+                <description>
+                    The invoices of the period less their credit notes, one row per country of taxation and per rate: domestic sales, sales taxed in another member state (the one-stop shop return), exempt sales to businesses, sales out of the European Union. The same amounts as the sales journal.
+                </description>
+            </export_descriptive>
+            <export_descriptive locale="fr_FR">
+                <title>TVA par pays</title>
+                <description>
+                    Les factures de la période moins leurs avoirs, une ligne par pays de taxation et par taux : ventes nationales, ventes taxées dans un autre État membre (déclaration du guichet unique OSS), ventes exonérées à des professionnels, ventes hors Union européenne. Les mêmes montants que le journal des ventes.
+                </description>
+            </export_descriptive>
+        </export>
+
         <export id="thelia.export.due_payments" class="Thelia\Domain\DataTransfer\Export\Type\DuePaymentsExport" category_id="thelia.export.orders">
             <export_descriptive locale="en_US">
                 <title>Due payments</title>

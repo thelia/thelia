@@ -1171,6 +1171,7 @@ return [
     'Total credit' => 'Total crédit',
     'Taxable amount' => 'Base taxable',
     'Tax collected' => 'TVA collectée',
+    '%count% piece of the period belongs to an order placed before the country of taxation was kept: its country is its delivery country.|%count% pieces of the period belong to orders placed before the country of taxation was kept: their country is their delivery country.' => '%count% pièce de la période appartient à une commande passée avant la conservation du pays de taxation : son pays est son pays de livraison.|%count% pièces de la période appartiennent à des commandes passées avant la conservation du pays de taxation : leur pays est leur pays de livraison.',
     'Average order value' => 'Panier moyen',
     'Carts created' => 'Paniers créés',
     'Orders created' => 'Commandes créées',
