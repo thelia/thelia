@@ -238,6 +238,7 @@ readonly class PostageTaxBreakdownCalculator
                 $taxRule->getDescription(),
                 $shares[$index],
                 MoneyRounding::toTheCent((float) $calculator->getTaxAmountFromUntaxedPrice($shares[$index])),
+                (string) round($group['rate'], 4),
             );
         }
 
