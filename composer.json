@@ -60,7 +60,7 @@
         "symfony/phpunit-bridge": "7.4.*",
         "symfony/css-selector": "7.4.*",
         "symfony/debug-bundle": "7.4.*",
-        "thelia/cms-module": "^2.6"
+        "thelia/cms-module": "^3.1"
     },
     "scripts": {
         "phpc": [
