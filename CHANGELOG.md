@@ -1,3 +1,18 @@
+# 3.4.3
+
+Patch release of the 3.4 line. It ships `setup/update/sql/3.4.3.sql`, which adds two indexes to the administration log, sets an empty administrator password renewal token to NULL and records the version. Each statement can be replayed.
+
+## Fixed
+
+- The page that sets a new administrator password only accepts a token of the form the core mails (32 lowercase hexadecimal characters), in the core `SessionController` and in the default-twig back office (1.4.1). `setup/update/sql/3.4.3.sql` sets an empty `admin`.`password_renew_token` to NULL, as on a fresh install.
+- The shared cache no longer shares a page that holds the CSRF token of a form kept in the session of the visitor (a token id outside `framework.csrf_protection.stateless_token_ids`). Shared, the page handed every visitor the token of the first one, and their form was refused. A shop that shows a form on a shared page lists its token id in `stateless_token_ids`, or the page stays personal.
+- `NotInFilter` ANDs its `NOT IN` with the criteria already set on the column instead of replacing them: a module that filtered a product list on `product.id` lost its own conditions as soon as the request carried `id[not_in]`.
+- An image is turned only when a rotation is asked. Every processed image was turned by a null angle, which the Imagick driver logged as a deprecation on each thumbnail.
+
+## Performance
+
+- `admin_log` gets the indexes `idx_admin_log_resource_resource_id` and `idx_admin_log_created_at`, and its purge runs in batches. The order page of the back office read the whole log to find the forced status changes of the order (10 s on a log of 234,000 rows).
+
 # 3.4.2
 
 Patch release of the 3.4 line. Installs without a lock file stopped on 10 December: the core accepted API Platform 4.3 only, and Composer now refuses every 4.3 release because of security advisories that API Platform fixes in 4.4 only ([#4448](https://github.com/thelia/thelia/issues/4448)). It ships `setup/update/sql/3.4.2.sql`, which records the version.
