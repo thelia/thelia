@@ -222,6 +222,8 @@ final readonly class OrderApprovalSubmitter
                         'description' => $tax->getDescription(),
                         'amount' => OrderApprovalAmount::normalize($tax->getAmount()),
                         'promo_amount' => OrderApprovalAmount::normalize($tax->getPromoAmount()),
+                        'tax_rate' => null === $tax->getTaxRate() ? null : (string) $tax->getTaxRate(),
+                        'tax_country' => $tax->getTaxCountry(),
                     ];
                 }
             }

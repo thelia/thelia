@@ -78,7 +78,7 @@ readonly class GiftWrappingLineFactory
      * price and with the taxes the approver saw, whatever the shop changed since. Null when
      * the cart names no wrapping the shop still offers.
      *
-     * @return array{code: string, title: string|null, description: string|null, price: string, tax_rule_title: string|null, tax_rule_description: string|null, taxes: list<array{title: string|null, description: string|null, amount: string}>}|null
+     * @return array{code: string, title: string|null, description: string|null, price: string, tax_rule_title: string|null, tax_rule_description: string|null, taxes: list<array{title: string|null, description: string|null, amount: string, tax_rate?: string|null, tax_country?: string|null}>}|null
      *
      * @throws PropelException
      */
@@ -107,6 +107,8 @@ readonly class GiftWrappingLineFactory
                 'title' => $tax->getTitle(),
                 'description' => $tax->getDescription(),
                 'amount' => (string) $tax->getAmount(),
+                'tax_rate' => null === $tax->getTaxRate() ? null : (string) $tax->getTaxRate(),
+                'tax_country' => $tax->getTaxCountry(),
             ], $taxes),
         ];
     }
@@ -114,7 +116,7 @@ readonly class GiftWrappingLineFactory
     /**
      * Writes the service line and its taxes from what {@see freeze()} answered.
      *
-     * @param array{code: string, title: string|null, description: string|null, price: string, tax_rule_title: string|null, tax_rule_description: string|null, taxes: list<array{title: string|null, description: string|null, amount: string}>} $frozen
+     * @param array{code: string, title: string|null, description: string|null, price: string, tax_rule_title: string|null, tax_rule_description: string|null, taxes: list<array{title: string|null, description: string|null, amount: string, tax_rate?: string|null, tax_country?: string|null}>} $frozen
      *
      * @throws PropelException
      */
@@ -152,6 +154,9 @@ readonly class GiftWrappingLineFactory
                 ->setDescription($tax['description'])
                 ->setAmount($tax['amount'])
                 ->setPromoAmount($tax['amount'])
+                // Absent from a wrapping frozen by an approval request made before they were kept.
+                ->setTaxRate($tax['tax_rate'] ?? null)
+                ->setTaxCountry($tax['tax_country'] ?? null)
                 ->save($connection);
         }
 

@@ -229,6 +229,23 @@ final class OrderApprovalSafetyTest extends OrderApprovalTestCase
         self::assertSame(['Frozen VAT' => '60.000000'], OrderProductTaxQuery::create()->filterByOrderProductId($line?->getId())->find()->toKeyValue('Title', 'Amount'));
     }
 
+    public function testTheOrderKeepsTheRateAndTheCountryTheApproverSaw(): void
+    {
+        [$buyer, $approver] = $this->buyerAndApprover();
+        $request = $this->submit($this->readyCart($buyer, '300'), $buyer);
+        $this->accept($request, $approver);
+        $cart = $this->resume($request, $buyer);
+
+        $item = OrderApprovalRequestItemQuery::create()->filterByOrderApprovalRequestId($request->getId())->findOne();
+        $item?->setTaxes(json_encode([['title' => 'Frozen VAT', 'description' => null, 'amount' => '57.000000', 'promo_amount' => '57.000000', 'tax_rate' => '19.0000', 'tax_country' => 'DE']]))->save($this->getPropelConnection());
+
+        $order = $this->place($cart, $buyer);
+
+        $line = OrderProductQuery::create()->filterByOrderId($order->getId())->findOne();
+        $tax = OrderProductTaxQuery::create()->filterByOrderProductId($line?->getId())->findOne();
+        self::assertSame(['19.0000', 'DE'], [(string) $tax?->getTaxRate(), $tax?->getTaxCountry()]);
+    }
+
     public function testTheOrderCarriesTheFrozenPostageAndWrappingWhateverTheCarrierAndTheShopQuoteAtTheResume(): void
     {
         [$buyer, $approver] = $this->buyerAndApprover();
