@@ -2235,6 +2235,23 @@ INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description
     (@overstock_coverage_days_config_id, 'nl_NL', 'Aantal dagen verwachte verkoop dat een voorraad mag dekken voordat het overvoorraadrapport hem vermeldt (180 indien ongeldig)', NULL, NULL, NULL),
     (@overstock_coverage_days_config_id, 'ru_RU', 'Число дней прогнозных продаж, которое может покрывать запас, прежде чем его укажет отчёт об избытке запасов (180, если значение недопустимо)', NULL, NULL, NULL);
 
+-- The lead time counted for an article when neither its supplier link nor its supplier has one:
+-- 7 days, on a fresh install as on an updated shop. 0 gives back the delivery the same day.
+INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`, `updated_at`) VALUES
+    ('replenishment_default_lead_time_days', '7', 0, 0, NOW(), NOW());
+
+SET @replenishment_default_lead_time_days_config_id := (SELECT `id` FROM `config` WHERE `name` = 'replenishment_default_lead_time_days');
+
+INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`) VALUES
+    (@replenishment_default_lead_time_days_config_id, 'cs_CZ', 'Dodací lhůta ve dnech počítaná pro položku, když ji nemá ani její vazba na dodavatele, ani dodavatel, 0 pro dodání ve stejný den (7, pokud je neplatná)', NULL, NULL, NULL),
+    (@replenishment_default_lead_time_days_config_id, 'de_DE', 'Lieferzeit in Tagen für einen Artikel, wenn weder seine Lieferantenzuordnung noch sein Lieferant eine hat, 0 für eine Lieferung am selben Tag (7, wenn ungültig)', NULL, NULL, NULL),
+    (@replenishment_default_lead_time_days_config_id, 'en_US', 'Lead time in days counted for an article when neither its supplier link nor its supplier has one, 0 for a delivery the same day (7 when invalid)', NULL, NULL, NULL),
+    (@replenishment_default_lead_time_days_config_id, 'es_ES', 'Plazo de entrega en días que se cuenta para un artículo cuando ni su vínculo con el proveedor ni su proveedor tienen uno, 0 para una entrega el mismo día (7 si no es válido)', NULL, NULL, NULL),
+    (@replenishment_default_lead_time_days_config_id, 'fr_FR', 'Délai en jours compté pour un article quand ni son rattachement fournisseur ni son fournisseur n''en ont, 0 pour une livraison le jour même (7 si invalide)', NULL, NULL, NULL),
+    (@replenishment_default_lead_time_days_config_id, 'it_IT', 'Tempo di consegna in giorni contato per un articolo quando né il suo collegamento al fornitore né il suo fornitore ne hanno uno, 0 per una consegna in giornata (7 se non valido)', NULL, NULL, NULL),
+    (@replenishment_default_lead_time_days_config_id, 'nl_NL', 'Levertijd in dagen voor een artikel wanneer noch de leverancierskoppeling noch de leverancier er een heeft, 0 voor levering op dezelfde dag (7 indien ongeldig)', NULL, NULL, NULL),
+    (@replenishment_default_lead_time_days_config_id, 'ru_RU', 'Срок поставки в днях для товара, если он не указан ни в привязке к поставщику, ни у поставщика; 0 означает поставку в тот же день (7, если значение недопустимо)', NULL, NULL, NULL);
+
 -- ---------------------------------------------------------------------
 -- Purchase price of a sale element
 --

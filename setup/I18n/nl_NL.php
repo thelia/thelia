@@ -519,6 +519,7 @@ return [
     'Days of sales a replenishment order covers after its delivery (30 when invalid)' => 'Dagen aan verkopen die een aanvullingsbestelling na levering dekt (30 indien ongeldig)',
     'How the replenishment forecasts the sales: simple (the average of the last days) or seasonal (the same period a year earlier, scaled by the trend), simple when invalid' => 'Methode van de verkoopprognose voor aanvulling: simple (gemiddelde van de laatste dagen) of seasonal (dezelfde periode vorig jaar, gecorrigeerd met de trend), simple indien ongeldig',
     'Days of forecast sales a stock may cover before the overstock report lists it (180 when invalid)' => 'Aantal dagen verwachte verkoop dat een voorraad mag dekken voordat het overvoorraadrapport hem vermeldt (180 indien ongeldig)',
+    'Lead time in days counted for an article when neither its supplier link nor its supplier has one, 0 for a delivery the same day (7 when invalid)' => 'Levertijd in dagen voor een artikel wanneer noch de leverancierskoppeling noch de leverancier er een heeft, 0 voor levering op dezelfde dag (7 indien ongeldig)',
     'Purchase order sent to a supplier' => 'Inkooporder verstuurd naar een leverancier',
     'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}' => 'Inkooporder {{ supplier_order_ref }} van {{ config("store_name") }}',
     'Number of products the dashboard lists as running low on stock, from 0 to 100 (5 when invalid)' => 'Aantal producten dat het dashboard toont als bijna uitverkocht, van 0 tot 100 (5 bij een ongeldige waarde)',

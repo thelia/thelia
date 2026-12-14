@@ -55,6 +55,22 @@ final readonly class SupplierCalendar
     }
 
     /**
+     * The dates of arrival of goods no supplier is known for: calendar days, no closure to skip.
+     *
+     * @template TKey of array-key
+     *
+     * @param array<TKey, LeadTime> $leadTimes
+     *
+     * @return array<TKey, \DateTimeImmutable> the arrival date of each lead time, under its key
+     */
+    public function arrivalDatesWithoutSupplier(\DateTimeImmutable $departure, array $leadTimes): array
+    {
+        $departureDay = self::day($departure);
+
+        return array_map(static fn (LeadTime $leadTime): \DateTimeImmutable => self::countDays($departureDay, $leadTime->days, []), $leadTimes);
+    }
+
+    /**
      * The closure in progress on the day, else the next one; overlapping closures come
      * back as one period.
      */

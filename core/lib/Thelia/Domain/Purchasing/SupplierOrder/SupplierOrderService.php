@@ -24,6 +24,7 @@ use Thelia\Domain\Purchasing\Event\SupplierOrderEvent;
 use Thelia\Domain\Purchasing\Event\SupplierOrderLinesChangedEvent;
 use Thelia\Domain\Purchasing\Event\SupplierOrderSentEvent;
 use Thelia\Domain\Purchasing\Event\SupplierOrderStateChangedEvent;
+use Thelia\Domain\Purchasing\Replenishment\ReplenishmentSettings;
 use Thelia\Domain\Purchasing\Supplier\LeadTime;
 use Thelia\Domain\Purchasing\Supplier\SupplierCalendar;
 use Thelia\Domain\Purchasing\SupplierOrder\Exception\SupplierOrderRefusedException;
@@ -54,6 +55,7 @@ final readonly class SupplierOrderService
         private SupplierCalendar $calendar,
         private RestockDateUpdater $restockDateUpdater,
         private EventDispatcherInterface $dispatcher,
+        private ReplenishmentSettings $settings = new ReplenishmentSettings(),
     ) {
     }
 
@@ -368,7 +370,8 @@ final readonly class SupplierOrderService
     /**
      * The order left the shop: by e-mail (SupplierOrderSender) or another way. Each line gets the
      * date it should arrive, its lead time counted from the sending, closures of the supplier
-     * skipped; the order expects the latest. Sending an order again after a change keeps the dates
+     * skipped (with no lead time on the link nor on the supplier, the default lead time of the
+     * shop); the order expects the latest. Sending an order again after a change keeps the dates
      * already given and clears the call to send it again.
      *
      * @param bool                                 $emailed whether it left by e-mail, from SupplierOrderSender
@@ -593,11 +596,13 @@ final readonly class SupplierOrderService
             }
 
             $leadTimes = [];
+            $defaultLeadTimeDays = $this->settings->defaultLeadTimeDays();
 
             foreach ($undated as $lineId => $line) {
                 $leadTimes[$lineId] = LeadTime::resolve(
                     ($links[(int) $line->getProductSaleElementsId()] ?? null)?->getLeadTimeDays(),
                     $supplier->getLeadTimeDays(),
+                    $defaultLeadTimeDays,
                 );
             }
 

@@ -16,7 +16,8 @@ namespace Thelia\Domain\Purchasing\Supplier;
 
 /**
  * The lead time retained for a supplier link: the own lead time of the link, else the
- * one of the supplier, else zero days marked unknown.
+ * one of the supplier, else the default lead time of the shop, marked unknown. A default of
+ * zero days is the delivery the same day.
  */
 final readonly class LeadTime
 {
@@ -26,14 +27,25 @@ final readonly class LeadTime
     ) {
     }
 
-    public static function resolve(?int $linkDays, ?int $supplierDays): self
+    /**
+     * @param int $defaultDays the days counted when neither the link nor the supplier has a lead time
+     */
+    public static function resolve(?int $linkDays, ?int $supplierDays, int $defaultDays = 0): self
     {
         $days = $linkDays ?? $supplierDays;
 
         if (null === $days) {
-            return new self(0, false);
+            return new self(max(0, $defaultDays), false);
         }
 
         return new self(max(0, $days), true);
+    }
+
+    /**
+     * Whether the days come from the default lead time of the shop: unknown, yet not zero.
+     */
+    public function isEstimated(): bool
+    {
+        return !$this->known && $this->days > 0;
     }
 }

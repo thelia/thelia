@@ -130,9 +130,13 @@ final class ReplenishmentLine
     #[Groups([self::GROUP_ADMIN_READ])]
     public float $salesPerDay = 0.0;
 
-    #[ApiProperty(description: 'The lead time retained, in days. Null: unknown, counted as zero.')]
+    #[ApiProperty(description: 'The lead time retained, in days: of the link, else of the supplier, else the default lead time of the shop (see leadTimeEstimated). Null: unknown with a default of zero days, counted as zero.')]
     #[Groups([self::GROUP_ADMIN_READ])]
     public ?int $leadTimeDays = null;
+
+    #[ApiProperty(description: 'Whether leadTimeDays is the default lead time of the shop, neither the link nor the supplier having one.')]
+    #[Groups([self::GROUP_ADMIN_READ])]
+    public bool $leadTimeEstimated = false;
 
     #[ApiProperty(description: 'The day an order placed today arrives, the closures of the supplier skipped (Y-m-d).')]
     #[Groups([self::GROUP_ADMIN_READ])]

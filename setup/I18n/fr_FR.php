@@ -1676,6 +1676,7 @@ return [
     'Days of sales a replenishment order covers after its delivery (30 when invalid)' => 'Jours de ventes qu\'une commande de réapprovisionnement couvre après sa livraison (30 si invalide)',
     'How the replenishment forecasts the sales: simple (the average of the last days) or seasonal (the same period a year earlier, scaled by the trend), simple when invalid' => 'Méthode de prévision des ventes du réapprovisionnement : simple (moyenne des derniers jours) ou seasonal (même période l\'an dernier, corrigée de l\'évolution), simple si invalide',
     'Days of forecast sales a stock may cover before the overstock report lists it (180 when invalid)' => 'Nombre de jours de ventes prévues qu\'un stock peut couvrir avant d\'être listé par le rapport de surstock (180 si invalide)',
+    'Lead time in days counted for an article when neither its supplier link nor its supplier has one, 0 for a delivery the same day (7 when invalid)' => 'Délai en jours compté pour un article quand ni son rattachement fournisseur ni son fournisseur n\'en ont, 0 pour une livraison le jour même (7 si invalide)',
     'Purchase order sent to a supplier' => 'Bon de commande envoyé à un fournisseur',
     'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}' => 'Bon de commande {{ supplier_order_ref }} de {{ config("store_name") }}',
     'Number of products the dashboard lists as running low on stock, from 0 to 100 (5 when invalid)' => 'Nombre de produits que le tableau de bord liste comme en stock bas, de 0 à 100 (5 si invalide)',

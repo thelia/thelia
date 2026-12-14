@@ -22,7 +22,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * the count of the dashboard, one line read through the API. Computing it reads the whole
  * catalogue, which takes about a second on a large one.
  *
- * A plan is kept for the day, the two durations and the forecast mode it was computed with; creating a draft, a
+ * A plan is kept for the day, the two durations, the forecast mode and the default lead time it was computed with; creating a draft, a
  * reception and a change of the supplier links forget it (ReplenishmentPlanCacheInvalidator), and
  * the screen stores the plan it computes. Anything else (a sale, a stock moved by hand) shows
  * within LIFETIME seconds.
@@ -41,7 +41,7 @@ final readonly class ReplenishmentPlanCache
     ) {
     }
 
-    /** The plan kept, or computed now when none is kept for this day and these durations. */
+    /** The plan kept, or computed now when none is kept for this day and these settings. */
     public function plan(\DateTimeImmutable $today): ReplenishmentPlan
     {
         $today = $today->setTime(0, 0);
@@ -51,7 +51,8 @@ final readonly class ReplenishmentPlanCache
             && $kept->today == $today
             && $kept->forecastDays === $this->settings->forecastDays()
             && $kept->coverageDays === $this->settings->coverageDays()
-            && $kept->forecastMode === $this->settings->forecastMode()) {
+            && $kept->forecastMode === $this->settings->forecastMode()
+            && $kept->defaultLeadTimeDays === $this->settings->defaultLeadTimeDays()) {
             return $kept;
         }
 
