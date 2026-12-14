@@ -139,6 +139,27 @@ class SessionController extends BaseAdminController
         return $this->render('lost-password', ['create_request_success' => true]);
     }
 
+    /**
+     * The administrator a password renewal token was mailed to, or null.
+     *
+     * A token is what TokenProvider::getToken() writes, 32 lowercase hexadecimal
+     * characters: anything else names nobody, without a query.
+     */
+    private function findAdministratorByPasswordRenewToken($token): ?Admin
+    {
+        if (!\is_string($token) || 1 !== preg_match('/^[0-9a-f]{32}$/D', $token)) {
+            return null;
+        }
+
+        $admin = AdminQuery::create()->findOneByPasswordRenewToken($token);
+
+        if (null === $admin || !hash_equals((string) $admin->getPasswordRenewToken(), $token)) {
+            return null;
+        }
+
+        return $admin;
+    }
+
     public function displayCreateFormAction($token)
     {
         if ((null !== $response = $this->checkPasswordRecoveryEnabled()) || (null !== $response = $this->checkAdminLoggedIn())) {
@@ -146,7 +167,7 @@ class SessionController extends BaseAdminController
         }
 
         // Check the token
-        if (null == $admin = AdminQuery::create()->findOneByPasswordRenewToken($token)) {
+        if (null === $this->findAdministratorByPasswordRenewToken($token)) {
             return $this->render(
                 'lost-password',
                 ['token_error' => true]
@@ -173,7 +194,7 @@ class SessionController extends BaseAdminController
 
             $token = $this->getSession()->get(self::ADMIN_TOKEN_SESSION_VAR_NAME);
 
-            if (empty($token) || null === $admin = AdminQuery::create()->findOneByPasswordRenewToken($token)) {
+            if (null === $admin = $this->findAdministratorByPasswordRenewToken($token)) {
                 throw new \Exception($this->getTranslator()->trans('An invalid token was provided, your password cannot be changed'));
             }
 
