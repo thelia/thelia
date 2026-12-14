@@ -20,6 +20,7 @@ use Thelia\Domain\Purchasing\Enum\SupplierOrderState;
 use Thelia\Domain\Purchasing\Event\SupplierOrderCreatedEvent;
 use Thelia\Domain\Purchasing\Event\SupplierOrderSentEvent;
 use Thelia\Domain\Purchasing\Event\SupplierOrderStateChangedEvent;
+use Thelia\Domain\Purchasing\Replenishment\ReplenishmentSettings;
 use Thelia\Domain\Purchasing\SupplierOrder\Exception\SupplierOrderRefusedException;
 use Thelia\Domain\Purchasing\SupplierOrder\ExpectedQuantityReader;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierAcknowledgement;
@@ -190,6 +191,37 @@ final class SupplierOrderServiceTest extends IntegrationTestCase
         self::assertSame('2026-12-15', $this->freshLine($slowLine)->getExpectedOn()?->format('Y-m-d'), 'the lead time of the supplier');
         self::assertSame('2026-12-15', $this->freshOrder($order)->getExpectedOn()?->format('Y-m-d'));
         self::assertSame([['draft', 'sent']], $changes());
+    }
+
+    public function testSendingDatesALineWithNoLeadTimeAnywhereFromTheDefaultOfTheShop(): void
+    {
+        [$saleElements] = $this->saleElements($this->factory);
+        $supplier = $this->supplier();
+        $this->link($supplier, $saleElements);
+        $this->closure($supplier, '2026-12-05', '2026-12-08');
+        ConfigQuery::write(ReplenishmentSettings::DEFAULT_LEAD_TIME_DAYS, '7');
+        $order = $this->service->createDraft($supplier->getId());
+        $line = $this->service->addLine($order->getId(), $saleElements->getId(), 1.0, 'en_US');
+
+        $this->service->markSent($order->getId(), new \DateTimeImmutable('2026-12-01 15:30:00'));
+
+        // 7 days from the 1st, the 4 days of closure skipped.
+        self::assertSame('2026-12-12', $this->freshLine($line)->getExpectedOn()?->format('Y-m-d'));
+        self::assertSame('2026-12-12', $this->freshOrder($order)->getExpectedOn()?->format('Y-m-d'));
+    }
+
+    public function testSendingWithADefaultLeadTimeOfZeroDatesALineWithNoLeadTimeTheDayItIsSent(): void
+    {
+        [$saleElements] = $this->saleElements($this->factory);
+        $supplier = $this->supplier();
+        $this->link($supplier, $saleElements);
+        ConfigQuery::write(ReplenishmentSettings::DEFAULT_LEAD_TIME_DAYS, '0');
+        $order = $this->service->createDraft($supplier->getId());
+        $line = $this->service->addLine($order->getId(), $saleElements->getId(), 1.0, 'en_US');
+
+        $this->service->markSent($order->getId(), new \DateTimeImmutable('2026-12-01 15:30:00'));
+
+        self::assertSame('2026-12-01', $this->freshLine($line)->getExpectedOn()?->format('Y-m-d'), 'as before');
     }
 
     public function testAnEmptyOrderIsNotSent(): void

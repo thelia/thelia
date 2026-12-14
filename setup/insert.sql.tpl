@@ -156,7 +156,8 @@ INSERT INTO `config` (`id`, `name`, `value`, `secured`, `hidden`, `created_at`, 
 (145, 'replenishment_forecast_days', '90', 0, 0, NOW(), NOW()),
 (146, 'replenishment_coverage_days', '30', 0, 0, NOW(), NOW()),
 (147, 'sales_forecast_mode', 'simple', 0, 0, NOW(), NOW()),
-(148, 'overstock_coverage_days', '180', 0, 0, NOW(), NOW())
+(148, 'overstock_coverage_days', '180', 0, 0, NOW(), NOW()),
+(149, 'replenishment_default_lead_time_days', '7', 0, 0, NOW(), NOW())
 
 ;
 
@@ -2480,7 +2481,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (145, '{{ locale }}', {{ intl('Days of past sales the replenishment forecast averages (90 when invalid)', locale) }}, NULL, NULL, NULL),
     (146, '{{ locale }}', {{ intl('Days of sales a replenishment order covers after its delivery (30 when invalid)', locale) }}, NULL, NULL, NULL),
     (147, '{{ locale }}', {{ intl('How the replenishment forecasts the sales: simple (the average of the last days) or seasonal (the same period a year earlier, scaled by the trend), simple when invalid', locale) }}, NULL, NULL, NULL),
-    (148, '{{ locale }}', {{ intl('Days of forecast sales a stock may cover before the overstock report lists it (180 when invalid)', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
+    (148, '{{ locale }}', {{ intl('Days of forecast sales a stock may cover before the overstock report lists it (180 when invalid)', locale) }}, NULL, NULL, NULL),
+    (149, '{{ locale }}', {{ intl('Lead time in days counted for an article when neither its supplier link nor its supplier has one, 0 for a delivery the same day (7 when invalid)', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
 
 {% endfor %}
 ;

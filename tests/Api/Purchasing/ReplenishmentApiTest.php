@@ -52,12 +52,15 @@ final class ReplenishmentApiTest extends ApiTestCase
         self::assertSame([$first->getId()], array_column($lines, 'id'));
         self::assertSame(6.0, (float) $lines[0]['proposedQuantity'], '3 to go above the threshold, by the pack of 6');
         self::assertSame(3, $lines[0]['leadTimeDays']);
+        self::assertFalse($lines[0]['leadTimeEstimated']);
         self::assertSame('4.500000', $lines[0]['unitPrice']);
         self::assertSame($firstSupplier->getId(), $lines[0]['supplierId']);
 
         $single = $this->jsonRequest('GET', '/api/admin/replenishment_lines/'.$second->getId(), token: $token, format: 'json');
         self::assertSame(200, $single->getStatusCode(), (string) $single->getContent());
-        self::assertNull(json_decode((string) $single->getContent(), true, flags: \JSON_THROW_ON_ERROR)['leadTimeDays'] ?? null, 'unknown lead time');
+        $estimated = json_decode((string) $single->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertSame(7, $estimated['leadTimeDays'] ?? null, 'no lead time on the link nor on the supplier: the default of the shop');
+        self::assertTrue($estimated['leadTimeEstimated'] ?? null);
 
         $created = $this->jsonRequest('POST', '/api/admin/replenishment_lines/create-orders', ['orders' => [
             ['supplierId' => $firstSupplier->getId(), 'lines' => [['productSaleElementsId' => $first->getId(), 'quantity' => 6]]],

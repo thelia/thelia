@@ -494,6 +494,7 @@ return [
     'Days of sales a replenishment order covers after its delivery (30 when invalid)' => 'Giorni di vendite che un ordine di riassortimento copre dopo la consegna (30 se non valido)',
     'How the replenishment forecasts the sales: simple (the average of the last days) or seasonal (the same period a year earlier, scaled by the trend), simple when invalid' => 'Metodo di previsione delle vendite del riassortimento: simple (media degli ultimi giorni) o seasonal (stesso periodo dell\'anno precedente, corretto dalla tendenza), simple se non valido',
     'Days of forecast sales a stock may cover before the overstock report lists it (180 when invalid)' => 'Giorni di vendite previste che una scorta può coprire prima di essere elencata dal rapporto sulle eccedenze (180 se non valido)',
+    'Lead time in days counted for an article when neither its supplier link nor its supplier has one, 0 for a delivery the same day (7 when invalid)' => 'Tempo di consegna in giorni contato per un articolo quando né il suo collegamento al fornitore né il suo fornitore ne hanno uno, 0 per una consegna in giornata (7 se non valido)',
     'Purchase order sent to a supplier' => 'Ordine d\'acquisto inviato a un fornitore',
     'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}' => 'Ordine d\'acquisto {{ supplier_order_ref }} da {{ config("store_name") }}',
 ];

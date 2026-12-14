@@ -26,7 +26,7 @@ final readonly class ReplenishmentItem
     /**
      * @param float              $stock            the general stock, below zero when sold ahead
      * @param ExpectedQuantity   $expected         what open supplier orders still bring, drafts included
-     * @param LeadTime           $leadTime         the lead time retained: of the link, else of the supplier, else unknown
+     * @param LeadTime           $leadTime         the lead time retained: of the link, else of the supplier, else the default of the shop, marked unknown
      * @param \DateTimeImmutable $arrivalOn        the day an order placed today arrives, closures of the supplier skipped
      * @param float              $need             the sales forecast until the arrival, then over the coverage
      * @param float              $proposedQuantity what to order: at least the minimum, a multiple of the pack; zero when drafts already hold it
