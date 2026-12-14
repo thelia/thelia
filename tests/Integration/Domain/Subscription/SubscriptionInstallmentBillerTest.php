@@ -421,7 +421,7 @@ final class SubscriptionInstallmentBillerTest extends ActionIntegrationTestCase
     /**
      * A membership leaves the stock once, with the order it is taken with; the installments
      * that follow do not take from it, even with a module that leaves the stock to the
-     * payment (the core then takes it when the order turns paid, virtual or not).
+     * payment.
      */
     public function testTheInstallmentsOfAVirtualProductLeaveTheStockAlone(): void
     {

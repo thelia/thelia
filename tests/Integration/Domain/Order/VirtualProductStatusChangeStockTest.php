@@ -30,7 +30,7 @@ use Thelia\Tests\Support\Order\MovesOrders;
 
 /**
  * A virtual product moves no stock when its order changes status, as when the order is placed
- * or edited: a downloadable product with no stock can be paid. A module that answers
+ * or edited: a downloadable product with no stock can be paid, alone or as a component of a pack. A module that answers
  * VIRTUAL_PRODUCT_ORDER_HANDLE with setUseStock(true) keeps its stock moving.
  */
 final class VirtualProductStatusChangeStockTest extends ActionIntegrationTestCase
@@ -76,6 +76,24 @@ final class VirtualProductStatusChangeStockTest extends ActionIntegrationTestCas
 
         self::assertSame($this->orderStatus(OrderStatus::CODE_PAID)->getId(), OrderQuery::create()->findPk($order->getId())?->getStatusId());
         self::assertSame(0.0, (float) ProductSaleElementsQuery::create()->findPk($download->getId())?->getQuantity());
+    }
+
+    public function testAVirtualComponentOfAPackMovesNoStockWhileThePhysicalOneDoes(): void
+    {
+        $download = $this->createProductSaleElements(0.0, virtual: true);
+        $book = $this->createProductSaleElements(5.0, virtual: false);
+        $pack = $this->createProductSaleElements(0.0, virtual: false);
+        $order = $this->orderOf($pack, virtual: false);
+        $packLine = $order->getOrderProducts()->getFirst();
+        $packLine->setLineType(OrderProduct::LINE_TYPE_BUNDLE)->save($this->getPropelConnection());
+        $this->addComponent($order, $packLine, $download, virtual: true);
+        $this->addComponent($order, $packLine, $book, virtual: false);
+
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+
+        self::assertSame($this->orderStatus(OrderStatus::CODE_PAID)->getId(), OrderQuery::create()->findPk($order->getId())?->getStatusId());
+        self::assertSame(0.0, (float) ProductSaleElementsQuery::create()->findPk($download->getId())?->getQuantity(), 'A virtual component moves no stock.');
+        self::assertSame(3.0, (float) ProductSaleElementsQuery::create()->findPk($book->getId())?->getQuantity(), 'A physical component of the same pack still leaves the stock.');
     }
 
     public function testAVirtualProductAModuleKeepsInStockIsStillRefusedWhenShort(): void
@@ -142,6 +160,27 @@ final class VirtualProductStatusChangeStockTest extends ActionIntegrationTestCas
         $order->clearOrderProducts();
 
         return $order;
+    }
+
+    private function addComponent(Order $order, OrderProduct $packLine, ProductSaleElements $productSaleElements, bool $virtual): void
+    {
+        (new OrderProduct())
+            ->setOrderId($order->getId())
+            ->setProductRef((string) $productSaleElements->getProduct()->getRef())
+            ->setProductSaleElementsRef((string) $productSaleElements->getRef())
+            ->setProductSaleElementsId($productSaleElements->getId())
+            ->setTitle('A component of the pack')
+            ->setQuantity(self::ORDERED)
+            ->setPrice('0.000000')
+            ->setPromoPrice('0.000000')
+            ->setWasNew(0)
+            ->setWasInPromo(0)
+            ->setVirtual($virtual ? 1 : 0)
+            ->setLineType(OrderProduct::LINE_TYPE_BUNDLE_COMPONENT)
+            ->setParent($packLine->getId())
+            ->save($this->getPropelConnection());
+
+        $order->clearOrderProducts();
     }
 
     private function createProductSaleElements(float $quantity, bool $virtual): ProductSaleElements

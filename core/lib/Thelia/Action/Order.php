@@ -783,13 +783,14 @@ class Order extends BaseAction implements EventSubscriberInterface
 
     /**
      * A virtual product moves no stock unless a module asks for it (VIRTUAL_PRODUCT_ORDER_HANDLE),
-     * as when the order is placed (OrderFacade) and when it is edited (OrderEditor::moveStock()).
+     * as when the order is placed (OrderFacade) and when it is edited (OrderEditor::moveStock()):
+     * the same rule, read on the product, a pack component included.
      *
      * @throws PropelException
      */
     private function lineUsesStock(ModelOrder $order, OrderProduct $orderProduct, EventDispatcherInterface $dispatcher): bool
     {
-        if (1 !== (int) $orderProduct->getVirtual() || null === $this->virtualProductHandler) {
+        if (null === $this->virtualProductHandler) {
             return true;
         }
 

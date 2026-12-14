@@ -29,11 +29,12 @@ use Thelia\Model\SubscriptionOrderQuery;
  * the installment orders of a virtual sale element:
  *  - when the order is placed, a virtual line takes from the stock only when a listener of
  *    VIRTUAL_PRODUCT_ORDER_HANDLE says so: an installment being placed is told not to;
- *  - when its status changes, the core moves the stock of every line, virtual or not
- *    (Action\Order::getStockUpdateOnOrderStatusChange()): for an installment order, the
- *    answer is turned into "do nothing", whether it would take (paid, with a module that
- *    leaves the stock to the payment) or give back (cancelled, refunded) what the order
- *    never took.
+ *  - when its status changes, the core moves the stock of a virtual line only when a listener
+ *    of VIRTUAL_PRODUCT_ORDER_HANDLE says so, as when the order is placed
+ *    (Action\Order::updateQuantity()); for an installment order, the operation is turned into
+ *    "do nothing" all the same, so that a listener that keeps the stock of the product moving
+ *    neither takes (paid, with a module that leaves the stock to the payment) nor gives back
+ *    (cancelled, refunded) what the order never took, and the history names no stock action.
  * The order a subscription is taken with is not an installment order here (it is the
  * initial order of the subscription), and a physical product moves its stock with every
  * order, as any order does.
