@@ -49,6 +49,7 @@ use Thelia\Domain\Order\Service\PackPreorder;
 use Thelia\Domain\Order\Service\PaymentStockLock;
 use Thelia\Domain\Order\Service\StockDecrementer;
 use Thelia\Domain\Order\Service\StockMovement;
+use Thelia\Domain\Order\Service\VirtualProductHandler;
 use Thelia\Domain\Shared\Database\LockConflictDetector;
 use Thelia\Exception\TheliaProcessException;
 use Thelia\Log\Tlog;
@@ -67,6 +68,7 @@ use Thelia\Model\Order as OrderModel;
 use Thelia\Model\OrderProduct;
 use Thelia\Model\OrderQuery;
 use Thelia\Model\OrderStatusQuery;
+use Thelia\Model\ProductQuery;
 use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Tools\URL;
 
@@ -98,6 +100,7 @@ class Order extends BaseAction implements EventSubscriberInterface
         protected ?StockReservationService $stockReservation = null,
         protected ?StockLevelAnnouncer $stockLevelAnnouncer = null,
         protected ?PaymentStockLock $paymentStockLock = null,
+        protected ?VirtualProductHandler $virtualProductHandler = null,
     ) {
     }
 
@@ -671,6 +674,10 @@ class Order extends BaseAction implements EventSubscriberInterface
                 continue;
             }
 
+            if (!$this->lineUsesStock($order, $orderProduct, $dispatcher)) {
+                continue;
+            }
+
             $productSaleElementsId = $orderProduct->getProductSaleElementsId();
             $reserved = $reservedByOtherCarts[(int) $productSaleElementsId] ?? 0.0;
 
@@ -772,6 +779,24 @@ class Order extends BaseAction implements EventSubscriberInterface
             $preorder,
             $preorder ? $productSaleElements->getRestockDate('Y-m-d') : null,
         );
+    }
+
+    /**
+     * A virtual product moves no stock unless a module asks for it (VIRTUAL_PRODUCT_ORDER_HANDLE),
+     * as when the order is placed (OrderFacade) and when it is edited (OrderEditor::moveStock()).
+     *
+     * @throws PropelException
+     */
+    private function lineUsesStock(ModelOrder $order, OrderProduct $orderProduct, EventDispatcherInterface $dispatcher): bool
+    {
+        if (1 !== (int) $orderProduct->getVirtual() || null === $this->virtualProductHandler) {
+            return true;
+        }
+
+        $product = ProductQuery::create()->findOneByRef($orderProduct->getProductRef());
+
+        return null === $product
+            || $this->virtualProductHandler->resolve($dispatcher, $order, $product, (int) $orderProduct->getProductSaleElementsId())->useStock;
     }
 
     /**
