@@ -71,6 +71,7 @@ use Thelia\Domain\Shared\Database\LockConflictDetector;
 use Thelia\Domain\Shipping\DeliveryDate\Service\DeliverySlotBooker;
 use Thelia\Domain\Shipping\Service\PostageTaxBreakdownCalculator;
 use Thelia\Domain\Taxation\Service\ExemptedVatCalculator;
+use Thelia\Domain\Taxation\Service\TaxationCountryResolver;
 use Thelia\Exception\TheliaProcessException;
 use Thelia\Model\Cart as CartModel;
 use Thelia\Model\ConfigQuery;
@@ -276,6 +277,15 @@ readonly class OrderFacade
                 $connection
             );
 
+            // The country whose rules tax the shipped goods and the postage is kept on the
+            // order, and a line that is not shipped is taxed where the order is invoiced:
+            // a declaration made months later reads them instead of today's rules.
+            $taxationCountryResolver = TaxationCountryResolver::fromShopConfiguration();
+            $placedOrder->setTaxCountry($taxationCountryResolver->placeFor($taxCountry)->country->getIsoalpha2());
+            $invoiceCountry = $taxationCountryResolver->regime()->followsTheUnionRules()
+                ? OrderAddressQuery::create()->findPk($placedOrder->getInvoiceOrderAddressId())?->getCountry()
+                : null;
+
             $quotedPostageTax = (float) $placedOrder->getPostageTax();
 
             if ($vatExempted) {
@@ -398,9 +408,13 @@ readonly class OrderFacade
                 // lines worth zero: the totals are read back from those rows, so their
                 // absence is what keeps the amounts as invoiced once the buyer's number
                 // is revoked or the shop turns the setting off.
+                $lineTaxCountry = null === $invoiceCountry
+                    ? $taxCountry
+                    : $taxationCountryResolver->placeForLine(1 !== (int) $product->getVirtual(), $taxCountry, null, $invoiceCountry, null)->country;
+
                 $taxDetails = $vatExempted ? [] : $approved?->taxesOf($cartItem) ?? $this->taxProvider->computeTaxesForCartItem(
                     $product,
-                    $taxCountry,
+                    $lineTaxCountry,
                     (float) $cartItem->getPrice(),
                     (float) $cartItem->getPromoPrice(),
                     $lang->getLocale()
@@ -882,6 +896,8 @@ readonly class OrderFacade
                 ->setDescription($line->description)
                 ->setUntaxedAmount((string) $line->untaxedAmount)
                 ->setAmount((string) $line->amount)
+                ->setTaxRate($line->rate)
+                ->setTaxCountry($placedOrder->getTaxCountry())
                 ->save($connection);
         }
     }

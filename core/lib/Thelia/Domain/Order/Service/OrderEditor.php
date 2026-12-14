@@ -31,6 +31,7 @@ use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Shipping\DTO\PostageTaxLine;
 use Thelia\Domain\Shipping\Service\PostageTaxBreakdownCalculator;
 use Thelia\Domain\Taxation\Service\ExemptedVatCalculator;
+use Thelia\Domain\Taxation\Service\TaxationCountryResolver;
 use Thelia\Domain\Taxation\TaxEngine\Calculator;
 use Thelia\Exception\TheliaProcessException;
 use Thelia\Log\Tlog;
@@ -461,6 +462,8 @@ final readonly class OrderEditor
                 ->setDescription($line->description)
                 ->setUntaxedAmount((string) $line->untaxedAmount)
                 ->setAmount((string) $line->amount)
+                ->setTaxRate($line->rate)
+                ->setTaxCountry($order->getTaxCountry())
                 ->save($connection);
         }
 
@@ -578,10 +581,28 @@ final readonly class OrderEditor
             return;
         }
 
-        foreach ($this->taxProvider->computeTaxesForCartItem($product, $country, (float) $line->getPrice(), (float) $line->getPromoPrice(), $locale) ?? [] as $tax) {
+        foreach ($this->taxProvider->computeTaxesForCartItem($product, $this->lineTaxCountry($line, $product, $country), (float) $line->getPrice(), (float) $line->getPromoPrice(), $locale) ?? [] as $tax) {
             $tax->setOrderProductId($line->getId());
             $tax->save($connection);
         }
+    }
+
+    /**
+     * The country an edited line is taxed in, as it would have been when the order was
+     * placed: a line that is not shipped is taxed where the order is invoiced under the
+     * rules of the Union.
+     */
+    private function lineTaxCountry(OrderProduct $line, Product $product, Country $deliveryCountry): Country
+    {
+        $resolver = TaxationCountryResolver::fromShopConfiguration();
+
+        if (!$resolver->regime()->followsTheUnionRules() || 1 !== (int) $product->getVirtual()) {
+            return $deliveryCountry;
+        }
+
+        $invoiceCountry = OrderAddressQuery::create()->findPk($line->getOrder()->getInvoiceOrderAddressId())?->getCountry();
+
+        return $resolver->placeForLine(false, $deliveryCountry, null, $invoiceCountry, null)->country;
     }
 
     private function holdsStock(Order $order): bool

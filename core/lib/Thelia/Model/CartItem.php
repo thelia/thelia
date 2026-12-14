@@ -27,6 +27,8 @@ use Thelia\Domain\Catalog\Bundle\BundleComposition;
 use Thelia\Domain\Catalog\Bundle\Exception\InvalidBundleCompositionException;
 use Thelia\Domain\Catalog\Stock\SellableStock;
 use Thelia\Domain\Pricing\MoneyRounding;
+use Thelia\Domain\Taxation\Service\TaxationCountryResolver;
+use Thelia\Domain\Taxation\Service\TaxationPlace;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorInterface;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorResolverTrait;
 use Thelia\Model\Base\CartItem as BaseCartItem;
@@ -313,7 +315,9 @@ class CartItem extends BaseCartItem
      */
     public function getTaxedPrice(Country $country, ?State $state = null, ?TaxCalculatorInterface $cartTaxCalculator = null): float
     {
-        return $this->createLineCartTaxCalculator($cartTaxCalculator)->load($this->getProduct(), $country, $state)->getTaxedPrice((float) $this->getPrice());
+        $place = $this->taxationPlace($country, $state);
+
+        return $this->createLineCartTaxCalculator($cartTaxCalculator)->load($this->getProduct(), $place->country, $place->state)->getTaxedPrice((float) $this->getPrice());
     }
 
     /**
@@ -321,7 +325,37 @@ class CartItem extends BaseCartItem
      */
     public function getTaxedPromoPrice(Country $country, ?State $state = null, ?TaxCalculatorInterface $cartTaxCalculator = null): float
     {
-        return $this->createLineCartTaxCalculator($cartTaxCalculator)->load($this->getProduct(), $country, $state)->getTaxedPrice((float) $this->getPromoPrice());
+        $place = $this->taxationPlace($country, $state);
+
+        return $this->createLineCartTaxCalculator($cartTaxCalculator)->load($this->getProduct(), $place->country, $place->state)->getTaxedPrice((float) $this->getPromoPrice());
+    }
+
+    /**
+     * Where this line is taxed when the cart is delivered to the given country.
+     *
+     * Under the rules of the Union, a line that is not shipped (a download, a
+     * service) is taxed where the cart is invoiced. The invoice address is read
+     * only for such a line and such a regime, so pricing a cart costs no query
+     * more than it did.
+     *
+     * @throws PropelException
+     */
+    private function taxationPlace(Country $deliveryCountry, ?State $deliveryState): TaxationPlace
+    {
+        $resolver = TaxationCountryResolver::fromShopConfiguration();
+
+        if (!$resolver->regime()->followsTheUnionRules() || !$this->isVirtual()) {
+            return new TaxationPlace($deliveryCountry, $deliveryState);
+        }
+
+        $invoiceAddress = $this->getCart()?->getCartAddressRelatedByAddressInvoiceId();
+
+        return $resolver->placeForLine(false, $deliveryCountry, $deliveryState, $invoiceAddress?->getCountry(), $invoiceAddress?->getState());
+    }
+
+    private function isVirtual(): bool
+    {
+        return 1 === (int) $this->getProduct()?->getVirtual();
     }
 
     /**

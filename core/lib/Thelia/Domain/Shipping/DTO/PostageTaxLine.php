@@ -27,11 +27,13 @@ final readonly class PostageTaxLine
         public ?string $description,
         public float $untaxedAmount,
         public float $amount,
+        /** The percentage the rule applies, all its taxes summed; NULL when it is not known. */
+        public ?string $rate = null,
     ) {
     }
 
     public function withAmounts(float $untaxedAmount, float $amount): self
     {
-        return new self($this->title, $this->description, $untaxedAmount, $amount);
+        return new self($this->title, $this->description, $untaxedAmount, $amount, $this->rate);
     }
 }
