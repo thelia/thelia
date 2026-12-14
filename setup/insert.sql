@@ -158,7 +158,9 @@ INSERT INTO `config` (`id`, `name`, `value`, `secured`, `hidden`, `created_at`, 
 (147, 'sales_forecast_mode', 'simple', 0, 0, NOW(), NOW()),
 (148, 'overstock_coverage_days', '180', 0, 0, NOW(), NOW()),
 (149, 'replenishment_default_lead_time_days', '7', 0, 0, NOW(), NOW()),
-(150, 'price_list_tier_policy', 'lowest', 0, 0, NOW(), NOW())
+(150, 'price_list_tier_policy', 'lowest', 0, 0, NOW(), NOW()),
+(151, 'vat_regime', 'per_country_rules', 0, 0, NOW(), NOW()),
+(152, 'oss_threshold', '10000', 0, 0, NOW(), NOW())
 
 ;
 
@@ -2484,6 +2486,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (148, 'cs_CZ', 'Počet dní předpokládaných prodejů, které smí zásoba pokrýt, než ji zpráva o nadměrných zásobách uvede (180, pokud je neplatný)', NULL, NULL, NULL),
     (149, 'cs_CZ', 'Dodací lhůta ve dnech počítaná pro položku, když ji nemá ani její vazba na dodavatele, ani dodavatel, 0 pro dodání ve stejný den (7, pokud je neplatná)', NULL, NULL, NULL),
     (150, 'cs_CZ', NULL, NULL, NULL, NULL),
+    (151, 'cs_CZ', 'DPH, kterou platí spotřebitel z jiného členského státu: per_country_rules (daňová pravidla země doručení), national (DPH země obchodu) nebo one_stop_shop (DPH země spotřebitele), per_country_rules, pokud je neplatná', NULL, NULL, NULL),
+    (152, 'cs_CZ', 'Roční částka bez DPH prodejů spotřebitelům z jiných členských států, nad kterou se uplatní jednotné kontaktní místo (10000, pokud je neplatná)', NULL, NULL, NULL),
     (1, 'de_DE', 'Verfügbaren Lagerbestand prüfen (1) oder ignorieren (0) beim Anzeigen und Änderung der bestellte Menge', NULL, NULL, NULL),
     (2, 'de_DE', 'Name der aktiven Front Office Template', NULL, NULL, NULL),
     (3, 'de_DE', 'Name der aktiven Back Office Template', NULL, NULL, NULL),
@@ -2610,6 +2614,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (148, 'de_DE', 'Anzahl der prognostizierten Verkaufstage, die ein Bestand abdecken darf, bevor ihn der Überbestandsbericht auflistet (180, wenn ungültig)', NULL, NULL, NULL),
     (149, 'de_DE', 'Lieferzeit in Tagen für einen Artikel, wenn weder seine Lieferantenzuordnung noch sein Lieferant eine hat, 0 für eine Lieferung am selben Tag (7, wenn ungültig)', NULL, NULL, NULL),
     (150, 'de_DE', NULL, NULL, NULL, NULL),
+    (151, 'de_DE', 'MwSt., die ein Verbraucher eines anderen Mitgliedstaats zahlt: per_country_rules (Steuerregeln des Lieferlandes), national (MwSt. des Shop-Landes) oder one_stop_shop (MwSt. des Verbraucherlandes), per_country_rules wenn ungültig', NULL, NULL, NULL),
+    (152, 'de_DE', 'Jährlicher Nettobetrag der Verkäufe an Verbraucher anderer Mitgliedstaaten, ab dem der One-Stop-Shop gilt (10000, wenn ungültig)', NULL, NULL, NULL),
     (1, 'en_US', 'Check available product stock (1) or ignore it (0) when displaying and changing ordered quantity', NULL, NULL, NULL),
     (2, 'en_US', 'Name of the active front-office template', NULL, NULL, NULL),
     (3, 'en_US', 'Name of the active back-office template', NULL, NULL, NULL),
@@ -2736,6 +2742,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (148, 'en_US', 'Days of forecast sales a stock may cover before the overstock report lists it (180 when invalid)', NULL, NULL, NULL),
     (149, 'en_US', 'Lead time in days counted for an article when neither its supplier link nor its supplier has one, 0 for a delivery the same day (7 when invalid)', NULL, NULL, NULL),
     (150, 'en_US', 'How a quantity tier of a price list meets the promotion and the discounts: lowest (the lowest price wins), tier (the tier is final) or compose (the tier applies on top of them)', NULL, NULL, NULL),
+    (151, 'en_US', 'VAT a consumer of another member state pays: per_country_rules (the tax rules of the delivery country), national (the VAT of the shop country) or one_stop_shop (the VAT of the consumer country), per_country_rules when invalid', NULL, NULL, NULL),
+    (152, 'en_US', 'Yearly amount excluding VAT of the sales to consumers of other member states above which the one-stop shop is due (10000 when invalid)', NULL, NULL, NULL),
     (1, 'es_ES', 'Comprobar disponibilidad de stock de producto (1) o ignorar (0) cuando se muestra o cambia cantidad en pedido', NULL, NULL, NULL),
     (2, 'es_ES', 'Nombre de la plantilla activa de recepción', NULL, NULL, NULL),
     (3, 'es_ES', 'Nombe de la plantilla del administrador activo', NULL, NULL, NULL),
@@ -2862,6 +2870,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (148, 'es_ES', 'Días de ventas previstas que un stock puede cubrir antes de que el informe de sobrestock lo incluya (180 si no es válido)', NULL, NULL, NULL),
     (149, 'es_ES', 'Plazo de entrega en días que se cuenta para un artículo cuando ni su vínculo con el proveedor ni su proveedor tienen uno, 0 para una entrega el mismo día (7 si no es válido)', NULL, NULL, NULL),
     (150, 'es_ES', NULL, NULL, NULL, NULL),
+    (151, 'es_ES', 'IVA que paga un consumidor de otro Estado miembro: per_country_rules (reglas de impuestos del país de entrega), national (IVA del país de la tienda) o one_stop_shop (IVA del país del consumidor), per_country_rules si no es válido', NULL, NULL, NULL),
+    (152, 'es_ES', 'Importe anual sin IVA de las ventas a consumidores de otros Estados miembros a partir del cual se aplica la ventanilla única (10000 si no es válido)', NULL, NULL, NULL),
     (1, 'fr_FR', 'Vérifier la présence de produits en stock (1) ou l\'ignorer (0) lors de l\'affichage et la modification des quantités commandées', NULL, NULL, NULL),
     (2, 'fr_FR', 'Nom du modèle de front-office actif', NULL, NULL, NULL),
     (3, 'fr_FR', 'Nom du modèle de back-office actif', NULL, NULL, NULL),
@@ -2988,6 +2998,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (148, 'fr_FR', 'Nombre de jours de ventes prévues qu\'un stock peut couvrir avant d\'être listé par le rapport de surstock (180 si invalide)', NULL, NULL, NULL),
     (149, 'fr_FR', 'Délai en jours compté pour un article quand ni son rattachement fournisseur ni son fournisseur n\'en ont, 0 pour une livraison le jour même (7 si invalide)', NULL, NULL, NULL),
     (150, 'fr_FR', 'Comment un palier de quantité d\'une liste de prix se combine avec la promotion et les remises : lowest (le prix le plus bas gagne), tier (le palier prime) ou compose (le palier s\'y ajoute)', NULL, NULL, NULL),
+    (151, 'fr_FR', 'TVA que paie un consommateur d\'un autre État membre : per_country_rules (règles de taxe du pays de livraison), national (TVA du pays de la boutique) ou one_stop_shop (TVA du pays du consommateur), per_country_rules si invalide', NULL, NULL, NULL),
+    (152, 'fr_FR', 'Montant annuel hors TVA des ventes aux consommateurs d\'autres États membres au-delà duquel le guichet unique s\'impose (10000 si invalide)', NULL, NULL, NULL),
     (1, 'it_IT', NULL, NULL, NULL, NULL),
     (2, 'it_IT', NULL, NULL, NULL, NULL),
     (3, 'it_IT', NULL, NULL, NULL, NULL),
@@ -3114,6 +3126,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (148, 'it_IT', 'Giorni di vendite previste che una scorta può coprire prima di essere elencata dal rapporto sulle eccedenze (180 se non valido)', NULL, NULL, NULL),
     (149, 'it_IT', 'Tempo di consegna in giorni contato per un articolo quando né il suo collegamento al fornitore né il suo fornitore ne hanno uno, 0 per una consegna in giornata (7 se non valido)', NULL, NULL, NULL),
     (150, 'it_IT', NULL, NULL, NULL, NULL),
+    (151, 'it_IT', 'IVA pagata da un consumatore di un altro Stato membro: per_country_rules (regole fiscali del paese di consegna), national (IVA del paese del negozio) o one_stop_shop (IVA del paese del consumatore), per_country_rules se non valido', NULL, NULL, NULL),
+    (152, 'it_IT', 'Importo annuo al netto dell\'IVA delle vendite a consumatori di altri Stati membri oltre il quale si applica lo sportello unico (10000 se non valido)', NULL, NULL, NULL),
     (1, 'nl_NL', NULL, NULL, NULL, NULL),
     (2, 'nl_NL', NULL, NULL, NULL, NULL),
     (3, 'nl_NL', NULL, NULL, NULL, NULL),
@@ -3240,6 +3254,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (148, 'nl_NL', 'Aantal dagen verwachte verkoop dat een voorraad mag dekken voordat het overvoorraadrapport hem vermeldt (180 indien ongeldig)', NULL, NULL, NULL),
     (149, 'nl_NL', 'Levertijd in dagen voor een artikel wanneer noch de leverancierskoppeling noch de leverancier er een heeft, 0 voor levering op dezelfde dag (7 indien ongeldig)', NULL, NULL, NULL),
     (150, 'nl_NL', NULL, NULL, NULL, NULL),
+    (151, 'nl_NL', 'Btw die een consument uit een andere lidstaat betaalt: per_country_rules (belastingregels van het leveringsland), national (btw van het land van de winkel) of one_stop_shop (btw van het land van de consument), per_country_rules indien ongeldig', NULL, NULL, NULL),
+    (152, 'nl_NL', 'Jaarbedrag exclusief btw van de verkopen aan consumenten in andere lidstaten waarboven het éénloketsysteem geldt (10000 indien ongeldig)', NULL, NULL, NULL),
     (1, 'ru_RU', 'Проверять доступный запас товара (1) или игнорировать его (0) при отображении и изменении количества в заказе', NULL, NULL, NULL),
     (2, 'ru_RU', 'Имя активного шаблона магазина', NULL, NULL, NULL),
     (3, 'ru_RU', 'Имя активного шаблона админки', NULL, NULL, NULL),
@@ -3365,7 +3381,9 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (147, 'ru_RU', 'Метод прогноза продаж для пополнения: simple (среднее за последние дни) или seasonal (тот же период прошлого года с поправкой на динамику), simple, если значение недопустимо', NULL, NULL, NULL),
     (148, 'ru_RU', 'Число дней прогнозных продаж, которое может покрывать запас, прежде чем его укажет отчёт об избытке запасов (180, если значение недопустимо)', NULL, NULL, NULL),
     (149, 'ru_RU', 'Срок поставки в днях для товара, если он не указан ни в привязке к поставщику, ни у поставщика; 0 означает поставку в тот же день (7, если значение недопустимо)', NULL, NULL, NULL),
-    (150, 'ru_RU', NULL, NULL, NULL, NULL)
+    (150, 'ru_RU', NULL, NULL, NULL, NULL),
+    (151, 'ru_RU', 'НДС, который платит потребитель из другого государства-члена: per_country_rules (налоговые правила страны доставки), national (НДС страны магазина) или one_stop_shop (НДС страны потребителя), per_country_rules, если значение недопустимо', NULL, NULL, NULL),
+    (152, 'ru_RU', 'Годовая сумма без НДС продаж потребителям других государств-членов, выше которой применяется единое окно (10000, если значение недопустимо)', NULL, NULL, NULL)
 ;
 
 -- Insert I18n front hooks

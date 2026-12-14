@@ -1524,6 +1524,7 @@
     <column defaultValue="0.000000" name="postage" required="true" scale="6" size="16" type="DECIMAL" />
     <column defaultValue="0.000000" name="postage_tax" required="true" scale="6" size="16" type="DECIMAL" />
     <column name="postage_tax_rule_title" size="255" type="VARCHAR" />
+    <column description="the ISO alpha-2 code of the country whose rules taxed the shipped goods and the postage, NULL for an order placed before it was kept" name="tax_country" size="2" type="VARCHAR" />
     <column description="the module that took the payment, NULL once that module is gone" name="payment_module_id" type="INTEGER" />
     <column description="the name the payment module had when it was deleted, NULL while the module is still installed" name="payment_module_title" size="255" type="VARCHAR" />
     <column description="the module that shipped the order, NULL once that module is gone" name="delivery_module_id" type="INTEGER" />
@@ -3097,6 +3098,8 @@
     <column name="description" type="CLOB" />
     <column defaultValue="0.000000" name="amount" required="true" scale="6" size="16" type="DECIMAL" />
     <column defaultValue="0.000000" name="promo_amount" scale="6" size="16" type="DECIMAL" />
+    <column description="the percentage the tax applied, NULL for a tax of a fixed amount and for an order placed before it was kept" name="tax_rate" scale="4" size="10" type="DECIMAL" />
+    <column description="the ISO alpha-2 code of the country whose rules taxed it, NULL for an order placed before it was kept" name="tax_country" size="2" type="VARCHAR" />
     <foreign-key foreignTable="order_product" name="fk_ order_product_tax_order_product_id0" onDelete="CASCADE" onUpdate="RESTRICT">
       <reference foreign="id" local="order_product_id" />
     </foreign-key>
@@ -3112,6 +3115,8 @@
     <column name="description" type="CLOB" />
     <column defaultValue="0.000000" description="the share of the untaxed postage this rule applies to" name="untaxed_amount" required="true" scale="6" size="16" type="DECIMAL" />
     <column defaultValue="0.000000" description="the tax due on that share" name="amount" required="true" scale="6" size="16" type="DECIMAL" />
+    <column description="the percentage the tax applied, NULL for a tax of a fixed amount and for an order placed before it was kept" name="tax_rate" scale="4" size="10" type="DECIMAL" />
+    <column description="the ISO alpha-2 code of the country whose rules taxed it, NULL for an order placed before it was kept" name="tax_country" size="2" type="VARCHAR" />
     <foreign-key foreignTable="order" name="fk_order_postage_tax_order_id" onDelete="CASCADE" onUpdate="RESTRICT">
       <reference foreign="id" local="order_id" />
     </foreign-key>

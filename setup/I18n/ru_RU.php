@@ -1635,4 +1635,6 @@ return [
     'Purchase order sent to a supplier' => 'Заказ, отправленный поставщику',
     'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}' => 'Заказ {{ supplier_order_ref }} от {{ config("store_name") }}',
     'Number of products the dashboard lists as running low on stock, from 0 to 100 (5 when invalid)' => 'Количество товаров с низким запасом, которое показывает панель управления, от 0 до 100 (5 при неверном значении)',
+    'VAT a consumer of another member state pays: per_country_rules (the tax rules of the delivery country), national (the VAT of the shop country) or one_stop_shop (the VAT of the consumer country), per_country_rules when invalid' => 'НДС, который платит потребитель из другого государства-члена: per_country_rules (налоговые правила страны доставки), national (НДС страны магазина) или one_stop_shop (НДС страны потребителя), per_country_rules, если значение недопустимо',
+    'Yearly amount excluding VAT of the sales to consumers of other member states above which the one-stop shop is due (10000 when invalid)' => 'Годовая сумма без НДС продаж потребителям других государств-членов, выше которой применяется единое окно (10000, если значение недопустимо)',
 ];

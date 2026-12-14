@@ -497,4 +497,6 @@ return [
     'Lead time in days counted for an article when neither its supplier link nor its supplier has one, 0 for a delivery the same day (7 when invalid)' => 'Tempo di consegna in giorni contato per un articolo quando né il suo collegamento al fornitore né il suo fornitore ne hanno uno, 0 per una consegna in giornata (7 se non valido)',
     'Purchase order sent to a supplier' => 'Ordine d\'acquisto inviato a un fornitore',
     'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}' => 'Ordine d\'acquisto {{ supplier_order_ref }} da {{ config("store_name") }}',
+    'VAT a consumer of another member state pays: per_country_rules (the tax rules of the delivery country), national (the VAT of the shop country) or one_stop_shop (the VAT of the consumer country), per_country_rules when invalid' => 'IVA pagata da un consumatore di un altro Stato membro: per_country_rules (regole fiscali del paese di consegna), national (IVA del paese del negozio) o one_stop_shop (IVA del paese del consumatore), per_country_rules se non valido',
+    'Yearly amount excluding VAT of the sales to consumers of other member states above which the one-stop shop is due (10000 when invalid)' => 'Importo annuo al netto dell\'IVA delle vendite a consumatori di altri Stati membri oltre il quale si applica lo sportello unico (10000 se non valido)',
 ];

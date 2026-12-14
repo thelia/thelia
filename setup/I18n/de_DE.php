@@ -1225,4 +1225,6 @@ return [
     'Purchase order sent to a supplier' => 'An einen Lieferanten gesendete Bestellung',
     'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}' => 'Bestellung {{ supplier_order_ref }} von {{ config("store_name") }}',
     'Number of products the dashboard lists as running low on stock, from 0 to 100 (5 when invalid)' => 'Anzahl der Produkte, die das Dashboard als knapp im Bestand auflistet, von 0 bis 100 (5 bei ungültigem Wert)',
+    'VAT a consumer of another member state pays: per_country_rules (the tax rules of the delivery country), national (the VAT of the shop country) or one_stop_shop (the VAT of the consumer country), per_country_rules when invalid' => 'MwSt., die ein Verbraucher eines anderen Mitgliedstaats zahlt: per_country_rules (Steuerregeln des Lieferlandes), national (MwSt. des Shop-Landes) oder one_stop_shop (MwSt. des Verbraucherlandes), per_country_rules wenn ungültig',
+    'Yearly amount excluding VAT of the sales to consumers of other member states above which the one-stop shop is due (10000 when invalid)' => 'Jährlicher Nettobetrag der Verkäufe an Verbraucher anderer Mitgliedstaaten, ab dem der One-Stop-Shop gilt (10000, wenn ungültig)',
 ];

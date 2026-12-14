@@ -67,4 +67,6 @@ return [
     'Lead time in days counted for an article when neither its supplier link nor its supplier has one, 0 for a delivery the same day (7 when invalid)' => 'Dodací lhůta ve dnech počítaná pro položku, když ji nemá ani její vazba na dodavatele, ani dodavatel, 0 pro dodání ve stejný den (7, pokud je neplatná)',
     'Purchase order sent to a supplier' => 'Objednávka odeslaná dodavateli',
     'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}' => 'Objednávka {{ supplier_order_ref }} od {{ config("store_name") }}',
+    'VAT a consumer of another member state pays: per_country_rules (the tax rules of the delivery country), national (the VAT of the shop country) or one_stop_shop (the VAT of the consumer country), per_country_rules when invalid' => 'DPH, kterou platí spotřebitel z jiného členského státu: per_country_rules (daňová pravidla země doručení), national (DPH země obchodu) nebo one_stop_shop (DPH země spotřebitele), per_country_rules, pokud je neplatná',
+    'Yearly amount excluding VAT of the sales to consumers of other member states above which the one-stop shop is due (10000 when invalid)' => 'Roční částka bez DPH prodejů spotřebitelům z jiných členských států, nad kterou se uplatní jednotné kontaktní místo (10000, pokud je neplatná)',
 ];

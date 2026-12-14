@@ -1260,4 +1260,6 @@ return [
     'Purchase order sent to a supplier' => 'Pedido enviado a un proveedor',
     'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}' => 'Pedido {{ supplier_order_ref }} de {{ config("store_name") }}',
     'Number of products the dashboard lists as running low on stock, from 0 to 100 (5 when invalid)' => 'Número de productos que el panel lista con stock bajo, de 0 a 100 (5 si no es válido)',
+    'VAT a consumer of another member state pays: per_country_rules (the tax rules of the delivery country), national (the VAT of the shop country) or one_stop_shop (the VAT of the consumer country), per_country_rules when invalid' => 'IVA que paga un consumidor de otro Estado miembro: per_country_rules (reglas de impuestos del país de entrega), national (IVA del país de la tienda) o one_stop_shop (IVA del país del consumidor), per_country_rules si no es válido',
+    'Yearly amount excluding VAT of the sales to consumers of other member states above which the one-stop shop is due (10000 when invalid)' => 'Importe anual sin IVA de las ventas a consumidores de otros Estados miembros a partir del cual se aplica la ventanilla única (10000 si no es válido)',
 ];
