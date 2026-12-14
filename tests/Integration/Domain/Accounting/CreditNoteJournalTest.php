@@ -23,10 +23,14 @@ use Thelia\Domain\Accounting\SalesJournal;
 use Thelia\Domain\DataTransfer\Export\ExportReport;
 use Thelia\Domain\DataTransfer\Export\Type\SalesJournalExport;
 use Thelia\Domain\DataTransfer\Export\Type\TaxSummaryExport;
+use Thelia\Domain\Taxation\OneStopShop\CountryRateTotal;
+use Thelia\Domain\Taxation\OneStopShop\OneStopShopLedger;
 use Thelia\Model\ConfigQuery;
+use Thelia\Model\CountryQuery;
 use Thelia\Model\CurrencyQuery;
 use Thelia\Model\LangQuery;
 use Thelia\Model\Order;
+use Thelia\Model\OrderAddressQuery;
 use Thelia\Model\OrderProduct;
 use Thelia\Model\OrderProductTax;
 use Thelia\Model\OrderStatus;
@@ -295,6 +299,27 @@ final class CreditNoteJournalTest extends ActionIntegrationTestCase
         self::assertSame('75.00', $rows[0]['taxable_amount'], 'Invoice 100.00, credit note 25.00.');
         self::assertSame('15.00', $rows[0]['tax_amount']);
         self::assertSame(2, $rows[0]['pieces']);
+    }
+
+    public function testTheSalesByCountryTakeACreditNoteOffTheCountryOfItsOrderAndOffTheThreshold(): void
+    {
+        ConfigQuery::write('store_country', (string) CountryQuery::create()->findOneByIsoalpha2('FR')->getId());
+        $order = $this->invoicedOrder('10', [[100.0, 1, 20.0], [50.0, 1, 10.0]]);
+        $order->setTaxCountry('DE')->save();
+        OrderAddressQuery::create()->findPk($order->getDeliveryOrderAddressId())->setCountryId(CountryQuery::create()->findOneByIsoalpha2('DE')->getId())->save();
+        $this->creditNote('back_product', 'accepted', '20', $order, [['product', 100.0, 120.0, 1, $this->linesOf($order)[0]]]);
+        // Without order: the country of its own address, the shop's here.
+        $this->creditNote('rebate', 'accepted', '21', null, [['other', 25.0, 30.0, 1, null]]);
+
+        $from = new \DateTime(self::MONTH.'-01 00:00:00');
+        $report = (new OneStopShopLedger())->read($from, (clone $from)->modify('last day of this month 23:59:59'), 'en_US');
+        $described = array_map(static fn (CountryRateTotal $total): string => \sprintf('%s %s %s %d/%d %d+%d', $total->scope->value, $total->country, $total->rate, $total->taxableCents, $total->taxCents, $total->invoices, $total->creditNotes), $report->totals);
+
+        self::assertSame([
+            'domestic FR 20.00 -2500/-500 0+1',
+            'other_member_state DE 20.00 5000/1000 1+1',
+        ], $described);
+        self::assertSame(5000, $report->crossBorderCents, 'Sold 150.00 to Germany, 100.00 given back.');
     }
 
     public function testTheSummaryOfTheJournalCountsTheCreditNotesAndLeavesItsRowsAlone(): void
