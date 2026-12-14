@@ -139,4 +139,15 @@ final class AccountingChartTest extends TestCase
 
         self::assertSame('15.00', $chart->rateFor(4.099999, 0.63));
     }
+
+    public function testAChartForTheTaxReturnNeedsNoAccountAndBooksAnyRate(): void
+    {
+        $chart = AccountingChart::forTaxReturn(['19', '5.5']);
+
+        self::assertSame([], $chart->missing());
+        self::assertSame('19.00', $chart->rateFor(0.99, 0.19), 'Filed under a rate it was given.');
+        self::assertNull($chart->rateFor(100.0, 22.0), 'A rate it was not given fits none.');
+        self::assertNotNull($chart->accountsOf('22.00'), 'Yet it books it.');
+        self::assertNull(AccountingChart::fromValues('VE', 'Ventes', '411000', '708500', '20:706200:445720')->accountsOf('22.00'));
+    }
 }
