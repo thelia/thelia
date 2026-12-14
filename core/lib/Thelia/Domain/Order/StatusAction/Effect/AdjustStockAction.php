@@ -16,6 +16,7 @@ namespace Thelia\Domain\Order\StatusAction\Effect;
 
 use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Propel;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface as ComponentEventDispatcherInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\ProductSaleElement\StockLevelChange;
@@ -29,6 +30,7 @@ use Thelia\Domain\Order\Service\PaymentStockLock;
 use Thelia\Domain\Order\Service\StockDecrementer;
 use Thelia\Domain\Order\Service\StockMovement;
 use Thelia\Domain\Order\Service\StockTake;
+use Thelia\Domain\Order\Service\VirtualProductHandler;
 use Thelia\Domain\Order\StatusAction\OrderStatusActionContext;
 use Thelia\Domain\Order\StatusAction\OrderStatusActionInterface;
 use Thelia\Domain\Order\StatusAction\OrderStatusActionPayloadField;
@@ -36,6 +38,7 @@ use Thelia\Model\ConfigQuery;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
 use Thelia\Model\ModuleQuery;
 use Thelia\Model\OrderProduct;
+use Thelia\Model\ProductQuery;
 use Thelia\Module\BaseModule;
 
 /**
@@ -68,6 +71,7 @@ final readonly class AdjustStockAction implements OrderStatusActionInterface
         private ?StockLevelAnnouncer $stockLevelAnnouncer = null,
         private ?EventDispatcherInterface $dispatcher = null,
         private ?RequestStack $requestStack = null,
+        private ?VirtualProductHandler $virtualProductHandler = null,
     ) {
     }
 
@@ -141,10 +145,15 @@ final readonly class AdjustStockAction implements OrderStatusActionInterface
         $orderProducts = $context->order->getOrderProducts()->getData();
         usort($orderProducts, static fn (OrderProduct $first, OrderProduct $second): int => (int) $first->getProductSaleElementsId() <=> (int) $second->getProductSaleElementsId());
 
-        // The sale element of a pack holds no stock: its component lines carry the movement.
+        // The sale element of a pack holds no stock: its component lines carry the movement. A
+        // virtual product moves none either, unless a module asks for it, as on a status change
+        // (Action\Order::updateQuantity()): the stock rows locked are the ones that move.
         $movingLines = array_values(array_filter(
             $orderProducts,
-            static fn (OrderProduct $orderProduct): bool => null !== $orderProduct->getProductSaleElementsId() && (float) $orderProduct->getQuantity() > 0 && $orderProduct->movesStockOfItsOwn(),
+            fn (OrderProduct $orderProduct): bool => null !== $orderProduct->getProductSaleElementsId()
+                && (float) $orderProduct->getQuantity() > 0
+                && $orderProduct->movesStockOfItsOwn()
+                && $this->lineUsesStock($context, $orderProduct),
         ));
 
         // The order is adjusted as a whole or not at all, WHATEVER the surrounding transaction.
@@ -216,6 +225,23 @@ final readonly class AdjustStockAction implements OrderStatusActionInterface
         }
 
         return $this->stockDecrementer->levelsAfterPutBack($putBack, $connection, $saleUnitId);
+    }
+
+    /**
+     * The rule of the order creation, edition and status change (VirtualProductHandler), read on
+     * the product: a virtual product moves no stock unless a module answers
+     * VIRTUAL_PRODUCT_ORDER_HANDLE with setUseStock(true).
+     */
+    private function lineUsesStock(OrderStatusActionContext $context, OrderProduct $orderProduct): bool
+    {
+        if (null === $this->virtualProductHandler || !$this->dispatcher instanceof ComponentEventDispatcherInterface) {
+            return true;
+        }
+
+        $product = ProductQuery::create()->findOneByRef($orderProduct->getProductRef());
+
+        return null === $product
+            || $this->virtualProductHandler->resolve($this->dispatcher, $context->order, $product, (int) $orderProduct->getProductSaleElementsId())->useStock;
     }
 
     /**
