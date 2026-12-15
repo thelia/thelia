@@ -24,6 +24,7 @@ use Thelia\Domain\Localization\Service\LangService;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Lang;
 use Thelia\Model\LangQuery;
+use Thelia\Test\FixtureFactory;
 use Thelia\Test\IntegrationTestCase;
 
 /**
@@ -133,10 +134,6 @@ final class LangServiceSessionWriteTest extends IntegrationTestCase
             ->filterById(Lang::getDefaultLanguage()->getId(), Criteria::NOT_EQUAL)
             ->findOne();
 
-        if (!$other instanceof Lang) {
-            self::markTestSkipped('The test shop has a single language.');
-        }
-
-        return $other;
+        return $other ?? (new FixtureFactory($this->getPropelConnection()))->lang(['title' => 'Deutsch', 'code' => 'de', 'locale' => 'de_DE']);
     }
 }
