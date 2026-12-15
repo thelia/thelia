@@ -25,12 +25,9 @@ use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Core\Template\Parser\ParserResolver;
 use Thelia\Core\TheliaKernel;
 use Thelia\Core\Translation\Translator;
-use Thelia\Domain\SaleUnit\Config\SaleUnitConfigScope;
 use Thelia\Domain\SaleUnit\SaleUnitActivityChecker;
-use Thelia\Model\AreaZipCodeRuleQuery;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Map\ConfigTableMap;
-use Thelia\Model\ModuleConfigQuery;
 use Thelia\Tools\URL;
 use Twig\Environment;
 
@@ -130,11 +127,9 @@ abstract class WebIntegrationTestCase extends WebTestCase
 
         // The configuration of the sale unit a request of the test resolved is static,
         // so it outlives the kernel the next test boots.
-        SaleUnitConfigScope::reset();
         ConfigQuery::forgetSaleUnitValues();
-        ModuleConfigQuery::resetConfigCache();
-        // The postal code rules a request of the test read, rows rolled back since.
-        AreaZipCodeRuleQuery::forgetRuleSets();
+        // The rows the requests of the test kept in memory, rolled back since.
+        RowsKeptInMemory::forget();
 
         // The parser a page of the test rendered with stays current in a static: the next test
         // would render the hooks of its Twig back-office pages with a parser of a kernel that
