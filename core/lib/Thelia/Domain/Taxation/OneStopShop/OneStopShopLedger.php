@@ -421,7 +421,11 @@ final readonly class OneStopShopLedger
         return array_map('strval', array_keys($rates));
     }
 
-    private static function shopCountry(): string
+    /**
+     * The ISO 3166-1 alpha-2 code of the country of the shop, the default country when the
+     * shop has none.
+     */
+    public static function shopCountry(): string
     {
         $countryId = ConfigQuery::getStoreCountry();
         $country = null === $countryId ? null : CountryQuery::create()->findPk($countryId);
