@@ -423,6 +423,9 @@ final class Recorder
     /** @var list<string> */
     private array $skipped = [];
 
+    /** @var array<string, bool> file => does it start a child process */
+    private array $opaqueFiles = [];
+
     private bool $written = false;
 
     private function __construct(
@@ -534,7 +537,7 @@ final class Recorder
 
     public function addDuration(string $class, string $classFile, float $seconds): void
     {
-        $this->classes[$class] ??= $this->newClass($classFile);
+        $this->classes[$class] ??= $this->newClass($class, $classFile);
         $this->classes[$class]['duration'] += $seconds;
     }
 
@@ -597,25 +600,59 @@ final class Recorder
 
     private function classId(string $class, string $classFile): int
     {
-        return ($this->classes[$class] ??= $this->newClass($classFile))['id'];
+        return ($this->classes[$class] ??= $this->newClass($class, $classFile))['id'];
     }
 
     /**
      * @return array{id: int, file: string, suite: string, duration: float, opaque: bool}
      */
-    private function newClass(string $classFile): array
+    private function newClass(string $class, string $classFile): array
     {
         $key = $this->paths->keyOf($classFile);
-        $source = is_file($classFile) ? (string) file_get_contents($classFile) : '';
-
         return [
             'id' => count($this->classes),
             'file' => $key,
             'suite' => '' !== $this->suite ? $this->suite : $this->suiteOf($key),
             'duration' => 0.0,
             // A child process is invisible to pcov: its coverage is lost, so the pipe also selects the class by name.
-            'opaque' => 1 === preg_match('/new\s+Process\(|Process::fromShellCommandline|proc_open\(|popen\(|shell_exec\(|passthru\(|(?<![>:\w])(?:exec|system)\(|RunInSeparateProcess|RunTestsInSeparateProcesses/', $source),
+            'opaque' => $this->startsChildProcess($class, $classFile),
         ];
+    }
+
+    /**
+     * Whether the class, one of its traits (at any depth) or one of its parents starts a
+     * child process. Files of vendor/ are not read: they are the framework's.
+     */
+    private function startsChildProcess(string $class, string $classFile): bool
+    {
+        $files = [$classFile => true];
+        if (class_exists($class, false)) {
+            $reflections = [new \ReflectionClass($class)];
+            while (null !== ($reflection = array_pop($reflections))) {
+                if (false !== ($file = $reflection->getFileName())) {
+                    $files[$file] = true;
+                }
+                $related = $reflection->getTraits();
+                if (false !== ($parent = $reflection->getParentClass())) {
+                    $related[] = $parent;
+                }
+                array_push($reflections, ...array_values($related));
+            }
+        }
+        foreach (array_keys($files) as $file) {
+            if (!str_contains($file, '/vendor/') && ($this->opaqueFiles[$file] ??= $this->scansAsOpaque($file))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function scansAsOpaque(string $file): bool
+    {
+        $source = is_file($file) ? (string) file_get_contents($file) : '';
+
+        return 1 === preg_match('/new\s+Process\(|Process::fromShellCommandline|proc_open\(|popen\(|shell_exec\(|passthru\(|(?<![>:\w])(?:exec|system)\(|RunInSeparateProcess|RunTestsInSeparateProcesses/', $source);
     }
 
     private function suiteOf(string $key): string
