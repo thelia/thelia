@@ -57,8 +57,37 @@ readonly class LangService
             return;
         }
 
-        $request->getSession()->setLang($lang);
+        $session = $request->getSession();
         $request->setLocale($lang->getLocale());
+
+        if (!$session instanceof Session) {
+            return;
+        }
+
+        // The language the request gives anyway - the language of the domain, or the default
+        // one - is not written: the next request finds it again, and a visitor who only reads
+        // pages keeps no session. The session is written when it holds another language, or
+        // when the visitor chose one the request alone would not give.
+        if (!$session->has('thelia.current.lang') && $lang->getId() === $this->languageGivenBy($request)->getId()) {
+            $session->setRequestLang($lang);
+
+            return;
+        }
+
+        $session->setLang($lang);
+    }
+
+    /**
+     * The language a request of the front office gets when the session holds none: the
+     * language of its domain when each language has its own, the default language otherwise.
+     */
+    private function languageGivenBy(Request $request): Lang
+    {
+        if (ConfigQuery::isMultiDomainActivated() && null !== $domainLang = $this->getLanguageByDomain($request)) {
+            return $domainLang;
+        }
+
+        return Lang::getDefaultLanguage();
     }
 
     /**
