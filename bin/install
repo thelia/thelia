@@ -227,6 +227,9 @@ if (file_exists($envFilePath)) {
     file_put_contents($envFilePath, $envContent);
 }
 
+// The database password and APP_SECRET: readable by the account that runs the shop only.
+restrictSecretFile($envFilePath);
+
 // Publish the credentials in the current process so the kernel boot below
 // (Propel cache generation, template:set, admin:create) sees them without
 // needing a re-bootEnv of the dotenv loader.
@@ -510,6 +513,9 @@ if (!is_file($jwtPrivateKeyPath) || !is_file($jwtPublicKeyPath)) {
     ++$errors;
 }
 
+// The key that signs every API token, generated above or by composer with the default umask.
+restrictSecretFile($jwtPrivateKeyPath);
+
 // ── Result ───────────────────────────────────────────────────────────
 
 if ($errors > 0) {
@@ -612,6 +618,27 @@ function usage(): string
                                        (default: DEFAULT_URI, unless it is localhost or a loopback IP)
 
         TXT;
+}
+
+/**
+ * Leave a file holding secrets readable by its owner only, the account running this script.
+ *
+ * Run as another account than the one the shop runs as, the install leaves the shop unable
+ * to read the file: say so, the page of the documentation on secrets tells what to do.
+ */
+function restrictSecretFile(string $path): void
+{
+    if (!is_file($path)) {
+        return;
+    }
+
+    if (!Thelia\Install\SecretFilePermissions::restrict($path)) {
+        fwrite(STDERR, "  WARNING: could not restrict {$path} to its owner: other accounts of the host can read the secrets it holds. Run \"chmod 600 {$path}\".\n");
+
+        return;
+    }
+
+    echo "  {$path} is now readable by its owner only (mode 600). The account the shop runs as must own it.\n";
 }
 
 function resolveJwtKeyPath(string $envName, string $defaultFileName): string
