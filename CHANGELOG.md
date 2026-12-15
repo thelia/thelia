@@ -198,6 +198,15 @@ Not released yet.
 - `php Thelia thelia:secrets:generate-key` prints a new key. `php Thelia thelia:secrets:encrypt` encrypts the secrets still in clear and, after a key change, re-encrypts with the new key what the previous one (`THELIA_ENCRYPTION_PREVIOUS_KEY`, or `--stdin`) encrypted; `--dry-run` tells what it would do, and a stopped run resumes where it stopped.
 - `bin/install` writes a new `THELIA_ENCRYPTION_KEY` to `.env.local` when no env file, environment variable or secrets vault entry gives one.
 
+## VAT regime and one-stop shop
+
+- The new setting `vat_regime` says how a shop of the European Union taxes a consumer of another member state: `per_country_rules` (the rules of the delivery country, as before, the default of an install and of an update), `national` (the VAT of the shop's country, below the distance sales threshold) or `one_stop_shop` (the VAT of the consumer's country). `oss_threshold` (10000) is the yearly threshold, excluding VAT, in the shop currency. See `docs/one-stop-shop.md`.
+- `TaxationCountryResolver` gives the place of taxation of a line: its delivery address when it is shipped, its invoice address when it is not (`product.virtual`), then the shop's country for a sale to another member state under the national regime. The calculator reads it for the catalog, the cart and the postage, and `OrderFacade` and `OrderEditor` for each line of an order.
+- An order keeps the rate and the country that taxed each line: `order_product_tax.tax_rate` and `tax_country`, the same on `order_postage_tax`, and `order.tax_country` (and `order_version`) for the shipped goods and the postage, even when the order has no tax line. The gift wrapping and the approved order lines keep them in their frozen taxes. They are NULL on older orders.
+- `OneStopShopLedger` (`Thelia\Domain\Taxation\OneStopShop`) gives the VAT of a period by scope (domestic, other member state, exempt, outside the Union), country and rate, read from the sales journal, so it adds up to the journal and the tax summary to the cent, credit notes included; and the sales of a year to consumers of other member states against the threshold (below, approaching from 80%, crossed). An order older than 3.5.0 is placed at its delivery country and counted as reconstituted.
+- The export "VAT by country" (`thelia.export.vat_by_country`) writes that breakdown for a date range.
+- `AccountingChart::forTaxReturn()` books any rate without accounts; `FrozenOrderAmounts` gives the country of each line and postage share; `CreditNoteReader::origins()` gives the order and the country of credit notes.
+
 ## PHP versions
 
 - Thelia 3.5 is the last minor version that supports PHP 8.3: the next one will require PHP 8.4 or later.
@@ -298,6 +307,7 @@ Not released yet.
 ## Upgrade notes
 
 - Declare `THELIA_ENCRYPTION_KEY` before updating (`php Thelia thelia:secrets:generate-key`), then run `php Thelia thelia:secrets:encrypt` once: the secrets stored before 3.5.0 are read in clear until then. `admin_two_factor.secret` and `webhook_subscription.secret` widen to `VARCHAR(255)`.
+- `vat_regime` is created with `per_country_rules`: taxes do not change until the regime is set in the store settings. Under `one_stop_shop`, a member state that a tax rule has no row for is not taxed: give each tax rule a rate for every member state the shop sells to before choosing it.
 - Orders paid, processing or sent before the payment journal of 3.4.0, or in a status equivalent to one of them (such as `partially_shipped`), have none: `setup/update/php/3.5.0.php` writes for each of them the capture it was paid with (its total, its `transaction_ref` as reference, the shop as author, dated from its invoice), so what they collected can be refunded from Thelia. Refunded and cancelled orders, and orders that already have a line, are left alone; replaying the script writes nothing more.
 - The payment refund right `admin.order.payment-refund` is created by `3.5.0.sql` and granted to no profile: grant it, with create access, to the profiles that refund.
 - `PRODUCT_SALE_ELEMENTS_LOW_STOCK_REACHED` is also dispatched for the own stock of a sale unit, with `LowStockReachedEvent::getSaleUnitId()` set (null for the national counter, as before). A listener that acts on the national stock of the sale element (a restocking order, a back in stock notice) skips the events that carry a sale unit.
