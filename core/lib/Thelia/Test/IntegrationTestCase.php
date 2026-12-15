@@ -21,24 +21,12 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
 use Thelia\Core\Cache\ConfigCacheService;
 use Thelia\Core\DependencyInjection\Compiler\TestPublicServicesPass;
-use Thelia\Core\Hook\ModuleHookConfigurationStore;
 use Thelia\Core\HttpFoundation\Request;
 use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Core\TheliaKernel;
 use Thelia\Core\Translation\Translator;
-use Thelia\Domain\SaleUnit\Config\SaleUnitConfigScope;
 use Thelia\Domain\SaleUnit\SaleUnitActivityChecker;
 use Thelia\Domain\Search\Dictionary\SearchDictionary;
-use Thelia\Model\AreaZipCodeRuleQuery;
-use Thelia\Model\ConfigQuery;
-use Thelia\Model\Country;
-use Thelia\Model\Currency;
-use Thelia\Model\Lang;
-use Thelia\Model\ModuleConfigQuery;
-use Thelia\Model\ModuleQuery;
-use Thelia\Model\OrderReturnStatusQuery;
-use Thelia\Model\OrderStatusQuery;
-use Thelia\Model\TaxRuleQuery;
 
 /**
  * Base class for Thelia integration tests.
@@ -197,27 +185,7 @@ abstract class IntegrationTestCase extends KernelTestCase
             $searchDictionary->forgetAfterTheRequest();
         }
 
-        SaleUnitConfigScope::reset();
-        ConfigQuery::resetCache();
-        Country::resetDefaultCountryCache();
-        Lang::resetActiveLangsCache();
-        ModuleQuery::resetActivated();
-        ModuleConfigQuery::resetConfigCache();
-        OrderReturnStatusQuery::resetCache();
-        AreaZipCodeRuleQuery::forgetRuleSets();
-
-        foreach ([
-            [Currency::class, 'defaultCurrency', null],
-            [Lang::class, 'defaultLanguage', null],
-            [TaxRuleQuery::class, 'caches', []],
-            [OrderStatusQuery::class, 'statusIdListsCache', []],
-            [OrderStatusQuery::class, 'statusModelCache', []],
-            [ModuleHookConfigurationStore::class, 'configuration', null],
-            [Session::class, 'transientCart', null],
-            [Request::class, 'isAdminEnv', false],
-        ] as [$class, $property, $emptyValue]) {
-            (new \ReflectionProperty($class, $property))->setValue(null, $emptyValue);
-        }
+        RowsKeptInMemory::forget();
     }
 
     /**
