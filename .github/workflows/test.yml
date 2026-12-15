@@ -126,9 +126,11 @@ jobs:
         # of the branch (see the cache step); the other groups stay on the versions
         # listed above.
         exclude: ${{ fromJSON((inputs.php == 'seed' || (github.event_name == 'push' && needs.plan.outputs.tested == 'true')) && '[{"php":"8.4","group":"static"},{"php":"8.5","group":"static"},{"php":"8.6","group":"static"},{"group":"static","shard":2},{"group":"static","shard":3},{"group":"api","shard":3},{"group":"http","shard":2},{"group":"http","shard":3},{"php":"8.4","group":"theme"},{"php":"8.5","group":"theme"},{"php":"8.6","group":"theme"},{"group":"theme","shard":2},{"group":"theme","shard":3},{"php":"8.3","group":"integration","shard":1},{"php":"8.3","group":"integration","shard":2},{"php":"8.3","group":"integration","shard":3},{"php":"8.3","group":"api","shard":1},{"php":"8.3","group":"api","shard":2},{"php":"8.3","group":"http","shard":1},{"php":"8.3","group":"theme","shard":1}]' || '[{"php":"8.4","group":"static"},{"php":"8.5","group":"static"},{"php":"8.6","group":"static"},{"group":"static","shard":2},{"group":"static","shard":3},{"group":"api","shard":3},{"group":"http","shard":2},{"group":"http","shard":3},{"php":"8.4","group":"theme"},{"php":"8.5","group":"theme"},{"php":"8.6","group":"theme"},{"group":"theme","shard":2},{"group":"theme","shard":3}]') }}
-        # Empty when seeding by hand: every cell of 8.3 but `static` is excluded, and
-        # an entry that matches no cell would add a cell of its own, without PHP.
-        include: ${{ fromJSON(inputs.php == 'seed' && '[]' || '[{"group":"integration","suites":"integration"},{"group":"api","suites":"api"},{"group":"http","suites":"unit http-flexy http-backoffice"},{"group":"theme","suites":"theme"}]') }}
+        # An entry that matches no cell adds a cell of its own, without PHP (a red
+        # `theme (PHP )` job). Seeding by hand excludes every cell of 8.3 but `static`,
+        # so the list is empty; the push of a tested commit plays 8.6, which has no
+        # theme cell, so the theme entry goes.
+        include: ${{ fromJSON(inputs.php == 'seed' && '[]' || (github.event_name == 'push' && needs.plan.outputs.tested == 'true') && '[{"group":"integration","suites":"integration"},{"group":"api","suites":"api"},{"group":"http","suites":"unit http-flexy http-backoffice"}]' || '[{"group":"integration","suites":"integration"},{"group":"api","suites":"api"},{"group":"http","suites":"unit http-flexy http-backoffice"},{"group":"theme","suites":"theme"}]') }}
     # A leaked DB transaction once kept a DDL test waiting on a metadata lock
     # until the 6-hour runner limit. The longest job (a third of the integration
     # tests, or half of the api group) takes 6 to 10 minutes on a hosted runner; 20
