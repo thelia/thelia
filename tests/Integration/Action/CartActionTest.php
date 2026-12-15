@@ -194,6 +194,8 @@ final class CartActionTest extends ActionIntegrationTestCase
     public function testCreateEmptyCartAsksForTheCartCookieRemoval(): void
     {
         self::assertSame(1, (int) ConfigQuery::read('cart.use_persistent_cookie', 1));
+        // The cookie of a cart the browser came with: a visitor who sent none has none to drop.
+        $this->mainRequest()->cookies->set(ConfigQuery::read('cart.cookie_name', 'thelia_cart'), 'token-of-the-replaced-cart');
 
         $this->dispatch(new CartCreateEvent(), TheliaEvents::CART_CREATE_NEW);
 
