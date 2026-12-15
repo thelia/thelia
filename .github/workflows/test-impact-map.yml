@@ -12,7 +12,9 @@ name: test-impact-map
 # Advisory: nothing requires it and a red test does not stop it (the map notes the
 # tests that failed). Not scheduled: scheduled runs of this repository start hours
 # late. It runs on a push to main, at most one at a time and one waiting, the most
-# recent: a busy day does not queue maps. A run can also be started by hand.
+# recent: a busy day does not queue maps. A push records only when the last map of
+# main is 15 commits or 24 hours behind (.github/scripts/test-impact/plan.sh); a run
+# started by hand always records.
 #
 # A pull request that changes the recording or this file runs a self-check: it maps
 # two known test classes and requires, and forbids, known edges. It maps nothing else.
@@ -49,19 +51,51 @@ jobs:
   plan:
     name: Plan the run
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
     outputs:
       parts: ${{ steps.parts.outputs.parts }}
     steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # A push compares the last map with the head: the commits between them are needed.
+          fetch-depth: ${{ github.event_name == 'push' && 0 || 1 }}
+
+      - name: Check the rule that skips a map
+        # The rule on fixed cases, in the pull request: (commits behind, hours old) -> outcome.
+        if: github.event_name == 'pull_request'
+        run: |
+          failed=0
+          expect() {
+            local got
+            got=$(.github/scripts/test-impact/plan.sh decide "$2" "$3")
+            if [ "$got" = "$1" ]; then echo "ok: $1 for '$2' commits, '$3' h"; else echo "::error title=Plan rule::expected $1, got $got for '$2' commits, '$3' h"; failed=1; fi
+          }
+          expect skip 0 0
+          expect skip 14 23
+          expect record 15 5
+          expect record 3 24
+          expect record 50 30
+          expect record '' ''
+          exit "$failed"
+
       - name: Choose the parts
         id: parts
         env:
           EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           # a: the unit and integration suites. b: the api, the two http suites and the
           # theme of the back office. check: two classes, against known edges.
+          # A run by hand always records. A push records unless the last map is recent.
           if [ "$EVENT" = pull_request ]; then
             parts='["check"]'
+          elif [ "$EVENT" = push ] && [ "$(.github/scripts/test-impact/plan.sh push)" = skip ]; then
+            parts='[]'
+            echo "::notice title=Impact map::The last map of main is less than 15 commits and 24 hours behind: no new map."
           else
             parts='["a","b"]'
           fi
@@ -70,6 +104,7 @@ jobs:
   record:
     name: Record the map (${{ matrix.part }})
     needs: plan
+    if: ${{ needs.plan.outputs.parts != '[]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 75
     strategy:
