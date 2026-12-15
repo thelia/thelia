@@ -109,6 +109,22 @@ final class FormatServiceTest extends IntegrationTestCase
         self::assertSame('', $this->formatService()->address(0));
     }
 
+    /**
+     * The default currency is no longer written to the session of a visitor who only reads
+     * pages: a session holding no currency formats in the default one.
+     */
+    public function testMoneyWithoutCurrencyInTheSessionUsesTheDefaultCurrency(): void
+    {
+        $session = $this->request()->getSession();
+        \assert($session instanceof Session);
+        $session->remove('thelia.current.currency');
+        $default = Currency::getDefaultCurrency();
+
+        $actual = $this->formatService()->money(1234.5, locale: $this->defaultLang()->getLocale());
+
+        self::assertSame($this->formatService()->money(1234.5, $default->getId(), $this->defaultLang()->getLocale()), $actual);
+    }
+
     public function testEmptyNumberReturnsEmptyString(): void
     {
         self::assertSame('', $this->formatService()->number(''));

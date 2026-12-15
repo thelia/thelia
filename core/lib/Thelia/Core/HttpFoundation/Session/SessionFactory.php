@@ -34,7 +34,14 @@ final readonly class SessionFactory implements SessionFactoryInterface
         $mainRequest = $this->requestStack->getMainRequest();
 
         $storage = $this->storageFactory->createStorage($mainRequest);
+        $session = new Session($storage);
 
-        return new Session($storage);
+        // A visitor who came without a session cookie has nothing to read: the session starts on
+        // the first write only, and a page that writes nothing sends no cookie and leaves no file.
+        if (null !== $mainRequest) {
+            $session->setBrowserSentCookie($mainRequest->cookies->has($storage->getName()));
+        }
+
+        return $session;
     }
 }

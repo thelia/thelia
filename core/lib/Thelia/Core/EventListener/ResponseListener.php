@@ -43,7 +43,7 @@ class ResponseListener
         $response = $event->getResponse();
         $cookieName = ConfigQuery::read('cart.cookie_name', 'thelia_cart');
 
-        $session->set('cart_use_cookie', null);
+        $session->remove('cart_use_cookie');
         if (empty($id)) {
             $response->headers->clearCookie($cookieName, '/');
 

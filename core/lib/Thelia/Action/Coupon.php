@@ -200,7 +200,7 @@ class Coupon extends BaseAction implements EventSubscriberInterface
     {
         $session = $this->getSession();
 
-        if (!$session instanceof Session || !$session->isStarted()) {
+        if (!$session instanceof Session || !$session->isUsable()) {
             return;
         }
 
@@ -269,7 +269,7 @@ class Coupon extends BaseAction implements EventSubscriberInterface
     {
         $session = $this->getSession();
 
-        if (!$session instanceof Session || !$session->isStarted()) {
+        if (!$session instanceof Session || !$session->isUsable()) {
             return;
         }
 
@@ -302,7 +302,7 @@ class Coupon extends BaseAction implements EventSubscriberInterface
     {
         $session = $this->getSession();
 
-        if (!$session instanceof Session || !$session->isStarted()) {
+        if (!$session instanceof Session || !$session->isUsable()) {
             return;
         }
 

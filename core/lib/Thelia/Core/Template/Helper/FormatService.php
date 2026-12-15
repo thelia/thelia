@@ -273,7 +273,7 @@ final readonly class FormatService
         $session = $this->currentSession();
 
         if (null !== $session) {
-            return $session->getCurrency(false);
+            return $session->getCurrency();
         }
 
         return Currency::getDefaultCurrency();

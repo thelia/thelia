@@ -84,8 +84,14 @@ class KernelListener
         }
         $request = $event->getRequest();
 
+        // Only a session the browser came back with is opened up front. A visitor without one
+        // gets one from the first write (a cart, a login, a form token), not from reading a page.
         $session = $request->getSession();
-        if (!$session->isStarted()) {
+        if ($session instanceof Session) {
+            $session->markUsable();
+        }
+
+        if (!$session->isStarted() && $request->cookies->has($session->getName())) {
             $session->start();
         }
     }
