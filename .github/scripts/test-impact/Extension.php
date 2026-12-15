@@ -35,8 +35,12 @@ use PHPUnit\Event\Test\Failed;
 use PHPUnit\Event\Test\FailedSubscriber;
 use PHPUnit\Event\Test\Finished as TestFinished;
 use PHPUnit\Event\Test\FinishedSubscriber as TestFinishedSubscriber;
+use PHPUnit\Event\Test\MarkedIncomplete;
+use PHPUnit\Event\Test\MarkedIncompleteSubscriber;
 use PHPUnit\Event\Test\Prepared;
 use PHPUnit\Event\Test\PreparedSubscriber;
+use PHPUnit\Event\Test\Skipped;
+use PHPUnit\Event\Test\SkippedSubscriber;
 use PHPUnit\Event\TestRunner\ExecutionFinished;
 use PHPUnit\Event\TestRunner\ExecutionFinishedSubscriber;
 use PHPUnit\Event\TestSuite\Finished as SuiteFinished;
@@ -416,6 +420,9 @@ final class Recorder
     /** @var list<string> */
     private array $red = [];
 
+    /** @var list<string> */
+    private array $skipped = [];
+
     private bool $written = false;
 
     private function __construct(
@@ -536,6 +543,11 @@ final class Recorder
         $this->red[$name] = $name;
     }
 
+    public function markSkipped(string $name): void
+    {
+        $this->skipped[$name] = $name;
+    }
+
     /**
      * Writes the part. $complete is true only when PHPUnit reached the end of its run: a run
      * that died (fatal error, exit in a test) leaves a part marked incomplete, which merge.php refuses.
@@ -572,6 +584,7 @@ final class Recorder
             'edges' => $this->edges,
             'bootstrap' => array_keys($this->bootstrap),
             'red' => array_values($this->red),
+            'skipped' => array_values($this->skipped),
             'packages' => $revisions,
             'unresolved_templates' => $this->paths->unresolvedTemplates(),
         ];
@@ -733,6 +746,28 @@ final class Extension implements PhpUnitExtension
                 public function notify(ExecutionFinished $event): void
                 {
                     $this->recorder->write(true);
+                }
+            },
+            new class($recorder) implements SkippedSubscriber {
+                public function __construct(private readonly Recorder $recorder)
+                {
+                }
+
+                public function notify(Skipped $event): void
+                {
+                    $test = $event->test();
+                    $this->recorder->markSkipped($test instanceof TestMethod ? $test->className().'::'.$test->methodName() : $test->name());
+                }
+            },
+            new class($recorder) implements MarkedIncompleteSubscriber {
+                public function __construct(private readonly Recorder $recorder)
+                {
+                }
+
+                public function notify(MarkedIncomplete $event): void
+                {
+                    $test = $event->test();
+                    $this->recorder->markSkipped($test instanceof TestMethod ? $test->className().'::'.$test->methodName() : $test->name());
                 }
             },
         );
