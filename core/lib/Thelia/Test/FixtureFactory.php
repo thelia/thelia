@@ -784,6 +784,7 @@ final class FixtureFactory
         $coupon->setPerCustomerUsageCount($overrides['perCustomerUsageCount'] ?? false);
         $coupon->setPriority($overrides['priority'] ?? 0);
         $coupon->setStopProcessing($overrides['stopProcessing'] ?? false);
+        $coupon->setSaleUnitId($overrides['saleUnitId'] ?? null);
         $coupon->setSerializedConditions($overrides['conditions'] ?? '');
         $coupon->setLocale($overrides['locale'] ?? 'en_US');
         $coupon->setTitle($overrides['title'] ?? 'Coupon '.$n);

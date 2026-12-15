@@ -25,6 +25,7 @@ use Thelia\Core\Template\Element\LoopResultRow;
 use Thelia\Core\Template\Element\PropelSearchLoopInterface;
 use Thelia\Core\Template\Loop\Argument\Argument;
 use Thelia\Core\Template\Loop\Argument\ArgumentCollection;
+use Thelia\Domain\Promotion\Coupon\Service\CouponSaleUnitScope;
 use Thelia\Domain\Promotion\Coupon\Type\CouponInterface;
 use Thelia\Model\Coupon as MCoupon;
 use Thelia\Model\CouponCountry;
@@ -105,11 +106,32 @@ class Coupon extends BaseI18nLoop implements PropelSearchLoopInterface
         if (null !== $inUse) {
             // Get the code of coupons currently in use
             $consumedCoupons = $this->findSession()?->getConsumedCoupons() ?? [];
+            $saleUnitId = CouponSaleUnitScope::current();
 
             // Get only matching coupons.
             $criteria = $inUse ? Criteria::IN : Criteria::NOT_IN;
 
-            $search->filterByCode($consumedCoupons, $criteria);
+            if (null === $saleUnitId) {
+                // A national cart: a code names one national promotion, as in a single shop.
+                $search->filterByCode($consumedCoupons, $criteria);
+            } else {
+                // A code names one promotion on the sale unit the cart is priced for: the one
+                // of the unit, else the national one it stands in front of.
+                $inUseIds = [];
+
+                foreach ($consumedCoupons as $consumedCoupon) {
+                    $couponInUse = CouponQuery::create()->findOneByCodeForSaleUnit((string) $consumedCoupon, $saleUnitId);
+
+                    if (null !== $couponInUse) {
+                        $inUseIds[] = $couponInUse->getId();
+                    }
+                }
+
+                $search->filterById($inUseIds, $criteria);
+            }
+
+            // The promotions of the other sale units are left out either way.
+            $search->filterForSaleUnit($saleUnitId);
         }
 
         $search->addAsColumn('days_left', 'DATEDIFF('.CouponTableMap::COL_EXPIRATION_DATE.', CURDATE()) - 1');

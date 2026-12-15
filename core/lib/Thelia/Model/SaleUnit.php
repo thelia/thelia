@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Model;
 
 use Propel\Runtime\Connection\ConnectionInterface;
+use Thelia\Domain\SaleUnit\Exception\SaleUnitHoldsPromotionsException;
 use Thelia\Domain\SaleUnit\Exception\SaleUnitStillAssignedException;
 use Thelia\Model\Base\SaleUnit as BaseSaleUnit;
 
@@ -32,6 +33,16 @@ class SaleUnit extends BaseSaleUnit
 
         if ($administratorCount > 0) {
             throw new SaleUnitStillAssignedException((int) $this->getId(), $administratorCount);
+        }
+
+        // The promotions of a unit are not handed to the national scope behind the back of
+        // the shop owner, where every other unit would start applying them.
+        $promotionCount = CouponQuery::create()
+            ->filterBySaleUnitId((int) $this->getId())
+            ->count($con);
+
+        if ($promotionCount > 0) {
+            throw new SaleUnitHoldsPromotionsException((int) $this->getId(), $promotionCount);
         }
 
         return parent::preDelete($con);

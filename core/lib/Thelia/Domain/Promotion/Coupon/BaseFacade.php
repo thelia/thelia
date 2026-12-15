@@ -25,6 +25,7 @@ use Thelia\Core\Security\SecurityContext;
 use Thelia\Core\Template\Parser\ParserResolver;
 use Thelia\Core\Template\ParserInterface;
 use Thelia\Domain\Promotion\Coupon\Service\CartDiscountScope;
+use Thelia\Domain\Promotion\Coupon\Service\CouponSaleUnitScope;
 use Thelia\Domain\Taxation\TaxEngine\TaxEngine;
 use Thelia\Model\Address;
 use Thelia\Model\AddressQuery;
@@ -248,7 +249,9 @@ class BaseFacade implements FacadeInterface
      */
     public function findOneCouponByCode(string $code): ?Coupon
     {
-        return CouponQuery::create()->findOneByCode($code);
+        // The promotion of that code on the sale unit the cart is priced for when the
+        // unit has one, the national one otherwise.
+        return CouponQuery::create()->findOneByCodeForSaleUnit($code, CouponSaleUnitScope::current());
     }
 
     /**
