@@ -68,6 +68,19 @@ final class LangServiceSessionWriteTest extends IntegrationTestCase
         self::assertSame($default->getLocale(), $this->requestStack->getMainRequest()?->getLocale());
     }
 
+    public function testTheLanguageKeptForTheRequestIsACopyOfItsOwn(): void
+    {
+        $session = $this->sessionOfARequestTo('http://shop.example.com/');
+        $default = Lang::getDefaultLanguage();
+
+        $this->langService->setLang($default);
+
+        self::assertNotSame($default, $session->getLang(), 'the default language is one object for the whole process');
+        self::assertSame($default->getId(), $session->getLang()->getId());
+        self::assertFalse($session->getLang()->isNew());
+        self::assertSame($default->getLocale(), $session->getLang()->getLocale());
+    }
+
     public function testAnotherLanguageIsWritten(): void
     {
         $session = $this->sessionOfARequestTo('http://shop.example.com/');
