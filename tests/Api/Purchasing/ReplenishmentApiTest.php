@@ -86,12 +86,12 @@ final class ReplenishmentApiTest extends ApiTestCase
     {
         $token = $this->authenticateAsAdmin();
         [$item] = $this->saleElements($this->factory);
-        $item->setQuantity(0.0)->setLowStockThreshold(2.0)->setOutOfStockPolicy(OutOfStockPolicy::Refuse->value)->save($this->getPropelConnection());
+        $item->setQuantity(0.0)->setLowStockThreshold(20.0)->setOutOfStockPolicy(OutOfStockPolicy::Refuse->value)->save($this->getPropelConnection());
         $supplier = $this->supplier();
         $this->link($supplier, $item, ['isMain' => 1]);
         $service = $this->getService(SupplierOrderService::class);
         $sent = $service->createDraft($supplier->getId());
-        $service->addLine($sent->getId(), $item->getId(), 1.0, 'en_US');
+        $service->addLine($sent->getId(), $item->getId(), 10.0, 'en_US');
         $service->markSent($sent->getId(), new \DateTimeImmutable('today'));
         $draft = $service->createDraft($supplier->getId());
         $service->addLine($draft->getId(), $item->getId(), 6.0, 'en_US');
@@ -99,7 +99,7 @@ final class ReplenishmentApiTest extends ApiTestCase
         $response = $this->jsonRequest('GET', '/api/admin/replenishment_lines/'.$item->getId(), token: $token, format: 'json');
         self::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
         $line = json_decode((string) $response->getContent(), true, flags: \JSON_THROW_ON_ERROR);
-        self::assertSame(1.0, (float) $line['expectedQuantity'], 'on order, without the draft');
+        self::assertSame(10.0, (float) $line['expectedQuantity'], 'on order, without the draft');
         self::assertSame(6.0, (float) $line['expectedInDraft']);
     }
 

@@ -42,9 +42,8 @@ use Thelia\Model\SupplierQuery;
  * The supplier orders a paid customer order calls for: for every combination sold in the mode
  * "order from the supplier" (lines of products and components of packs), what brings its national
  * stock and what is on order (the sent orders; drafts do not count, except the drafts of this very
- * customer order) back to zero, capped to what this order sold less what it already ordered, then
- * raised to the minimum of the supplier and rounded up to its pack. One order per supplier, linked
- * to the customer order.
+ * customer order) back to zero, then raised to the minimum of the supplier and rounded up to its
+ * pack. One order per supplier, linked to the customer order.
  *
  * The stock and what is expected are read under the lock of the stock rows, in the transaction
  * that writes the draft and its lines: two orders paid at the same time never count the same
@@ -295,15 +294,12 @@ final readonly class SaleTriggeredSupplierOrders
         $lockStock->execute();
         $expected = $this->expected->forSaleElements($ids, $connection);
         $drafts = $this->expected->draftsOfOrder($orderId, $ids, $connection);
-        $alreadyOrdered = $this->expected->orderedForOrder($orderId, $ids, $connection);
-        $sold = $this->soldOnOrder($orderId);
         $quantities = [];
 
         foreach ($lockStock->fetchAll(\PDO::FETCH_NUM) as [$id, $stock]) {
             $id = (int) $id;
-            // The drafts of this order count (a recall must not add); the cap keeps another order's shortfall out of this one.
-            $shortfall = self::quantityToOrder((float) $stock, $expected[$id]->ordered() + $drafts[$id]);
-            $quantities[$id] = min($shortfall, max(0.0, ($sold[$id] ?? 0.0) - $alreadyOrdered[$id]));
+            // The drafts of this order count: a recall must not add.
+            $quantities[$id] = self::quantityToOrder((float) $stock, $expected[$id]->ordered() + $drafts[$id]);
         }
 
         return $quantities;
