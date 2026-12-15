@@ -2,6 +2,17 @@
 
 Not released yet.
 
+## Feature flags
+
+- A feature of the core or of a module can ship behind a feature flag (`Thelia\Domain\FeatureFlag\FeatureFlag`): a key, a description, a default, the version it appears in and the version it is removed in, which is required. The core lists its flags in `CoreFeatureFlags`, a module in a class of its own implementing `FeatureFlagProviderInterface`. The core declares none yet. A flag of the core kept past its removal version fails `FeatureFlagRegistryTest`: the flag and the code it guards are removed in that version, and announced here.
+- `FeatureFlags::isEnabled()` and the Twig function `feature_flag('key')` read a flag from the environment variable `FEATURE_FLAG_<KEY>`, then from the store setting `feature_flag.<key>`, then from its default. A flag the merchant may not switch, a technical one, ignores the store setting: only the environment opens it. `0` is a value, so a flag switched off stays off whatever its default, and an empty or unreadable value leaves the decision to the next source. A flag nobody declared throws `UnknownFeatureFlagException` instead of reading as off. A flag reads as its default before the database can be reached, and reading it again in the same request costs no query.
+- `FeatureFlags::set()` writes the store setting of a flag the merchant may switch, hidden from the system variables. It applies from the next request, without a restart.
+- The back-office theme lists the flags under Configuration > Feature flags (`admin.configuration.feature-flags.default`, view right on `admin.configuration`): description, state, where the value comes from and removal version, with a switch for the flags the merchant may switch, when no environment variable decides (update right on `admin.configuration`).
+
+## Install
+
+- `bin/install` and `thelia:install` leave `.env.local` (database password, `APP_SECRET`), and `bin/install` also the private key that signs the API tokens, readable by their owner only (mode 600). Run the install as the account the shop runs as, or give that account read access to these files.
+
 ## Back-office hooks
 
 - The install and the 3.5.0 update seed `main.top-menu-pricing`, the hook through which a module adds a link to the Prices and promotions section of the back-office menu. A module listens to a hook only if the hook has a row in the `hook` table. `main.top-menu-reports` and `main.top-menu-pricing` now have a label in the hook list of the back office.
