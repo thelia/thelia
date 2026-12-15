@@ -18,6 +18,7 @@ use Thelia\Model\Customer;
 use Thelia\Model\Order;
 use Thelia\Model\OrderStatus;
 use Thelia\Model\Quote;
+use Thelia\Test\RowsKeptInMemory;
 use Thelia\Test\Trait\RecordsSqlQueries;
 
 /**
@@ -80,6 +81,10 @@ final class QuoteOrderApiTest extends QuoteApiTestCase
 
             $token = $this->token($buyer);
             $response = null;
+            // Both lists are measured from a process that has read nothing yet: the
+            // fixtures of each round leave different rows in memory, the active
+            // languages among them.
+            RowsKeptInMemory::forget();
             $statements = $this->recordSqlQueries(function () use (&$response, $token): void {
                 $response = $this->jsonRequest('GET', '/api/front/account/quotes', token: $token);
             });
