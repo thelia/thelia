@@ -85,6 +85,38 @@ final class ReplenishmentCalculatorTest extends IntegrationTestCase
         self::assertNull($this->proposed($item), 'with 10 expected, nothing more to order');
     }
 
+    public function testADraftOfSixAndNothingOrderedIsShownAsInDraftOnAnUncoveredNeed(): void
+    {
+        $item = $this->stocked(3.0);
+        $supplier = $this->supplier();
+        $this->link($supplier, $item, ['isMain' => 1]);
+        $service = $this->getService(SupplierOrderService::class);
+        $draft = $service->createDraft($supplier->getId());
+        $service->addLine($draft->getId(), $item->getId(), 6.0, 'en_US');
+
+        $proposed = $this->proposed($item);
+
+        self::assertNotNull($proposed, 'a draft covers no need: the item is still listed');
+        self::assertSame(6.0, $proposed->expected->inDraft, '6 in draft');
+        self::assertSame(0.0, $proposed->expected->ordered(), 'nothing ordered');
+    }
+
+    public function testTheProposedQuantityDoesNotAskAgainWhatTheDraftHolds(): void
+    {
+        $item = $this->stocked(30.0);
+        $supplier = $this->supplier(['leadTimeDays' => 20]);
+        $this->link($supplier, $item, ['isMain' => 1]);
+        $this->sold($item, 180.0);
+
+        self::assertSame(70.0, $this->proposed($item)?->proposedQuantity, 'need of 100 less 30 in stock');
+
+        $service = $this->getService(SupplierOrderService::class);
+        $draft = $service->createDraft($supplier->getId());
+        $service->addLine($draft->getId(), $item->getId(), 6.0, 'en_US');
+
+        self::assertSame(64.0, $this->proposed($item)?->proposedQuantity, 'the 6 of the draft are not asked again');
+    }
+
     public function testAThresholdOfZeroIsAThresholdNotTheOneOfTheShop(): void
     {
         $atZero = $this->stocked(0.0, ['threshold' => 0.0]);

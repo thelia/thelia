@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Domain\Purchasing;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Propel;
 use Thelia\Core\Event\Order\OrderEvent;
@@ -163,7 +164,7 @@ final class SaleTriggeredSupplierOrdersTest extends ActionIntegrationTestCase
         self::assertSame([(int) $saleElements->getId() => 1.0], $this->linesOf($this->onlySupplierOrderOf($order, $supplier)));
     }
 
-    public function testTwoOrdersPaidAtTheSameTimeOnTwoInStockOrderWhatBothLackedAndNoMore(): void
+    public function testTwoOrdersPaidAtTheSameTimeOnTwoInStockOrderWhatEachLacked(): void
     {
         $supplier = $this->supplier();
         $saleElements = $this->orderedFromSupplier($supplier, 2.0);
@@ -188,10 +189,29 @@ final class SaleTriggeredSupplierOrdersTest extends ActionIntegrationTestCase
 
         self::assertSame(-4.0, $this->stockOf($saleElements));
         self::assertSame([(int) $saleElements->getId() => 1.0], $this->linesOf($this->onlySupplierOrderOf($second, $supplier)), 'The second found 2 and lacked 1.');
-        self::assertSame([(int) $saleElements->getId() => 3.0], $this->linesOf($this->onlySupplierOrderOf($first, $supplier)), 'The first found -1: its 3, the 1 already ordered counted.');
+        self::assertSame([(int) $saleElements->getId() => 4.0], $this->linesOf($this->onlySupplierOrderOf($first, $supplier)), 'The first lacks 4: the draft of the second does not count.');
     }
 
-    public function testWhatTheOpenSupplierOrdersExpectIsDeductedFromWhatASaleOrders(): void
+    public function testADraftDoesNotCoverTheSecondSaleBelowTheMinimum(): void
+    {
+        [$saleElements, $first, $second, $supplier] = $this->twoSalesBelowTheMinimum();
+
+        self::assertSame([(int) $saleElements->getId() => 10.0], $this->linesOf($this->onlySupplierOrderOf($first, $supplier)), 'One sold, ten at least.');
+        self::assertSame([(int) $saleElements->getId() => 10.0], $this->linesOf($this->onlySupplierOrderOf($second, $supplier)), 'A draft is not sent: it does not cover the second sale.');
+    }
+
+    public function testTheTenSentCoverTheSecondSale(): void
+    {
+        [, $first, $second, $supplier] = $this->twoSalesBelowTheMinimum(true);
+
+        self::assertSame(0, SupplierOrderQuery::create()->filterByOrderId($second->getId())->count(), 'The ten on their way cover the second sale.');
+        self::assertSame(1, SupplierOrderQuery::create()->filterByOrderId($first->getId())->count());
+    }
+
+    /**
+     * @return array{0: ProductSaleElements, 1: Order, 2: Order, 3: Supplier}
+     */
+    private function twoSalesBelowTheMinimum(bool $sendTheFirst = false): array
     {
         $supplier = $this->supplier();
         $saleElements = $this->saleElements($this->factory)[0];
@@ -201,10 +221,12 @@ final class SaleTriggeredSupplierOrdersTest extends ActionIntegrationTestCase
         $second = $this->orderOf([[$saleElements, 1.0]]);
 
         $this->moveOrderTo($first, OrderStatus::CODE_PAID);
+        if ($sendTheFirst) {
+            $this->getService(SupplierOrderService::class)->markSent((int) $this->onlySupplierOrderOf($first, $supplier)->getId(), new \DateTimeImmutable());
+        }
         $this->moveOrderTo($second, OrderStatus::CODE_PAID);
 
-        self::assertSame([(int) $saleElements->getId() => 10.0], $this->linesOf($this->onlySupplierOrderOf($first, $supplier)), 'One sold, ten at least.');
-        self::assertSame(0, SupplierOrderQuery::create()->filterByOrderId($second->getId())->count(), 'The ten on their way cover the second sale.');
+        return [$saleElements, $first, $second, $supplier];
     }
 
     public function testTheNationalStockIsCountedNotTheOwnStockOfASaleUnit(): void
@@ -501,7 +523,7 @@ final class SaleTriggeredSupplierOrdersTest extends ActionIntegrationTestCase
         $second = $this->orderOf([[$saleElements, 1.0]]);
         $this->moveOrderTo($first, OrderStatus::CODE_PAID);
         $this->moveOrderTo($second, OrderStatus::CODE_PAID);
-        self::assertSame(0, SupplierOrderQuery::create()->filterByOrderId($second->getId())->count(), 'precondition: the pack of the first covers the second');
+        self::assertSame(1, SupplierOrderQuery::create()->filterByOrderId($second->getId())->count(), 'precondition: a draft of 6 for the second too');
 
         $this->moveOrderTo($first, OrderStatus::CODE_CANCELED);
 
@@ -512,7 +534,101 @@ final class SaleTriggeredSupplierOrdersTest extends ActionIntegrationTestCase
         }
         $pse = ProductSaleElementsQuery::create()->findPk($saleElements->getId());
         self::assertSame(-1.0, (float) $pse->getQuantity());
-        self::assertSame(6.0, $open, 'the paid second order still lacks one: the pack stays ordered');
+        self::assertSame(12.0, $open, 'the paid second order still lacks one: the pack of 6 of each order stays ordered');
+    }
+
+    public function testADraftOfAnotherCustomerOrderOfTheSameSupplierIsNotDeductedAndTheWholeQuantityIsOrdered(): void
+    {
+        $supplier = $this->supplier();
+        $saleElements = $this->orderedFromSupplier($supplier, 0.0);
+        $other = $this->orderOf([[$saleElements, 2.0]]);
+        $this->draftFor($supplier, $other, $saleElements, 2.0);
+        $order = $this->orderOf([[$saleElements, 3.0]]);
+
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+
+        self::assertSame([(int) $saleElements->getId() => 3.0], $this->linesOf($this->onlySupplierOrderOf($order, $supplier)), 'Sold 3, 2 in the draft of another order: a draft is not deducted, the whole 3 is ordered.');
+    }
+
+    public function testWhatFiveAlreadySentCoverIsNotOrderedAgain(): void
+    {
+        $supplier = $this->supplier();
+        $saleElements = $this->orderedFromSupplier($supplier, 0.0);
+        $other = $this->orderOf([[$saleElements, 5.0]]);
+        $sent = $this->draftFor($supplier, $other, $saleElements, 5.0);
+        $this->getService(SupplierOrderService::class)->markSent((int) $sent->getId(), new \DateTimeImmutable());
+        $order = $this->orderOf([[$saleElements, 8.0]]);
+
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+
+        self::assertSame([(int) $saleElements->getId() => 3.0], $this->linesOf($this->onlySupplierOrderOf($order, $supplier)), 'Sold 8, 5 sent: only the 3 not covered.');
+    }
+
+    public function testASecondPassAfterAnEditDoesNotDoubleTheLine(): void
+    {
+        ConfigQuery::write(InvoiceRefAllocator::CONFIG_ENABLED, '0');
+        ConfigQuery::resetCache();
+        $supplier = $this->supplier();
+        $saleElements = $this->orderedFromSupplier($supplier, 0.0);
+        $order = $this->orderOf([[$saleElements, 1.0]]);
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+        $line = OrderProductQuery::create()->filterByOrderId($order->getId())->findOne();
+        $editor = $this->getService(OrderEditor::class);
+
+        $editor->edit(OrderQuery::create()->findPk($order->getId()), new OrderEdit(quantities: [(int) $line?->getId() => 3.0]));
+        $editor->edit(OrderQuery::create()->findPk($order->getId()), new OrderEdit(quantities: [(int) $line?->getId() => 3.0]));
+        $this->getService(SaleTriggeredSupplierOrders::class)->createFor(OrderQuery::create()->findPk($order->getId()));
+
+        self::assertSame([(int) $saleElements->getId() => 3.0], $this->linesOf($this->onlySupplierOrderOf($order, $supplier)));
+    }
+
+    /**
+     * @return iterable<string, array{0: bool}>
+     */
+    public static function theDraftOfTheFirstOrderIsOpenOrSent(): iterable
+    {
+        yield 'draft' => [false];
+        yield 'sent' => [true];
+    }
+
+    #[DataProvider('theDraftOfTheFirstOrderIsOpenOrSent')]
+    public function testARecallOfTheFirstOrderDoesNotTakeTheShortageOfTheSecond(bool $firstIsSent): void
+    {
+        ConfigQuery::write(InvoiceRefAllocator::CONFIG_ENABLED, '0');
+        ConfigQuery::resetCache();
+        $supplier = $this->supplier();
+        $saleElements = $this->orderedFromSupplier($supplier, 0.0);
+        $first = $this->orderOf([[$saleElements, 3.0]]);
+        $second = $this->orderOf([[$saleElements, 5.0]]);
+        $this->moveOrderTo($first, OrderStatus::CODE_PAID);
+        $this->moveOrderTo($second, OrderStatus::CODE_PAID);
+        $firstDraft = $this->onlySupplierOrderOf($first, $supplier);
+
+        self::assertSame([(int) $saleElements->getId() => 8.0], $this->linesOf($this->onlySupplierOrderOf($second, $supplier)), 'The draft of the second is 8: accepted effect, a draft of another order is not deducted (grouping is #634).');
+
+        if ($firstIsSent) {
+            $this->getService(SupplierOrderService::class)->markSent((int) $firstDraft->getId(), new \DateTimeImmutable());
+        }
+
+        $this->getService(SaleTriggeredSupplierOrders::class)->createFor(OrderQuery::create()->findPk($first->getId()));
+
+        self::assertSame([(int) $saleElements->getId() => 3.0], $this->linesOf($this->onlySupplierOrderOf($first, $supplier)), 'The line of the first stays at 3.');
+        self::assertSame(2, SupplierOrderQuery::create()->filterByOrderId([$first->getId(), $second->getId()], Criteria::IN)->count(), 'No supplier order added.');
+
+        $line = OrderProductQuery::create()->filterByOrderId($first->getId())->findOne();
+        $this->getService(OrderEditor::class)->edit(OrderQuery::create()->findPk($first->getId()), new OrderEdit(quantities: [(int) $line?->getId() => 3.0]));
+
+        self::assertSame([(int) $saleElements->getId() => 3.0], $this->linesOf($this->onlySupplierOrderOf($first, $supplier)), 'An edit without change adds nothing.');
+    }
+
+    private function draftFor(Supplier $supplier, Order $order, ProductSaleElements $saleElements, float $quantity): SupplierOrder
+    {
+        return $this->getService(SupplierOrderService::class)->createDraftWithLines(
+            (int) $supplier->getId(),
+            (int) $order->getId(),
+            static fn (): array => [(int) $saleElements->getId() => $quantity],
+            'en_US',
+        ) ?? throw new \LogicException('The draft was not written.');
     }
 
     private function orderedFromSupplier(Supplier $supplier, float $stock): ProductSaleElements

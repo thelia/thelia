@@ -18,11 +18,13 @@ use Thelia\Domain\Catalog\Stock\OutOfStockPolicy;
 use Thelia\Domain\Purchasing\Replenishment\OverstockCalculator;
 use Thelia\Domain\Purchasing\Replenishment\OverstockRow;
 use Thelia\Domain\Purchasing\Replenishment\ReplenishmentSettings;
+use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderReceiver;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\OrderProduct;
 use Thelia\Model\OrderStatus;
 use Thelia\Model\ProductSaleElements;
+use Thelia\Model\SupplierOrderLineQuery;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\IntegrationTestCase;
 
@@ -91,6 +93,36 @@ final class OverstockCalculatorTest extends IntegrationTestCase
         $service->addLine($draft->getId(), $item->getId(), 100.0, 'en_US');
 
         self::assertNull($this->rowOf($item, 180));
+    }
+
+    public function testADraftNextToASentOrderAddsNothingToTheQuantityOrdered(): void
+    {
+        $item = $this->selling(150.0);
+        $this->sentOrder($item, 100.0);
+        $service = $this->getService(SupplierOrderService::class);
+        $draft = $service->createDraft($this->supplier()->getId());
+        $service->addLine($draft->getId(), $item->getId(), 50.0, 'en_US');
+
+        $row = $this->rowOf($item, 180);
+
+        self::assertNotNull($row);
+        self::assertEqualsWithDelta(100.0, $row->expected, 0.0001, 'the 50 of the draft are not ordered');
+        self::assertEqualsWithDelta(70.0, $row->surplus, 0.0001);
+    }
+
+    public function testASentOrderPartiallyReceivedIsOrderedForWhatRemains(): void
+    {
+        $item = $this->selling(0.0);
+        $order = $this->sentOrder($item, 10.0);
+        $line = SupplierOrderLineQuery::create()->filterBySupplierOrderId($order->getId())->findOne();
+        $this->getService(SupplierOrderReceiver::class)->receive($order->getId(), [$line?->getId() => 6.0], null);
+
+        $row = $this->rowOf($item, 1);
+
+        self::assertNotNull($row);
+        self::assertEqualsWithDelta(4.0, $row->expected, 0.0001, '10 ordered, 6 received: 4 remain');
+        self::assertCount(1, $row->openOrders);
+        self::assertEqualsWithDelta(4.0, $row->openOrders[0]->quantity, 0.0001);
     }
 
     public function testAnItemWithoutForecastSalesIsNeverListedWhateverItsStock(): void
