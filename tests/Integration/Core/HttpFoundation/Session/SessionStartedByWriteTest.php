@@ -197,6 +197,31 @@ final class SessionStartedByWriteTest extends IntegrationTestCase
         self::assertSame($default->getId(), $session->get('thelia.current.currency')?->getId(), 'a visitor back on the default currency must not be answered the one chosen before');
     }
 
+    /**
+     * Two sessions, each of them the session of the main request of the other one's stack, as
+     * after a kernel reboot leaves a session bound to the stack of the previous kernel: asking
+     * the other one goes no further than that other one.
+     */
+    public function testTwoSessionsEachBoundToTheRequestOfTheOtherDoNotAskEachOtherForever(): void
+    {
+        $first = $this->sessionOfAVisitor(sentCookie: false);
+        $second = $this->sessionOfAVisitor(sentCookie: false);
+        foreach ([[$first, $second], [$second, $first]] as [$session, $sessionOfItsRequest]) {
+            $request = TheliaRequest::create('/');
+            $request->setSession($sessionOfItsRequest);
+            $session->requestStack = new RequestStack();
+            $session->requestStack->push($request);
+        }
+
+        self::assertNull($first->get('cart.id'));
+        self::assertFalse($first->isStarted());
+
+        $first->set('cart.id', 42);
+
+        self::assertTrue($first->isStarted() || $second->isStarted());
+        self::assertSame(42, $first->get('cart.id'));
+    }
+
     private function sessionOfAVisitor(bool $sentCookie): Session
     {
         $session = new Session(new MockArraySessionStorage());

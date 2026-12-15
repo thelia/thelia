@@ -200,7 +200,7 @@ class Session extends BaseSession
         $session = $this->sessionOfTheRequest();
 
         if ($session !== $this && !$this->isStarted() && !$session->isStarted()) {
-            $session->start();
+            $session->startItsOwnStorage();
         }
 
         $bag = parent::getBag($name);
@@ -219,7 +219,7 @@ class Session extends BaseSession
 
         if ($session !== $this && !$this->isStarted()) {
             if (!$session->isStarted()) {
-                $session->start();
+                $session->startItsOwnStorage();
             }
 
             if (\PHP_SESSION_ACTIVE === session_status()) {
@@ -229,6 +229,16 @@ class Session extends BaseSession
             }
         }
 
+        return $this->startItsOwnStorage();
+    }
+
+    /**
+     * The session of the request is asked about itself only, never about the session of its own
+     * request: a session kept from a previous kernel may be bound to a stack whose main request
+     * carries the session that asks, and the two would ask each other forever.
+     */
+    private function startItsOwnStorage(): bool
+    {
         $started = parent::start();
         $this->openedInThisRequest = true;
 
@@ -241,10 +251,13 @@ class Session extends BaseSession
             return false;
         }
 
-        $session = $this->sessionOfTheRequest();
+        return $this->sessionOfTheRequest()->hasNothingOfItsOwnToRead();
+    }
 
-        if ($session !== $this) {
-            return $session->hasNothingToRead();
+    private function hasNothingOfItsOwnToRead(): bool
+    {
+        if ($this->isStarted() || $this->openedInThisRequest) {
+            return false;
         }
 
         return false === $this->browserSentCookie;
