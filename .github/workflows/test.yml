@@ -341,8 +341,11 @@ jobs:
         #
         # An integration or api job only plays its share of the test files: PHPUnit
         # runs the files it is given instead of the suite. To replay one share locally:
-        #   composer test:integration -- $(php bin/test-shard tests/Integration 2 3)
-        #   composer test:api -- $(php bin/test-shard tests/Api 2 2)
+        #   composer test:integration -- $(php bin/test-shard tests/Integration 2 3 --durations=.github/test-durations.json)
+        #   composer test:api -- $(php bin/test-shard tests/Api 2 2 --durations=.github/test-durations.json)
+        # The shards are balanced by the duration of each file, kept in
+        # .github/test-durations.json (refresh it with
+        # .github/scripts/update-test-durations.py from the JUnit reports of a green run).
         # The theme group has no composer script: it runs the theme's own PHPUnit
         # configuration, from the root of the project, as the theme's CI does. Each
         # process plays its parts one after the other and writes to its own log,
@@ -386,7 +389,7 @@ jobs:
               api) directory=tests/Api; shards=$API_SHARDS ;;
             esac
             if [ -n "$directory" ]; then
-              files=$(php bin/test-shard "$directory" "${{ matrix.shard }}" "$shards") && [ -n "$files" ] || { echo "::error::No test file for shard ${{ matrix.shard }}/$shards"; status=1; continue; }
+              files=$(php bin/test-shard "$directory" "${{ matrix.shard }}" "$shards" --durations=.github/test-durations.json) && [ -n "$files" ] || { echo "::error::No test file for shard ${{ matrix.shard }}/$shards"; status=1; continue; }
             fi
             echo "::group::$suite"
             composer "test:$suite" -- $files --log-junit "$RUNNER_TEMP/junit/$suite.xml" || status=1

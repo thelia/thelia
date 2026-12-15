@@ -42,7 +42,7 @@ ddev exec composer test       # PHPUnit suites: unit, integration, api, http-fle
 There, the integration tests run in three parallel jobs. To replay one part locally, for example the second:
 
 ```bash
-ddev exec 'composer test:integration -- $(php bin/test-shard tests/Integration 2 3)'
+ddev exec 'composer test:integration -- $(php bin/test-shard tests/Integration 2 3 --durations=.github/test-durations.json)'
 ```
 
 To get the test result sooner while you work, `composer test:parallel` plays the same five suites on several processes at once, each on its own database (`test_1`, `test_2`, ...), and prints one line per work unit and the totals. On two processes the tests take about half the time; each process more needs a CPU core and the memory of one more test run. `--processes=N` sets the number of processes (default: 4 at most, one per core), `--no-prepare` reuses the databases of the previous run, and `--dry-run` lists the work units without running anything. `composer test` remains the reference: run it before you open a pull request.
