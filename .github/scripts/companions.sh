@@ -90,9 +90,11 @@ done
 if [ "$mode" = mount ]; then
   for i in "${!packages[@]}"; do
     # Not canonical: a fork that lacks a branch another constraint needs does
-    # not hide the package published on Packagist.
+    # not hide the package published on Packagist. No API: Composer clones the
+    # repository with git instead of asking the GitHub API for every branch and
+    # tag, which in every job of the matrix used up the API quota of the token.
     composer config "repositories.companion-$i" \
-      "$(jq -nc --arg url "${repos[$i]}" '{type: "vcs", url: $url, canonical: false}')"
+      "$(jq -nc --arg url "${repos[$i]}" '{type: "vcs", url: $url, canonical: false, "no-api": true}')"
     constraint="${packages[$i]}:dev-${branches[$i]}"
     [ -z "${aliases[$i]}" ] || constraint="$constraint as ${aliases[$i]}"
     echo "${packages[$i]} <- ${repos[$i]} ${branches[$i]}${shas[$i]:+ at ${shas[$i]}}"
