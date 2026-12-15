@@ -182,11 +182,13 @@ jobs:
         id: record
         env:
           PART: ${{ matrix.part }}
-        # A red test, or a run that dies, must not stop the map: the extension writes what it
-        # recorded either way, the exit code of PHPUnit only becomes a warning. The step
-        # then fails on its own when the part was not written at all (merge.php does too).
+        # A red test (exit code 1 or 2) must not stop the map: it only becomes a warning, and the
+        # map lists the failed tests. Any other code is a run that died (a fatal error is 255):
+        # the step fails. A run that stopped without a code (a test called exit) is caught by
+        # merge.php, which refuses a part the extension did not close.
         run: |
           root=$(pwd -P)
+          died=0
           mkdir -p var/test-impact
           command -v /usr/bin/time > /dev/null || sudo apt-get install -y --no-install-recommends time > /dev/null
 
@@ -204,8 +206,11 @@ jobs:
               env -u DATABASE_HOST -u DATABASE_PORT -u DATABASE_NAME -u DATABASE_USER -u DATABASE_PASSWORD APP_ENV=test \
               php -d post_max_size=20M -d memory_limit=-1 "${pcov[@]}" vendor/bin/phpunit -c "$copy" --do-not-cache-result "$@" || status=$?
             echo "::endgroup::"
-            if [ "$status" -ne 0 ]; then
-              echo "::warning title=Impact map::PHPUnit exited with $status for $name: the map keeps what the run executed, and lists the failed tests."
+            if [ "$status" -gt 2 ]; then
+              echo "::error title=Impact map::PHPUnit died with exit code $status for $name: the map would be partial."
+              died=1
+            elif [ "$status" -ne 0 ]; then
+              echo "::warning title=Impact map::PHPUnit exited with $status for $name: the map lists the failed tests."
             fi
             rm -f "$copy"
           }
@@ -226,6 +231,7 @@ jobs:
               record b-theme templates/backOffice/default-twig/phpunit.xml.dist theme
               ;;
           esac
+          exit "$died"
 
       - name: Check the self-check edges
         if: matrix.part == 'check'
@@ -309,10 +315,11 @@ jobs:
           merge-multiple: true
 
       - name: Merge
-        # merge.php fails when a part is missing or empty, and when the map is over 25 MB
-        # gzipped (the size a consumer can download without noticing).
+        # merge.php fails when a part is missing, empty or incomplete, when a suite lacks more than
+        # 2 % of its test classes, and when the map is over 25 MB gzipped (the size a consumer
+        # can download without noticing).
         run: |
-          php -d memory_limit=-1 .github/scripts/test-impact/merge.php test-impact-map.json.gz parts/a.json parts/b-api.json parts/b-theme.json | tee stats.txt
+          php -d memory_limit=-1 .github/scripts/test-impact/merge.php --verify-suites test-impact-map.json.gz parts/a.json parts/b-api.json parts/b-theme.json | tee stats.txt
           {
             echo '### Test impact map'
             echo
