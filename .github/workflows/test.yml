@@ -400,11 +400,12 @@ jobs:
           # The http group plays its suites in two processes at once: the first on the
           # database prepared above, the second on test_2 (TEST_TOKEN=2, prepared by
           # the process itself while the first one already runs). Every suite keeps its
-          # own JUnit report, so the reports and the log are those of a serial run.
+          # own JUnit report and its own log, printed under a group of its name once the
+          # processes are done, so that the reports and the log read as a serial run.
           play_suites() {
             local suite status=0
             for suite in "$@"; do
-              composer "test:$suite" -- --log-junit "$RUNNER_TEMP/junit/$suite.xml" || status=1
+              composer "test:$suite" -- --log-junit "$RUNNER_TEMP/junit/$suite.xml" > "$RUNNER_TEMP/http-$suite.log" 2>&1 || status=1
             done
             return "$status"
           }
@@ -415,15 +416,18 @@ jobs:
             if [ "${{ matrix.group }}" = http ]; then
               # The suites of the group are dealt out at the first one, all at once.
               [ "$suite" = unit ] || continue
-              ( play_suites http-flexy ) > "$RUNNER_TEMP/http-1.log" 2>&1 &
+              play_suites http-flexy &
               pid_first=$!
-              ( export TEST_TOKEN=2; php bin/test-prepare && php bin/console cache:warmup --env=test --no-debug && play_suites unit http-backoffice ) > "$RUNNER_TEMP/http-2.log" 2>&1 &
+              ( export TEST_TOKEN=2; php bin/test-prepare && php bin/console cache:warmup --env=test --no-debug && play_suites unit http-backoffice ) > "$RUNNER_TEMP/http-prepare.log" 2>&1 &
               pid_second=$!
               wait "$pid_first" || status=1
               wait "$pid_second" || status=1
-              for token in 1 2; do
-                echo "::group::http, process $token"
-                cat "$RUNNER_TEMP/http-$token.log"
+              echo "::group::test database of process 2"
+              cat "$RUNNER_TEMP/http-prepare.log"
+              echo "::endgroup::"
+              for played in unit http-flexy http-backoffice; do
+                echo "::group::$played"
+                cat "$RUNNER_TEMP/http-$played.log" 2>/dev/null || echo "(not played)"
                 echo "::endgroup::"
               done
               continue
