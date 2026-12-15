@@ -27,8 +27,6 @@ use Thelia\Domain\Pricing\PriceVisibility\PriceVisibilityResolver;
 use Thelia\Domain\Taxation\TaxEngine\Calculator;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorResolverTrait;
 use Thelia\Domain\Taxation\TaxEngine\TaxEngine;
-use Thelia\Domain\Taxation\TaxEngine\TaxType\FixAmountTaxType;
-use Thelia\Domain\Taxation\TaxEngine\TaxType\PricePercentTaxType;
 use Thelia\Model\Country;
 use Thelia\Model\Currency;
 use Thelia\Model\Product;
@@ -72,9 +70,6 @@ final class PriceFilter implements TheliaFilterInterface, TheliaAggregatedFilter
     public const LOWER_BOUND = 1;
 
     public const UPPER_BOUND = 2;
-
-    /** The tax types that compute an amount without reading the product they tax. */
-    private const PRODUCT_INDEPENDENT_TAX_TYPES = [PricePercentTaxType::class, FixAmountTaxType::class];
 
     /** @var array<string, array<int, float|null>> displayed price of each product priced so far (null: none to show), per currency, country and customer */
     private array $catalogue = [];
@@ -405,7 +400,7 @@ final class PriceFilter implements TheliaFilterInterface, TheliaAggregatedFilter
 
         /** @var Tax $tax */
         foreach ((new TaxRuleQuery())->getTaxCalculatorCollection($taxRule, $country) as $tax) {
-            if (!\in_array($tax->getTypeInstance()::class, self::PRODUCT_INDEPENDENT_TAX_TYPES, true)) {
+            if (!\in_array($tax->getTypeInstance()::class, Calculator::PRODUCT_INDEPENDENT_TAX_TYPES, true)) {
                 return false;
             }
         }

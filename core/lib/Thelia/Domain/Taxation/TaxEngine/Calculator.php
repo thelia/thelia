@@ -17,6 +17,8 @@ namespace Thelia\Domain\Taxation\TaxEngine;
 use Propel\Runtime\Collection\ObjectCollection;
 use Propel\Runtime\Exception\PropelException;
 use Thelia\Domain\Taxation\TaxEngine\Exception\TaxEngineException;
+use Thelia\Domain\Taxation\TaxEngine\TaxType\FixAmountTaxType;
+use Thelia\Domain\Taxation\TaxEngine\TaxType\PricePercentTaxType;
 use Thelia\Model\Cart;
 use Thelia\Model\CartItem;
 use Thelia\Model\Country;
@@ -43,6 +45,12 @@ use Thelia\Tools\I18n;
  */
 class Calculator implements TaxCalculatorInterface
 {
+    /**
+     * The tax types that compute an amount without reading the product they tax: a rule made only
+     * of these can be loaded once with loadTaxRuleWithoutProduct() and price every product.
+     */
+    public const PRODUCT_INDEPENDENT_TAX_TYPES = [PricePercentTaxType::class, FixAmountTaxType::class];
+
     protected TaxRuleQuery $taxRuleQuery;
     protected ?ObjectCollection $taxRulesCollection = null;
     protected $product;
