@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Api\Admin;
 
+use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
@@ -111,10 +112,12 @@ final class OrderStatusPatchApiTest extends ApiTestCase
         $session->save();
 
         // The session of the test environment is a mock that does not read the cookie of
-        // the request: binding it to the one just written is what the cookie does in
+        // the request: the request carries the cookie, as the browser of the admin would,
+        // and binding the session to the one just written is what that cookie does in
         // production, right after KernelListener::initializeSession() gave the request a
         // session.
         $sessionId = $session->getId();
+        $this->client->getCookieJar()->set(new Cookie($session->getName(), $sessionId));
         $bindSession = static function (RequestEvent $event) use ($sessionId): void {
             $event->getRequest()->getSession()->setId($sessionId);
         };
