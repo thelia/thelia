@@ -3062,13 +3062,15 @@ CREATE TABLE `coupon`
     `per_customer_usage_count` TINYINT(1) NOT NULL,
     `priority` INTEGER DEFAULT 0 NOT NULL COMMENT 'the order in which promotions are considered, lowest first, a tie going to the oldest promotion',
     `stop_processing` TINYINT(1) DEFAULT 0 NOT NULL COMMENT 'once this promotion applies, the promotions after it are set aside',
+    `sale_unit_id` INTEGER COMMENT 'the sale unit this promotion belongs to, NULL for a national promotion, which every sale unit falls back to',
     `created_at` DATETIME,
     `updated_at` DATETIME,
     `version` INTEGER DEFAULT 0,
     `version_created_at` DATETIME,
     `version_created_by` VARCHAR(100),
     PRIMARY KEY (`id`),
-    UNIQUE INDEX `code_UNIQUE` (`code`),
+    UNIQUE INDEX `uk_coupon_code_sale_unit_id` (`code`, `sale_unit_id`),
+    INDEX `idx_coupon_sale_unit_id` (`sale_unit_id`),
     INDEX `idx_is_enabled` (`is_enabled`),
     INDEX `idx_is_used` (`is_used`),
     INDEX `idx_type` (`type`),
@@ -3079,7 +3081,12 @@ CREATE TABLE `coupon`
     INDEX `idx_is_available_on_special_offers` (`is_available_on_special_offers`),
     INDEX `idx_start_date` (`start_date`),
     INDEX `idx_trigger_mode` (`trigger_mode`),
-    INDEX `idx_coupon_priority` (`priority`)
+    INDEX `idx_coupon_priority` (`priority`),
+    CONSTRAINT `fk_coupon_sale_unit_id`
+        FOREIGN KEY (`sale_unit_id`)
+        REFERENCES `sale_unit` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE RESTRICT
 ) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
 
 -- ---------------------------------------------------------------------
@@ -6422,6 +6429,7 @@ CREATE TABLE `coupon_version`
     `per_customer_usage_count` TINYINT(1) NOT NULL,
     `priority` INTEGER DEFAULT 0 NOT NULL COMMENT 'the order in which promotions are considered, lowest first, a tie going to the oldest promotion',
     `stop_processing` TINYINT(1) DEFAULT 0 NOT NULL COMMENT 'once this promotion applies, the promotions after it are set aside',
+    `sale_unit_id` INTEGER COMMENT 'the sale unit this promotion belongs to, NULL for a national promotion, which every sale unit falls back to',
     `created_at` DATETIME,
     `updated_at` DATETIME,
     `version` INTEGER DEFAULT 0 NOT NULL,

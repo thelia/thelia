@@ -126,8 +126,14 @@ theme to tell the visitor on the next page:
     {% for line in switch.removed %}{{ line.ref }} is no longer available here.{% endfor %}
     {% for line in switch.reduced %}{{ line.ref }}: {{ line.quantity }} left.{% endfor %}
     {% for line in switch.repriced %}{{ line.ref }} now costs {{ line.price }} (excl. tax).{% endfor %}
+    {% for code in switch.removed_coupons %}The code {{ code }} is not valid here.{% endfor %}
 {% endfor %}
 ```
+
+The codes the visitor typed are read again on the new unit before the summary is
+written (see Promotions below): `removed_coupons` lists the ones that name no
+promotion there (`getRemovedCouponCodes()` on the event), and the summary is written
+for them alone when no line changed.
 
 The key is `CartSaleUnitSwitchedEvent::FLASH_KEY`. A cart already on the unit of the
 request, and every cart of a single shop, compare two ids in memory and stop there:
@@ -136,6 +142,49 @@ no query. The back office never moves a cart.
 When a customer signs in and the cart is copied, the copy keeps the unit of the cart
 it copies and the lines that unit can sell (its stock read in one query); the session
 then moves it if needed, as above.
+
+## Promotions
+
+A promotion (`coupon`, typed code or automatic) carries `coupon.sale_unit_id`: the
+unit it belongs to, NULL for a national promotion. The fallback is the one of the
+prices and the stocks:
+
+- a code names the promotion of the unit the cart is priced for when the unit has
+  one, the national promotion of that code otherwise
+  (`CouponQuery::findOneByCodeForSaleUnit()`). Two units can give `WELCOME` to two
+  promotions, each with its own dates, conditions, effects and usage count, and a
+  unit with none keeps the national `WELCOME`;
+- the code of another unit is unknown: the form refuses it, and it never applies;
+- an automatic promotion applies on its unit, a national one on every unit and on
+  the national cart. When it also carries a code, the national one stands behind
+  the promotion of the unit with the same code, as it does when the code is typed;
+- a national cart reads the national promotions only.
+
+The unit is the one of the cart being priced: `CouponSaleUnitScope::current()` reads
+the cart a caller prices outside of the session (`CartDiscountScope`), else the unit
+of the request, which the cart of the session follows before anything reads it.
+
+A code is unique within a unit and within the national scope
+(`uk_coupon_code_sale_unit_id` on `code, sale_unit_id`). The database counts each
+NULL as distinct, so the index holds the rule for the units only: `Action\Coupon`
+checks both scopes on `COUPON_CREATE` and `COUPON_UPDATE` and throws
+`CouponCodeAlreadyUsedException`. `CouponCreateOrUpdateEvent::setSaleUnitId()` sets
+the unit; an update that never calls it leaves the unit on file alone.
+
+When the cart moves to another unit, every typed code is read again there while the
+discount is priced: the promotion of the new unit replaces the one of the old unit,
+and a code that names nothing there leaves the cart and is told to the theme (see The
+cart above).
+
+The order keeps the id of the promotion it used, so the usages are counted on the
+right one. An order line recorded before 3.5.0 with no id is read by its code as the
+national promotion. A unit that still has promotions cannot be deleted
+(`SaleUnitHoldsPromotionsException`, 409 on the admin API): they would have to become
+national, and apply everywhere, or disappear.
+
+Not yet: the back-office screens (the unit of a promotion is set through the event),
+the restriction of an administrator to the promotions of its units, and the
+exclusions between promotions, which still list every promotion of the shop.
 
 ## Orders
 
@@ -342,7 +391,9 @@ the shop configuration (`thelia.cache.config.adapter`), shared by every process 
 without a lifetime. A single shop never asks again, and every other part of the
 feature asks that flag before touching a sale unit table, so a front request of a
 single shop runs no query on them
-(`SaleUnitSingleShopQueryCountTest`).
+(`SaleUnitSingleShopQueryCountTest`). The promotions need no flag: the statement that
+reads a code or the automatic promotions takes one more condition on
+`coupon.sale_unit_id`, and no statement is added (`SaleUnitCouponTest`).
 
 Writing or deleting a sale unit through the model (back office, admin API, module)
 drops the entry; the request that did it reads the database for its own remainder
@@ -369,14 +420,16 @@ admin API of their prices and stocks, per-unit prices with national fallback,
 per-unit stock with atomic decrement, symmetric restock and national fallback, the
 unit stock in the cart, in the front read of a sale element, in the template loops,
 the legacy add-to-cart form and the copy of a cart, the cart tag and its check when
-the visitor changes unit, the order tag, administrators restricted to some units
+the visitor changes unit, the order tag, the promotions of a unit with national
+fallback, administrators restricted to some units
 through the admin API, and the configuration of a unit (store settings and module
 settings). Backward compatibility is a condition of every part: with no active sale
 unit, nothing changes and no query is added.
 
 Not yet, and deliberately out of this scope: per-unit product visibility, the sales
 channel axis, the back-office selector and the back-office screens of the restriction,
-per-unit emails and coupons. These are the next slices.
+per-unit emails, the back-office screens of the per-unit promotions. These are the
+next slices.
 
 The `product` loop (its `QUANTITY` and `min_stock`) and the `quantity` ordering of
 the `product_sale_elements` loop still read the national counter.

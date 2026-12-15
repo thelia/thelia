@@ -2484,4 +2484,48 @@ PREPARE add_column_statement FROM @statement;
 EXECUTE add_column_statement;
 DEALLOCATE PREPARE add_column_statement;
 
+-- ---------------------------------------------------------------------
+-- Promotions of a sale unit
+-- ---------------------------------------------------------------------
+-- A promotion belongs to a sale unit, or to none: a national promotion, which every
+-- sale unit falls back to. The same code can then name one promotion per sale unit,
+-- each with its own dates, conditions and effects, so the code is unique within a
+-- sale unit and no longer across the shop. The promotions already there stay national.
+-- The database counts each NULL as distinct: two national promotions of the same code
+-- pass the index, and the coupon action is what refuses the second one.
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'coupon' AND `COLUMN_NAME` = 'sale_unit_id');
+SET @statement := IF(@add_column, 'ALTER TABLE `coupon` ADD COLUMN `sale_unit_id` INTEGER NULL DEFAULT NULL COMMENT ''the sale unit this promotion belongs to, NULL for a national promotion, which every sale unit falls back to'' AFTER `stop_processing`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'coupon_version' AND `COLUMN_NAME` = 'sale_unit_id');
+SET @statement := IF(@add_column, 'ALTER TABLE `coupon_version` ADD COLUMN `sale_unit_id` INTEGER NULL DEFAULT NULL COMMENT ''the sale unit this promotion belongs to, NULL for a national promotion, which every sale unit falls back to'' AFTER `stop_processing`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_index := (SELECT COUNT(*) = 0 FROM `information_schema`.`STATISTICS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'coupon' AND `INDEX_NAME` = 'idx_coupon_sale_unit_id');
+SET @statement := IF(@add_index, 'ALTER TABLE `coupon` ADD INDEX `idx_coupon_sale_unit_id` (`sale_unit_id`)', 'DO 0');
+PREPARE add_index_statement FROM @statement;
+EXECUTE add_index_statement;
+DEALLOCATE PREPARE add_index_statement;
+
+SET @drop_unique := (SELECT COUNT(*) > 0 FROM `information_schema`.`STATISTICS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'coupon' AND `INDEX_NAME` = 'code_UNIQUE');
+SET @add_index := (SELECT COUNT(*) = 0 FROM `information_schema`.`STATISTICS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'coupon' AND `INDEX_NAME` = 'uk_coupon_code_sale_unit_id');
+SET @statement := IF(@add_index, 'ALTER TABLE `coupon` ADD UNIQUE INDEX `uk_coupon_code_sale_unit_id` (`code`, `sale_unit_id`)', 'DO 0');
+PREPARE add_index_statement FROM @statement;
+EXECUTE add_index_statement;
+DEALLOCATE PREPARE add_index_statement;
+SET @statement := IF(@drop_unique, 'ALTER TABLE `coupon` DROP INDEX `code_UNIQUE`', 'DO 0');
+PREPARE add_index_statement FROM @statement;
+EXECUTE add_index_statement;
+DEALLOCATE PREPARE add_index_statement;
+
+SET @add_fk := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLE_CONSTRAINTS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'coupon' AND `CONSTRAINT_NAME` = 'fk_coupon_sale_unit_id');
+SET @statement := IF(@add_fk, 'ALTER TABLE `coupon` ADD CONSTRAINT `fk_coupon_sale_unit_id` FOREIGN KEY (`sale_unit_id`) REFERENCES `sale_unit` (`id`) ON UPDATE RESTRICT ON DELETE RESTRICT', 'DO 0');
+PREPARE add_fk_statement FROM @statement;
+EXECUTE add_fk_statement;
+DEALLOCATE PREPARE add_fk_statement;
+
 SET FOREIGN_KEY_CHECKS = 1;

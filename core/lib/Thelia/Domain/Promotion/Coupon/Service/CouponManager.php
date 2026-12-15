@@ -266,7 +266,19 @@ class CouponManager implements ResetInterface
             ->condition('start_unset', CouponTableMap::COL_START_DATE.' IS NULL')
             ->condition('start_reached', CouponTableMap::COL_START_DATE.' <= ?', $now)
             ->where(['start_unset', 'start_reached'], Criteria::LOGICAL_OR)
+            // The promotions of the sale unit the cart is priced for, and the national ones.
+            ->filterForSaleUnit(CouponSaleUnitScope::current())
             ->find();
+
+        // A code a promotion of the sale unit carries names that one: the national promotion
+        // of the same code stands behind it, as it does when the code is typed in.
+        $codesOfTheSaleUnit = [];
+
+        foreach ($models as $model) {
+            if (null !== $model->getSaleUnitId() && null !== $model->getCode() && '' !== $model->getCode()) {
+                $codesOfTheSaleUnit[] = $model->getCode();
+            }
+        }
 
         $coupons = [];
 
@@ -275,6 +287,10 @@ class CouponManager implements ResetInterface
             $code = $model->getCode();
 
             if (null !== $code && '' !== $code && \in_array($code, $sessionCodes, true)) {
+                continue;
+            }
+
+            if (null === $model->getSaleUnitId() && null !== $code && \in_array($code, $codesOfTheSaleUnit, true)) {
                 continue;
             }
 
@@ -474,6 +490,8 @@ class CouponManager implements ResetInterface
             $defaultAddress = $customer?->getDefaultAddress();
             $parts = [
                 $cart?->getId(),
+                // The sale unit picks the promotion a code names, and the automatic ones.
+                $cart?->getSaleUnitId(),
                 $cart?->getAddressDeliveryId(),
                 $cart?->getCartAddressRelatedByAddressDeliveryId()?->getCountryId(),
                 $cart?->getDeliveryModuleId(),

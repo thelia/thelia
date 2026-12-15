@@ -23,8 +23,8 @@ use Thelia\Core\Event\TheliaEvents;
 /**
  * Leaves the theme a summary of what a sale unit switch changed in the cart, in the
  * session flash bag under CartSaleUnitSwitchedEvent::FLASH_KEY, so the next page
- * can tell the visitor which lines went, shrank or changed price. Nothing is
- * written when nothing changed.
+ * can tell the visitor which lines went, shrank or changed price, and which codes
+ * name no promotion on the new unit. Nothing is written when nothing changed.
  */
 final readonly class CartSaleUnitSwitchFlashListener
 {
@@ -35,7 +35,7 @@ final readonly class CartSaleUnitSwitchFlashListener
     #[AsEventListener(event: TheliaEvents::CART_SALE_UNIT_SWITCHED, priority: 0)]
     public function __invoke(CartSaleUnitSwitchedEvent $event): void
     {
-        if (!$event->hasChanges()) {
+        if (!$event->hasChanges() && !$event->hasRemovedCoupons()) {
             return;
         }
 

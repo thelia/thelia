@@ -49,6 +49,14 @@ class CouponCreateOrUpdateEvent extends ActionEvent
     protected ?bool $stopProcessing = null;
 
     /**
+     * Null is a value here, the national promotion: whether a caller set it is
+     * kept apart.
+     */
+    protected ?int $saleUnitId = null;
+
+    protected bool $saleUnitIdSet = false;
+
+    /**
      * The promotions this one never applies with. Null leaves the exclusions
      * on file untouched; an empty list removes them all.
      *
@@ -167,6 +175,28 @@ class CouponCreateOrUpdateEvent extends ActionEvent
     public function hasStopProcessing(): bool
     {
         return null !== $this->stopProcessing;
+    }
+
+    /**
+     * The sale unit the promotion belongs to, null for a national promotion. An
+     * update that never calls it leaves the sale unit on file alone.
+     */
+    public function setSaleUnitId(?int $saleUnitId): static
+    {
+        $this->saleUnitId = $saleUnitId;
+        $this->saleUnitIdSet = true;
+
+        return $this;
+    }
+
+    public function getSaleUnitId(): ?int
+    {
+        return $this->saleUnitId;
+    }
+
+    public function hasSaleUnitId(): bool
+    {
+        return $this->saleUnitIdSet;
     }
 
     /**

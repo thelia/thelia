@@ -25,6 +25,7 @@ use Thelia\Condition\ConditionFactory;
 use Thelia\Condition\Implementation\MatchForEveryone;
 use Thelia\Core\Event\Cart\CartEvent;
 use Thelia\Core\Event\Cart\CartItemQuantityAdjustedEvent;
+use Thelia\Core\Event\Cart\CartSaleUnitSwitchedEvent;
 use Thelia\Core\Event\Coupon\CouponConsumeEvent;
 use Thelia\Core\Event\Coupon\CouponCreateOrUpdateEvent;
 use Thelia\Core\Event\Coupon\CouponDeleteEvent;
@@ -34,6 +35,7 @@ use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalPlacement;
 use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Promotion\Coupon\CouponFactory;
+use Thelia\Domain\Promotion\Coupon\Exception\CouponCodeAlreadyUsedException;
 use Thelia\Domain\Promotion\Coupon\Exception\CouponNoUsageLeftException;
 use Thelia\Domain\Promotion\Coupon\Service\CouponExclusionWriter;
 use Thelia\Domain\Promotion\Coupon\Service\CouponManager;
@@ -243,6 +245,27 @@ class Coupon extends BaseAction implements EventSubscriberInterface
     }
 
     /**
+     * The cart moved to another sale unit: every code the visitor typed is read again
+     * there while the discount is priced. A code names the promotion of the new unit,
+     * else the national one; a code that names nothing there leaves the cart, and the
+     * event tells which ones did.
+     */
+    public function resolveCouponsOnTheNewSaleUnit(CartSaleUnitSwitchedEvent $event, $eventName, EventDispatcherInterface $dispatcher): void
+    {
+        $codesBefore = array_values($this->getSession()?->getConsumedCoupons() ?? []);
+
+        $this->updateOrderDiscount($event, $eventName, $dispatcher);
+
+        if ([] === $codesBefore) {
+            return;
+        }
+
+        $codesAfter = array_values($this->getSession()?->getConsumedCoupons() ?? []);
+
+        $event->setRemovedCouponCodes(array_values(array_diff($codesBefore, $codesAfter)));
+    }
+
+    /**
      * A line the rules of its combination brought down or removed, on a cart read back:
      * the buyer did not touch it, the discount is priced again all the same. A cart being
      * restored is not in the session yet, and every coupon reads the cart of the session:
@@ -388,8 +411,23 @@ class Coupon extends BaseAction implements EventSubscriberInterface
         try {
             $this->couponExclusionWriter->lockRows($rowsToLock);
 
+            if ($event->hasSaleUnitId()) {
+                $coupon->setSaleUnitId($event->getSaleUnitId());
+            }
+
+            $code = $isAutomatic ? null : $event->getCode();
+            $saleUnitId = null === $coupon->getSaleUnitId() ? null : (int) $coupon->getSaleUnitId();
+
+            // A code names one promotion per sale unit, and one national promotion. The unique
+            // index holds the first rule only: the database counts each NULL as distinct.
+            if (null !== $code && '' !== $code
+                && CouponQuery::create()->isCodeTakenInSaleUnit($code, $saleUnitId, $coupon->isNew() ? null : (int) $coupon->getId(), $connection)
+            ) {
+                throw new CouponCodeAlreadyUsedException($code, $saleUnitId);
+            }
+
             $coupon->createOrUpdate(
-                $isAutomatic ? null : $event->getCode(),
+                $code,
                 $event->getTitle(),
                 $event->getEffects(),
                 $event->getServiceId(),
@@ -511,9 +549,10 @@ class Coupon extends BaseAction implements EventSubscriberInterface
 
         try {
             $couponsToRecord = [];
+            $orderSaleUnitId = null === $order->getSaleUnitId() ? null : (int) $order->getSaleUnitId();
 
             foreach ($consumedCoupons as $consumedCoupon) {
-                $couponModel = $this->resolveCouponModel($consumedCoupon);
+                $couponModel = $this->resolveCouponModel($consumedCoupon, $orderSaleUnitId);
 
                 if (null === $couponModel) {
                     Tlog::getInstance()->warning(
@@ -597,17 +636,17 @@ class Coupon extends BaseAction implements EventSubscriberInterface
 
     /**
      * The coupon row a coupon built for the checkout came from: by id when the
-     * instance carries one, by code otherwise. An automatic promotion has no code,
-     * so the id is the only reliable link.
+     * instance carries one, by code otherwise, on the sale unit of the order. An
+     * automatic promotion has no code, so the id is the only reliable link.
      */
-    protected function resolveCouponModel(CouponInterface $coupon): ?CouponModel
+    protected function resolveCouponModel(CouponInterface $coupon, ?int $saleUnitId = null): ?CouponModel
     {
         if ($coupon instanceof CouponAbstract && null !== $coupon->getCouponModelId()) {
             return CouponQuery::create()->findPk($coupon->getCouponModelId());
         }
 
         if ('' !== $coupon->getCode()) {
-            return CouponQuery::create()->findOneByCode($coupon->getCode());
+            return CouponQuery::create()->findOneByCodeForSaleUnit($coupon->getCode(), $saleUnitId);
         }
 
         return null;
@@ -636,7 +675,9 @@ class Coupon extends BaseAction implements EventSubscriberInterface
             // After Action\Cart::followSaleUnit() (128), which may reprice the cart.
             TheliaEvents::CART_FOLLOW_SALE_UNIT => ['priceACartAdjustedWhileRestored', 10],
             TheliaEvents::CART_DELETEITEM => ['updateOrderDiscount', 10],
-            TheliaEvents::CART_SALE_UNIT_SWITCHED => ['updateOrderDiscount', 10],
+            // After the lines took the stock and the prices of the new unit, before the
+            // summary of the switch is written (0).
+            TheliaEvents::CART_SALE_UNIT_SWITCHED => ['resolveCouponsOnTheNewSaleUnit', 10],
             TheliaEvents::CART_LINES_REPRICED => ['updateOrderDiscount', 10],
             TheliaEvents::CART_LINES_REMOVED => ['updateOrderDiscount', 10],
             TheliaEvents::CUSTOMER_LOGIN => ['updateOrderDiscount', 10],

@@ -28,6 +28,7 @@ use Thelia\Api\Bridge\Propel\Filter\BooleanFilter;
 use Thelia\Api\Bridge\Propel\Filter\OrderFilter;
 use Thelia\Api\Bridge\Propel\Filter\SearchFilter;
 use Thelia\Api\Security\SaleUnitScopeVoter;
+use Thelia\Domain\SaleUnit\Exception\SaleUnitHoldsPromotionsException;
 use Thelia\Domain\SaleUnit\Exception\SaleUnitStillAssignedException;
 use Thelia\Model\Map\SaleUnitTableMap;
 
@@ -61,7 +62,7 @@ use Thelia\Model\Map\SaleUnitTableMap;
         new Delete(
             uriTemplate: '/admin/sale_units/{id}',
             security: 'is_granted("'.SaleUnitScopeVoter::UNRESTRICTED.'")',
-            exceptionToStatus: [SaleUnitStillAssignedException::class => 409],
+            exceptionToStatus: [SaleUnitStillAssignedException::class => 409, SaleUnitHoldsPromotionsException::class => 409],
         ),
     ],
     normalizationContext: ['groups' => [self::GROUP_ADMIN_READ]],
