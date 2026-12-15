@@ -163,6 +163,23 @@ final class OverstockExportTest extends IntegrationTestCase
         self::assertSame('70', $row['Surplus quantity']);
     }
 
+    public function testTheDraftsAreInTheirOwnColumnNextToTheOnOrderOne(): void
+    {
+        $item = $this->selling(150.0);
+        $supplier = $this->supplier();
+        $service = $this->getService(SupplierOrderService::class);
+        $sent = $service->createDraft($supplier->getId());
+        $service->addLine($sent->getId(), $item->getId(), 100.0, 'en_US');
+        $service->markSent($sent->getId(), new \DateTimeImmutable('today'));
+        $draft = $service->createDraft($supplier->getId());
+        $service->addLine($draft->getId(), $item->getId(), 30.0, 'en_US');
+
+        $row = $this->rowFor($this->rowsOf($this->export(false)), $item);
+
+        self::assertSame('100', $row['On order']);
+        self::assertSame('30', $row['In draft']);
+    }
+
     public function testAnAdministratorRunsTheExportWithTheCostColumnsOnlyWithTheRightOnThePurchasePrices(): void
     {
         $item = $this->selling(400.0);

@@ -22,6 +22,7 @@ final readonly class OverstockRow
     /**
      * @param float                    $stock        the general stock of the item
      * @param float                    $expected     what the sent supplier orders still expect, drafts left out
+     * @param float                    $inDraft      what the supplier order drafts hold, not counted in the expected quantity
      * @param float                    $perDay       the sales forecast per day, always above zero
      * @param float                    $coverageDays the days of forecast sales the stock plus what is expected covers
      * @param float                    $surplus      the quantity beyond the days allowed, always above zero
@@ -36,6 +37,7 @@ final readonly class OverstockRow
         public ?string $title,
         public float $stock,
         public float $expected,
+        public float $inDraft,
         public float $perDay,
         public float $coverageDays,
         public float $surplus,
