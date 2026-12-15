@@ -150,8 +150,8 @@ jobs:
       INTEGRATION_SHARDS: 3
       API_SHARDS: 2
       # The theme suite is cut into THEME_PARTS parts by file (bin/test-shard),
-      # dealt in turn to THEME_PROCESSES processes: small parts even out the
-      # split by hash, which leaves one part twice as long as another.
+      # balanced by the duration of each file (.github/test-durations.json) and
+      # dealt in turn to THEME_PROCESSES processes.
       THEME_PARTS: 6
       THEME_PROCESSES: 2
       PHP_CS_FIXER_IGNORE_ENV: 1
@@ -373,7 +373,7 @@ jobs:
           play_theme_parts() {
             local token=$1 part status=0 files
             for part in $(seq "$token" "$THEME_PROCESSES" "$THEME_PARTS"); do
-              files=$(php bin/test-shard templates/backOffice/default-twig/tests "$part" "$THEME_PARTS") && [ -n "$files" ] || { echo "::error::No theme test file for part $part/$THEME_PARTS"; status=1; continue; }
+              files=$(php bin/test-shard templates/backOffice/default-twig/tests "$part" "$THEME_PARTS" --durations=.github/test-durations.json) && [ -n "$files" ] || { echo "::error::No theme test file for part $part/$THEME_PARTS"; status=1; continue; }
               echo "=== part $part/$THEME_PARTS, $(echo "$files" | wc -l) files"
               php vendor/bin/phpunit -c templates/backOffice/default-twig/phpunit.xml.dist --do-not-cache-result $files --log-junit "$RUNNER_TEMP/theme-parts/$part.xml" || status=1
             done
