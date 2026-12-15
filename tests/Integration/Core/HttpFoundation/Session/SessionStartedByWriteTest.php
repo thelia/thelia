@@ -175,6 +175,23 @@ final class SessionStartedByWriteTest extends IntegrationTestCase
         self::assertSame($default->getId(), $session->getCurrency(false)->getId(), 'the currency of the request is the session currency for the rest of the request');
     }
 
+    /**
+     * The default currency is one object for the whole process: a cart created with the currency
+     * of every request would be added to its carts until the process ends.
+     */
+    public function testTheCurrencyKeptForTheRequestIsACopyOfItsOwn(): void
+    {
+        $session = $this->sessionOfAVisitor(sentCookie: false);
+        $default = Currency::getDefaultCurrency();
+
+        $session->setCurrency($default);
+
+        self::assertNotSame($default, $session->getCurrency());
+        self::assertSame($default->getId(), $session->getCurrency()->getId());
+        self::assertFalse($session->getCurrency()->isNew(), 'a cart saved with it must not insert a currency');
+        self::assertSame($default->getCode(), $session->getCurrency()->getCode());
+    }
+
     public function testAnotherCurrencyIsWritten(): void
     {
         $session = $this->sessionOfAVisitor(sentCookie: false);
