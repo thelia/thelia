@@ -269,6 +269,24 @@ jobs:
           php bin/console lint:yaml config/ --env=test --no-debug
           php bin/console lint:twig templates/frontOffice templates/email templates/pdf core/lib/Thelia/Resources/views --env=test --no-debug
 
+      - name: Restore the PHPStan result cache and the coding standard cache
+        if: matrix.group == 'static'
+        # var/cache-ci holds both caches (phpstan.neon `tmpDir`, .php-cs-fixer.dist.php
+        # `setCacheFile`). Both are keyed by content, not by date: PHP-CS-Fixer
+        # re-checks a file whose hash or rules changed, and PHPStan re-analyses a file
+        # that changed or whose dependencies (vendor and the generated Propel models
+        # included) changed, and drops the whole cache when its version, its
+        # configuration or its extensions change. Without a lock file the vendor
+        # resolves afresh each run: the hash of its files, not the key, is what
+        # keeps the result right. A stale entry only costs analysis time. The key
+        # ends with the commit so that each run saves its own result; the
+        # restore key takes the latest of the same configuration.
+        uses: actions/cache@v6
+        with:
+          path: var/cache-ci
+          key: static-cache-${{ runner.os }}-php${{ matrix.php }}-${{ hashFiles('composer.json', 'phpstan.neon', 'phpstan-baseline.neon', 'phpstan_autoload.php', '.php-cs-fixer.dist.php') }}-${{ github.sha }}
+          restore-keys: static-cache-${{ runner.os }}-php${{ matrix.php }}-${{ hashFiles('composer.json', 'phpstan.neon', 'phpstan-baseline.neon', 'phpstan_autoload.php', '.php-cs-fixer.dist.php') }}-
+
       # A run by hand reports both checks even when the first one fails: the
       # caller compares each of them with a reference run.
       - name: Coding standard
