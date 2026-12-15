@@ -47,6 +47,7 @@ $tests = [];
 $units = [];       // file => unit => ids ('' = the whole file)
 $bootstrap = [];
 $red = [];
+$skipped = [];
 $packages = [];
 $unresolved = 0;
 
@@ -78,6 +79,9 @@ foreach ($arguments as $path) {
     }
     foreach ($part['red'] as $name) {
         $red[$name] = true;
+    }
+    foreach ($part['skipped'] ?? [] as $name) {
+        $skipped[$name] = true;
     }
     $packages = array_merge($packages, $part['packages']);
     $unresolved += $part['unresolved_templates'] ?? 0;
@@ -140,6 +144,7 @@ $map = [
     'files' => (object) $files,
     'bootstrap' => $bootstrapFiles,
     'red_at_map' => array_keys($red),
+    'skipped_at_map' => array_keys($skipped),
 ];
 
 $gzip = gzencode(json_encode($map, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR), 9);
@@ -151,6 +156,7 @@ echo 'tests=', count($tests), "\n",
     'edges=', $edges, "\n",
     'opaque=', $opaque, "\n",
     'red=', count($red), "\n",
+    'skipped=', count($skipped), "\n",
     'bootstrap_files=', count($bootstrap), "\n",
     'unresolved_templates=', $unresolved, "\n",
     'gzip_bytes=', strlen($gzip), "\n";
