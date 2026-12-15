@@ -110,7 +110,11 @@ jobs:
     # would skip this job too.
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    continue-on-error: ${{ matrix.php == '8.6' }}
+    # The seeding job (see the matrix) only fills the cache on a commit the merge
+    # queue already tested: whatever stops it must not turn the run of main red, which
+    # would hold back split.yml. Nothing required depends on it there: the `ci` job
+    # is skipped on such a push, and on a run by hand with php=seed.
+    continue-on-error: ${{ matrix.php == '8.6' || (matrix.group == 'static' && (inputs.php == 'seed' || (github.event_name == 'push' && needs.plan.outputs.tested == 'true'))) }}
     strategy:
       fail-fast: false
       matrix:
