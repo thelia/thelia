@@ -280,11 +280,39 @@ jobs:
       # caller compares each of them with a reference run.
       - name: Coding standard
         if: matrix.group == 'static' && (success() || github.event_name == 'workflow_dispatch')
-        run: composer cs-diff
+        # Seeding (see the matrix) only fills the cache: a failure there is a warning,
+        # not a red run of main (that would hold back split.yml). Any other run fails
+        # as before. `bash {0}` has no -e, so the script reads the exit code itself;
+        # its first line stays the command, which the log prints as "Run composer cs-diff".
+        shell: bash {0}
+        env:
+          SEEDING: ${{ inputs.php == 'seed' || (github.event_name == 'push' && needs.plan.outputs.tested == 'true') }}
+        run: |
+          composer cs-diff
+          status=$?
+          if [ "$status" -ne 0 ] && [ "$SEEDING" = true ]; then
+            echo "::warning title=Coding standard (seeding)::composer cs-diff failed (exit code $status); the run only seeds the cache, so it stays green."
+            exit 0
+          fi
+          exit "$status"
 
       - name: Static analysis
         if: matrix.group == 'static' && (success() || github.event_name == 'workflow_dispatch')
-        run: composer phpstan
+        # Seeding (see the matrix) only fills the cache: a failure there is a warning,
+        # not a red run of main (that would hold back split.yml). Any other run fails
+        # as before. `bash {0}` has no -e, so the script reads the exit code itself;
+        # its first line stays the command, which the log prints as "Run composer phpstan".
+        shell: bash {0}
+        env:
+          SEEDING: ${{ inputs.php == 'seed' || (github.event_name == 'push' && needs.plan.outputs.tested == 'true') }}
+        run: |
+          composer phpstan
+          status=$?
+          if [ "$status" -ne 0 ] && [ "$SEEDING" = true ]; then
+            echo "::warning title=Static analysis (seeding)::composer phpstan failed (exit code $status); the run only seeds the cache, so it stays green."
+            exit 0
+          fi
+          exit "$status"
 
       - name: Restore the Sass and Tailwind binaries
         if: matrix.group != 'static'
