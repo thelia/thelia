@@ -63,8 +63,13 @@ final class Paths
     /** @var array<string, ?string> */
     private array $keys = [];
 
-    /** @var array<string, ?string> compiled Twig file => key of its source template */
+    /** @var array<string, list<string>> compiled Twig file => keys of its source template */
     private array $templates = [];
+
+    /** @var ?array<string, list<string>> base name of a template => real paths of the templates with that name */
+    private ?array $templateIndex = null;
+
+    private int $unresolvedTemplates = 0;
 
     public function __construct(private readonly string $root)
     {
@@ -102,19 +107,27 @@ final class Paths
     }
 
     /**
-     * Key of a file the code coverage reported, or null for a file the map ignores.
+     * Keys of a file the code coverage reported: its own, or those of the source
+     * template for a compiled Twig template. Empty for a file the map ignores.
+     *
+     * @return list<string>
      */
-    public function keyOfExecuted(string $file): ?string
+    public function keysOfExecuted(string $file): array
     {
         $real = realpath($file);
         if (false === $real) {
-            return null;
+            return [];
         }
         if ($this->isCompiledTemplate($real)) {
-            return $this->templates[$real] ??= $this->sourceOfCompiledTemplate($real);
+            return $this->templates[$real] ??= $this->sourcesOfCompiledTemplate($real);
         }
 
-        return $this->keyOf($real);
+        return [$this->keyOf($real)];
+    }
+
+    public function unresolvedTemplates(): int
+    {
+        return $this->unresolvedTemplates;
     }
 
     public function isCompiledTemplate(string $file): bool
@@ -141,18 +154,64 @@ final class Paths
     }
 
     /**
-     * A compiled template says where it comes from in getSourceContext():
-     * `return new Source("", "name", "/absolute/path.twig");`.
+     * A compiled template says where it comes from in getSourceContext(): the path
+     * itself in `new Source("", "name", "/absolute/path.twig")` (Twig before 3.21),
+     * or only its name in `Source::createWithLazyPath("", "@Namespace/name.twig", ...)`.
+     * A name is looked up among the templates of the project: when several share the
+     * name, all of them are returned (selecting too much is the safe error).
+     *
+     * @return list<string>
      */
-    private function sourceOfCompiledTemplate(string $compiled): ?string
+    private function sourcesOfCompiledTemplate(string $compiled): array
     {
-        $code = file_get_contents($compiled);
-        if (false === $code || 1 !== preg_match('/function getSourceContext\(\)[^{]*\{\s*return new Source\(.*?,\s*"(?:[^"\\\\]|\\\\.)*",\s*"((?:[^"\\\\]|\\\\.)*)"\)/s', $code, $match)) {
-            return null;
+        $code = (string) file_get_contents($compiled);
+        $string = '"((?:[^"\\\\]|\\\\.)*)"';
+        if (1 === preg_match('/function getSourceContext\(\)[^{]*\{\s*return new Source\(.*?,\s*"(?:[^"\\\\]|\\\\.)*",\s*'.$string.'\)/s', $code, $match)) {
+            $source = stripcslashes($match[1]);
+            if ('' !== $source && is_file($source)) {
+                return [$this->keyOf($source)];
+            }
         }
-        $source = stripcslashes($match[1]);
+        if (1 === preg_match('/createWithLazyPath\(\s*"(?:[^"\\\\]|\\\\.)*",\s*'.$string.'/', $code, $match)) {
+            $name = stripcslashes($match[1]);
+            $relative = str_starts_with($name, '@') ? substr($name, (int) strpos($name, '/') + 1) : $name;
+            $keys = [];
+            foreach ($this->templateIndex()[basename($relative)] ?? [] as $path) {
+                if (str_ends_with($path, '/'.ltrim($relative, '/'))) {
+                    $keys[$this->keyOf($path)] = true;
+                }
+            }
+            if ([] !== $keys) {
+                return array_keys($keys);
+            }
+        }
+        ++$this->unresolvedTemplates;
 
-        return '' !== $source && is_file($source) ? $this->keyOf($source) : null;
+        return [];
+    }
+
+    /**
+     * @return array<string, list<string>>
+     */
+    private function templateIndex(): array
+    {
+        if (null === $this->templateIndex) {
+            $this->templateIndex = [];
+            foreach (['templates', 'vendor/thelia/modules', 'local/modules', 'core', 'src'] as $directory) {
+                if (!is_dir($this->root.'/'.$directory)) {
+                    continue;
+                }
+                $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->root.'/'.$directory, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::FOLLOW_SYMLINKS));
+                foreach ($files as $file) {
+                    if (str_ends_with($file->getFilename(), '.twig') && false !== ($real = $file->getRealPath())) {
+                        $this->templateIndex[$file->getFilename()][$real] = $real;
+                    }
+                }
+            }
+            $this->templateIndex = array_map('array_values', $this->templateIndex);
+        }
+
+        return $this->templateIndex;
     }
 }
 
@@ -412,15 +471,17 @@ final class Recorder
             return $executed;
         }
         foreach (\pcov\collect(\pcov\inclusive, $waiting) as $file => $lines) {
-            $key = $this->paths->keyOfExecuted($file);
-            if (null === $key) {
+            $keys = $this->paths->keysOfExecuted($file);
+            if ([] === $keys) {
                 continue;
             }
             $units = $this->paths->isCompiledTemplate($file)
                 ? (\in_array(true, array_map(static fn (int $hits): bool => $hits > 0, $lines), true) ? null : [])
                 : UnitIndex::unitsOf($file, $lines);
             if ([] !== $units) {
-                $executed[$key] = $units;
+                foreach ($keys as $key) {
+                    $executed[$key] = $units;
+                }
             }
         }
 
@@ -507,6 +568,7 @@ final class Recorder
             'bootstrap' => array_keys($this->bootstrap),
             'red' => array_values($this->red),
             'packages' => $revisions,
+            'unresolved_templates' => $this->paths->unresolvedTemplates(),
         ];
         $directory = dirname($this->output);
         if (!is_dir($directory)) {

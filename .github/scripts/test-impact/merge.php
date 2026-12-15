@@ -30,6 +30,7 @@ $units = [];       // file => unit => ids ('' = the whole file)
 $bootstrap = [];
 $red = [];
 $packages = [];
+$unresolved = 0;
 
 foreach ($arguments as $path) {
     $part = is_file($path) ? json_decode((string) file_get_contents($path), true) : null;
@@ -56,6 +57,7 @@ foreach ($arguments as $path) {
         $red[$name] = true;
     }
     $packages = array_merge($packages, $part['packages']);
+    $unresolved += $part['unresolved_templates'] ?? 0;
 }
 
 $files = [];
@@ -111,6 +113,7 @@ echo 'tests=', count($tests), "\n",
     'opaque=', $opaque, "\n",
     'red=', count($red), "\n",
     'bootstrap_files=', count($bootstrap), "\n",
+    'unresolved_templates=', $unresolved, "\n",
     'gzip_bytes=', strlen($gzip), "\n";
 
 if (strlen($gzip) > MAX_GZIP_BYTES) {
