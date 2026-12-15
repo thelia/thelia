@@ -119,11 +119,11 @@ final class ReplenishmentLine
     #[Groups([self::GROUP_ADMIN_READ])]
     public float $lowStockThreshold = 0.0;
 
-    #[ApiProperty(description: 'What the open supplier orders still bring, drafts included.')]
+    #[ApiProperty(description: 'On order: what the sent or partially received supplier orders still bring, drafts excluded.')]
     #[Groups([self::GROUP_ADMIN_READ])]
     public float $expectedQuantity = 0.0;
 
-    #[ApiProperty(description: 'The part of the expected quantity only in drafts, not ordered yet.')]
+    #[ApiProperty(description: 'In draft: what the draft supplier orders bring, not ordered yet and not part of the on order quantity.')]
     #[Groups([self::GROUP_ADMIN_READ])]
     public float $expectedInDraft = 0.0;
 

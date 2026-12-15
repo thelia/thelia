@@ -17,6 +17,7 @@ namespace Thelia\Tests\Api\Purchasing;
 use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Domain\Catalog\Stock\OutOfStockPolicy;
+use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
 use Thelia\Model\SupplierOrderLineQuery;
 use Thelia\Test\ApiTestCase;
 use Thelia\Test\FixtureFactory;
@@ -76,6 +77,27 @@ final class ReplenishmentApiTest extends ApiTestCase
         self::assertSame(422, $refused->getStatusCode(), 'a supplier the article is not ordered from');
         self::assertStringContainsString('not replenished from supplier', (string) $refused->getContent());
         self::assertSame(422, $this->jsonRequest('POST', '/api/admin/replenishment_lines/create-orders', ['orders' => [['supplierId' => 999999, 'lines' => [['productSaleElementsId' => $first->getId(), 'quantity' => 1]]]]], $token, 'json')->getStatusCode());
+    }
+
+    public function testTheExpectedQuantityIsWhatIsOrderedAndTheDraftIsShownApart(): void
+    {
+        $token = $this->authenticateAsAdmin();
+        [$item] = $this->saleElements($this->factory);
+        $item->setQuantity(0.0)->setLowStockThreshold(2.0)->setOutOfStockPolicy(OutOfStockPolicy::Refuse->value)->save($this->getPropelConnection());
+        $supplier = $this->supplier();
+        $this->link($supplier, $item, ['isMain' => 1]);
+        $service = $this->getService(SupplierOrderService::class);
+        $sent = $service->createDraft($supplier->getId());
+        $service->addLine($sent->getId(), $item->getId(), 10.0, 'en_US');
+        $service->markSent($sent->getId(), new \DateTimeImmutable('today'));
+        $draft = $service->createDraft($supplier->getId());
+        $service->addLine($draft->getId(), $item->getId(), 6.0, 'en_US');
+
+        $response = $this->jsonRequest('GET', '/api/admin/replenishment_lines/'.$item->getId(), token: $token, format: 'json');
+        self::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
+        $line = json_decode((string) $response->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertSame(10.0, (float) $line['expectedQuantity'], 'on order, without the draft');
+        self::assertSame(6.0, (float) $line['expectedInDraft']);
     }
 
     public function testWithoutTheRightOnTheSupplierOrdersNothingIsReadNorCreated(): void

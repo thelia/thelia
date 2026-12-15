@@ -21,6 +21,19 @@ A combination (`product_sale_elements`) carries its unit cost in `purchase_price
 - Event: `ProductSaleElementUpdateEvent::setPurchasePrice()`. An event that does not call it leaves the stored value alone, so a caller that does not know the field never wipes it; `null` clears it; a negative value throws `\InvalidArgumentException`.
 - Reception of a supplier order: unless told not to (`updatePurchasePrice`), each combination received takes the unit price of its line, converted to the default currency at the rate of the day.
 
+## Expected quantity: "On order" and "In draft"
+
+`Thelia\Domain\Purchasing\SupplierOrder\ExpectedQuantity` says what the open supplier orders of a combination must still deliver. One rule: only an order that was sent counts as ordered.
+
+| Figure | Label | Rule |
+|---|---|---|
+| `expectedQuantity` | On order | What the sent and the partially received orders still bring. Drafts are excluded. `ExpectedQuantity::ordered()` is the only definition of "ordered". |
+| `expectedInDraft` | In draft | What the drafts bring, shown apart. |
+
+- Ordered covers: a draft never covers an article in "To order", in overstock, or for the order triggered by a sale. The restock date ignores drafts and counts partially received orders.
+- Exception, the proposal: the quantity proposed by the replenishment deducts the drafts as well as the ordered quantity, so an article is not proposed twice.
+- `expectedQuantity` is exposed by `/api/admin/replenishment_lines` and the overstock export; `expectedInDraft` comes next to it.
+
 ## Exports
 
 `ProductPricesExport` and `ProductTaxedPricesExport` carry a `purchase_price` column, empty when not entered. The exports stay under the `admin.export` right; the column is left out of the file of an administrator without `admin.purchase-price`, and of a report sent by e-mail (the exports implement `PurchasePriceScopedExportInterface`, told by the `$purchasePrices` argument of `ExportHandler::export()`; an export nobody told leaves the column out). From the console, the column is there.
