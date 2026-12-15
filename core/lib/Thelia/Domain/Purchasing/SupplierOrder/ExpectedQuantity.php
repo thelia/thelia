@@ -30,4 +30,12 @@ final readonly class ExpectedQuantity
         public ?\DateTimeImmutable $nearestSentDate,
     ) {
     }
+
+    /**
+     * What is really ordered: the total without the drafts. The only definition of "ordered".
+     */
+    public function ordered(): float
+    {
+        return max(0.0, $this->total - $this->inDraft);
+    }
 }

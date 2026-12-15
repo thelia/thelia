@@ -88,7 +88,7 @@ final readonly class OverstockCalculator
 
         foreach ($selling as $id) {
             $perDay = $forecasts[$id]->perDay;
-            $ordered = max(0.0, ($expected[$id]->total ?? 0.0) - ($expected[$id]->inDraft ?? 0.0));
+            $ordered = ($expected[$id] ?? null)?->ordered() ?? 0.0;
             $available = $candidates[$id]['stock'] + $ordered;
             $surplus = self::roundedDown($available - $perDay * $coverageDays, $candidates[$id]['decimals']);
 
@@ -96,7 +96,7 @@ final readonly class OverstockCalculator
                 continue;
             }
 
-            $listed[$id] = ['ordered' => $ordered, 'perDay' => $perDay, 'coverage' => $available / $perDay, 'surplus' => $surplus];
+            $listed[$id] = ['ordered' => $ordered, 'inDraft' => $expected[$id]->inDraft ?? 0.0, 'perDay' => $perDay, 'coverage' => $available / $perDay, 'surplus' => $surplus];
         }
 
         return $this->rows($candidates, $listed, $locale);
@@ -115,7 +115,7 @@ final readonly class OverstockCalculator
 
     /**
      * @param array<int, array{id: int, productId: int, reference: string, stock: float, decimals: int}> $candidates
-     * @param array<int, array{ordered: float, perDay: float, coverage: float, surplus: float}>          $listed
+     * @param array<int, array{ordered: float, inDraft: float, perDay: float, coverage: float, surplus: float}> $listed
      *
      * @return list<OverstockRow>
      */
@@ -144,6 +144,7 @@ final readonly class OverstockCalculator
                 $titles[$candidate['productId']] ?? null,
                 $candidate['stock'],
                 $figures['ordered'],
+                $figures['inDraft'],
                 $figures['perDay'],
                 $figures['coverage'],
                 $figures['surplus'],

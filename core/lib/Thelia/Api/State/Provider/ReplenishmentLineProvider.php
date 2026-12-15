@@ -94,7 +94,7 @@ final readonly class ReplenishmentLineProvider implements ProviderInterface
         $line->linkedSupplierIds = array_keys($item->linkedSuppliers);
         $line->stock = $item->stock;
         $line->lowStockThreshold = $item->threshold;
-        $line->expectedQuantity = $item->expected->total;
+        $line->expectedQuantity = $item->expected->ordered();
         $line->expectedInDraft = $item->expected->inDraft;
         $line->salesPerDay = $item->forecast->perDay;
         $line->leadTimeDays = $item->leadTime->known || $item->leadTime->isEstimated() ? $item->leadTime->days : null;

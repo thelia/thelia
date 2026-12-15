@@ -101,7 +101,7 @@ final readonly class ReplenishmentCalculator
             $daysToArrival = self::daysBetween($today, $arrivals[$id]);
             // A draft is not ordered yet: it does not stop an item from being to order, it only
             // lowers the quantity proposed, and the item stays on the screen with its draft.
-            $ordered = $candidate->stock + $expected[$id]->total - $expected[$id]->inDraft;
+            $ordered = $candidate->stock + $expected[$id]->ordered();
 
             if ($ordered > $candidate->threshold && $ordered >= $forecast->perDay * $daysToArrival) {
                 continue;
