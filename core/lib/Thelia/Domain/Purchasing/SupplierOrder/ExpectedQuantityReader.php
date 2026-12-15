@@ -121,45 +121,6 @@ final readonly class ExpectedQuantityReader
         return $drafts;
     }
 
-    /**
-     * What the supplier orders of one customer order already ordered, per product sale element:
-     * the quantity of their lines, whatever their state but cancelled.
-     *
-     * @param list<int> $ids
-     *
-     * @return array<int, float> by product sale element id, zero when nothing was ordered
-     */
-    public function orderedForOrder(int $orderId, array $ids, ?ConnectionInterface $connection = null): array
-    {
-        $ids = array_values(array_unique(array_map(intval(...), $ids)));
-
-        if ([] === $ids) {
-            return [];
-        }
-
-        $connection ??= Propel::getServiceContainer()->getReadConnection(SupplierOrderTableMap::DATABASE_NAME);
-        $statement = $connection->prepare(\sprintf(
-            'SELECT `line`.`product_sale_elements_id`, SUM(`line`.`quantity`)
-            FROM `supplier_order_line` `line`
-            INNER JOIN `supplier_order` ON `supplier_order`.`id` = `line`.`supplier_order_id`
-            WHERE `supplier_order`.`order_id` = %d AND `supplier_order`.`state` <> \'%s\'
-                AND `line`.`product_sale_elements_id` IN (%s)
-            GROUP BY `line`.`product_sale_elements_id`',
-            $orderId,
-            SupplierOrderState::Cancelled->value,
-            implode(', ', $ids),
-        ));
-        $statement->execute();
-
-        $ordered = array_fill_keys($ids, 0.0);
-
-        foreach ($statement->fetchAll(\PDO::FETCH_NUM) as [$id, $quantity]) {
-            $ordered[(int) $id] = (float) $quantity;
-        }
-
-        return $ordered;
-    }
-
     public function forSaleElement(int $id): ExpectedQuantity
     {
         return $this->forSaleElements([$id])[$id];
