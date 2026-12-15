@@ -20,11 +20,11 @@ on:
         default: ''
         type: string
       php:
-        description: 'PHP version to test (all: the whole matrix)'
+        description: 'PHP version to test (all: the whole matrix; seed: the static checks on 8.3 alone, to fill the cache of the branch)'
         required: false
         default: all
         type: choice
-        options: [ all, '8.3', '8.4', '8.5', '8.6' ]
+        options: [ all, '8.3', '8.4', '8.5', '8.6', seed ]
 
 # A new push to a pull request makes its previous run pointless: cancel it and
 # give the runners back (the organisation shares a pool of concurrent jobs).
@@ -114,32 +114,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php: ${{ fromJSON((inputs.php == '8.3' || inputs.php == '8.4' || inputs.php == '8.5' || inputs.php == '8.6') && format('["{0}"]', inputs.php) || (github.event_name == 'push' && needs.plan.outputs.tested == 'true') && '["8.6"]' || (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && '["8.3", "8.4", "8.5", "8.6"]' || '["8.3", "8.4", "8.5"]') }}
+        php: ${{ fromJSON(inputs.php == 'seed' && '["8.3"]' || (inputs.php == '8.3' || inputs.php == '8.4' || inputs.php == '8.5' || inputs.php == '8.6') && format('["{0}"]', inputs.php) || (github.event_name == 'push' && needs.plan.outputs.tested == 'true') && '["8.3", "8.6"]' || (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && '["8.3", "8.4", "8.5", "8.6"]' || '["8.3", "8.4", "8.5"]') }}
         group: [ static, integration, api, http, theme ]
         # The integration and api groups are split: their shards are 1 to
         # INTEGRATION_SHARDS and 1 to API_SHARDS. The job name cannot read the
         # environment, so each total is repeated in it: keep the three in step
         # for each group.
         shard: [ 1, 2, 3 ]
-        exclude:
-          - { php: '8.4', group: static }
-          - { php: '8.5', group: static }
-          - { php: '8.6', group: static }
-          - { group: static, shard: 2 }
-          - { group: static, shard: 3 }
-          - { group: api, shard: 3 }
-          - { group: http, shard: 2 }
-          - { group: http, shard: 3 }
-          - { php: '8.4', group: theme }
-          - { php: '8.5', group: theme }
-          - { php: '8.6', group: theme }
-          - { group: theme, shard: 2 }
-          - { group: theme, shard: 3 }
-        include:
-          - { group: integration, suites: integration }
-          - { group: api, suites: api }
-          - { group: http, suites: unit http-flexy http-backoffice }
-          - { group: theme, suites: theme }
+        # Seeding (a run by hand with php=seed, and the push to main of a commit the
+        # merge queue already tested): only `static` plays on 8.3, to fill the cache
+        # of the branch (see the cache step); the other groups stay on the versions
+        # listed above.
+        exclude: ${{ fromJSON((inputs.php == 'seed' || (github.event_name == 'push' && needs.plan.outputs.tested == 'true')) && '[{"php":"8.4","group":"static"},{"php":"8.5","group":"static"},{"php":"8.6","group":"static"},{"group":"static","shard":2},{"group":"static","shard":3},{"group":"api","shard":3},{"group":"http","shard":2},{"group":"http","shard":3},{"php":"8.4","group":"theme"},{"php":"8.5","group":"theme"},{"php":"8.6","group":"theme"},{"group":"theme","shard":2},{"group":"theme","shard":3},{"php":"8.3","group":"integration","shard":1},{"php":"8.3","group":"integration","shard":2},{"php":"8.3","group":"integration","shard":3},{"php":"8.3","group":"api","shard":1},{"php":"8.3","group":"api","shard":2},{"php":"8.3","group":"http","shard":1},{"php":"8.3","group":"theme","shard":1}]' || '[{"php":"8.4","group":"static"},{"php":"8.5","group":"static"},{"php":"8.6","group":"static"},{"group":"static","shard":2},{"group":"static","shard":3},{"group":"api","shard":3},{"group":"http","shard":2},{"group":"http","shard":3},{"php":"8.4","group":"theme"},{"php":"8.5","group":"theme"},{"php":"8.6","group":"theme"},{"group":"theme","shard":2},{"group":"theme","shard":3}]') }}
+        # Empty when seeding by hand: every cell of 8.3 but `static` is excluded, and
+        # an entry that matches no cell would add a cell of its own, without PHP.
+        include: ${{ fromJSON(inputs.php == 'seed' && '[]' || '[{"group":"integration","suites":"integration"},{"group":"api","suites":"api"},{"group":"http","suites":"unit http-flexy http-backoffice"},{"group":"theme","suites":"theme"}]') }}
     # A leaked DB transaction once kept a DDL test waiting on a metadata lock
     # until the 6-hour runner limit. The longest job (a third of the integration
     # tests, or half of the api group) takes 6 to 10 minutes on a hosted runner; 20
