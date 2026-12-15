@@ -196,6 +196,12 @@ class RequestListener
         /** @var Session $session */
         $session = $request->getSession();
 
+        // Remembered for a visitor who already has a session: a visitor who only reads pages
+        // gets none for it.
+        if (!$session->exists()) {
+            return;
+        }
+
         if (ConfigQuery::isMultiDomainActivated()) {
             $components = parse_url($referrer);
             $lang = LangQuery::create()
