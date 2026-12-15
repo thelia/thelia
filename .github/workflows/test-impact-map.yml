@@ -13,8 +13,8 @@ name: test-impact-map
 # tests that failed). Not scheduled: scheduled runs of this repository start hours
 # late. It runs on a push to main, at most one at a time and one waiting, the most
 # recent: a busy day does not queue maps. A push records only when the last map of
-# main is 15 commits or 24 hours behind (.github/scripts/test-impact/plan.sh); a run
-# started by hand always records.
+# main is 15 commits or 24 hours behind, and not after 2 failed runs in 6 hours
+# (.github/scripts/test-impact/plan.sh); a run started by hand always records.
 #
 # A pull request that changes the recording or this file runs a self-check: it maps
 # two known test classes and requires, and forbids, known edges. It maps nothing else.
@@ -71,15 +71,18 @@ jobs:
           failed=0
           expect() {
             local got
-            got=$(.github/scripts/test-impact/plan.sh decide "$2" "$3")
-            if [ "$got" = "$1" ]; then echo "ok: $1 for '$2' commits, '$3' h"; else echo "::error title=Plan rule::expected $1, got $got for '$2' commits, '$3' h"; failed=1; fi
+            got=$(.github/scripts/test-impact/plan.sh decide "$2" "$3" "$4")
+            if [ "$got" = "$1" ]; then echo "ok: $1 for '$2' commits, '$3' h, $4 failed runs"; else echo "::error title=Plan rule::expected $1, got $got for '$2' commits, '$3' h, $4 failed runs"; failed=1; fi
           }
-          expect skip 0 0
-          expect skip 14 23
-          expect record 15 5
-          expect record 3 24
-          expect record 50 30
-          expect record '' ''
+          expect skip 0 0 0
+          expect skip 14 23 1
+          expect record 15 5 0
+          expect record 3 24 0
+          expect record 50 30 1
+          expect record '' '' 0
+          expect brake 50 30 2
+          expect brake 0 0 3
+          expect brake '' '' 2
           exit "$failed"
 
       - name: Choose the parts
@@ -93,9 +96,20 @@ jobs:
           # A run by hand always records. A push records unless the last map is recent.
           if [ "$EVENT" = pull_request ]; then
             parts='["check"]'
-          elif [ "$EVENT" = push ] && [ "$(.github/scripts/test-impact/plan.sh push)" = skip ]; then
-            parts='[]'
-            echo "::notice title=Impact map::The last map of main is less than 15 commits and 24 hours behind: no new map."
+          elif [ "$EVENT" = push ]; then
+            case "$(.github/scripts/test-impact/plan.sh push)" in
+              skip)
+                parts='[]'
+                echo "::notice title=Impact map::The last map of main is less than 15 commits and 24 hours behind: no new map."
+                ;;
+              brake)
+                parts='[]'
+                echo "::notice title=Impact map::2 runs of this workflow failed on main in the last 6 hours: no new map until one succeeds or a run is started by hand."
+                ;;
+              *)
+                parts='["a","b"]'
+                ;;
+            esac
           else
             parts='["a","b"]'
           fi
