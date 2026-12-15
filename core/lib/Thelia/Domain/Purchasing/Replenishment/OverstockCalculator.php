@@ -114,7 +114,7 @@ final readonly class OverstockCalculator
     }
 
     /**
-     * @param array<int, array{id: int, productId: int, reference: string, stock: float, decimals: int}> $candidates
+     * @param array<int, array{id: int, productId: int, reference: string, stock: float, decimals: int}>        $candidates
      * @param array<int, array{ordered: float, inDraft: float, perDay: float, coverage: float, surplus: float}> $listed
      *
      * @return list<OverstockRow>

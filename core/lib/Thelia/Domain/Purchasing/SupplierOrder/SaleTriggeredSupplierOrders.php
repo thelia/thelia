@@ -97,7 +97,7 @@ final readonly class SaleTriggeredSupplierOrders
      * and 1 on order call for 2; a stock or an ordered quantity that covers the shortfall calls
      * for nothing.
      *
-     * @param float $stock the national stock now, below zero when the sales took more than it had
+     * @param float $stock    the national stock now, below zero when the sales took more than it had
      * @param float $expected what is on order
      */
     public static function quantityToOrder(float $stock, float $expected): float
