@@ -35,6 +35,7 @@ use Thelia\Model\CartQuery;
 use Thelia\Model\Currency;
 use Thelia\Model\Customer;
 use Thelia\Model\Lang;
+use Thelia\Model\LangQuery;
 use Thelia\Model\Order;
 use Thelia\Model\OrderQuery;
 use Thelia\Tools\TokenProvider;
@@ -92,10 +93,11 @@ class Session extends BaseSession
     /**
      * The language and the currency of this request when they are only what the request
      * gives anyway (the language of the domain, the default currency): kept for the
-     * request, never written, so that reading a page opens no session.
+     * request, never written, so that reading a page opens no session. Only their ids are
+     * kept, see copyOfItsOwn().
      */
-    private ?Lang $requestLang = null;
-    private ?Currency $requestCurrency = null;
+    private ?int $requestLangId = null;
+    private ?int $requestCurrencyId = null;
 
     /**
      * Told by SessionFactory, from the request the session is made for.
@@ -246,6 +248,29 @@ class Session extends BaseSession
         return $started;
     }
 
+    /**
+     * The language and the currency the session holds no copy of are answered with a copy of
+     * their own, with no relation loaded, as the session handed back once it had stored them.
+     * The default language and currency are objects shared by the whole process, and so is
+     * an object of the instance pool: every cart or order created with them would be added
+     * to their relations, request after request, for as long as the process lives.
+     *
+     * @template T of Lang|Currency
+     *
+     * @param T $model
+     *
+     * @return T
+     */
+    private static function copyOfItsOwn(Lang|Currency $model): Lang|Currency
+    {
+        $copy = new ($model::class)();
+        $copy->fromArray($model->toArray());
+        $copy->setNew(false);
+        $copy->resetModified();
+
+        return $copy;
+    }
+
     private function hasNothingToRead(): bool
     {
         if ($this->isStarted() || $this->openedInThisRequest) {
@@ -283,13 +308,20 @@ class Session extends BaseSession
             return $this->getAdminLang();
         }
 
-        $lang = $this->get('thelia.current.lang') ?? $this->sessionOfTheRequest()->requestLang;
+        $stored = $this->get('thelia.current.lang');
+
+        if (null !== $stored) {
+            return $stored;
+        }
+
+        $requestLangId = $this->sessionOfTheRequest()->requestLangId;
+        $lang = null !== $requestLangId ? LangQuery::create()->findPk($requestLangId) : null;
 
         if (null === $lang && $forceDefault) {
             $lang = Lang::getDefaultLanguage();
         }
 
-        return $lang;
+        return null !== $lang ? self::copyOfItsOwn($lang) : null;
     }
 
     /**
@@ -298,7 +330,7 @@ class Session extends BaseSession
      */
     public function setRequestLang(Lang $lang): static
     {
-        $this->sessionOfTheRequest()->requestLang = $lang;
+        $this->sessionOfTheRequest()->requestLangId = $lang->getId();
 
         return $this;
     }
@@ -368,7 +400,7 @@ class Session extends BaseSession
     public function setCurrency(Currency $currency): void
     {
         if (!$this->has('thelia.current.currency') && $currency->getId() === Currency::getDefaultCurrency()->getId()) {
-            $this->sessionOfTheRequest()->requestCurrency = $currency;
+            $this->sessionOfTheRequest()->requestCurrencyId = $currency->getId();
 
             return;
         }
@@ -378,10 +410,11 @@ class Session extends BaseSession
 
     public function getCurrency(bool $forceDefault = true): Currency
     {
-        $currency = $this->get('thelia.current.currency') ?? $this->sessionOfTheRequest()->requestCurrency;
+        $currency = $this->get('thelia.current.currency');
+        $requestCurrencyId = $this->sessionOfTheRequest()->requestCurrencyId;
 
-        if (null === $currency && $forceDefault) {
-            $currency = Currency::getDefaultCurrency();
+        if (null === $currency && (null !== $requestCurrencyId || $forceDefault)) {
+            $currency = self::copyOfItsOwn(Currency::getDefaultCurrency());
         }
 
         return $currency;
