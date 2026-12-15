@@ -76,6 +76,12 @@ class DeliveryPickupLocation
     ])]
     protected ?float $longitude = null;
 
+    /** Distance to the searched address, in meters, null when the carrier does not give it. */
+    #[Groups([
+        self::GROUP_FRONT_READ,
+    ])]
+    protected ?int $distance = null;
+
     #[Groups([
         self::GROUP_FRONT_READ,
     ])]
@@ -141,6 +147,18 @@ class DeliveryPickupLocation
     public function setLongitude(?float $longitude): self
     {
         $this->longitude = $longitude;
+
+        return $this;
+    }
+
+    public function getDistance(): ?int
+    {
+        return $this->distance;
+    }
+
+    public function setDistance(?int $distance): self
+    {
+        $this->distance = $distance;
 
         return $this;
     }
