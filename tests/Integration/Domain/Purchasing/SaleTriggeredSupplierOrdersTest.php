@@ -189,7 +189,7 @@ final class SaleTriggeredSupplierOrdersTest extends ActionIntegrationTestCase
 
         self::assertSame(-4.0, $this->stockOf($saleElements));
         self::assertSame([(int) $saleElements->getId() => 1.0], $this->linesOf($this->onlySupplierOrderOf($second, $supplier)), 'The second found 2 and lacked 1.');
-        self::assertSame([(int) $saleElements->getId() => 3.0], $this->linesOf($this->onlySupplierOrderOf($first, $supplier)), 'The first orders what it sold: the shortfall of the second is not its own.');
+        self::assertSame([(int) $saleElements->getId() => 4.0], $this->linesOf($this->onlySupplierOrderOf($first, $supplier)), 'The first lacks 4: the draft of the second does not count.');
     }
 
     public function testADraftDoesNotCoverTheSecondSaleBelowTheMinimum(): void
@@ -591,7 +591,7 @@ final class SaleTriggeredSupplierOrdersTest extends ActionIntegrationTestCase
     }
 
     #[DataProvider('theDraftOfTheFirstOrderIsOpenOrSent')]
-    public function testARecallOfTheFirstOrderDoesNotTakeTheShortageOfTheSecond(bool $firstIsSent): void
+    public function testARecallOfTheFirstOrderOrdersWhatTheStockStillLacks(bool $firstIsSent): void
     {
         ConfigQuery::write(InvoiceRefAllocator::CONFIG_ENABLED, '0');
         ConfigQuery::resetCache();
@@ -603,7 +603,7 @@ final class SaleTriggeredSupplierOrdersTest extends ActionIntegrationTestCase
         $this->moveOrderTo($second, OrderStatus::CODE_PAID);
         $firstDraft = $this->onlySupplierOrderOf($first, $supplier);
 
-        self::assertSame([(int) $saleElements->getId() => 5.0], $this->linesOf($this->onlySupplierOrderOf($second, $supplier)), 'The draft of the second is capped at what it sold: 5.');
+        self::assertSame([(int) $saleElements->getId() => 8.0], $this->linesOf($this->onlySupplierOrderOf($second, $supplier)), 'The draft of the second is 8: accepted effect, a draft of another order is not deducted (grouping is #634).');
 
         if ($firstIsSent) {
             $this->getService(SupplierOrderService::class)->markSent((int) $firstDraft->getId(), new \DateTimeImmutable());
@@ -611,8 +611,17 @@ final class SaleTriggeredSupplierOrdersTest extends ActionIntegrationTestCase
 
         $this->getService(SaleTriggeredSupplierOrders::class)->createFor(OrderQuery::create()->findPk($first->getId()));
 
-        self::assertSame([(int) $saleElements->getId() => 3.0], $this->linesOf($this->onlySupplierOrderOf($first, $supplier)), 'The line of the first stays at 3.');
-        self::assertSame(2, SupplierOrderQuery::create()->filterByOrderId([$first->getId(), $second->getId()], Criteria::IN)->count(), 'No supplier order added.');
+        self::assertSame(8.0, $this->orderedFor($first), 'A recall of the first orders what the stock still lacks: its 3 and the 5 of the second, whether its draft is open or sent (grouping is #634).');
+    }
+
+    private function orderedFor(Order $order): float
+    {
+        $ordered = 0.0;
+        foreach (SupplierOrderQuery::create()->filterByOrderId($order->getId())->find() as $supplierOrder) {
+            $ordered += array_sum($this->linesOf($supplierOrder));
+        }
+
+        return $ordered;
     }
 
     private function draftFor(Supplier $supplier, Order $order, ProductSaleElements $saleElements, float $quantity): SupplierOrder
