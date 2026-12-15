@@ -22,6 +22,7 @@ use Thelia\Core\HttpFoundation\Session\SessionFactory;
 use Thelia\Core\HttpFoundation\Session\SessionStorageFactory;
 use Thelia\Model\Currency;
 use Thelia\Model\CurrencyQuery;
+use Thelia\Test\FixtureFactory;
 use Thelia\Test\IntegrationTestCase;
 
 /**
@@ -228,10 +229,6 @@ final class SessionStartedByWriteTest extends IntegrationTestCase
             ->filterById(Currency::getDefaultCurrency()->getId(), \Propel\Runtime\ActiveQuery\Criteria::NOT_EQUAL)
             ->findOne();
 
-        if (!$other instanceof Currency) {
-            self::markTestSkipped('The test shop has a single currency.');
-        }
-
-        return $other;
+        return $other ?? (new FixtureFactory($this->getPropelConnection()))->currency(['code' => 'CHF', 'symbol' => 'CHF']);
     }
 }
