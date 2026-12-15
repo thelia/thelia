@@ -6,19 +6,37 @@ declare(strict_types=1);
  * Combines the parts the recording wrote (one per PHPUnit process) into the test
  * impact map, test-impact-map.json.gz, in the format the gate reads:
  *
- *   php -d memory_limit=-1 merge.php <map.json.gz> <part.json>...
+ *   php -d memory_limit=-1 merge.php [--verify-suites] <map.json.gz> <part.json>...
  *
  * The commit and run come from the environment of the workflow (GITHUB_SHA,
  * GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID) and from git (the tree).
  *
- * Exit codes: 0 the map is written; 1 a part is unreadable or empty, or the map
- * is over the size cap (a map the gate cannot download is no map).
+ * A part the extension did not close (the run died, or a test called exit) is refused:
+ * a partial map would pass for a complete one. --verify-suites, from the directory of the
+ * project, also compares the classes of each suite with the *Test.php files of its directory
+ * and refuses a map that lacks more than 2 % of them.
+ *
+ * Exit codes: 0 the map is written; 1 a part is unreadable, empty or incomplete, the
+ * suites do not add up, or the map is over the size cap (a map the gate cannot download is no map).
  * The statistics go to the standard output as `name=value` lines.
  */
 
 const MAX_GZIP_BYTES = 25 * 1024 * 1024;
+const MAX_MISSING_CLASSES = 0.02;
+
+/** suite name => directory of its tests, as the workflow plays them */
+const SUITE_DIRECTORIES = [
+    'unit' => 'tests/Unit',
+    'integration' => 'tests/Integration',
+    'api' => 'tests/Api',
+    'http-flexy' => 'tests/Http/Flexy',
+    'http-backoffice' => 'tests/Http/BackOffice',
+    'theme' => 'templates/backOffice/default-twig/tests',
+];
 
 $arguments = array_slice($argv, 1);
+$verifySuites = in_array('--verify-suites', $arguments, true);
+$arguments = array_values(array_diff($arguments, ['--verify-suites']));
 $target = array_shift($arguments);
 if (null === $target || [] === $arguments) {
     fwrite(STDERR, "Usage: php merge.php <map.json.gz> <part.json>...\n");
@@ -36,6 +54,11 @@ foreach ($arguments as $path) {
     $part = is_file($path) ? json_decode((string) file_get_contents($path), true) : null;
     if (!is_array($part) || [] === ($part['tests'] ?? [])) {
         fwrite(STDERR, "::error title=Test impact map::$path is missing, unreadable, or recorded no test\n");
+        exit(1);
+    }
+
+    if (true !== ($part['complete'] ?? false)) {
+        fwrite(STDERR, "::error title=Test impact map::$path is incomplete: the run died or stopped before its end, the map would be partial\n");
         exit(1);
     }
 
@@ -58,6 +81,22 @@ foreach ($arguments as $path) {
     }
     $packages = array_merge($packages, $part['packages']);
     $unresolved += $part['unresolved_templates'] ?? 0;
+}
+
+if ($verifySuites) {
+    foreach (SUITE_DIRECTORIES as $suite => $directory) {
+        $expected = 0;
+        if (is_dir($directory)) {
+            foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS)) as $file) {
+                $expected += str_ends_with($file->getFilename(), 'Test.php') ? 1 : 0;
+            }
+        }
+        $recorded = count(array_filter($tests, static fn (array $test): bool => $test['suite'] === $suite));
+        if ($recorded < $expected * (1 - MAX_MISSING_CLASSES)) {
+            fwrite(STDERR, "::error title=Test impact map::suite $suite: $recorded test classes in the map for $expected *Test.php files in $directory\n");
+            exit(1);
+        }
+    }
 }
 
 $files = [];

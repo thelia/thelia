@@ -536,7 +536,11 @@ final class Recorder
         $this->red[$name] = $name;
     }
 
-    public function write(): void
+    /**
+     * Writes the part. $complete is true only when PHPUnit reached the end of its run: a run
+     * that died (fatal error, exit in a test) leaves a part marked incomplete, which merge.php refuses.
+     */
+    public function write(bool $complete): void
     {
         if ($this->written) {
             return;
@@ -563,6 +567,7 @@ final class Recorder
         $revisions = array_intersect_key($this->paths->revisions(), $used);
 
         $part = [
+            'complete' => $complete,
             'tests' => array_values($tests),
             'edges' => $this->edges,
             'bootstrap' => array_keys($this->bootstrap),
@@ -727,12 +732,12 @@ final class Extension implements PhpUnitExtension
 
                 public function notify(ExecutionFinished $event): void
                 {
-                    $this->recorder->write();
+                    $this->recorder->write(true);
                 }
             },
         );
 
-        // A run that dies (fatal error, exit in a test) still leaves what it recorded.
-        register_shutdown_function(static fn () => Recorder::instance()->write());
+        // A run that dies (fatal error, exit in a test) leaves what it recorded, marked incomplete.
+        register_shutdown_function(static fn () => Recorder::instance()->write(false));
     }
 }
