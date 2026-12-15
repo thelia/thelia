@@ -1446,13 +1446,25 @@ class Cart extends BaseAction implements EventSubscriberInterface
 
         $this->getSession()->setSessionCart($cart);
 
-        if (1 === (int) ConfigQuery::read('cart.use_persistent_cookie', 1)) {
+        if (1 === (int) ConfigQuery::read('cart.use_persistent_cookie', 1) && $this->hasCartCookieToDrop()) {
             // set cart_use_cookie to "" to remove the cart cookie
             // see Thelia\Core\EventListener\ResponseListener
             $this->getSession()->set('cart_use_cookie', '');
         }
 
         $cartCreateEvent->setCart($cart);
+    }
+
+    /**
+     * A cart cookie the browser sent, or one this request is about to set: there is nothing to
+     * drop for a visitor who has neither.
+     */
+    private function hasCartCookieToDrop(): bool
+    {
+        $cookieName = ConfigQuery::read('cart.cookie_name', 'thelia_cart');
+
+        return true === $this->requestStack->getMainRequest()?->cookies->has($cookieName)
+            || null !== $this->getSession()->get('cart_use_cookie');
     }
 
     /**
