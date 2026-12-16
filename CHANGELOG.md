@@ -284,6 +284,7 @@ Not released yet.
 - The product SEO information export writes one row per product, with its current URL in the language of the export: it wrote one row per rewritten URL, in every language and including the redirected ones (#4472).
 - The product prices excluding taxes export writes each combination once per currency, with the product title in the language of the export, instead of once per translation of the product, as the export including taxes already did (#4471).
 - The administration logs (`AdminLogQuery::getEntries()`) are listed newest first, then by descending id, instead of in the order the database returns them, oldest first on most installs (#4479).
+- The seeded `en_US` and `es_ES` languages use a 24-hour time (`H:i:s`, `m-d-Y H:i:s`) and `it_IT` a four-digit year (`d/m/Y H:i:s`). The 12-hour format without AM/PM could not read back an afternoon time (a coupon given `12-31-2026 18:00:00` lost its date, and 15:26 was shown as 03:26). `setup/update/sql/3.5.0.sql` fixes an install that still holds the old seeded values and leaves a format a merchant chose (#4469).
 
 ## Upgrade notes
 
