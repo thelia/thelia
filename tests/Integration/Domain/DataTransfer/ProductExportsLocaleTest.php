@@ -16,6 +16,7 @@ namespace Thelia\Tests\Integration\Domain\DataTransfer;
 
 use Symfony\Component\Filesystem\Filesystem;
 use Thelia\Domain\DataTransfer\Export\AbstractExport;
+use Thelia\Domain\DataTransfer\Export\Type\ProductPricesExport;
 use Thelia\Domain\DataTransfer\Export\Type\ProductSEOExport;
 use Thelia\Model\Lang;
 use Thelia\Model\Product;
@@ -39,6 +40,20 @@ final class ProductExportsLocaleTest extends IntegrationTestCase
 
         // getDataJsonCache() writes its row cache there without creating it.
         (new Filesystem())->mkdir(THELIA_CACHE_DIR.'export');
+    }
+
+    public function testThePricesExportWritesACombinationOnceWithTheTitleOfTheChosenLanguage(): void
+    {
+        $product = $this->translatedProduct();
+        $combination = $this->factory->productSaleElement($product);
+
+        $rows = array_values(array_filter(
+            $this->rawRows(new ProductPricesExport()),
+            static fn (array $row): bool => (int) $row['product_sale_elements_id'] === $combination->getId(),
+        ));
+
+        self::assertCount(1, $rows, 'A combination must appear once per currency, not once per product translation.');
+        self::assertSame('English title', $rows[0]['product_i18n_title']);
     }
 
     public function testTheSeoExportWritesAProductOnceWithItsCurrentUrlInTheChosenLanguage(): void
