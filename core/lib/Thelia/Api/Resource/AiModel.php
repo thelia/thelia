@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -60,23 +60,16 @@ use Thelia\Model\Map\AiModelTableMap;
     paginationItemsPerPage: 50,
     paginationMaximumItemsPerPage: 200,
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id' => 'exact',
-        'provider' => 'exact',
-        'name' => 'partial',
-        'connectionId' => 'exact',
-    ],
-)]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'id',
-        'provider',
-        'name',
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id', filterContext: 'exact')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id', filterContext: 'exact')]
+#[QueryParameter(key: 'provider', filter: SearchFilter::class, property: 'provider', filterContext: 'exact')]
+#[QueryParameter(key: 'provider[]', filter: SearchFilter::class, property: 'provider', filterContext: 'exact')]
+#[QueryParameter(key: 'name', filter: SearchFilter::class, property: 'name', filterContext: 'partial')]
+#[QueryParameter(key: 'connectionId', filter: SearchFilter::class, property: 'connectionId', filterContext: 'exact')]
+#[QueryParameter(key: 'connectionId[]', filter: SearchFilter::class, property: 'connectionId', filterContext: 'exact')]
+#[QueryParameter(key: 'order[id]', filter: OrderFilter::class, property: 'id')]
+#[QueryParameter(key: 'order[provider]', filter: OrderFilter::class, property: 'provider')]
+#[QueryParameter(key: 'order[name]', filter: OrderFilter::class, property: 'name')]
 class AiModel implements PropelResourceInterface
 {
     use PropelResourceTrait;

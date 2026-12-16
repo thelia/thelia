@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -64,12 +64,7 @@ use Thelia\Model\Map\TaxRuleTableMap;
     ],
     normalizationContext: ['groups' => [self::GROUP_FRONT_READ]],
 )]
-#[ApiFilter(
-    filterClass: BooleanFilter::class,
-    properties: [
-        'isDefault',
-    ],
-)]
+#[QueryParameter(key: 'isDefault', filter: BooleanFilter::class, property: 'isDefault')]
 class TaxRule extends AbstractTranslatableResource
 {
     public const GROUP_ADMIN_READ = 'admin:tax_rule:read';

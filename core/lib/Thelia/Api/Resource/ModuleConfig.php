@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -56,17 +56,11 @@ use Thelia\Module\ModuleSecretSettings;
     normalizationContext: ['groups' => [self::GROUP_ADMIN_READ]],
     denormalizationContext: ['groups' => [self::GROUP_ADMIN_WRITE]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id',
-        'name',
-        'module.id' => [
-            'strategy' => 'exact',
-            'fieldPath' => 'module_config.module_id',
-        ],
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'name', filter: SearchFilter::class, property: 'name')]
+#[QueryParameter(key: 'name[]', filter: SearchFilter::class, property: 'name')]
+#[QueryParameter(key: 'module.id', filter: SearchFilter::class, property: 'module.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'module_config.module_id'])]
 class ModuleConfig extends AbstractTranslatableResource implements HidesSecretTranslations
 {
     public const GROUP_ADMIN_READ = 'admin:module_config:read';
