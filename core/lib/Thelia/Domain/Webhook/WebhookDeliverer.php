@@ -59,8 +59,11 @@ final readonly class WebhookDeliverer
         } catch (\Throwable $exception) {
             // Neither the exception nor its message is kept: it quotes the address, and
             // a class name means nothing to a merchant. Its kind is what can be acted on.
+            // A body that broke off after the status leaves the status, what the receiver
+            // said, and no body: the column then belongs to the receiver, and a message of
+            // the shop there would be shown as if it had answered it.
             $failure = WebhookTransportFailure::of($exception);
-            $body = StoredMessage::encode($failure->message(), ['kind' => $failure->value]);
+            $body = null === $code ? StoredMessage::encode($failure->message(), ['kind' => $failure->value]) : null;
         }
 
         $succeeded = null !== $code && $code >= 200 && $code < 300;
