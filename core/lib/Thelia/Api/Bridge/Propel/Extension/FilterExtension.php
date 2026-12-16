@@ -87,15 +87,19 @@ class FilterExtension implements QueryCollectionExtensionInterface
     }
 
     /**
-     * The filters declared as query parameters, narrowed to their property. The filters read the
-     * whole query, so the keys of one property (`id` and `id[]`, `createdAt[before]` and
-     * `createdAt[after]`) apply their filter once.
+     * The filters declared as query parameters: one instance per filter, narrowed to the properties
+     * its parameters name, as `#[ApiFilter(properties: [...])]` built it. A filter reads the whole
+     * query and applies its keys in the order the query gives them, so `order[createdAt]` then
+     * `order[ref]` sorts on the date first, whatever order the resource declares them in; and the
+     * keys of one property (`id` and `id[]`, `createdAt[before]` and `createdAt[after]`) apply
+     * their filter once.
      *
      * @return list<FilterInterface>
      */
     private function parameterFilters(?Operation $operation): array
     {
-        $filters = [];
+        /** @var array<string, array<string, mixed>|null> $properties */
+        $properties = [];
 
         foreach ($operation?->getParameters() ?? [] as $parameter) {
             $declaration = $parameter->getExtraProperties()[FilterParameterResourceMetadataCollectionFactory::EXTRA_PROPERTY] ?? null;
@@ -104,25 +108,32 @@ class FilterExtension implements QueryCollectionExtensionInterface
                 continue;
             }
 
-            $once = $declaration['id'].'|'.serialize($declaration['properties']);
+            $id = $declaration['id'];
 
-            if (isset($filters[$once])) {
+            if (null === $declaration['properties']) {
+                $properties[$id] ??= null;
                 continue;
             }
 
-            $filter = $this->filterLocator->get($declaration['id']);
+            $properties[$id] = ($properties[$id] ?? []) + $declaration['properties'];
+        }
+
+        $filters = [];
+
+        foreach ($properties as $id => $filterProperties) {
+            $filter = $this->filterLocator->get($id);
 
             if (!$filter instanceof FilterInterface) {
                 continue;
             }
 
-            if ($filter instanceof AbstractFilter && null !== $declaration['properties']) {
-                $filter = $filter->withProperties($declaration['properties']);
+            if ($filter instanceof AbstractFilter && null !== $filterProperties) {
+                $filter = $filter->withProperties($filterProperties);
             }
 
-            $filters[$once] = $filter;
+            $filters[] = $filter;
         }
 
-        return array_values($filters);
+        return $filters;
     }
 }
