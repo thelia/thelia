@@ -282,6 +282,7 @@ Not released yet.
 - The CSV import reads a file saved as "CSV UTF-8" (the byte order mark no longer turns the first column into `\ufeffid`) and a file separated by semicolons, as a spreadsheet set to a European locale writes it: the separator is read from the header line when it is not the configured one, a comma file reads as before (#4470). A line whose number of cells differs from the header is listed in the import errors with its line number (`Thelia\Core\Serializer\Serializer\CSVSerializer::getRowErrors()`); it used to be skipped without a word.
 - The customers export writes 0 in `is_registered_to_newsletter` for a customer who unsubscribed from the newsletter, and 1 for a current subscriber: the column held the id of the newsletter row, which stays after an unsubscription (#4473).
 - The product SEO information export writes one row per product, with its current URL in the language of the export: it wrote one row per rewritten URL, in every language and including the redirected ones (#4472).
+- The product prices excluding taxes export writes each combination once per currency, with the product title in the language of the export, instead of once per translation of the product, as the export including taxes already did (#4471).
 
 ## Upgrade notes
 
