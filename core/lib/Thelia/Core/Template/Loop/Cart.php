@@ -15,7 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Core\Template\Loop;
 
 use Propel\Runtime\Exception\PropelException;
-use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\EventDispatcher\EventDispatcher;
 use Thelia\Core\Template\Element\ArraySearchLoopInterface;
 use Thelia\Core\Template\Element\BaseLoop;
 use Thelia\Core\Template\Element\LoopResult;
@@ -70,7 +70,7 @@ class Cart extends BaseLoop implements ArraySearchLoopInterface
     public function buildArray(): array
     {
         /** @var CartModel|null $cart */
-        $cart = $this->findSession()?->getSessionCart($this->getDispatcher());
+        $cart = $this->findSession()?->getSessionCart($this->dispatcher);
 
         if (null === $cart) {
             return [];
@@ -162,10 +162,10 @@ class Cart extends BaseLoop implements ArraySearchLoopInterface
     }
 
     /**
-     * The dispatcher the loop was given: a traced one in debug mode, never necessarily the
-     * concrete class.
+     * @deprecated since 3.5.0, to be removed in 4.0: read $this->dispatcher, which is typed on the
+     *             interface and may be a traced dispatcher in debug mode
      */
-    public function getDispatcher(): EventDispatcherInterface
+    public function getDispatcher(): EventDispatcher
     {
         return $this->dispatcher;
     }
