@@ -27,6 +27,7 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use Thelia\Controller\Admin\SessionController;
 use Thelia\Core\Event\Administrator\AdministratorUpdatePasswordEvent;
+use Thelia\Core\Security\Token\TokenFingerprint;
 use Thelia\Form\BaseForm;
 use Thelia\Model\Admin;
 use Thelia\Test\FixtureFactory;
@@ -140,10 +141,14 @@ final class SessionControllerPasswordRenewTokenTest extends IntegrationTestCase
         self::assertSame(self::NEW_PASSWORD, $event->getPassword());
     }
 
+    /**
+     * An administrator the token was mailed to: the column holds its fingerprint, as
+     * Administrator::createPassword() writes it. An empty token leaves the column empty.
+     */
     private function administratorWithToken(string $token): Admin
     {
         $admin = $this->factory->admin();
-        $admin->setPasswordRenewToken($token)->save($this->getPropelConnection());
+        $admin->setPasswordRenewToken('' === $token ? '' : TokenFingerprint::of($token))->save($this->getPropelConnection());
 
         return $admin;
     }
