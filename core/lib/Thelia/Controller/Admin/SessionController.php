@@ -23,6 +23,7 @@ use Thelia\Core\Event\DefaultActionEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\Security\Authentication\AdminUsernamePasswordFormAuthenticator;
 use Thelia\Core\Security\Exception\AuthenticationException;
+use Thelia\Core\Security\Token\TokenFingerprint;
 use Thelia\Core\Security\User\UserInterface;
 use Thelia\Domain\Admin\TwoFactor\AdminTwoFactorManager;
 use Thelia\Domain\Admin\TwoFactor\TwoFactorChallenge;
@@ -175,7 +176,7 @@ class SessionController extends BaseAdminController
 
         $admin = AdminQuery::create()->findOneByPasswordRenewToken($token);
 
-        if (null === $admin || !hash_equals((string) $admin->getPasswordRenewToken(), $token)) {
+        if (null === $admin || !TokenFingerprint::matches($admin->getPasswordRenewToken(), $token)) {
             return null;
         }
 
