@@ -278,6 +278,7 @@ Not released yet.
 ## Deprecations
 
 - `Thelia\Core\Template\Loop\Cart::getDispatcher()` is deprecated and keeps its 3.4 signature (`EventDispatcher`); it will be removed in 4.0. In debug mode the loop is given a traced dispatcher, which is not an `EventDispatcher`, so the method fails there: read the protected `$dispatcher` property, typed on `EventDispatcherInterface`. The loop no longer calls it itself, which fixes the cart loop in debug mode.
+- The product prices import (`ProductPricesImport`) refuses a row whose `currency` is not the code of an existing currency, with "The currency … does not exist", instead of writing its price in the default currency (#4468). The default currency still applies when the column is absent or the cell empty. The `promo` column only accepts `0`, `1`, `true` or `false`: another value (`yes`, `oui`, `2`) refuses the row, and an empty cell leaves the promotion flag as it was; it used to switch the promotion off.
 
 ## Upgrade notes
 
