@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
@@ -88,27 +88,12 @@ use Thelia\Model\Map\ProductBundleItemTableMap;
     ],
     normalizationContext: ['groups' => [self::GROUP_FRONT_READ]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id',
-        'bundleProduct.id' => [
-            'strategy' => 'exact',
-            'fieldPath' => 'product_bundle_item.bundle_product_id',
-        ],
-        'productSaleElements.id' => [
-            'strategy' => 'exact',
-            'fieldPath' => 'product_bundle_item.product_sale_elements_id',
-        ],
-    ],
-)]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'id',
-        'position',
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'bundleProduct.id', filter: SearchFilter::class, property: 'bundleProduct.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'product_bundle_item.bundle_product_id'])]
+#[QueryParameter(key: 'productSaleElements.id', filter: SearchFilter::class, property: 'productSaleElements.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'product_bundle_item.product_sale_elements_id'])]
+#[QueryParameter(key: 'order[id]', filter: OrderFilter::class, property: 'id')]
+#[QueryParameter(key: 'order[position]', filter: OrderFilter::class, property: 'position')]
 class ProductBundleItem implements PropelResourceInterface
 {
     use PropelResourceTrait;

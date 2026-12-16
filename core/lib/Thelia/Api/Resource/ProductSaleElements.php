@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
@@ -93,37 +93,19 @@ use Thelia\Model\ProductSaleElementsQuery;
     ],
     normalizationContext: ['groups' => [self::GROUP_FRONT_READ]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'ref',
-        'eanCode' => 'exact',
-        'mpn' => 'exact',
-        'product.id' => [
-            'strategy' => 'exact',
-            'fieldPath' => 'product_sale_elements.product_id',
-        ],
-    ],
-)]
-#[ApiFilter(
-    filterClass: BooleanFilter::class,
-    properties: [
-        'isDefault',
-        'newness',
-        'visible',
-    ],
-)]
-#[ApiFilter(
-    filterClass: PromotionFilter::class,
-    properties: ['promo'],
-)]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'ref',
-        'position',
-    ],
-)]
+#[QueryParameter(key: 'ref', filter: SearchFilter::class, property: 'ref')]
+#[QueryParameter(key: 'ref[]', filter: SearchFilter::class, property: 'ref')]
+#[QueryParameter(key: 'eanCode', filter: SearchFilter::class, property: 'eanCode', filterContext: 'exact')]
+#[QueryParameter(key: 'eanCode[]', filter: SearchFilter::class, property: 'eanCode', filterContext: 'exact')]
+#[QueryParameter(key: 'mpn', filter: SearchFilter::class, property: 'mpn', filterContext: 'exact')]
+#[QueryParameter(key: 'mpn[]', filter: SearchFilter::class, property: 'mpn', filterContext: 'exact')]
+#[QueryParameter(key: 'product.id', filter: SearchFilter::class, property: 'product.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'product_sale_elements.product_id'])]
+#[QueryParameter(key: 'isDefault', filter: BooleanFilter::class, property: 'isDefault')]
+#[QueryParameter(key: 'newness', filter: BooleanFilter::class, property: 'newness')]
+#[QueryParameter(key: 'visible', filter: BooleanFilter::class, property: 'visible')]
+#[QueryParameter(key: 'promo', filter: PromotionFilter::class, property: 'promo')]
+#[QueryParameter(key: 'order[ref]', filter: OrderFilter::class, property: 'ref')]
+#[QueryParameter(key: 'order[position]', filter: OrderFilter::class, property: 'position')]
 class ProductSaleElements implements PropelResourceInterface
 {
     use PropelResourceTrait;

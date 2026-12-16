@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -72,23 +72,12 @@ use Thelia\Model\ProductSaleElementsQuery;
     ],
     normalizationContext: ['groups' => [self::GROUP_FRONT_READ]],
 )]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'id',
-    ],
-)]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'productSaleElements.product.id' => [
-            'strategy' => 'exact',
-            'fieldPath' => 'productsaleelementsproductimage_productsaleelements.product_id',
-        ],
-        'productSaleElementsId' => 'exact',
-        'productImageId' => 'exact',
-    ],
-)]
+#[QueryParameter(key: 'order[id]', filter: OrderFilter::class, property: 'id')]
+#[QueryParameter(key: 'productSaleElements.product.id', filter: SearchFilter::class, property: 'productSaleElements.product.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'productsaleelementsproductimage_productsaleelements.product_id'])]
+#[QueryParameter(key: 'productSaleElementsId', filter: SearchFilter::class, property: 'productSaleElementsId', filterContext: 'exact')]
+#[QueryParameter(key: 'productSaleElementsId[]', filter: SearchFilter::class, property: 'productSaleElementsId', filterContext: 'exact')]
+#[QueryParameter(key: 'productImageId', filter: SearchFilter::class, property: 'productImageId', filterContext: 'exact')]
+#[QueryParameter(key: 'productImageId[]', filter: SearchFilter::class, property: 'productImageId', filterContext: 'exact')]
 class ProductSaleElementsProductImage implements PropelResourceInterface
 {
     use PropelResourceTrait;
