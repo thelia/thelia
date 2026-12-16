@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -79,25 +79,12 @@ use Thelia\Model\Map\SaleUnitTableMap;
     ],
     normalizationContext: ['groups' => [self::GROUP_FRONT_READ]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'code' => 'exact',
-        'id',
-    ],
-)]
-#[ApiFilter(
-    filterClass: BooleanFilter::class,
-    properties: [
-        'active',
-    ],
-)]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'position',
-    ],
-)]
+#[QueryParameter(key: 'code', filter: SearchFilter::class, property: 'code', filterContext: 'exact')]
+#[QueryParameter(key: 'code[]', filter: SearchFilter::class, property: 'code', filterContext: 'exact')]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'active', filter: BooleanFilter::class, property: 'active')]
+#[QueryParameter(key: 'order[position]', filter: OrderFilter::class, property: 'position')]
 class SaleUnit extends AbstractTranslatableResource
 {
     public const GROUP_ADMIN_READ = 'admin:sale_unit:read';

@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -56,32 +56,16 @@ use Thelia\Model\PriceListQuery;
     normalizationContext: ['groups' => [self::GROUP_ADMIN_READ]],
     denormalizationContext: ['groups' => [self::GROUP_ADMIN_WRITE]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id',
-        'code' => 'exact',
-        'currency.id' => [
-            'strategy' => 'exact',
-            'fieldPath' => 'price_list.currency_id',
-        ],
-    ],
-)]
-#[ApiFilter(
-    filterClass: BooleanFilter::class,
-    properties: [
-        'active',
-        'exclusive',
-        'forEveryone',
-    ],
-)]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'priority',
-        'code',
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'code', filter: SearchFilter::class, property: 'code', filterContext: 'exact')]
+#[QueryParameter(key: 'code[]', filter: SearchFilter::class, property: 'code', filterContext: 'exact')]
+#[QueryParameter(key: 'currency.id', filter: SearchFilter::class, property: 'currency.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'price_list.currency_id'])]
+#[QueryParameter(key: 'active', filter: BooleanFilter::class, property: 'active')]
+#[QueryParameter(key: 'exclusive', filter: BooleanFilter::class, property: 'exclusive')]
+#[QueryParameter(key: 'forEveryone', filter: BooleanFilter::class, property: 'forEveryone')]
+#[QueryParameter(key: 'order[priority]', filter: OrderFilter::class, property: 'priority')]
+#[QueryParameter(key: 'order[code]', filter: OrderFilter::class, property: 'code')]
 class PriceList extends AbstractTranslatableResource
 {
     public const GROUP_ADMIN_READ = 'admin:price_list:read';

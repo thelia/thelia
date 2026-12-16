@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Get;
@@ -199,8 +199,21 @@ use Thelia\Model\SupplierOrderLineQuery;
     normalizationContext: ['groups' => [self::GROUP_ADMIN_READ]],
     denormalizationContext: ['groups' => [self::GROUP_ADMIN_WRITE]],
 )]
-#[ApiFilter(filterClass: SearchFilter::class, properties: ['id', 'ref', 'supplierId', 'state', 'orderId', 'alert'])]
-#[ApiFilter(filterClass: OrderFilter::class, properties: ['id', 'createdAt', 'expectedOn'])]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'ref', filter: SearchFilter::class, property: 'ref')]
+#[QueryParameter(key: 'ref[]', filter: SearchFilter::class, property: 'ref')]
+#[QueryParameter(key: 'supplierId', filter: SearchFilter::class, property: 'supplierId')]
+#[QueryParameter(key: 'supplierId[]', filter: SearchFilter::class, property: 'supplierId')]
+#[QueryParameter(key: 'state', filter: SearchFilter::class, property: 'state')]
+#[QueryParameter(key: 'state[]', filter: SearchFilter::class, property: 'state')]
+#[QueryParameter(key: 'orderId', filter: SearchFilter::class, property: 'orderId')]
+#[QueryParameter(key: 'orderId[]', filter: SearchFilter::class, property: 'orderId')]
+#[QueryParameter(key: 'alert', filter: SearchFilter::class, property: 'alert')]
+#[QueryParameter(key: 'alert[]', filter: SearchFilter::class, property: 'alert')]
+#[QueryParameter(key: 'order[id]', filter: OrderFilter::class, property: 'id')]
+#[QueryParameter(key: 'order[createdAt]', filter: OrderFilter::class, property: 'createdAt')]
+#[QueryParameter(key: 'order[expectedOn]', filter: OrderFilter::class, property: 'expectedOn')]
 class SupplierOrder implements PropelResourceInterface
 {
     use PropelResourceTrait;

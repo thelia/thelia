@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -49,24 +49,11 @@ use Thelia\Model\PriceListAssignmentQuery;
     normalizationContext: ['groups' => [self::GROUP_ADMIN_READ]],
     denormalizationContext: ['groups' => [self::GROUP_ADMIN_WRITE]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id',
-        'priceList.id' => [
-            'strategy' => 'exact',
-            'fieldPath' => 'price_list_assignment.price_list_id',
-        ],
-        'customerGroup.id' => [
-            'strategy' => 'exact',
-            'fieldPath' => 'price_list_assignment.customer_group_id',
-        ],
-        'customer.id' => [
-            'strategy' => 'exact',
-            'fieldPath' => 'price_list_assignment.customer_id',
-        ],
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'priceList.id', filter: SearchFilter::class, property: 'priceList.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'price_list_assignment.price_list_id'])]
+#[QueryParameter(key: 'customerGroup.id', filter: SearchFilter::class, property: 'customerGroup.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'price_list_assignment.customer_group_id'])]
+#[QueryParameter(key: 'customer.id', filter: SearchFilter::class, property: 'customer.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'price_list_assignment.customer_id'])]
 class PriceListAssignment implements PropelResourceInterface
 {
     use PropelResourceTrait;

@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -69,21 +69,12 @@ use Thelia\Model\SaleUnitModuleConfigQuery;
     normalizationContext: ['groups' => [self::GROUP_ADMIN_READ]],
     denormalizationContext: ['groups' => [self::GROUP_ADMIN_WRITE]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id',
-        'name',
-        'saleUnit.id' => [
-            'strategy' => 'exact',
-            'fieldPath' => 'sale_unit_module_config.sale_unit_id',
-        ],
-        'module.id' => [
-            'strategy' => 'exact',
-            'fieldPath' => 'sale_unit_module_config.module_id',
-        ],
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'name', filter: SearchFilter::class, property: 'name')]
+#[QueryParameter(key: 'name[]', filter: SearchFilter::class, property: 'name')]
+#[QueryParameter(key: 'saleUnit.id', filter: SearchFilter::class, property: 'saleUnit.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'sale_unit_module_config.sale_unit_id'])]
+#[QueryParameter(key: 'module.id', filter: SearchFilter::class, property: 'module.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'sale_unit_module_config.module_id'])]
 class SaleUnitModuleConfig implements PropelResourceInterface
 {
     use PropelResourceTrait;

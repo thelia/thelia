@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -55,13 +55,10 @@ use Thelia\Model\Map\ProductExcludedDeliveryModuleTableMap;
     normalizationContext: ['groups' => [self::GROUP_ADMIN_READ]],
     denormalizationContext: ['groups' => [self::GROUP_ADMIN_WRITE]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'product.id',
-        'module.id',
-    ],
-)]
+#[QueryParameter(key: 'product.id', filter: SearchFilter::class, property: 'product.id')]
+#[QueryParameter(key: 'product.id[]', filter: SearchFilter::class, property: 'product.id')]
+#[QueryParameter(key: 'module.id', filter: SearchFilter::class, property: 'module.id')]
+#[QueryParameter(key: 'module.id[]', filter: SearchFilter::class, property: 'module.id')]
 class ProductExcludedDeliveryModule implements PropelResourceInterface
 {
     use PropelResourceTrait;
