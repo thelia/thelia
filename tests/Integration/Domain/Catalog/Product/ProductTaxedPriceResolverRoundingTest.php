@@ -59,6 +59,14 @@ final class ProductTaxedPriceResolverRoundingTest extends IntegrationTestCase
         self::assertSame(0.77, $this->getService(ProductTaxedPriceResolver::class)->taxedPrice((int) $this->product->getId(), 0.6375));
     }
 
+    public function testThePriceOfAProductWithoutTaxRuleIsPublishedToTheCent(): void
+    {
+        $this->product->setTaxRuleId(null)->save($this->getPropelConnection());
+        $this->newRequest();
+
+        self::assertSame(0.13, $this->getService(ProductTaxedPriceResolver::class)->taxedPrice((int) $this->product->getId(), 0.125));
+    }
+
     public function testTheProductApiShowsTheTaxedPriceTheCartCharges(): void
     {
         $payload = $this->getService(ResourceService::class)->resources('/api/front/products/'.$this->product->getId(), [], 'jsonld');

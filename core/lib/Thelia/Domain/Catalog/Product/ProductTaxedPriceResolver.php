@@ -107,8 +107,8 @@ final class ProductTaxedPriceResolver implements ResetInterface, EventSubscriber
      * The price with its taxes, as the product loop's TAXED_PRICE reads it, rounded to the cent
      * the way the cart charges it: 0.6375 taxed at 20% is published 0.77, not 0.7649999… that a
      * theme would print 0.76. A product with no tax rule is not taxed, and its taxed price is the
-     * price itself. Null when there is no price to tax, no product, or the tax engine cannot
-     * price it.
+     * price itself, rounded to the cent all the same. Null when there is no price to tax, no
+     * product, or the tax engine cannot price it.
      */
     public function taxedPrice(int $productId, ?float $untaxedPrice): ?float
     {
@@ -123,7 +123,7 @@ final class ProductTaxedPriceResolver implements ResetInterface, EventSubscriber
         }
 
         if (!$product->getTaxRule() instanceof TaxRule) {
-            return $untaxedPrice;
+            return MoneyRounding::toTheCent($untaxedPrice);
         }
 
         $this->readDestination();
