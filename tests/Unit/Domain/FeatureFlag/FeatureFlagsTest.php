@@ -139,6 +139,18 @@ final class FeatureFlagsTest extends TestCase
         self::assertSame(FeatureFlagSource::DEFAULT, $state->source);
     }
 
+    #[DataProvider('unreadableValues')]
+    public function testAnEmptyOrUnreadableVariableLeavesTheDecisionToTheStoreSetting(string $value): void
+    {
+        ConfigQuery::initCache(['feature_flag.'.self::MERCHANT_FLAG => '1']);
+        $_ENV['FEATURE_FLAG_UNIT_MERCHANT_FLAG'] = $value;
+
+        $state = $this->featureFlags->stateOf(self::MERCHANT_FLAG);
+
+        self::assertTrue($state->enabled);
+        self::assertSame(FeatureFlagSource::STORE_SETTING, $state->source);
+    }
+
     /**
      * @return iterable<string, array{string}>
      */

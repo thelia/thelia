@@ -35,6 +35,8 @@ final class FeatureFlagsTest extends IntegrationTestCase
 {
     use RecordsSqlQueries;
 
+    private const string MERCHANT_FLAG_VARIABLE = 'FEATURE_FLAG_TEST_MERCHANT_FLAG';
+
     private const string TEMPLATE = '{% if feature_flag("test_merchant_flag") %}new feature{% else %}as before{% endif %}';
 
     protected function tearDown(): void
@@ -82,6 +84,23 @@ final class FeatureFlagsTest extends IntegrationTestCase
         $state = $this->featureFlags()->stateOf(TestFeatureFlags::MERCHANT_FLAG);
         self::assertFalse($state->enabled);
         self::assertSame(FeatureFlagSource::STORE_SETTING, $state->source);
+    }
+
+    public function testAnEmptyVariableLeavesTheDecisionToTheStoreSetting(): void
+    {
+        // A .env that lists the variable without a value, as a reminder that it exists.
+        $_ENV[self::MERCHANT_FLAG_VARIABLE] = '';
+
+        try {
+            $this->featureFlags()->set(TestFeatureFlags::MERCHANT_FLAG, true);
+
+            $state = $this->featureFlags()->stateOf(TestFeatureFlags::MERCHANT_FLAG);
+
+            self::assertTrue($state->enabled);
+            self::assertSame(FeatureFlagSource::STORE_SETTING, $state->source);
+        } finally {
+            unset($_ENV[self::MERCHANT_FLAG_VARIABLE]);
+        }
     }
 
     public function testATechnicalFlagWrittenAmongTheStoreSettingsStaysOff(): void

@@ -94,4 +94,14 @@ final class ConfigTest extends TestCase
 
         self::assertSame('587', ConfigQuery::read('thelia-test.mail.smtp-host'));
     }
+
+    public function testTheStoredValueCanBeReadPastTheEnvironmentVariable(): void
+    {
+        ConfigQuery::initCache(['thelia-test.mail.smtp-host' => 'localhost']);
+        $_ENV[self::ENV_NAME] = '';
+
+        self::assertSame('', ConfigQuery::read('thelia-test.mail.smtp-host'), 'An empty variable still overrides a plain read.');
+        self::assertSame('localhost', ConfigQuery::readIgnoringEnvironment('thelia-test.mail.smtp-host'));
+        self::assertSame('none', ConfigQuery::readIgnoringEnvironment('thelia-test.mail.no-row', 'none'));
+    }
 }
