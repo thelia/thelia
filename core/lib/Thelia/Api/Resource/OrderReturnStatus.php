@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Get;
@@ -60,19 +60,11 @@ use Thelia\Model\Map\OrderReturnStatusTableMap;
     ],
     normalizationContext: ['groups' => [self::GROUP_FRONT_READ]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id' => 'exact',
-        'code' => 'exact',
-    ],
-)]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'position',
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id', filterContext: 'exact')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id', filterContext: 'exact')]
+#[QueryParameter(key: 'code', filter: SearchFilter::class, property: 'code', filterContext: 'exact')]
+#[QueryParameter(key: 'code[]', filter: SearchFilter::class, property: 'code', filterContext: 'exact')]
+#[QueryParameter(key: 'order[position]', filter: OrderFilter::class, property: 'position')]
 class OrderReturnStatus extends AbstractTranslatableResource
 {
     public const GROUP_ADMIN_READ = 'admin:order_return_status:read';

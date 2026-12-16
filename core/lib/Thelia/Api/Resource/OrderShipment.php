@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Get;
@@ -83,25 +83,18 @@ use Thelia\Model\Map\OrderShipmentTableMap;
     ],
     normalizationContext: ['groups' => [self::GROUP_FRONT_READ]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id' => 'exact',
-        'ref' => 'partial',
-        'status' => 'exact',
-        'deliveryRef' => 'partial',
-        'order.id' => 'exact',
-        'order.ref' => 'partial',
-    ],
-)]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'id',
-        'createdAt',
-        'shippedAt',
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id', filterContext: 'exact')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id', filterContext: 'exact')]
+#[QueryParameter(key: 'ref', filter: SearchFilter::class, property: 'ref', filterContext: 'partial')]
+#[QueryParameter(key: 'status', filter: SearchFilter::class, property: 'status', filterContext: 'exact')]
+#[QueryParameter(key: 'status[]', filter: SearchFilter::class, property: 'status', filterContext: 'exact')]
+#[QueryParameter(key: 'deliveryRef', filter: SearchFilter::class, property: 'deliveryRef', filterContext: 'partial')]
+#[QueryParameter(key: 'order.id', filter: SearchFilter::class, property: 'order.id', filterContext: 'exact')]
+#[QueryParameter(key: 'order.id[]', filter: SearchFilter::class, property: 'order.id', filterContext: 'exact')]
+#[QueryParameter(key: 'order.ref', filter: SearchFilter::class, property: 'order.ref', filterContext: 'partial')]
+#[QueryParameter(key: 'order[id]', filter: OrderFilter::class, property: 'id')]
+#[QueryParameter(key: 'order[createdAt]', filter: OrderFilter::class, property: 'createdAt')]
+#[QueryParameter(key: 'order[shippedAt]', filter: OrderFilter::class, property: 'shippedAt')]
 class OrderShipment implements PropelResourceInterface
 {
     use PropelResourceTrait;

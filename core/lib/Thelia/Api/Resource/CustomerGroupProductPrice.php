@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -77,24 +77,11 @@ use Thelia\Model\Map\CustomerGroupProductPriceTableMap;
     normalizationContext: ['groups' => [self::GROUP_ADMIN_READ]],
     denormalizationContext: ['groups' => [self::GROUP_ADMIN_WRITE]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id',
-        'customerGroup.id' => [
-            'strategy' => 'exact',
-            'fieldPath' => 'customer_group_product_price.customer_group_id',
-        ],
-        'productSaleElements.id' => [
-            'strategy' => 'exact',
-            'fieldPath' => 'customer_group_product_price.product_sale_elements_id',
-        ],
-        'currency.id' => [
-            'strategy' => 'exact',
-            'fieldPath' => 'customer_group_product_price.currency_id',
-        ],
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'customerGroup.id', filter: SearchFilter::class, property: 'customerGroup.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'customer_group_product_price.customer_group_id'])]
+#[QueryParameter(key: 'productSaleElements.id', filter: SearchFilter::class, property: 'productSaleElements.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'customer_group_product_price.product_sale_elements_id'])]
+#[QueryParameter(key: 'currency.id', filter: SearchFilter::class, property: 'currency.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'customer_group_product_price.currency_id'])]
 class CustomerGroupProductPrice implements PropelResourceInterface
 {
     use PropelResourceTrait;

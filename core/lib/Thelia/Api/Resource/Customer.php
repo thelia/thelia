@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -104,37 +104,28 @@ use Thelia\Model\Map\CustomerTableMap;
     normalizationContext: ['groups' => [self::GROUP_FRONT_READ_SINGLE]],
     denormalizationContext: ['groups' => [self::GROUP_FRONT_WRITE]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id',
-        'ref',
-        'firstname',
-        'lastname',
-        'customerGroup.id' => 'exact',
-    ],
-)]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'createdAt',
-        'firstname',
-        'lastname',
-    ],
-)]
-#[ApiFilter(
-    filterClass: BooleanFilter::class,
-    properties: [
-        'reseller',
-    ],
-)]
-#[ApiFilter(
-    filterClass: DateFilter::class,
-    properties: [
-        'createdAt' => DateFilter::EXCLUDE_NULL,
-        'updatedAt' => DateFilter::EXCLUDE_NULL,
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'ref', filter: SearchFilter::class, property: 'ref')]
+#[QueryParameter(key: 'ref[]', filter: SearchFilter::class, property: 'ref')]
+#[QueryParameter(key: 'firstname', filter: SearchFilter::class, property: 'firstname')]
+#[QueryParameter(key: 'firstname[]', filter: SearchFilter::class, property: 'firstname')]
+#[QueryParameter(key: 'lastname', filter: SearchFilter::class, property: 'lastname')]
+#[QueryParameter(key: 'lastname[]', filter: SearchFilter::class, property: 'lastname')]
+#[QueryParameter(key: 'customerGroup.id', filter: SearchFilter::class, property: 'customerGroup.id', filterContext: 'exact')]
+#[QueryParameter(key: 'customerGroup.id[]', filter: SearchFilter::class, property: 'customerGroup.id', filterContext: 'exact')]
+#[QueryParameter(key: 'order[createdAt]', filter: OrderFilter::class, property: 'createdAt')]
+#[QueryParameter(key: 'order[firstname]', filter: OrderFilter::class, property: 'firstname')]
+#[QueryParameter(key: 'order[lastname]', filter: OrderFilter::class, property: 'lastname')]
+#[QueryParameter(key: 'reseller', filter: BooleanFilter::class, property: 'reseller')]
+#[QueryParameter(key: 'createdAt[before]', filter: DateFilter::class, property: 'createdAt', filterContext: 'exclude_null')]
+#[QueryParameter(key: 'createdAt[strictly_before]', filter: DateFilter::class, property: 'createdAt', filterContext: 'exclude_null')]
+#[QueryParameter(key: 'createdAt[after]', filter: DateFilter::class, property: 'createdAt', filterContext: 'exclude_null')]
+#[QueryParameter(key: 'createdAt[strictly_after]', filter: DateFilter::class, property: 'createdAt', filterContext: 'exclude_null')]
+#[QueryParameter(key: 'updatedAt[before]', filter: DateFilter::class, property: 'updatedAt', filterContext: 'exclude_null')]
+#[QueryParameter(key: 'updatedAt[strictly_before]', filter: DateFilter::class, property: 'updatedAt', filterContext: 'exclude_null')]
+#[QueryParameter(key: 'updatedAt[after]', filter: DateFilter::class, property: 'updatedAt', filterContext: 'exclude_null')]
+#[QueryParameter(key: 'updatedAt[strictly_after]', filter: DateFilter::class, property: 'updatedAt', filterContext: 'exclude_null')]
 class Customer implements PropelResourceInterface
 {
     use PropelResourceTrait;

@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -87,31 +87,24 @@ use Thelia\Model\OrderReturn as OrderReturnModel;
     ],
     normalizationContext: ['groups' => [self::GROUP_FRONT_READ]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id' => 'exact',
-        'ref' => 'partial',
-        'orderReturnStatus.code' => 'exact',
-        'order.id' => 'exact',
-        'order.ref' => 'partial',
-        'customer.id' => 'exact',
-        'expectedResolution' => 'exact',
-    ],
-)]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'createdAt',
-        'updatedAt',
-    ],
-)]
-#[ApiFilter(
-    filterClass: DateFilter::class,
-    properties: [
-        'createdAt' => DateFilter::INCLUDE_NULL_BEFORE_AND_AFTER,
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id', filterContext: 'exact')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id', filterContext: 'exact')]
+#[QueryParameter(key: 'ref', filter: SearchFilter::class, property: 'ref', filterContext: 'partial')]
+#[QueryParameter(key: 'orderReturnStatus.code', filter: SearchFilter::class, property: 'orderReturnStatus.code', filterContext: 'exact')]
+#[QueryParameter(key: 'orderReturnStatus.code[]', filter: SearchFilter::class, property: 'orderReturnStatus.code', filterContext: 'exact')]
+#[QueryParameter(key: 'order.id', filter: SearchFilter::class, property: 'order.id', filterContext: 'exact')]
+#[QueryParameter(key: 'order.id[]', filter: SearchFilter::class, property: 'order.id', filterContext: 'exact')]
+#[QueryParameter(key: 'order.ref', filter: SearchFilter::class, property: 'order.ref', filterContext: 'partial')]
+#[QueryParameter(key: 'customer.id', filter: SearchFilter::class, property: 'customer.id', filterContext: 'exact')]
+#[QueryParameter(key: 'customer.id[]', filter: SearchFilter::class, property: 'customer.id', filterContext: 'exact')]
+#[QueryParameter(key: 'expectedResolution', filter: SearchFilter::class, property: 'expectedResolution', filterContext: 'exact')]
+#[QueryParameter(key: 'expectedResolution[]', filter: SearchFilter::class, property: 'expectedResolution', filterContext: 'exact')]
+#[QueryParameter(key: 'order[createdAt]', filter: OrderFilter::class, property: 'createdAt')]
+#[QueryParameter(key: 'order[updatedAt]', filter: OrderFilter::class, property: 'updatedAt')]
+#[QueryParameter(key: 'createdAt[before]', filter: DateFilter::class, property: 'createdAt', filterContext: 'include_null_before_and_after')]
+#[QueryParameter(key: 'createdAt[strictly_before]', filter: DateFilter::class, property: 'createdAt', filterContext: 'include_null_before_and_after')]
+#[QueryParameter(key: 'createdAt[after]', filter: DateFilter::class, property: 'createdAt', filterContext: 'include_null_before_and_after')]
+#[QueryParameter(key: 'createdAt[strictly_after]', filter: DateFilter::class, property: 'createdAt', filterContext: 'include_null_before_and_after')]
 class OrderReturn implements PropelResourceInterface
 {
     use PropelResourceTrait;
