@@ -297,6 +297,17 @@ final class FilterBehaviourMatrixTest extends ApiTestCase
     }
 
     // ------------------------------------------------------------------
+    // TheliaFilter
+    // ------------------------------------------------------------------
+
+    public function testTheliaFilterKeepsTheProductsOfTheCategoryAsked(): void
+    {
+        $this->seedProducts();
+
+        self::assertSame([self::ALPHA], $this->refs('tfilters[category][0][eq]='.$this->rootCategoryId));
+    }
+
+    // ------------------------------------------------------------------
     // Fixtures and requests
     // ------------------------------------------------------------------
 
