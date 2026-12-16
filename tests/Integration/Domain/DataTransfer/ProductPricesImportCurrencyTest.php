@@ -15,6 +15,8 @@ declare(strict_types=1);
 namespace Thelia\Tests\Integration\Domain\DataTransfer;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\Translation\TranslatableMessage;
+use Thelia\Core\Translation\StoredMessage;
 use Thelia\Domain\DataTransfer\Import\Type\ProductPricesImport;
 use Thelia\Model\Currency;
 use Thelia\Model\Map\ProductPriceTableMap;
@@ -140,7 +142,9 @@ final class ProductPricesImportCurrencyTest extends IntegrationTestCase
      */
     private function import(array $row): ?string
     {
-        return (new ProductPricesImport())->importData(['id' => $this->combination->getId()] + $row);
+        $error = (new ProductPricesImport())->importData(['id' => $this->combination->getId()] + $row);
+
+        return $error instanceof TranslatableMessage ? StoredMessage::translate($error) : $error;
     }
 
     private function reloaded(): ProductSaleElements

@@ -16,11 +16,13 @@ namespace Thelia\Tests\Integration\Domain\Purchasing;
 
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\HttpFoundation\File\File;
+use Symfony\Component\Translation\TranslatableMessage;
 use Thelia\Core\Event\ImportEvent;
 use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Core\Security\SecurityContext;
 use Thelia\Core\Serializer\Serializer\CSVSerializer;
+use Thelia\Core\Translation\StoredMessage;
 use Thelia\Domain\DataTransfer\Exception\JobRefusedException;
 use Thelia\Domain\DataTransfer\Export\Type\SupplierLinksExport;
 use Thelia\Domain\DataTransfer\Import\Type\SupplierLinksImport;
@@ -112,8 +114,8 @@ final class SupplierLinksDataTransferTest extends IntegrationTestCase
         $refusal = $import->importData(['ref' => 'NO-SUCH-REF', 'supplier_id' => $supplier->getId(), 'price' => '1']);
         $accepted = $import->importData(['ref' => $sizes[1]->getRef(), 'supplier_id' => $supplier->getId(), 'price' => '7']);
 
-        self::assertNotNull($refusal);
-        self::assertStringContainsString('NO-SUCH-REF', $refusal);
+        self::assertInstanceOf(TranslatableMessage::class, $refusal);
+        self::assertStringContainsString('NO-SUCH-REF', StoredMessage::translate($refusal));
         self::assertNull($accepted);
         self::assertSame('7.000000', $this->linkValues($supplier)[$sizes[1]->getRef()]['price']);
         self::assertSame([$sizes[1]->getId()], $import->changedSaleElementsIds());
@@ -126,8 +128,8 @@ final class SupplierLinksDataTransferTest extends IntegrationTestCase
 
         $refusal = $this->import()->importData(['ref' => $sizes[0]->getRef(), 'supplier_id' => $inactive->getId(), 'supplier_ref' => 'Z']);
 
-        self::assertNotNull($refusal);
-        self::assertStringContainsString('inactive supplier', $refusal);
+        self::assertInstanceOf(TranslatableMessage::class, $refusal);
+        self::assertStringContainsString('inactive supplier', StoredMessage::translate($refusal));
         self::assertSame(0, ProductSaleElementsSupplierQuery::create()->filterBySupplierId($inactive->getId())->count());
     }
 
@@ -137,8 +139,8 @@ final class SupplierLinksDataTransferTest extends IntegrationTestCase
 
         $refusal = $this->import()->importData(['ref' => $sizes[0]->getRef(), 'supplier_id' => $supplier->getId(), 'price' => 'cheap']);
 
-        self::assertNotNull($refusal);
-        self::assertStringContainsString('cheap', $refusal);
+        self::assertInstanceOf(TranslatableMessage::class, $refusal);
+        self::assertStringContainsString('cheap', StoredMessage::translate($refusal));
     }
 
     public function testARowForASaleElementNotYetLinkedLinksIt(): void
