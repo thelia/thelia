@@ -227,6 +227,9 @@ final class DeliverWebhookHandlerTest extends IntegrationTestCase
         yield 'connection refused' => [new TransportException('Connection refused for "https://hooks.example.com/in".'), 'connection_refused', 'L\'adresse a refusé la connexion.'];
         yield 'tls' => [new TransportException('SSL certificate problem: self-signed certificate for "https://hooks.example.com/in".'), 'tls', 'La connexion sécurisée à l\'adresse a échoué (certificat TLS).'];
         yield 'dns' => [new TransportException('Could not resolve host: hooks.example.com for "https://hooks.example.com/in".'), 'dns', 'Le nom d\'hôte de l\'adresse est introuvable.'];
+        yield 'refused, at an address whose host says ssl' => [new TransportException('Connection refused for "https://ssl.partenaire.fr/hook".'), 'connection_refused', 'L\'adresse a refusé la connexion.'];
+        yield 'refused, curl naming an ssl host' => [new TransportException('Failed to connect to ssl.partenaire.fr port 443 after 3 ms: Couldn\'t connect to server for "https://ssl.partenaire.fr/hook".'), 'connection_refused', 'L\'adresse a refusé la connexion.'];
+        yield 'reset, not refused' => [new TransportException('Connection reset by peer for "https://hooks.example.com/in".'), 'other', 'La requête n\'a pas pu atteindre l\'adresse.'];
         yield 'other' => [new TransportException('Unsupported protocol for "https://hooks.example.com/in".'), 'other', 'La requête n\'a pas pu atteindre l\'adresse.'];
     }
 
