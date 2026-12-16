@@ -16,6 +16,7 @@ namespace Thelia\Tests\Integration\Core\Security;
 
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\ErrorHandler\ErrorRenderer\HtmlErrorRenderer;
 use Thelia\Command\SecretsEncryptCommand;
 use Thelia\Core\Security\Encryption\EncryptionKeyException;
 use Thelia\Core\Security\Encryption\SecretCipher;
@@ -183,6 +184,42 @@ final class EncryptedSecretsTest extends IntegrationTestCase
 
         $this->expectException(SecretDecryptionException::class);
         SecretKeeperProbe::getConfigValue('api_key');
+    }
+
+    public function testTheDebugErrorPageOfAnUndecryptableSecretShowsNeitherTheSecretNorAKey(): void
+    {
+        $previousKey = SecretCipher::generateKey();
+        $previous = new SecretCipher($previousKey);
+        StoredSecret::useCipher(static fn (): SecretCipher => $previous);
+        ConfigQuery::write('smtp.password', 'smtp-secret-for-the-error-page');
+        $stored = (string) $this->getPropelConnection()->query("SELECT `value` FROM `config` WHERE `name` = 'smtp.password'")->fetchColumn();
+
+        $currentKey = SecretCipher::generateKey();
+        $current = new SecretCipher($currentKey);
+        StoredSecret::useCipher(static fn (): SecretCipher => $current);
+        ConfigQuery::resetCache();
+
+        // A development setup keeps the arguments of each call in the trace the debug page shows.
+        $ignoreArguments = ini_set('zend.exception_ignore_args', '0');
+
+        $exception = null;
+
+        try {
+            ConfigQuery::getSmtpPassword();
+        } catch (SecretDecryptionException $thrown) {
+            $exception = $thrown;
+        } finally {
+            ini_set('zend.exception_ignore_args', false === $ignoreArguments ? '1' : $ignoreArguments);
+        }
+
+        self::assertNotNull($exception, 'A secret encrypted with another key must not be read.');
+        $page = (new HtmlErrorRenderer(true))->render($exception)->getAsString();
+
+        self::assertStringContainsString('SecretDecryptionException', $page);
+        foreach (['the secret' => 'smtp-secret-for-the-error-page', 'the stored value' => $stored, 'the previous key' => $previousKey, 'the configured key' => $currentKey] as $what => $value) {
+            self::assertStringNotContainsString($value, $page, \sprintf('The debug error page shows %s.', $what));
+            self::assertStringNotContainsString(htmlspecialchars($value, \ENT_QUOTES), $page, \sprintf('The debug error page shows %s.', $what));
+        }
     }
 
     public function testTheCommandEncryptsTheSecretsLeftInClearAndADryRunWritesNothing(): void
