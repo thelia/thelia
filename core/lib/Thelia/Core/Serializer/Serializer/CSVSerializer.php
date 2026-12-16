@@ -14,8 +14,8 @@ declare(strict_types=1);
 
 namespace Thelia\Core\Serializer\Serializer;
 
+use Symfony\Component\Translation\TranslatableMessage;
 use Thelia\Core\Serializer\AbstractSerializer;
-use Thelia\Core\Translation\Translator;
 use Thelia\Domain\DataTransfer\Export\SpreadsheetFormulaGuard;
 
 /**
@@ -43,7 +43,7 @@ class CSVSerializer extends AbstractSerializer
     protected string $escape = '';
     private ?array $headers = null;
 
-    /** @var list<string> the lines the last unserialize() refused, each with its reason */
+    /** @var list<TranslatableMessage> the lines the last unserialize() refused, each with its reason */
     private array $rowErrors = [];
 
     public function getId(): string
@@ -174,9 +174,10 @@ class CSVSerializer extends AbstractSerializer
     }
 
     /**
-     * The lines the last unserialize() left out, each with its reason.
+     * The lines the last unserialize() left out, each with its reason, a message
+     * translated when it is read.
      *
-     * @return list<string>
+     * @return list<TranslatableMessage>
      */
     public function getRowErrors(): array
     {
@@ -219,7 +220,7 @@ class CSVSerializer extends AbstractSerializer
             }
 
             if (\count($row) !== \count($this->headers)) {
-                $this->rowErrors[] = Translator::getInstance()->trans(
+                $this->rowErrors[] = new TranslatableMessage(
                     'Line %line has %count cell(s) where the header has %expected: the line was refused',
                     ['%line' => $line, '%count' => \count($row), '%expected' => \count($this->headers)],
                 );

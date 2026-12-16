@@ -1345,4 +1345,7 @@ return [
     'Not sent: the subscription is in error.' => 'Not sent: the subscription is in error.',
     'Not sent: the subscription is not active.' => 'Not sent: the subscription is not active.',
     'The delivery could not be queued.' => 'The delivery could not be queued.',
+    'The currency "%code" does not exist (product sale element id %id)' => 'The currency "%code" does not exist (product sale element id %id)',
+    'The value "%value" of the column %column must be 0 or 1 (product sale element id %id)' => 'The value "%value" of the column %column must be 0 or 1 (product sale element id %id)',
+    'Line %line has %count cell(s) where the header has %expected: the line was refused' => 'Line %line has %count cell(s) where the header has %expected: the line was refused',
 ];
