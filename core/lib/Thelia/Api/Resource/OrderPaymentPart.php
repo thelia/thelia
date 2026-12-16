@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
@@ -45,22 +45,15 @@ use Thelia\Model\Map\OrderPaymentPartTableMap;
     ],
     normalizationContext: ['groups' => [self::GROUP_ADMIN_READ]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id' => 'exact',
-        'state' => 'exact',
-        'order.id' => 'exact',
-    ],
-)]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'id',
-        'position',
-        'createdAt',
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id', filterContext: 'exact')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id', filterContext: 'exact')]
+#[QueryParameter(key: 'state', filter: SearchFilter::class, property: 'state', filterContext: 'exact')]
+#[QueryParameter(key: 'state[]', filter: SearchFilter::class, property: 'state', filterContext: 'exact')]
+#[QueryParameter(key: 'order.id', filter: SearchFilter::class, property: 'order.id', filterContext: 'exact')]
+#[QueryParameter(key: 'order.id[]', filter: SearchFilter::class, property: 'order.id', filterContext: 'exact')]
+#[QueryParameter(key: 'order[id]', filter: OrderFilter::class, property: 'id')]
+#[QueryParameter(key: 'order[position]', filter: OrderFilter::class, property: 'position')]
+#[QueryParameter(key: 'order[createdAt]', filter: OrderFilter::class, property: 'createdAt')]
 class OrderPaymentPart implements PropelResourceInterface
 {
     use PropelResourceTrait;

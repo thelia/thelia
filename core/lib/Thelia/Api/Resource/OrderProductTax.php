@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -57,16 +57,9 @@ use Thelia\Model\OrderProductTax as OrderProductTaxModel;
     normalizationContext: ['groups' => [self::GROUP_ADMIN_READ]],
     denormalizationContext: ['groups' => [self::GROUP_ADMIN_WRITE]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id',
-        'orderProduct.id' => [
-            'strategy' => 'exact',
-            'fieldPath' => 'order_product_tax.order_product_id',
-        ],
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'orderProduct.id', filter: SearchFilter::class, property: 'orderProduct.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'order_product_tax.order_product_id'])]
 class OrderProductTax implements PropelResourceInterface
 {
     use PropelResourceTrait;

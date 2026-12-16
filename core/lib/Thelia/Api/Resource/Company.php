@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -99,30 +99,19 @@ use Thelia\Model\Map\CompanyTableMap;
     normalizationContext: ['groups' => [self::GROUP_FRONT_READ]],
     denormalizationContext: ['groups' => [self::GROUP_FRONT_WRITE]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id' => 'exact',
-        'name' => 'partial',
-        'siret' => 'exact',
-        'vatNumber' => 'exact',
-        'parentId' => 'exact',
-    ],
-)]
-#[ApiFilter(
-    filterClass: BooleanFilter::class,
-    properties: [
-        'active',
-    ],
-)]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'id',
-        'name',
-        'createdAt',
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id', filterContext: 'exact')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id', filterContext: 'exact')]
+#[QueryParameter(key: 'name', filter: SearchFilter::class, property: 'name', filterContext: 'partial')]
+#[QueryParameter(key: 'siret', filter: SearchFilter::class, property: 'siret', filterContext: 'exact')]
+#[QueryParameter(key: 'siret[]', filter: SearchFilter::class, property: 'siret', filterContext: 'exact')]
+#[QueryParameter(key: 'vatNumber', filter: SearchFilter::class, property: 'vatNumber', filterContext: 'exact')]
+#[QueryParameter(key: 'vatNumber[]', filter: SearchFilter::class, property: 'vatNumber', filterContext: 'exact')]
+#[QueryParameter(key: 'parentId', filter: SearchFilter::class, property: 'parentId', filterContext: 'exact')]
+#[QueryParameter(key: 'parentId[]', filter: SearchFilter::class, property: 'parentId', filterContext: 'exact')]
+#[QueryParameter(key: 'active', filter: BooleanFilter::class, property: 'active')]
+#[QueryParameter(key: 'order[id]', filter: OrderFilter::class, property: 'id')]
+#[QueryParameter(key: 'order[name]', filter: OrderFilter::class, property: 'name')]
+#[QueryParameter(key: 'order[createdAt]', filter: OrderFilter::class, property: 'createdAt')]
 class Company implements PropelResourceInterface
 {
     use PropelResourceTrait;

@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -108,33 +108,22 @@ use Thelia\Model\Map\AddressTableMap;
     normalizationContext: ['groups' => [self::GROUP_FRONT_READ]],
     denormalizationContext: ['groups' => [self::GROUP_FRONT_WRITE]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id',
-        'label',
-        'customer.id',
-    ],
-)]
-#[ApiFilter(
-    filterClass: NotInFilter::class,
-    properties: [
-        'id',
-    ],
-)]
-#[ApiFilter(
-    filterClass: BooleanFilter::class,
-    properties: [
-        'isDefault',
-    ],
-)]
-#[ApiFilter(
-    filterClass: DateFilter::class,
-    properties: [
-        'createdAt' => DateFilter::EXCLUDE_NULL,
-        'updatedAt' => DateFilter::EXCLUDE_NULL,
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'label', filter: SearchFilter::class, property: 'label')]
+#[QueryParameter(key: 'label[]', filter: SearchFilter::class, property: 'label')]
+#[QueryParameter(key: 'customer.id', filter: SearchFilter::class, property: 'customer.id')]
+#[QueryParameter(key: 'customer.id[]', filter: SearchFilter::class, property: 'customer.id')]
+#[QueryParameter(key: 'not_in[id]', filter: NotInFilter::class, property: 'id')]
+#[QueryParameter(key: 'isDefault', filter: BooleanFilter::class, property: 'isDefault')]
+#[QueryParameter(key: 'createdAt[before]', filter: DateFilter::class, property: 'createdAt', filterContext: 'exclude_null')]
+#[QueryParameter(key: 'createdAt[strictly_before]', filter: DateFilter::class, property: 'createdAt', filterContext: 'exclude_null')]
+#[QueryParameter(key: 'createdAt[after]', filter: DateFilter::class, property: 'createdAt', filterContext: 'exclude_null')]
+#[QueryParameter(key: 'createdAt[strictly_after]', filter: DateFilter::class, property: 'createdAt', filterContext: 'exclude_null')]
+#[QueryParameter(key: 'updatedAt[before]', filter: DateFilter::class, property: 'updatedAt', filterContext: 'exclude_null')]
+#[QueryParameter(key: 'updatedAt[strictly_before]', filter: DateFilter::class, property: 'updatedAt', filterContext: 'exclude_null')]
+#[QueryParameter(key: 'updatedAt[after]', filter: DateFilter::class, property: 'updatedAt', filterContext: 'exclude_null')]
+#[QueryParameter(key: 'updatedAt[strictly_after]', filter: DateFilter::class, property: 'updatedAt', filterContext: 'exclude_null')]
 class Address implements PropelResourceInterface
 {
     use PropelResourceTrait;

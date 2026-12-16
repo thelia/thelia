@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\CollectionOperationInterface;
 use ApiPlatform\Metadata\Delete;
@@ -84,12 +84,8 @@ use Thelia\Model\ModuleQuery;
     ],
     normalizationContext: ['groups' => [self::GROUP_FRONT_READ]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'customer.id',
-    ],
-)]
+#[QueryParameter(key: 'customer.id', filter: SearchFilter::class, property: 'customer.id')]
+#[QueryParameter(key: 'customer.id[]', filter: SearchFilter::class, property: 'customer.id')]
 class CustomerPaymentMethod implements PropelResourceInterface, CollectionPreloadableInterface
 {
     use PropelResourceTrait;
