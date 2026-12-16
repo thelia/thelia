@@ -13,6 +13,11 @@ on:
   schedule:
     - cron: '17 2 * * *'
   workflow_dispatch:
+    inputs:
+      domain:
+        description: 'One domain of core/lib/Thelia/Domain to mutate (empty: all of them)'
+        required: false
+        default: ''
   pull_request:
     branches: [ main ]
     paths:
@@ -38,9 +43,13 @@ jobs:
 
       - name: List the domains of the core
         id: list
+        env:
+          DOMAIN_INPUT: ${{ github.event.inputs.domain }}
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             domains='["Promotion"]'
+          elif [ -n "$DOMAIN_INPUT" ]; then
+            domains=$(jq -cn --arg domain "$DOMAIN_INPUT" '[$domain]')
           else
             domains=$(find core/lib/Thelia/Domain -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | jq -R . | jq -cs .)
           fi
