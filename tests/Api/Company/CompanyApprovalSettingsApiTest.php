@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Tests\Api\Company;
 
 use Thelia\Domain\Company\CompanyRoleCode;
+use Thelia\Domain\Company\DTO\CompanyData;
 use Thelia\Domain\Company\Service\CompanyMembershipReader;
 use Thelia\Domain\OrderApproval\Rule\AlwaysApproveRule;
 use Thelia\Domain\OrderApproval\Rule\CompanyThresholdRule;
@@ -36,6 +37,7 @@ final class CompanyApprovalSettingsApiTest extends CompanyApiTestCase
         $company = $this->company();
         $buyer = $this->buyerOf($company);
         $url = '/api/admin/companies/'.$company->getId();
+        self::assertNull($this->triggerOf(CompanyThresholdRule::CODE, $buyer, '1000.010000'), 'No threshold yet; the membership is now read and kept.');
 
         $response = $this->jsonRequest('PATCH', $url, ['approvalThreshold' => '1000'], $token, 'merge-patch+json');
 
@@ -52,6 +54,7 @@ final class CompanyApprovalSettingsApiTest extends CompanyApiTestCase
         $company = $this->company();
         $buyer = $this->buyerOf($company);
         $url = '/api/admin/companies/'.$company->getId();
+        self::assertNull($this->triggerOf(CompanyThresholdRule::CODE, $buyer, '0.010000'));
 
         $this->jsonRequest('PATCH', $url, ['approvalThreshold' => '0'], $token, 'merge-patch+json');
 
@@ -132,7 +135,9 @@ final class CompanyApprovalSettingsApiTest extends CompanyApiTestCase
         $companyRead = $this->jsonRequest('GET', '/api/front/account/company', token: $token);
         self::assertArrayNotHasKey('approvalThreshold', $this->body($companyRead));
 
-        $this->jsonRequest('PATCH', '/api/front/account/company', ['name' => 'Renamed', 'approvalThreshold' => '0'], $token, 'merge-patch+json');
+        $renamed = $this->jsonRequest('PATCH', '/api/front/account/company', ['name' => 'Renamed', 'approvalThreshold' => '0'], $token, 'merge-patch+json');
+        self::assertJsonResponseSuccessful($renamed);
+        self::assertSame('Renamed', CompanyQuery::create()->findPk($company->getId())?->getName());
         self::assertSame(0, bccomp('500', (string) CompanyQuery::create()->findPk($company->getId())?->getApprovalThreshold(), 6), 'Editing the company keeps the threshold the buyer cannot send.');
 
         $colleagueRead = $this->jsonRequest('GET', '/api/front/account/company/customers/'.$link->getId(), token: $token);
@@ -144,9 +149,31 @@ final class CompanyApprovalSettingsApiTest extends CompanyApiTestCase
         self::assertSame(0, bccomp('100', (string) $stored?->getOrderLimit(), 6), 'The limits are still theirs to change.');
     }
 
+    public function testAMembershipAlreadyReadInTheRequestSeesANewThresholdWithoutBeingEmptiedByHand(): void
+    {
+        $company = $this->company();
+        $buyer = $this->buyerOf($company);
+        self::assertNull($this->triggerOf(CompanyThresholdRule::CODE, $buyer, '600.000000'));
+
+        $this->facade->update($company, new CompanyData(name: 'Acme', approvalThreshold: '500'));
+
+        self::assertNotNull($this->triggerOf(CompanyThresholdRule::CODE, $buyer, '600.000000'), 'The company write drops the memberships it changed.');
+    }
+
+    public function testAMembershipAlreadyReadInTheRequestSeesANewAlwaysApproveFlagWithoutBeingEmptiedByHand(): void
+    {
+        $company = $this->company();
+        $buyer = $this->buyerOf($company);
+        self::assertNull($this->triggerOf(AlwaysApproveRule::CODE, $buyer, '1.000000'));
+
+        $this->facade->changeApprovalAlways($buyer, true);
+
+        self::assertNotNull($this->triggerOf(AlwaysApproveRule::CODE, $buyer, '1.000000'), 'The buyer write drops the membership it changed.');
+    }
+
     private function triggerOf(string $code, Customer $buyer, string $total): ?object
     {
-        $this->forgetMemberships();
+        // The reader is not emptied by hand: what a write forgets is what the next read must see.
         $membership = $this->getService(CompanyMembershipReader::class)->membershipOf($buyer);
         self::assertNotNull($membership);
         $context = new OrderApprovalContext(new Cart(), $membership, $total, static fn (): string => '0.000000');
