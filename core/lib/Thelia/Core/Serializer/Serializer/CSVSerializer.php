@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Core\Serializer\Serializer;
 
 use Thelia\Core\Serializer\AbstractSerializer;
+use Thelia\Core\Translation\Translator;
 use Thelia\Domain\DataTransfer\Export\SpreadsheetFormulaGuard;
 
 /**
@@ -41,6 +42,9 @@ class CSVSerializer extends AbstractSerializer
      */
     protected string $escape = '';
     private ?array $headers = null;
+
+    /** @var list<string> the lines the last unserialize() refused, each with its reason */
+    private array $rowErrors = [];
 
     public function getId(): string
     {
@@ -170,27 +174,55 @@ class CSVSerializer extends AbstractSerializer
     }
 
     /**
+     * The lines the last unserialize() left out, each with its reason.
+     *
+     * @return list<string>
+     */
+    public function getRowErrors(): array
+    {
+        return $this->rowErrors;
+    }
+
+    /**
+     * A spreadsheet saves "CSV UTF-8" with a byte order mark and, set to a European
+     * locale, with semicolons: the mark is skipped, and the separator the header line
+     * uses is read when it is not the configured one. A line whose number of cells is
+     * not the header's is not read: it is kept in getRowErrors().
+     *
      * @return list<array>
      */
     public function unserialize(\SplFileObject $fileObject): array
     {
         $data = [];
+        $this->rowErrors = [];
 
-        $index = 0;
+        $fileObject->fseek(0);
+        $start = "\xEF\xBB\xBF" === $fileObject->fread(3) ? 3 : 0;
+        $fileObject->fseek($start);
+        $delimiter = $this->delimiterOf((string) $fileObject->fgets());
+        $fileObject->fseek($start);
 
-        while (false !== $row = $fileObject->fgetcsv($this->delimiter, $this->enclosure, $this->escape)) {
-            ++$index;
+        $this->headers = null;
+        $line = 0;
 
-            if (empty($row)) {
+        while (false !== $row = $fileObject->fgetcsv($delimiter, $this->enclosure, $this->escape)) {
+            ++$line;
+
+            // A blank line, the one a file ends with included.
+            if ([null] === $row || [] === $row) {
                 continue;
             }
 
-            if (1 === $index) {
+            if (null === $this->headers) {
                 $this->headers = $row;
                 continue;
             }
 
             if (\count($row) !== \count($this->headers)) {
+                $this->rowErrors[] = Translator::getInstance()->trans(
+                    'Line %line has %count cell(s) where the header has %expected: the line was refused',
+                    ['%line' => $line, '%count' => \count($row), '%expected' => \count($this->headers)],
+                );
                 continue;
             }
 
@@ -201,5 +233,21 @@ class CSVSerializer extends AbstractSerializer
         }
 
         return $data;
+    }
+
+    /** The configured delimiter, or the other list separator when only that one is in the header line. */
+    private function delimiterOf(string $header): string
+    {
+        if (str_contains($header, $this->delimiter)) {
+            return $this->delimiter;
+        }
+
+        foreach (str_split(self::LIST_SEPARATORS) as $separator) {
+            if (str_contains($header, $separator)) {
+                return $separator;
+            }
+        }
+
+        return $this->delimiter;
     }
 }
