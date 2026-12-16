@@ -25,8 +25,17 @@ class Translator extends BaseTranslator
 
     protected static ?self $instance = null;
 
+    /**
+     * The locale last read from the open session of each request.
+     *
+     * @var \WeakMap<Request, string>
+     */
+    private \WeakMap $sessionLocales;
+
     public function __construct(protected RequestStack $requestStack)
     {
+        $this->sessionLocales = new \WeakMap();
+
         // Allow singleton style calls once intanciated.
         // For this to work, the Translator service has to be instanciated very early. This is done manually
         // in TheliaHttpKernel, by calling $this->container->get('thelia.translator');
@@ -57,16 +66,34 @@ class Translator extends BaseTranslator
      * session is checked before it is read: getSession() throws when it is
      * absent, which turned any translated message of an API request into a
      * "Session has not been set." error.
+     *
+     * Once the session listener has saved and closed the session, the locale read while it was
+     * open answers: reading the session again would reopen it, and its lock would be held until
+     * the end of the request. The locale-aware listener of Symfony asks for the locale when a
+     * streamed response starts, so every other request of the same session waited for a whole
+     * export to be sent.
      */
     public function getLocale(): string
     {
         $currentRequest = $this->requestStack->getMainRequest();
 
         if ($currentRequest instanceof Request && $currentRequest->hasSession()) {
-            $lang = $currentRequest->getSession()->getLang();
+            $session = $currentRequest->getSession();
+
+            if (!$session->isStarted() && isset($this->sessionLocales[$currentRequest])) {
+                return $this->sessionLocales[$currentRequest];
+            }
+
+            $lang = $session->getLang();
 
             if (null !== $lang) {
-                return $lang->getLocale();
+                $locale = $lang->getLocale();
+
+                if ($session->isStarted()) {
+                    $this->sessionLocales[$currentRequest] = $locale;
+                }
+
+                return $locale;
             }
         }
 
