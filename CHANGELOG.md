@@ -283,6 +283,7 @@ Not released yet.
 - The customers export writes 0 in `is_registered_to_newsletter` for a customer who unsubscribed from the newsletter, and 1 for a current subscriber: the column held the id of the newsletter row, which stays after an unsubscription (#4473).
 - The product SEO information export writes one row per product, with its current URL in the language of the export: it wrote one row per rewritten URL, in every language and including the redirected ones (#4472).
 - The product prices excluding taxes export writes each combination once per currency, with the product title in the language of the export, instead of once per translation of the product, as the export including taxes already did (#4471).
+- The administration logs (`AdminLogQuery::getEntries()`) are listed newest first, then by descending id, instead of in the order the database returns them, oldest first on most installs (#4479).
 
 ## Upgrade notes
 
