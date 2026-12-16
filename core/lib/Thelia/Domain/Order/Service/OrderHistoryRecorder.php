@@ -19,6 +19,7 @@ use Propel\Runtime\Connection\ConnectionWrapper;
 use Propel\Runtime\Propel;
 use Thelia\Domain\Order\Enum\OrderHistoryEventType;
 use Thelia\Domain\Order\StatusAction\StockOperationDecision;
+use Thelia\Exception\TheliaProcessException;
 use Thelia\Log\Tlog;
 use Thelia\Model\Map\OrderHistoryTableMap;
 use Thelia\Model\OrderHistory;
@@ -252,7 +253,7 @@ final readonly class OrderHistoryRecorder
         StockOperationDecision $stockDecision,
         ConnectionInterface $connection,
     ): void {
-        $this->write(
+        $written = $this->write(
             $orderId,
             OrderHistoryEventType::STATUS_CHANGED->value,
             $this->encodePayload([
@@ -266,6 +267,12 @@ final readonly class OrderHistoryRecorder
             null,
             $connection,
         );
+
+        // A listener of the model that stops the insert keeps the line out: the order is refused
+        // all the same, a line left out is lost as surely as a line that failed.
+        if (!$written) {
+            throw new TheliaProcessException(\sprintf('The stock decision of order %d could not be recorded: the order is refused.', $orderId));
+        }
     }
 
     public function recordDeliveryRefUpdated(int $orderId, ?string $deliveryRef, ?string $moduleCode = null): void
@@ -368,7 +375,7 @@ final readonly class OrderHistoryRecorder
         bool $visibleToCustomer,
         ?string $moduleCode,
         ConnectionInterface $connection,
-    ): void {
+    ): bool {
         $actor = $this->actorResolver->resolve($moduleCode);
 
         $entry = new OrderHistory();
@@ -383,7 +390,7 @@ final readonly class OrderHistoryRecorder
             ->setVisibleToCustomer($visibleToCustomer ? 1 : 0);
 
         if (!$entry->preSave($connection) || !$entry->preInsert($connection)) {
-            return;
+            return false;
         }
 
         $now = new \DateTimeImmutable();
@@ -427,6 +434,8 @@ final readonly class OrderHistoryRecorder
         $entry->postInsert($connection);
         $entry->postSave($connection);
         OrderHistoryTableMap::addInstanceToPool($entry);
+
+        return true;
     }
 
     /**
