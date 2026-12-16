@@ -119,7 +119,9 @@ final readonly class FeatureFlags
     private static function storeSettingValue(FeatureFlag $flag): ?string
     {
         try {
-            $value = ConfigQuery::read($flag->configName());
+            // The variable was read first and held nothing usable: ConfigQuery::read() would
+            // hand that same value back, since a variable set in $_ENV overrides the setting.
+            $value = ConfigQuery::readIgnoringEnvironment($flag->configName());
         } catch (PropelExceptionInterface|\PDOException) {
             // No database yet: the kernel is booting, or the shop is being installed.
             return null;
