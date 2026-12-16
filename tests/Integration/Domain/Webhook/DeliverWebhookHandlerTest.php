@@ -55,6 +55,7 @@ final class DeliverWebhookHandlerTest extends IntegrationTestCase
     private ?\Throwable $throwOnRequest = null;
     private int $chunksServed = 0;
     private bool $endlessClient = false;
+    private bool $bodyBreaks = false;
 
     protected function setUp(): void
     {
@@ -244,6 +245,24 @@ final class DeliverWebhookHandlerTest extends IntegrationTestCase
         self::assertSame($french, $reread->getResponseBodyText('fr_FR'));
     }
 
+    /**
+     * The receiver answered with a status, then its body broke off: the status is what it
+     * said, and no message of the shop is mixed with what came from the receiver.
+     */
+    public function testABodyThatBreaksOffAfterTheStatusKeepsTheStatusAndNoMessage(): void
+    {
+        [, $delivery] = $this->delivery();
+        $this->answerCode = 503;
+        $this->bodyBreaks = true;
+
+        $this->handler(inline: true)(new DeliverWebhook($delivery->getId()));
+
+        $reread = $this->reread($delivery);
+        self::assertSame(503, $reread->getResponseCode());
+        self::assertNull(StoredMessage::decode($reread->getResponseBody()), (string) $reread->getResponseBody());
+        self::assertStringNotContainsString('{"message"', (string) $reread->getResponseBodyText('fr_FR'));
+    }
+
     public function testTextsWrittenBeforeAreShownAsTheyAre(): void
     {
         [$subscription, $delivery] = $this->delivery();
@@ -388,7 +407,13 @@ final class DeliverWebhookHandlerTest extends IntegrationTestCase
                 throw $this->throwOnRequest;
             }
 
-            return new MockResponse($this->answerBody, ['http_code' => $this->answerCode]);
+            $body = $this->bodyBreaks ? (static function (): \Generator {
+                yield 'partial';
+
+                throw new \RuntimeException('Connection reset by peer');
+            })() : $this->answerBody;
+
+            return new MockResponse($body, ['http_code' => $this->answerCode]);
         });
 
         $bus = new class($this->dispatched) implements MessageBusInterface {
