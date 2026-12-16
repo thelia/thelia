@@ -18,8 +18,10 @@ use ApiPlatform\Metadata\Operation;
 use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Symfony\Component\DependencyInjection\Attribute\AutowireLocator;
 use Symfony\Component\DependencyInjection\ServiceLocator;
+use Thelia\Api\Bridge\Propel\Filter\AbstractFilter;
 use Thelia\Api\Bridge\Propel\Filter\FilterInterface;
 use Thelia\Api\Bridge\Propel\Filter\OrderFilter;
+use Thelia\Api\Bridge\Propel\MetaData\FilterParameterResourceMetadataCollectionFactory;
 
 class FilterExtension implements QueryCollectionExtensionInterface
 {
@@ -34,36 +36,93 @@ class FilterExtension implements QueryCollectionExtensionInterface
 
     public function applyToCollection(ModelCriteria $query, string $resourceClass, ?Operation $operation = null, array $context = []): void
     {
-        $resourceFilters = $operation?->getFilters();
+        $parameterFilters = $this->parameterFilters($operation);
 
-        if (null === $resourceFilters || [] === $resourceFilters) {
+        if ([] === ($operation?->getFilters() ?? []) && [] === $parameterFilters) {
             return;
         }
 
+        $filters = [...$this->declaredFilters($operation), ...$parameterFilters];
+
+        $context['filters'] ??= [];
         $orderFilters = [];
 
-        foreach ($resourceFilters as $filterId) {
-            $filter = $this->filterLocator->has($filterId) ? $this->filterLocator->get($filterId) : null;
-
-            if ($filter instanceof FilterInterface) {
-                // Apply the OrderFilter after every other filter to avoid an edge case where OrderFilter would do a LEFT JOIN instead of an INNER JOIN
-                if ($filter instanceof OrderFilter) {
-                    $orderFilters[] = $filter;
-                    continue;
-                }
-
-                $context['filters'] ??= [];
-                $filter->apply($query, $resourceClass, $operation, $context);
+        foreach ($filters as $filter) {
+            // Apply the OrderFilter after every other filter to avoid an edge case where OrderFilter would do a LEFT JOIN instead of an INNER JOIN
+            if ($filter instanceof OrderFilter) {
+                $orderFilters[] = $filter;
+                continue;
             }
+
+            $filter->apply($query, $resourceClass, $operation, $context);
         }
 
         foreach ($orderFilters as $orderFilter) {
-            $context['filters'] ??= [];
             $orderFilter->apply($query, $resourceClass, $operation, $context);
         }
 
         if (\is_callable([$query, 'groupById'])) {
             $query->groupById();
         }
+    }
+
+    /**
+     * The filters declared with `#[ApiFilter]`, the way modules still do.
+     *
+     * @return list<FilterInterface>
+     */
+    private function declaredFilters(?Operation $operation): array
+    {
+        $filters = [];
+
+        foreach ($operation?->getFilters() ?? [] as $filterId) {
+            $filter = $this->filterLocator->has($filterId) ? $this->filterLocator->get($filterId) : null;
+
+            if ($filter instanceof FilterInterface) {
+                $filters[] = $filter;
+            }
+        }
+
+        return $filters;
+    }
+
+    /**
+     * The filters declared as query parameters, narrowed to their property. The filters read the
+     * whole query, so the keys of one property (`id` and `id[]`, `createdAt[before]` and
+     * `createdAt[after]`) apply their filter once.
+     *
+     * @return list<FilterInterface>
+     */
+    private function parameterFilters(?Operation $operation): array
+    {
+        $filters = [];
+
+        foreach ($operation?->getParameters() ?? [] as $parameter) {
+            $declaration = $parameter->getExtraProperties()[FilterParameterResourceMetadataCollectionFactory::EXTRA_PROPERTY] ?? null;
+
+            if (!\is_array($declaration) || !$this->filterLocator->has($declaration['id'])) {
+                continue;
+            }
+
+            $once = $declaration['id'].'|'.serialize($declaration['properties']);
+
+            if (isset($filters[$once])) {
+                continue;
+            }
+
+            $filter = $this->filterLocator->get($declaration['id']);
+
+            if (!$filter instanceof FilterInterface) {
+                continue;
+            }
+
+            if ($filter instanceof AbstractFilter && null !== $declaration['properties']) {
+                $filter = $filter->withProperties($declaration['properties']);
+            }
+
+            $filters[$once] = $filter;
+        }
+
+        return array_values($filters);
     }
 }

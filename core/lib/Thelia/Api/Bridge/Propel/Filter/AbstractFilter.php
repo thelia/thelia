@@ -36,6 +36,20 @@ abstract class AbstractFilter implements FilterInterface
         $this->logger = $logger ?? new NullLogger();
     }
 
+    /**
+     * The same filter, narrowed to the given properties: what a query parameter declaring it on one
+     * property applies and describes.
+     *
+     * @param array<string, mixed>|null $properties
+     */
+    public function withProperties(?array $properties): static
+    {
+        $filter = clone $this;
+        $filter->properties = $properties;
+
+        return $filter;
+    }
+
     public function apply(ModelCriteria $query, string $resourceClass, ?Operation $operation = null, array $context = []): void
     {
         foreach ($context['filters'] as $property => $value) {
