@@ -26,6 +26,7 @@ use Thelia\Core\Event\ImportEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\File\FileConfiguration;
 use Thelia\Core\Serializer\AbstractSerializer;
+use Thelia\Core\Serializer\Serializer\CSVSerializer;
 use Thelia\Core\Serializer\SerializerInterface;
 use Thelia\Core\Serializer\SerializerManager;
 use Thelia\Core\Translation\Translator;
@@ -385,6 +386,11 @@ class ImportHandler
         }
 
         $import->setData($data);
+
+        // The lines a CSV file holds that are not rows of the table are refused with the rows.
+        if ($serializer instanceof CSVSerializer) {
+            $errors = $serializer->getRowErrors();
+        }
 
         $connection = Propel::getWriteConnection(ImportTableMap::DATABASE_NAME);
         $row = 0;
