@@ -26,8 +26,9 @@ use Thelia\Model\OrderReturnStatusQuery;
 use Thelia\Test\ApiTestCase;
 
 /**
- * The contract of the API as a client reads it: the whole OpenAPI document, and what each
- * collection does with the query parameters it documents (reads them, or refuses a value).
+ * What the filters of the API publish and accept, as a client reads it: the OpenAPI parameters
+ * of every operation, the `hydra:search` of every collection, and what each collection does with
+ * the query parameters it documents (reads them, or refuses a value).
  *
  * The way the collections declare their filters can change (attributes, parameters) without the
  * client seeing it: both references must stay as they are. They live under Fixtures/, as JSON with
@@ -40,7 +41,9 @@ final class ApiContractSnapshotTest extends ApiTestCase
 {
     private const UPDATE_VARIABLE = 'THELIA_UPDATE_FILTER_SNAPSHOT';
 
-    private const OPENAPI_REFERENCE = __DIR__.'/Fixtures/openapi-document.json';
+    private const OPENAPI_REFERENCE = __DIR__.'/Fixtures/openapi-operation-parameters.json';
+
+    private const HYDRA_REFERENCE = __DIR__.'/Fixtures/collection-hydra-search.json';
 
     private const PARAMETERS_REFERENCE = __DIR__.'/Fixtures/collection-query-parameters.json';
 
@@ -69,28 +72,85 @@ final class ApiContractSnapshotTest extends ApiTestCase
         }
     }
 
-    public function testTheOpenApiDocumentIsUnchanged(): void
+    public function testTheParametersOfEveryOperationAreUnchanged(): void
     {
-        $document = $this->openApiDocument();
+        $operations = [];
 
-        // The version of the shop moves at every release, not with the contract.
-        unset($document['info']['version']);
+        foreach ($this->openApiDocument()['paths'] as $path => $pathItem) {
+            foreach ($pathItem as $method => $operation) {
+                if (!\is_array($operation) || !\in_array($method, ['get', 'post', 'put', 'patch', 'delete'], true)) {
+                    continue;
+                }
 
-        $this->compareWithReference(self::OPENAPI_REFERENCE, self::sortKeys($document));
+                $operations[$method.' '.$path] = array_map(self::describeParameter(...), $operation['parameters'] ?? []);
+            }
+        }
+
+        ksort($operations);
+        self::assertGreaterThan(200, \count($operations), 'The documentation should list the operations of the API.');
+
+        $this->compareWithReference(self::OPENAPI_REFERENCE, $operations);
+    }
+
+    public function testTheHydraSearchOfTheCollectionsIsUnchanged(): void
+    {
+        $searches = $this->readEachCollection(function (string $path, array $parameters, ?string $token): array {
+            $response = $this->jsonRequest('GET', $path.'?itemsPerPage=1', token: $token);
+
+            if (200 !== $response->getStatusCode()) {
+                return ['status' => $response->getStatusCode()];
+            }
+
+            $search = json_decode((string) $response->getContent(), true, flags: \JSON_THROW_ON_ERROR)['hydra:search'] ?? null;
+
+            if (!\is_array($search)) {
+                return ['status' => 200, 'search' => null];
+            }
+
+            return ['status' => 200, 'search' => [
+                // The path is the collection's own: the variables are what the filters publish.
+                'variables' => preg_replace('/^[^{]*/', '', (string) ($search['hydra:template'] ?? '')),
+                'variableRepresentation' => $search['hydra:variableRepresentation'] ?? null,
+                'mapping' => array_map(
+                    static fn (array $mapping): array => [
+                        'variable' => $mapping['variable'] ?? null,
+                        'property' => $mapping['property'] ?? null,
+                        'required' => $mapping['required'] ?? null,
+                    ],
+                    $search['hydra:mapping'] ?? [],
+                ),
+            ]];
+        });
+
+        $this->compareWithReference(self::HYDRA_REFERENCE, self::sortKeys($searches));
     }
 
     public function testTheQueryParametersTheCollectionsAcceptAreUnchanged(): void
+    {
+        $answers = $this->readEachCollection($this->probe(...));
+
+        $this->compareWithReference(self::PARAMETERS_REFERENCE, self::sortKeys($answers));
+    }
+
+    /**
+     * Reads each documented collection as the caller it is meant for. The anonymous reads come
+     * first: a client that has signed in keeps a session the open payment collections then refuse,
+     * which no storefront visitor meets.
+     *
+     * @param callable(string, list<string>, ?string): array<string, mixed> $read
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private function readEachCollection(callable $read): array
     {
         $collections = $this->documentedCollections();
         self::assertGreaterThan(50, \count($collections), 'The documentation should list the collections of the API.');
 
         $answers = [];
 
-        // Anonymous reads first: a client that has signed in keeps a session the open payment
-        // collections then refuse, which no storefront visitor meets.
         foreach ($collections as $path => $parameters) {
             if (null === $this->callerOf($path)) {
-                $answers[$path] = $this->probe($path, $parameters, null);
+                $answers[$path] = $read($path, $parameters, null);
             }
         }
 
@@ -104,13 +164,36 @@ final class ApiContractSnapshotTest extends ApiTestCase
             $caller = $this->callerOf($path);
 
             if (null !== $caller) {
-                $answers[$path] = $this->probe($path, $parameters, $tokens[$caller]);
+                $answers[$path] = $read($path, $parameters, $tokens[$caller]);
             }
         }
 
         ksort($answers);
 
-        $this->compareWithReference(self::PARAMETERS_REFERENCE, self::sortKeys($answers));
+        return $answers;
+    }
+
+    /**
+     * What a client reads of an OpenAPI parameter, keys sorted. The order of the parameters is
+     * kept: it is the order of the document.
+     *
+     * @param array<string, mixed> $parameter
+     *
+     * @return array<string, mixed>
+     */
+    private static function describeParameter(array $parameter): array
+    {
+        $described = [];
+
+        foreach (['name', 'in', 'required', 'schema', 'style', 'explode', 'description'] as $key) {
+            if (\array_key_exists($key, $parameter)) {
+                $described[$key] = self::sortKeys($parameter[$key]);
+            }
+        }
+
+        ksort($described);
+
+        return $described;
     }
 
     /**
