@@ -101,7 +101,7 @@ try {
     // The whole chain: Propel only says which statement failed, the PDO cause says why.
     $causes = [];
     for ($cause = $failure; null !== $cause; $cause = $cause->getPrevious()) {
-        $causes[] = $cause::class.': '.$cause->getMessage();
+        $causes[] = $cause::class.': '.$cause->getMessage().' ('.$cause->getFile().':'.$cause->getLine().')';
     }
     $outcome += ['failed' => implode(' <- ', $causes)];
 }
