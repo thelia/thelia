@@ -49,7 +49,7 @@ final class ProductExportsLocaleTest extends IntegrationTestCase
 
         $rows = array_values(array_filter(
             $this->rawRows(new ProductPricesExport()),
-            static fn (array $row): bool => (int) $row['product_sale_elements_id'] === $combination->getId(),
+            static fn (array $row): bool => (int) ($row['product_sale_elements_id'] ?? 0) === $combination->getId(),
         ));
 
         self::assertCount(1, $rows, 'A combination must appear once per currency, not once per product translation.');
@@ -70,7 +70,7 @@ final class ProductExportsLocaleTest extends IntegrationTestCase
 
         $rows = array_values(array_filter(
             $this->rawRows(new ProductSEOExport()),
-            static fn (array $row): bool => (int) $row['product_id'] === $product->getId(),
+            static fn (array $row): bool => (int) ($row['product_id'] ?? 0) === $product->getId(),
         ));
 
         self::assertCount(1, $rows, 'A product must appear once.');

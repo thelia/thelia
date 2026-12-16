@@ -95,7 +95,7 @@ class ProductPricesExport extends JsonFileAbstractExport implements PurchasePric
                         currency.code as "currency_code",
                         product_sale_elements.promo as "product_sale_elements_promo"
                     FROM product_sale_elements
-                    LEFT JOIN product_i18n ON product_i18n.id = product_sale_elements.product_id
+                    LEFT JOIN product_i18n ON product_i18n.id = product_sale_elements.product_id AND product_i18n.locale = :locale
                     LEFT JOIN attribute_combination ON attribute_combination.product_sale_elements_id = product_sale_elements.id
                     LEFT JOIN attribute_av_i18n ON attribute_av_i18n.id = attribute_combination.attribute_av_id AND attribute_av_i18n.locale = :locale
                     LEFT JOIN product_price ON product_price.product_sale_elements_id = product_sale_elements.id
