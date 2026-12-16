@@ -30,6 +30,7 @@ use Thelia\Domain\Pricing\CustomerPrice\ResolvedPrice;
 use Thelia\Domain\Pricing\PriceVisibility\PriceTierPublisher;
 use Thelia\Domain\Pricing\PriceVisibility\PriceVisibilityResolver;
 use Thelia\Domain\Sale\ReservedSaleVisibility;
+use Thelia\Domain\Sale\SaleInitialPriceDisplay;
 use Thelia\Model\AttributeAvQuery;
 use Thelia\Model\AttributeQuery;
 use Thelia\Model\ConfigQuery;
@@ -53,6 +54,7 @@ class ProductSaleElementsAccessService
         private readonly PriceVisibilityResolver $priceVisibilityResolver,
         private readonly PriceTierPublisher $priceTierPublisher,
         private readonly VisitorSellableStock $visitorSellableStock,
+        private readonly SaleInitialPriceDisplay $saleInitialPriceDisplay,
     ) {
         $this->request = $requestStack->getMainRequest();
     }
@@ -119,8 +121,12 @@ class ProductSaleElementsAccessService
             $pse->setVirtualColumn('price_PRICE', $resolvedPrice->untaxedPrice);
             $pse->setVirtualColumn('price_PROMO_PRICE', $resolvedPrice->untaxedPromoPrice);
 
-            // Left null while the catalog prices alone: the theme then reads its default.
-            $displayInitialPrice = ResolvedPrice::SOURCE_BASE === $resolvedPrice->source ? null : $resolvedPrice->displayInitialPrice;
+            // Left null while the catalog prices alone: the theme then reads its default. A public
+            // operation prices through the promo price of the sale element, and the option to strike
+            // the catalog price through is the operation's.
+            $displayInitialPrice = ResolvedPrice::SOURCE_BASE !== $resolvedPrice->source
+                ? $resolvedPrice->displayInitialPrice
+                : ($showsPrice && $resolvedPrice->isPromo ? $this->saleInitialPriceDisplay->forProduct((int) $productId) : null);
 
             foreach ($pse->getAttributeCombinations() as $attribute) {
                 $attributes[$attribute->getAttributeId()] = $attribute->getAttributeAvId();

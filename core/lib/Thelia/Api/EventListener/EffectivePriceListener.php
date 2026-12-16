@@ -24,6 +24,7 @@ use Thelia\Domain\Pricing\CustomerPrice\ResolvedPrice;
 use Thelia\Domain\Pricing\PriceVisibility\PriceDisplayMode;
 use Thelia\Domain\Pricing\PriceVisibility\PriceTierPublisher;
 use Thelia\Domain\Pricing\PriceVisibility\PriceVisibilityResolver;
+use Thelia\Domain\Sale\SaleInitialPriceDisplay;
 use Thelia\Model\Currency;
 use Thelia\Model\Customer;
 use Thelia\Model\ProductPrice as ProductPriceModel;
@@ -65,6 +66,7 @@ class EffectivePriceListener implements EventSubscriberInterface
         private readonly ProductTaxedPriceResolver $productTaxedPriceResolver,
         private readonly PriceVisibilityResolver $priceVisibilityResolver,
         private readonly PriceTierPublisher $priceTierPublisher,
+        private readonly SaleInitialPriceDisplay $saleInitialPriceDisplay,
     ) {
     }
 
@@ -136,6 +138,15 @@ class EffectivePriceListener implements EventSubscriberInterface
             if (ResolvedPrice::SOURCE_BASE !== $resolvedPrice->source) {
                 $resource->setDisplayInitialPrice($resolvedPrice->displayInitialPrice);
             }
+        }
+
+        // The catalog prices the sale element alone (a public operation writes its discount in the
+        // promo price): the option to strike the catalog price through is then the operation's.
+        $pricedByTheCatalog = !$resolvedPrice instanceof ResolvedPrice || ResolvedPrice::SOURCE_BASE === $resolvedPrice->source;
+        $isPromo = $resolvedPrice instanceof ResolvedPrice ? $resolvedPrice->isPromo : $resource->getPromo();
+
+        if ($pricedByTheCatalog && $isPromo && null !== $productId && [] !== $prices) {
+            $resource->setDisplayInitialPrice($this->saleInitialPriceDisplay->forProduct($productId));
         }
 
         // A sale element whose price no list gives and an exclusive list closes is shown, not sold.
