@@ -23,6 +23,10 @@ class CustomerTitle extends BaseCustomerTitle
 {
     public function toggleDefault(?ConnectionInterface $con = null): void
     {
+        if ($this->getByDefault()) {
+            return;
+        }
+
         if (!$con instanceof ConnectionInterface) {
             $con = Propel::getConnection(CustomerTitleTableMap::DATABASE_NAME);
         }
@@ -31,9 +35,10 @@ class CustomerTitle extends BaseCustomerTitle
 
         try {
             CustomerTitleQuery::create()
-                ->update(['ByDefault' => '0']);
+                ->filterByByDefault(1)
+                ->update(['ByDefault' => 0], $con);
 
-            $this->setByDefault(1)->save();
+            $this->setByDefault(1)->save($con);
 
             $con->commit();
         } catch (\Throwable $exception) {
