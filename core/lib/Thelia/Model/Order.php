@@ -22,6 +22,7 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\Payment\ManageStockOnCreationEvent;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Domain\Order\Enum\OrderHistoryEventType;
 use Thelia\Domain\Order\Service\SequenceOrderRefGenerator;
 use Thelia\Domain\Order\Sql\OrderAmountSql;
 use Thelia\Domain\Payment\Enum\PaymentTransactionState;
@@ -1042,9 +1043,44 @@ class Order extends BaseOrder
         });
     }
 
+    /**
+     * Whether the stock of the order left when it was placed: what a stock action decided then,
+     * kept as the first status line of its history, or else the answer of its payment module. The
+     * decision of an action is read back rather than asked again: switched off or changed since,
+     * the action no longer says what the order did.
+     */
+    public function isStockTakenAtCreation(EventDispatcherInterface $dispatcher): bool
+    {
+        return $this->stockDecidedByAnActionAtCreation() ?? $this->isStockManagedOnOrderCreation($dispatcher);
+    }
+
     public function isStockStillGovernedByCreation(EventDispatcherInterface $dispatcher): bool
     {
-        return !$this->hasChangedStatusSinceCreation() && $this->isStockManagedOnOrderCreation($dispatcher);
+        return !$this->hasChangedStatusSinceCreation() && $this->isStockTakenAtCreation($dispatcher);
+    }
+
+    /**
+     * @return bool|null null when no stock action decided the stock of the order when it was placed
+     */
+    private function stockDecidedByAnActionAtCreation(): ?bool
+    {
+        if (null === $this->getId()) {
+            return null;
+        }
+
+        $firstStatusLine = OrderHistoryQuery::create()
+            ->filterByOrderId($this->getId())
+            ->filterByEventType(OrderHistoryEventType::STATUS_CHANGED->value)
+            ->orderById()
+            ->findOne();
+
+        $payload = $firstStatusLine?->getDecodedPayload() ?? [];
+
+        if (null !== ($payload['from'] ?? null) || !isset($payload['stock_action_id'])) {
+            return null;
+        }
+
+        return 'decrease' === ($payload['stock'] ?? null);
     }
 
     /**

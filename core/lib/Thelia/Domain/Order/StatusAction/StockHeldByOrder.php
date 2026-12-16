@@ -70,12 +70,10 @@ final readonly class StockHeldByOrder
 
             // Up to the first change a stock action decided, the stock is what the fixed rule
             // made of the statuses.
+            // The line of a stock action that decided the stock when the order was placed comes
+            // from no status: nothing was held before it.
             if (null === $held && isset($payload['stock_action_id'])) {
-                if (null === $from) {
-                    return null;
-                }
-
-                $held = $this->heldByTheFixedRuleIn($from, $leftNotPaid, $order);
+                $held = null === $from ? false : $this->heldByTheFixedRuleIn($from, $leftNotPaid, $order);
             }
 
             if (null !== $held) {
@@ -98,7 +96,7 @@ final readonly class StockHeldByOrder
             return true;
         }
 
-        return $status->isNotPaid(true) && !$leftNotPaid && $order->isStockManagedOnOrderCreation($this->dispatcher);
+        return $status->isNotPaid(true) && !$leftNotPaid && $order->isStockTakenAtCreation($this->dispatcher);
     }
 
     private function statusOf(mixed $code): ?OrderStatus

@@ -101,6 +101,48 @@ final readonly class StockOperationActionResolver
     }
 
     /**
+     * The stock action that takes the stock of an order when it is placed: the first active
+     * "adjust stock" action fired by entering the status the order is placed in, whose payment
+     * and delivery modules match the order. Only a take-out decides there; any other answer,
+     * or no action, leaves the decision to the payment module, as before.
+     */
+    public function resolveAtCreation(Order $order): ?StockOperationDecision
+    {
+        $statusId = $order->getStatusId();
+        $stockAction = $this->registry->get(AdjustStockAction::getType());
+
+        if (null === $statusId || null === $stockAction) {
+            return null;
+        }
+
+        $activeModuleCodes = null;
+
+        foreach ($this->inDecisionOrder($this->runner->enterActionsFor($statusId), $statusId) as $action) {
+            if (AdjustStockAction::getType() !== $action->getActionType()) {
+                continue;
+            }
+
+            try {
+                $payload = $stockAction->normalizePayload($action->getDecodedPayload());
+            } catch (InvalidOrderStatusActionPayloadException) {
+                continue;
+            }
+
+            if (!$this->matchesModules($payload, $order, $activeModuleCodes)) {
+                continue;
+            }
+
+            if (AdjustStockAction::OPERATION_DECREASE !== $payload[AdjustStockAction::FIELD_OPERATION]) {
+                return null;
+            }
+
+            return new StockOperationDecision(GetStockUpdateOperationOnOrderStatusChangeEvent::DECREASE_STOCK, $action->getId());
+        }
+
+        return null;
+    }
+
+    /**
      * The actions of the status the order moves to come before those of the canonical status
      * it stands for, each in position order: a merchant who sets a stock action on "Canceled
      * by the customer" means it for that status, whatever the action of "Canceled" says.
@@ -177,7 +219,7 @@ final readonly class StockOperationActionResolver
         $increase = AdjustStockAction::OPERATION_INCREASE === $operation;
 
         if ($order->isNotPaid(false) && !$order->hasChangedStatusSinceCreation()) {
-            $takenAtCreation = $order->isStockManagedOnOrderCreation($this->dispatcher);
+            $takenAtCreation = $order->isStockTakenAtCreation($this->dispatcher);
 
             if ($increase !== $takenAtCreation) {
                 return GetStockUpdateOperationOnOrderStatusChangeEvent::DO_NOTHING;

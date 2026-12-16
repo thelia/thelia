@@ -145,6 +145,32 @@ final class OrderStatusActionRunner
     }
 
     /**
+     * The active actions fired by entering a status, whatever the order came from, in position
+     * order, equivalences included: what applies to an order placed in that status.
+     *
+     * @return list<OrderStatusAction>
+     */
+    public function enterActionsFor(int $statusId): array
+    {
+        $key = 'enter>'.$statusId;
+
+        if (isset($this->actionsByTransition[$key])) {
+            return $this->actionsByTransition[$key];
+        }
+
+        $actions = OrderStatusActionQuery::create()
+            ->filterByActive(true)
+            ->filterByTriggerType(OrderStatusActionTrigger::ENTER->value)
+            ->filterByToStatusId($this->catalog->equivalentIds($statusId), \Propel\Runtime\ActiveQuery\Criteria::IN)
+            ->orderByPosition()
+            ->orderById()
+            ->find()
+            ->getData();
+
+        return $this->actionsByTransition[$key] = array_values($actions);
+    }
+
+    /**
      * The active actions of a transition, in position order: those fired by
      * entering the new status, and those fired by this precise transition.
      * Equivalences count, so an action on the canonical "paid" status fires

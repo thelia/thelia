@@ -240,6 +240,34 @@ final readonly class OrderHistoryRecorder
         );
     }
 
+    /**
+     * The stock a stock action decided when the order was placed, written in the transaction of
+     * the placement as the first status line of the order, coming from no status. The exception to
+     * the first rule above: a failure is not swallowed, the placement fails with it. Without this
+     * line the order would later be read as its payment module answers, and its stock moved twice.
+     */
+    public function recordStockDecidedAtCreation(
+        int $orderId,
+        string $statusCode,
+        StockOperationDecision $stockDecision,
+        ConnectionInterface $connection,
+    ): void {
+        $this->write(
+            $orderId,
+            OrderHistoryEventType::STATUS_CHANGED->value,
+            $this->encodePayload([
+                'from' => null,
+                'to' => $statusCode,
+                'stock' => $stockDecision->operationName(),
+                'stock_action_id' => $stockDecision->actionId,
+            ]),
+            null,
+            false,
+            null,
+            $connection,
+        );
+    }
+
     public function recordDeliveryRefUpdated(int $orderId, ?string $deliveryRef, ?string $moduleCode = null): void
     {
         $this->record(
