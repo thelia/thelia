@@ -52,6 +52,8 @@ class AdminLogQuery extends BaseAdminLogQuery
             $search->filterByAdminLogin($login);
         }
 
+        $search->orderByCreatedAt(Criteria::DESC)->orderById(Criteria::DESC);
+
         return $search->find();
     }
 }
