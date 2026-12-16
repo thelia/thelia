@@ -29,6 +29,15 @@ class TokenProvider
         return base64_encode(\sprintf("%s\0%s\0%s", $user->getUsername(), $token, $user->getSerial()));
     }
 
+    /**
+     * Whether the token of a key is one encodeKey() writes. The versions before 3.5.0 wrote
+     * a uniqid(), which can be found again from its fingerprint by trying timestamps.
+     */
+    public function isCurrentToken(string $token): bool
+    {
+        return 1 === preg_match('/^[0-9a-f]{64}$/D', $token);
+    }
+
     public function decodeKey($key): array
     {
         $decoded = base64_decode((string) $key, true);
