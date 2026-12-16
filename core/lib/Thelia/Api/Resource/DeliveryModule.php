@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
@@ -45,10 +45,7 @@ use Thelia\Model\Map\ModuleTableMap;
     ],
     normalizationContext: ['groups' => [self::GROUP_FRONT_READ]],
 )]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: ['position'],
-)]
+#[QueryParameter(key: 'order[position]', filter: OrderFilter::class, property: 'position')]
 class DeliveryModule extends AbstractTranslatableResource
 {
     public const GROUP_FRONT_READ = 'front:delivery_module:read';

@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -77,33 +77,16 @@ use Thelia\Model\Tools\UrlRewritingTrait;
     ],
     normalizationContext: ['groups' => [self::GROUP_FRONT_READ]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id',
-        'parent',
-        'contentFolders.content.id',
-    ],
-)]
-#[ApiFilter(
-    filterClass: NotInFilter::class,
-    properties: [
-        'id',
-        'parent',
-    ],
-)]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'position',
-    ],
-)]
-#[ApiFilter(
-    filterClass: BooleanFilter::class,
-    properties: [
-        'visible',
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'parent', filter: SearchFilter::class, property: 'parent')]
+#[QueryParameter(key: 'parent[]', filter: SearchFilter::class, property: 'parent')]
+#[QueryParameter(key: 'contentFolders.content.id', filter: SearchFilter::class, property: 'contentFolders.content.id')]
+#[QueryParameter(key: 'contentFolders.content.id[]', filter: SearchFilter::class, property: 'contentFolders.content.id')]
+#[QueryParameter(key: 'not_in[id]', filter: NotInFilter::class, property: 'id')]
+#[QueryParameter(key: 'not_in[parent]', filter: NotInFilter::class, property: 'parent')]
+#[QueryParameter(key: 'order[position]', filter: OrderFilter::class, property: 'position')]
+#[QueryParameter(key: 'visible', filter: BooleanFilter::class, property: 'visible')]
 class Folder extends AbstractTranslatableResource
 {
     use UrlRewritingTrait;

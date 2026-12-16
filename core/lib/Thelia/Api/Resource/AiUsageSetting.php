@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -61,13 +61,10 @@ use Thelia\Model\Map\AiUsageSettingTableMap;
     paginationItemsPerPage: 50,
     paginationMaximumItemsPerPage: 200,
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id' => 'exact',
-        'usageId' => 'exact',
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id', filterContext: 'exact')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id', filterContext: 'exact')]
+#[QueryParameter(key: 'usageId', filter: SearchFilter::class, property: 'usageId', filterContext: 'exact')]
+#[QueryParameter(key: 'usageId[]', filter: SearchFilter::class, property: 'usageId', filterContext: 'exact')]
 class AiUsageSetting implements PropelResourceInterface
 {
     use PropelResourceTrait;

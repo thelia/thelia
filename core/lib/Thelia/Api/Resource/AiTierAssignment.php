@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -57,13 +57,10 @@ use Thelia\Model\Map\AiTierAssignmentTableMap;
     paginationItemsPerPage: 50,
     paginationMaximumItemsPerPage: 200,
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id' => 'exact',
-        'tier' => 'exact',
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id', filterContext: 'exact')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id', filterContext: 'exact')]
+#[QueryParameter(key: 'tier', filter: SearchFilter::class, property: 'tier', filterContext: 'exact')]
+#[QueryParameter(key: 'tier[]', filter: SearchFilter::class, property: 'tier', filterContext: 'exact')]
 class AiTierAssignment implements PropelResourceInterface
 {
     use PropelResourceTrait;
