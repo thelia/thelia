@@ -87,6 +87,7 @@ final class FeatureFlagRegistryTest extends TestCase
         yield 'no removal version' => [['removedIn' => ''] + $valid, 'version for removedIn'];
         yield 'a removal version that is not one' => [['removedIn' => 'next'] + $valid, 'version for removedIn'];
         yield 'removed in the version it appears in' => [['removedIn' => '3.5'] + $valid, 'after the one it appears in'];
+        yield 'removed in the version it appears in, written with a patch number' => [['removedIn' => '3.5.0'] + $valid, 'after the one it appears in'];
         yield 'removed before it appears' => [['removedIn' => '3.4'] + $valid, 'after the one it appears in'];
     }
 

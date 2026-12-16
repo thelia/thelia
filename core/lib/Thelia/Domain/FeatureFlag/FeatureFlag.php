@@ -67,7 +67,7 @@ final readonly class FeatureFlag
             }
         }
 
-        if (version_compare($removedIn, $introducedIn, '<=')) {
+        if (version_compare(self::withPatchNumber($removedIn), self::withPatchNumber($introducedIn), '<=')) {
             throw new \InvalidArgumentException(\sprintf('The feature flag "%s" must be removed in a version after the one it appears in (%s).', $key, $introducedIn));
         }
     }
@@ -87,6 +87,14 @@ final readonly class FeatureFlag
      */
     public function isOverdueIn(string $version): bool
     {
-        return version_compare($version, $this->removedIn, '>=');
+        return version_compare(self::withPatchNumber($version), self::withPatchNumber($this->removedIn), '>=');
+    }
+
+    /**
+     * version_compare() ranks "3.6.0" above "3.6": both name the same version here.
+     */
+    private static function withPatchNumber(string $version): string
+    {
+        return 1 === preg_match('/^\d+\.\d+$/', $version) ? $version.'.0' : $version;
     }
 }
