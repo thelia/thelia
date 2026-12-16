@@ -16,10 +16,13 @@ namespace Thelia\Tests\Integration\Domain\Checkout;
 
 use Thelia\Domain\Checkout\Exception\CheckoutStepConfigurationException;
 use Thelia\Domain\Checkout\Service\CheckoutStepConfigurationService;
+use Thelia\Domain\Checkout\Service\CheckoutStepTitleResolver;
 use Thelia\Domain\Checkout\Service\CheckoutTunnelShape;
 use Thelia\Domain\Checkout\Service\Step\CheckoutStepProviderInterface;
 use Thelia\Model\Cart;
 use Thelia\Model\CheckoutStep;
+use Thelia\Model\CheckoutStepI18n;
+use Thelia\Model\CheckoutStepI18nQuery;
 use Thelia\Model\CheckoutStepQuery;
 use Thelia\Test\IntegrationTestCase;
 
@@ -152,6 +155,57 @@ final class CheckoutStepConfigurationTest extends IntegrationTestCase
             ['cart' => 1, 'delivery' => 2, 'b-billing' => 3, 'c-phone' => 4, 'payment' => 5, 'confirmation' => 6],
             $this->orderedPositions(),
         );
+    }
+
+    /**
+     * The steps the core adds on its own (the company spending limit, the credit account)
+     * are listed in the back office by a title, not by their code.
+     */
+    public function testTheStepsTheCoreAddsAreCreatedWithATitleInEachLanguage(): void
+    {
+        $this->configuration()->synchronize();
+
+        $resolver = new CheckoutStepTitleResolver();
+
+        foreach (['company.spending_limit', 'credit.on_account'] as $code) {
+            $step = $this->stepNamed($code);
+
+            foreach (['de_DE', 'en_US', 'es_ES', 'fr_FR', 'it_IT'] as $locale) {
+                self::assertNotSame($code, $resolver->titleOf($step, $locale), \sprintf('"%s" has no title in %s.', $code, $locale));
+            }
+        }
+    }
+
+    /**
+     * A shop that already holds the row of such a step, created before it had a title,
+     * gets the missing wording at the next synchronisation; a wording a merchant wrote is
+     * left as it is.
+     */
+    public function testAStepCreatedWithoutATitleGetsItWithoutTouchingTheOnesAMerchantWrote(): void
+    {
+        $this->configuration()->synchronize();
+        $step = $this->stepNamed('credit.on_account');
+        $connection = $this->getPropelConnection();
+        CheckoutStepI18nQuery::create()->filterById($step->getId())->delete($connection);
+        (new CheckoutStepI18n())->setId($step->getId())->setLocale('en_US')->setTitle('On account, my words')->save($connection);
+
+        self::assertSame([], $this->configuration()->synchronize());
+
+        $resolver = new CheckoutStepTitleResolver();
+        self::assertSame('On account, my words', $resolver->titleOf($step, 'en_US'));
+        self::assertSame(1, CheckoutStepI18nQuery::create()->filterById($step->getId())->filterByLocale('fr_FR')->count($connection));
+    }
+
+    /**
+     * A module's step that gives no title, as every provider written before the title
+     * existed, is still created.
+     */
+    public function testAProviderWithoutTitlesStillCreatesItsStep(): void
+    {
+        $service = new CheckoutStepConfigurationService([$this->providerFor('gift-wrapping', 2)], new CheckoutTunnelShape());
+
+        self::assertSame(['gift-wrapping'], $service->synchronize());
+        self::assertSame(0, CheckoutStepI18nQuery::create()->filterById($this->stepNamed('gift-wrapping')->getId())->count($this->getPropelConnection()));
     }
 
     private function providerFor(string $code, int $defaultPosition): CheckoutStepProviderInterface
