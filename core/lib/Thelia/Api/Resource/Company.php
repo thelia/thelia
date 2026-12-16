@@ -171,7 +171,7 @@ class Company implements PropelResourceInterface
 
     /**
      * An order of a buyer above this amount, taxes and delivery included, in the default currency, waits
-     * for an approver of the company, as a decimal string; null for no threshold, 0 for every order. Only
+     * for an approver of the company, as a decimal string; null for no threshold, 0 for every order of a non-zero amount. Only
      * the administration reads and writes it.
      */
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_ADMIN_WRITE])]
