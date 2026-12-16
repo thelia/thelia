@@ -16,6 +16,7 @@ namespace Thelia\Model;
 
 use Propel\Runtime\Connection\ConnectionInterface;
 use Thelia\Core\Security\Encryption\StoredSecret;
+use Thelia\Core\Translation\StoredMessage;
 use Thelia\Model\Base\WebhookSubscription as BaseWebhookSubscription;
 use Thelia\Model\Map\WebhookSubscriptionTableMap;
 
@@ -40,6 +41,15 @@ class WebhookSubscription extends BaseWebhookSubscription
         }
 
         return \is_array($names) ? array_values(array_filter($names, \is_string(...))) : [];
+    }
+
+    /**
+     * Why the subscription fell into error, in the language of the reader. The column
+     * holds a message ({@see StoredMessage}), or the plain text an earlier version wrote.
+     */
+    public function getFailureReasonText(?string $locale = null): ?string
+    {
+        return StoredMessage::display($this->getFailureReason(), $locale);
     }
 
     /**

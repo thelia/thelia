@@ -30,7 +30,9 @@ use Thelia\Api\State\Processor\WebhookSubscriptionDeleteProcessor;
 use Thelia\Api\State\Processor\WebhookSubscriptionSecretProcessor;
 use Thelia\Api\State\Processor\WebhookSubscriptionWriteProcessor;
 use Thelia\Core\Security\AccessManager;
+use Thelia\Model\Lang;
 use Thelia\Model\Map\WebhookSubscriptionTableMap;
+use Thelia\Model\WebhookSubscription as WebhookSubscriptionModel;
 
 /**
  * An address the shop notifies of what happens in it, with the events it asks for.
@@ -144,6 +146,10 @@ class WebhookSubscription implements PropelResourceInterface
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_ADMIN_WRITE])]
     public ?string $status = null;
 
+    /**
+     * Why the subscription fell into error, as text in the language of `?locale=`
+     * (the default language otherwise).
+     */
     #[Groups([self::GROUP_ADMIN_READ])]
     public ?string $failureReason = null;
 
@@ -298,6 +304,22 @@ class WebhookSubscription implements PropelResourceInterface
         $this->updatedAt = $updatedAt;
 
         return $this;
+    }
+
+    /**
+     * The column holds a message translated when it is read: the API gives the text.
+     */
+    public function afterModelToResource(array $context): void
+    {
+        $model = $this->getPropelModel();
+
+        if (!$model instanceof WebhookSubscriptionModel) {
+            return;
+        }
+
+        // Only the shape of a locale is passed on: the translator refuses anything else.
+        $locale = $context['filters']['locale'] ?? null;
+        $this->failureReason = $model->getFailureReasonText(\is_string($locale) && 1 === preg_match('/^[a-z]{2,3}(_[A-Z]{2})?$/', $locale) ? $locale : Lang::getDefaultLanguage()->getLocale());
     }
 
     public static function getPropelRelatedTableMap(): ?TableMap
