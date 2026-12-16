@@ -217,6 +217,17 @@ final class OrderSaleStatsTest extends ActionIntegrationTestCase
         self::assertEqualsWithDelta(137.40, OrderQuery::getSaleStats(new \DateTime('2011-05-01'), new \DateTime('2011-05-31'), true), 0.000001);
     }
 
+    public function testAnEditOfTheLinesOfAnOrderOfTheCurrentMonthCountsInTheSameRequest(): void
+    {
+        self::assertEqualsWithDelta(78.00, OrderQuery::getSaleStats(new \DateTime('2011-06-01'), new \DateTime('2011-06-30'), true), 0.000001);
+
+        // 3 × 5 taxed 1.00 a unit becomes 6 × 5: the order itself is not saved again.
+        $this->getPropelConnection()->exec('UPDATE `order_product` SET `quantity` = 6 WHERE `order_id` = '.(int) $this->paidInJune->getId());
+        $this->dispatch(new OrderEditEvent($this->paidInJune, new OrderEdit(quantities: [1 => 6.0])), TheliaEvents::ORDER_AFTER_EDIT);
+
+        self::assertEqualsWithDelta(96.00, OrderQuery::getSaleStats(new \DateTime('2011-06-01'), new \DateTime('2011-06-30'), true), 0.000001);
+    }
+
     public function testADeletedOrderOfAMonthTheClockHasLeftNoLongerCounts(): void
     {
         $this->amountsBetween('2011-05-01', '2011-05-31');

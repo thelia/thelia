@@ -32,7 +32,8 @@ use Thelia\Model\OrderQuery;
  * A period is cut into the months it covers whole and the clock has left, read from the cache,
  * and what remains (the current month, the days of a month it covers in part), summed in the
  * database once a request. A month is forgotten whenever an order invoiced in it is saved or
- * deleted ({@see Order::postSave()}), or its lines are edited (`ORDER_AFTER_EDIT`); a row written
+ * deleted ({@see Order::postSave()}), or its lines are edited (`ORDER_AFTER_EDIT`, which also drops
+ * what the request already summed); a row written
  * straight in the database, which no model sees, is counted again when the month expires.
  *
  * {@see OrderQuery::getSaleStats()} is static and reaches the cache through {@see active()}: the
@@ -81,9 +82,14 @@ final class SaleTotalsCache implements ResetInterface, EventSubscriberInterface
         self::$active = $this;
     }
 
+    /**
+     * The editor writes the lines of the order without saving the order, so the write generation that keys
+     * what this request already summed does not move: the sums of the request are dropped too.
+     */
     public function forgetTheMonthOfTheEditedOrder(OrderEditEvent $event): void
     {
         $this->forgetTheMonthOf($event->getOrder()->getInvoiceDate());
+        $this->reset();
     }
 
     /**
