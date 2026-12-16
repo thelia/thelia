@@ -14,6 +14,8 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Domain\DataTransfer;
 
+use Symfony\Component\Translation\TranslatableMessage;
+use Thelia\Core\Translation\StoredMessage;
 use Thelia\Domain\DataTransfer\Import\Type\ProductPricesImport;
 use Thelia\Domain\DataTransfer\Import\Type\ProductStockImport;
 use Thelia\Model\Currency;
@@ -51,8 +53,8 @@ final class ImportNumericValuesTest extends IntegrationTestCase
     {
         $error = (new ProductStockImport())->importData(['id' => $this->combination->getId(), 'stock' => 'twelve']);
 
-        self::assertNotNull($error);
-        self::assertStringContainsString('twelve', $error);
+        self::assertInstanceOf(TranslatableMessage::class, $error);
+        self::assertStringContainsString('twelve', StoredMessage::translate($error));
         self::assertSame(5.0, (float) ProductSaleElementsQuery::create()->findPk($this->combination->getId())?->getQuantity());
     }
 
@@ -64,8 +66,8 @@ final class ImportNumericValuesTest extends IntegrationTestCase
     {
         $error = (new ProductStockImport())->importData(['id' => $this->combination->getId(), 'stock' => [12]]);
 
-        self::assertNotNull($error);
-        self::assertStringNotContainsString('Array', $error);
+        self::assertInstanceOf(TranslatableMessage::class, $error);
+        self::assertStringNotContainsString('Array', StoredMessage::translate($error));
     }
 
     /**
@@ -99,8 +101,8 @@ final class ImportNumericValuesTest extends IntegrationTestCase
     {
         $error = (new ProductPricesImport())->importData(['id' => $this->combination->getId(), 'price' => 'free']);
 
-        self::assertNotNull($error);
-        self::assertStringContainsString('price', $error);
+        self::assertInstanceOf(TranslatableMessage::class, $error);
+        self::assertStringContainsString('price', StoredMessage::translate($error));
     }
 
     /**
@@ -112,8 +114,8 @@ final class ImportNumericValuesTest extends IntegrationTestCase
         foreach ([null, [1, 2], ['amount' => 3]] as $price) {
             $error = (new ProductPricesImport())->importData(['id' => $this->combination->getId(), 'price' => $price]);
 
-            self::assertNotNull($error, json_encode($price, \JSON_THROW_ON_ERROR));
-            self::assertStringContainsString('price', $error);
+            self::assertInstanceOf(TranslatableMessage::class, $error, json_encode($price, \JSON_THROW_ON_ERROR));
+            self::assertStringContainsString('price', StoredMessage::translate($error));
         }
     }
 
