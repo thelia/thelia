@@ -35,14 +35,17 @@ enum WebhookTransportFailure: string
             return self::Timeout;
         }
 
-        // The HTTP clients say it in the message only, in the words of curl or of PHP streams.
-        $message = strtolower($exception->getMessage());
+        // The HTTP clients say it in the message only, in the words of curl or of PHP
+        // streams, which end it with the address ('… for "https://…"'): the address is
+        // left out, its host could hold any of the words looked for.
+        $message = strtolower((string) preg_replace('/ for "[^"]*"\.?$/', '', $exception->getMessage()));
 
+        // The refusal is looked for before TLS: curl names the host it could not reach.
         return match (true) {
             str_contains($message, 'timed out'), str_contains($message, 'timeout') => self::Timeout,
             str_contains($message, 'resolve'), str_contains($message, 'getaddrinfo'), str_contains($message, 'name or service not known') => self::Dns,
+            str_contains($message, 'refused'), str_contains($message, 'failed to connect'), str_contains($message, "couldn't connect"), str_contains($message, 'could not connect') => self::ConnectionRefused,
             str_contains($message, 'ssl'), str_contains($message, 'tls'), str_contains($message, 'certificate') => self::Tls,
-            str_contains($message, 'refused'), str_contains($message, 'connect') => self::ConnectionRefused,
             default => self::Other,
         };
     }
