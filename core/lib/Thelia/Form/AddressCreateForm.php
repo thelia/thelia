@@ -25,8 +25,9 @@ use Thelia\Core\Translation\Translator;
 use Thelia\Domain\Customer\Service\CustomerTitleService;
 use Thelia\Domain\Localization\Service\CountryService;
 use Thelia\Model\AddressQuery;
-use Thelia\Model\Map\StateI18nTableMap;
+use Thelia\Model\Lang;
 use Thelia\Model\StateQuery;
+use Thelia\Model\Tools\ModelCriteriaTools;
 
 /**
  * Class AddressCreateForm.
@@ -268,18 +269,21 @@ class AddressCreateForm extends FirewallForm
     {
         $states = StateQuery::create()
             ->filterByCountryId($countryId)
-            ->filterByVisible(1)
-            ->useStateI18nQuery()
-            ->filterByLocale($this->getLocale())
-            ->withColumn(StateI18nTableMap::COL_TITLE, 'title')
-            ->endUse()
-            ->orderBy('title', Criteria::ASC)
+            ->filterByVisible(1);
+
+        // The title of the language of the customer, else the one of the default language the shop
+        // falls back on everywhere: a state nobody translated into the language of the session is
+        // still offered, and not demanded of the customer while the list leaves it out.
+        ModelCriteriaTools::getFrontEndI18n($states, $this->getLocale() ?? Lang::getDefaultLanguage()->getLocale(), ['TITLE'], null, 'ID');
+
+        $states = $states
+            ->orderBy('i18n_TITLE', Criteria::ASC)
             ->find();
 
         $statesChoices = [];
 
         foreach ($states as $state) {
-            $statesChoices[$state->getVirtualColumn('title')] = $state->getId();
+            $statesChoices[$state->getVirtualColumn('i18n_TITLE')] = $state->getId();
         }
 
         return $statesChoices;
