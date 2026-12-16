@@ -44,6 +44,7 @@ use Thelia\Api\Bridge\Propel\Filter\FilterInterface;
  *
  * Runs before API Platform's own parameter factory, which then finds parameters without a filter.
  */
+// openApiParameter() copies a rule of API Platform kept private (OpenApiFactory::getFilterParameter()); ApiContractSnapshotTest catches a divergence when API Platform is upgraded.
 final readonly class FilterParameterResourceMetadataCollectionFactory implements ResourceMetadataCollectionFactoryInterface
 {
     public const EXTRA_PROPERTY = 'thelia_filter';
