@@ -15,13 +15,13 @@ declare(strict_types=1);
 namespace Thelia\Domain\Purchasing\Supplier;
 
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
+use Symfony\Component\Translation\TranslatableMessage;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\ImportEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Core\Security\SecurityContext;
-use Thelia\Core\Translation\Translator;
 use Thelia\Domain\DataTransfer\Import\Type\SupplierLinksImport;
 use Thelia\Domain\Purchasing\Event\SupplierLinksChangedEvent;
 
@@ -70,7 +70,7 @@ final readonly class ImportedSupplierLinksAnnouncer
 
         // Said once for the file, not once per row.
         if ($import->pricesWereIgnored()) {
-            $event->setErrors([...$event->getErrors(), Translator::getInstance()->trans('The purchase prices of the file were not imported: writing them needs the right on the purchase prices. The other columns were.')]);
+            $event->addError(new TranslatableMessage('The purchase prices of the file were not imported: writing them needs the right on the purchase prices. The other columns were.'));
         }
     }
 }

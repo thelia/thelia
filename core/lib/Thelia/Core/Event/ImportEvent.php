@@ -89,7 +89,9 @@ class ImportEvent extends Event
     }
 
     /**
-     * The refused rows, each reason as text in the language of the translator.
+     * The refused rows, each reason as text in the language of the translator: to show
+     * them, never to write them back with setErrors(), which would freeze a message in
+     * the language of the run. A listener adds a reason with addError().
      *
      * @return array<string> Errors list
      */
@@ -113,7 +115,8 @@ class ImportEvent extends Event
     }
 
     /**
-     * Set errors.
+     * Replaces the refused rows. A listener that only adds one calls addError(); one
+     * that rewrites the list starts from getErrorMessages(), not from getErrors().
      *
      * @param array<string|TranslatableMessage> $errors Errors list
      *
@@ -122,6 +125,17 @@ class ImportEvent extends Event
     public function setErrors(array $errors): static
     {
         $this->errors = $errors;
+
+        return $this;
+    }
+
+    /**
+     * Adds a reason to the refused rows; a message is translated when the result is read,
+     * in the language of whoever reads it.
+     */
+    public function addError(string|TranslatableMessage $error): static
+    {
+        $this->errors[] = $error;
 
         return $this;
     }

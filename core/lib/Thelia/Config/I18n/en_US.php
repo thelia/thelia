@@ -1348,4 +1348,5 @@ return [
     'The currency "%code" does not exist (product sale element id %id)' => 'The currency "%code" does not exist (product sale element id %id)',
     'The value "%value" of the column %column must be 0 or 1 (product sale element id %id)' => 'The value "%value" of the column %column must be 0 or 1 (product sale element id %id)',
     'Line %line has %count cell(s) where the header has %expected: the line was refused' => 'Line %line has %count cell(s) where the header has %expected: the line was refused',
+    'The purchase prices of the file were not imported: writing them needs the right on the purchase prices. The other columns were.' => 'The purchase prices of the file were not imported: writing them needs the right on the purchase prices. The other columns were.',
 ];
