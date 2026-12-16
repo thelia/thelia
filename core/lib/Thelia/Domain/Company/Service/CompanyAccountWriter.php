@@ -53,7 +53,7 @@ final readonly class CompanyAccountWriter
 
     /**
      * Changes what a company is called by, and nothing else: the parent company, the note for the
-     * administrators and the billing address stay what they are. The SIRET and the VAT number stay
+     * administrators, the billing address and the approval threshold stay what they are. The SIRET and the VAT number stay
      * too once an order of the company was left without VAT.
      *
      * @throws CompanyGrantRefusedException                                 when the caller belongs to no company or may not edit it
@@ -85,6 +85,7 @@ final readonly class CompanyAccountWriter
             notificationEmail: $notificationEmail,
             internalNote: $company->getInternalNote(),
             billingAddressId: $company->getBillingAddressId(),
+            approvalThreshold: null === $company->getApprovalThreshold() ? null : (string) $company->getApprovalThreshold(),
         ));
     }
 
@@ -120,10 +121,12 @@ final readonly class CompanyAccountWriter
      * Applies a role and limits to a buyer through the facade. With an issuer, the buyer must hold
      * nothing the issuer lacks, and what they are given must stay within the issuer's own rights,
      * the new role and the new limits being judged together; with none (the merchant) nothing binds.
+     * Whether every order of the buyer waits for an approver is the merchant's to set: it is applied
+     * only without an issuer, and null leaves it as it is.
      *
      * @throws CompanyException
      */
-    public function applyChanges(CompanyCustomer $buyer, ?string $roleCode, ?string $orderLimit, ?string $periodLimit, ?string $period, ?Customer $issuer): CompanyCustomer
+    public function applyChanges(CompanyCustomer $buyer, ?string $roleCode, ?string $orderLimit, ?string $periodLimit, ?string $period, ?Customer $issuer, ?bool $approvalAlways = null): CompanyCustomer
     {
         $companyId = (int) $buyer->getCompanyId();
         /** @var Customer|null $buyerCustomer */
@@ -153,6 +156,10 @@ final readonly class CompanyAccountWriter
 
         if ($limitsDiffer) {
             $this->facade->changeLimits($customer, $orderLimit, $periodLimit, $period);
+        }
+
+        if (null === $issuer && null !== $approvalAlways && $approvalAlways !== (1 === (int) $buyer->getApprovalAlways())) {
+            $this->facade->changeApprovalAlways($customer, $approvalAlways);
         }
 
         return CompanyCustomerQuery::create()->filterById((int) $buyer->getId())->findOne() ?? $buyer;

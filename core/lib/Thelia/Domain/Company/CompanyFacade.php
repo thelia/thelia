@@ -36,6 +36,7 @@ use Thelia\Domain\Company\Exception\InvalidCompanyIdentifiersException;
 use Thelia\Domain\Company\Exception\LastCompanyAdministratorException;
 use Thelia\Domain\Company\Exception\UnknownCompanyException;
 use Thelia\Domain\Company\Exception\UnknownCompanyRoleException;
+use Thelia\Domain\Company\Service\CompanyAmount;
 use Thelia\Domain\Company\Service\CompanyInvitationAddressee;
 use Thelia\Domain\Company\Service\CompanyLimits;
 use Thelia\Domain\Company\Service\CompanyMembershipReader;
@@ -147,6 +148,8 @@ final readonly class CompanyFacade
             }
         });
 
+        // The approval threshold is read through the membership of every buyer of the company.
+        $this->membershipReader->reset();
         $this->dispatcher->dispatch(new CompanyEvent($company), TheliaEvents::COMPANY_UPDATE);
 
         return $company;
@@ -391,6 +394,27 @@ final readonly class CompanyFacade
 
         $this->membershipReader->forget($customerId);
         $this->dispatcher->dispatch(new CompanyCustomerEvent($buyer), TheliaEvents::COMPANY_CUSTOMER_CHANGE_LIMITS);
+    }
+
+    /**
+     * Sets whether every order of the buyer waits for an approver of the company, whatever its amount.
+     *
+     * @throws CustomerNotInCompanyException
+     */
+    public function changeApprovalAlways(Customer $customer, bool $approvalAlways): void
+    {
+        $customerId = (int) $customer->getId();
+        $companyId = $this->companyIdOf($customerId);
+
+        $this->inTransaction(function (ConnectionInterface $connection) use ($customerId, $companyId, $approvalAlways): void {
+            $this->lockCompanyById($companyId, $connection);
+
+            $buyer = $this->buyerOf($customerId, $companyId, $connection);
+            $buyer->setApprovalAlways($approvalAlways ? 1 : 0);
+            $buyer->save($connection);
+        });
+
+        $this->membershipReader->forget($customerId);
     }
 
     /**
@@ -709,6 +733,7 @@ final readonly class CompanyFacade
         $company->setNotificationEmail($this->nullIfBlank($data->notificationEmail));
         $company->setInternalNote($this->nullIfBlank($data->internalNote));
         $company->setBillingAddressId($data->billingAddressId);
+        $company->setApprovalThreshold($this->nullIfBlank($data->approvalThreshold));
     }
 
     private function nullIfBlank(?string $value): ?string
@@ -761,6 +786,12 @@ final readonly class CompanyFacade
 
         if (null !== $data->parentId && $data->parentId < 1) {
             throw new InvalidCompanyDataException('The parent of a company is a company number.');
+        }
+
+        $threshold = $this->nullIfBlank($data->approvalThreshold);
+
+        if (null !== $threshold && !CompanyAmount::isValid($threshold)) {
+            throw new InvalidCompanyDataException('The approval threshold must be an amount of zero or more, with six decimals at most.');
         }
     }
 }
