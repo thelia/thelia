@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
@@ -119,43 +119,12 @@ use Thelia\Model\Map\ProductImageTableMap;
     ],
     normalizationContext: ['groups' => [self::GROUP_FRONT_READ]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'product.id' => [
-            'strategy' => 'exact',
-            'fieldPath' => 'productimage_product.id',
-        ],
-    ],
-)]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'position',
-    ],
-)]
-#[ApiFilter(
-    filterClass: BooleanFilter::class,
-    properties: [
-        'visible',
-    ],
-)]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id',
-        'product.id' => [
-            'strategy' => 'exact',
-            'fieldPath' => 'product_image.product_id',
-        ],
-    ],
-)]
-#[ApiFilter(
-    filterClass: NotInFilter::class,
-    properties: [
-        'id',
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'product.id', filter: SearchFilter::class, property: 'product.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'product_image.product_id'])]
+#[QueryParameter(key: 'order[position]', filter: OrderFilter::class, property: 'position')]
+#[QueryParameter(key: 'visible', filter: BooleanFilter::class, property: 'visible')]
+#[QueryParameter(key: 'not_in[id]', filter: NotInFilter::class, property: 'id')]
 class ProductImage extends AbstractTranslatableResource implements ItemFileResourceInterface
 {
     use PropelResourceTrait;

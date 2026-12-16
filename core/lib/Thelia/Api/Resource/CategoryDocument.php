@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
@@ -100,27 +100,9 @@ use Thelia\Model\Map\CategoryDocumentTableMap;
     ],
     normalizationContext: ['groups' => [self::GROUP_ADMIN_READ]],
 )]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'position',
-    ],
-)]
-#[ApiFilter(
-    filterClass: BooleanFilter::class,
-    properties: [
-        'visible',
-    ],
-)]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'category.id' => [
-            'strategy' => 'exact',
-            'fieldPath' => 'category_document.category_id',
-        ],
-    ],
-)]
+#[QueryParameter(key: 'order[position]', filter: OrderFilter::class, property: 'position')]
+#[QueryParameter(key: 'visible', filter: BooleanFilter::class, property: 'visible')]
+#[QueryParameter(key: 'category.id', filter: SearchFilter::class, property: 'category.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'category_document.category_id'])]
 class CategoryDocument extends AbstractTranslatableResource implements ItemFileResourceInterface
 {
     public const GROUP_ADMIN_READ = 'admin:category_document:read';

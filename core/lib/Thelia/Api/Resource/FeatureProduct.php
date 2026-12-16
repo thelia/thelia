@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -86,15 +86,10 @@ use Thelia\Model\Map\FeatureProductTableMap;
     ],
     normalizationContext: ['groups' => [self::GROUP_FRONT_READ]],
 )]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'position',
-        'product.id',
-        'feature.id',
-        'featureAv.id',
-    ],
-)]
+#[QueryParameter(key: 'order[position]', filter: OrderFilter::class, property: 'position')]
+#[QueryParameter(key: 'order[product.id]', filter: OrderFilter::class, property: 'product.id')]
+#[QueryParameter(key: 'order[feature.id]', filter: OrderFilter::class, property: 'feature.id')]
+#[QueryParameter(key: 'order[featureAv.id]', filter: OrderFilter::class, property: 'featureAv.id')]
 class FeatureProduct implements PropelResourceInterface
 {
     use PropelResourceTrait;

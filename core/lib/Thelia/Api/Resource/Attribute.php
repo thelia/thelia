@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -66,25 +66,13 @@ use Thelia\Model\Map\AttributeTableMap;
     ],
     normalizationContext: ['groups' => [self::GROUP_FRONT_READ]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'title' => 'exact',
-        'id',
-    ],
-)]
-#[ApiFilter(
-    filterClass: NotInFilter::class,
-    properties: [
-        'id',
-    ],
-)]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'position',
-    ],
-)]
+#[QueryParameter(key: 'title', filter: SearchFilter::class, property: 'title', filterContext: 'exact')]
+#[QueryParameter(key: 'locale', filter: SearchFilter::class, property: 'title', filterContext: 'exact')]
+#[QueryParameter(key: 'title[]', filter: SearchFilter::class, property: 'title', filterContext: 'exact')]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'not_in[id]', filter: NotInFilter::class, property: 'id')]
+#[QueryParameter(key: 'order[position]', filter: OrderFilter::class, property: 'position')]
 class Attribute extends AbstractTranslatableResource
 {
     public const GROUP_ADMIN_READ = 'admin:attribute:read';

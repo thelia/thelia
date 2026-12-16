@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
@@ -124,35 +124,14 @@ use Thelia\Model\Map\ProductVideoTableMap;
     ],
     normalizationContext: ['groups' => [self::GROUP_FRONT_READ], 'skip_null_values' => false],
 )]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'position',
-    ],
-)]
-#[ApiFilter(
-    filterClass: BooleanFilter::class,
-    properties: [
-        'visible',
-    ],
-)]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id',
-        'provider',
-        'product.id' => [
-            'strategy' => 'exact',
-            'fieldPath' => 'product_video.product_id',
-        ],
-    ],
-)]
-#[ApiFilter(
-    filterClass: NotInFilter::class,
-    properties: [
-        'id',
-    ],
-)]
+#[QueryParameter(key: 'order[position]', filter: OrderFilter::class, property: 'position')]
+#[QueryParameter(key: 'visible', filter: BooleanFilter::class, property: 'visible')]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'provider', filter: SearchFilter::class, property: 'provider')]
+#[QueryParameter(key: 'provider[]', filter: SearchFilter::class, property: 'provider')]
+#[QueryParameter(key: 'product.id', filter: SearchFilter::class, property: 'product.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'product_video.product_id'])]
+#[QueryParameter(key: 'not_in[id]', filter: NotInFilter::class, property: 'id')]
 class ProductVideo extends AbstractTranslatableResource implements ItemFileResourceInterface
 {
     use PropelResourceTrait;

@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -96,21 +96,15 @@ use Thelia\Model\Map\AccessoryTableMap;
     ],
     normalizationContext: ['groups' => [self::GROUP_FRONT_READ]],
 )]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'position',
-    ],
-)]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id',
-        'product.id',
-        'associatedProduct.id',
-        'type.code',
-    ],
-)]
+#[QueryParameter(key: 'order[position]', filter: OrderFilter::class, property: 'position')]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'product.id', filter: SearchFilter::class, property: 'product.id')]
+#[QueryParameter(key: 'product.id[]', filter: SearchFilter::class, property: 'product.id')]
+#[QueryParameter(key: 'associatedProduct.id', filter: SearchFilter::class, property: 'associatedProduct.id')]
+#[QueryParameter(key: 'associatedProduct.id[]', filter: SearchFilter::class, property: 'associatedProduct.id')]
+#[QueryParameter(key: 'type.code', filter: SearchFilter::class, property: 'type.code')]
+#[QueryParameter(key: 'type.code[]', filter: SearchFilter::class, property: 'type.code')]
 class ProductAssociation implements PropelResourceInterface, CollectionPreloadableInterface
 {
     use PropelResourceTrait;
