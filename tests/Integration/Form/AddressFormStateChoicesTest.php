@@ -16,11 +16,14 @@ namespace Thelia\Tests\Integration\Form;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Thelia\Core\Form\TheliaFormFactory;
+use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Form\AddressCreateForm;
 use Thelia\Form\AddressUpdateForm;
 use Thelia\Form\CustomerCreateForm;
 use Thelia\Model\Country;
+use Thelia\Model\Lang;
 use Thelia\Model\LangQuery;
 use Thelia\Model\State;
 use Thelia\Test\IntegrationTestCase;
@@ -68,6 +71,29 @@ final class AddressFormStateChoicesTest extends IntegrationTestCase
 
         self::assertContains($this->offered->getId(), $choices, 'a visible state must stay selectable');
         self::assertNotContains($this->hidden->getId(), $choices, 'a hidden state must not be selectable');
+    }
+
+    #[DataProvider('addressFormProvider')]
+    public function testAStateWithoutATitleInTheLanguageOfTheCustomerIsOfferedUnderItsDefaultTitle(string $formClass): void
+    {
+        $state = new State();
+        $state->setCountry($this->country);
+        $state->setIsocode('DL');
+        $state->setVisible(1);
+        $state->setLocale(Lang::getDefaultLanguage()->getLocale())->setTitle('Default language province');
+        $state->save();
+
+        $other = LangQuery::create()->filterByByDefault(0)->findOne();
+        self::assertInstanceOf(Lang::class, $other);
+        /** @var RequestStack $requestStack */
+        $requestStack = static::getContainer()->get('request_stack');
+        $session = $requestStack->getCurrentRequest()?->getSession();
+        \assert($session instanceof Session);
+        $session->setLang($other);
+
+        $choices = $this->stateChoicesOf($formClass);
+
+        self::assertSame($state->getId(), $choices['Default language province'] ?? null);
     }
 
     /**
