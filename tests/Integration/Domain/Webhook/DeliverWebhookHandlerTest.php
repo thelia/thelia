@@ -25,6 +25,7 @@ use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\DelayStamp;
 use Symfony\Component\Messenger\Stamp\StampInterface;
+use Symfony\Component\Translation\TranslatableMessage;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 use Symfony\Contracts\HttpClient\ResponseStreamInterface;
@@ -264,6 +265,24 @@ final class DeliverWebhookHandlerTest extends IntegrationTestCase
         self::assertSame(503, $reread->getResponseCode());
         self::assertNull(StoredMessage::decode($reread->getResponseBody()), (string) $reread->getResponseBody());
         self::assertStringNotContainsString('{"message"', (string) $reread->getResponseBodyText('fr_FR'));
+    }
+
+    /**
+     * The column holds 255 characters: a reason too long to fit is left to the delivery
+     * log, and what is kept is still a message that reads back.
+     */
+    public function testAFailureReasonTooLongForItsColumnFallsBackToAMessageThatStillReads(): void
+    {
+        [, $delivery] = $this->delivery(attempts: 5);
+        $delivery->setResponseBody(StoredMessage::encode(new TranslatableMessage(str_repeat('The receiver said something long. ', 10))));
+
+        $reason = (new \ReflectionMethod(DeliverWebhookHandler::class, 'failureReason'))->invoke(null, $delivery, 5);
+
+        self::assertIsString($reason);
+        self::assertLessThanOrEqual(255, mb_strlen($reason), $reason);
+        $subscription = (new WebhookSubscription())->setFailureReason($reason);
+        self::assertSame('La dernière livraison a échoué après 5 tentatives.', $subscription->getFailureReasonText('fr_FR'));
+        self::assertSame('The last delivery failed after 5 attempts.', $subscription->getFailureReasonText('en_US'));
     }
 
     public function testTextsWrittenBeforeAreShownAsTheyAre(): void
