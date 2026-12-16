@@ -2393,4 +2393,25 @@ ALTER TABLE `admin_two_factor` MODIFY `secret` VARCHAR(255) NOT NULL COMMENT 'th
 
 ALTER TABLE `webhook_subscription` MODIFY `secret` VARCHAR(255) NOT NULL COMMENT 'the shared secret that signs every request, shown once at creation, encrypted with THELIA_ENCRYPTION_KEY';
 
+-- ---------------------------------------------------------------------
+-- 24-hour time formats of the seeded languages
+--
+-- en_US and es_ES were seeded with the 12-hour `h:i:s` (and `m-d-Y h:i:s`)
+-- without an AM/PM marker: a time after noon could not be read back (18:00:00
+-- is refused by `h`, 15:26 is shown as 03:26) and a coupon date was replaced
+-- by a default. it_IT was seeded with a two-digit year (`d/m/y H:i:s`) next to
+-- a four-digit `date_format`. Only a value still equal to the old seed is
+-- rewritten, so a format a merchant chose is kept, and the script can be
+-- replayed.
+-- ---------------------------------------------------------------------
+
+UPDATE `lang` SET `time_format` = 'H:i:s'
+WHERE `locale` IN ('en_US', 'es_ES') AND `time_format` = 'h:i:s';
+
+UPDATE `lang` SET `datetime_format` = 'm-d-Y H:i:s'
+WHERE `locale` IN ('en_US', 'es_ES') AND `datetime_format` = 'm-d-Y h:i:s';
+
+UPDATE `lang` SET `datetime_format` = 'd/m/Y H:i:s'
+WHERE `locale` = 'it_IT' AND `datetime_format` = 'd/m/y H:i:s';
+
 SET FOREIGN_KEY_CHECKS = 1;
