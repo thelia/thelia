@@ -17,7 +17,8 @@ namespace Thelia\Domain\FeatureFlag;
 /**
  * The one place the core lists its feature flags. A flag is added here with the feature
  * it guards, and removed, with the branch of code it guarded, in the version it announces:
- * FeatureFlagRemovalTest fails once the core reaches that version.
+ * FeatureFlagRegistryTest::testNoFlagOfTheCoreIsKeptPastItsRemovalVersion fails once the
+ * core reaches that version.
  *
  * Example:
  *
