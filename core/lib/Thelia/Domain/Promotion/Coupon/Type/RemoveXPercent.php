@@ -42,7 +42,7 @@ class RemoveXPercent extends AbstractRemove
         return $this->facade
             ->getTranslator()
             ->trans(
-                "This coupon will offer a flat percentage off a shopper's entire order (not applied to shipping costs or tax rates). If the discount is greater than the total order cost, the customer will only pay the shipping, or nothing if the coupon also provides free shipping.",
+                "This coupon will offer a flat percentage off the products total of a shopper's order, taxes included (not applied to shipping costs). If the discount is greater than the total order cost, the customer will only pay the shipping, or nothing if the coupon also provides free shipping.",
                 [],
             );
     }
