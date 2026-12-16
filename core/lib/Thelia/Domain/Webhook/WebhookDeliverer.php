@@ -15,8 +15,10 @@ declare(strict_types=1);
 namespace Thelia\Domain\Webhook;
 
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\Translation\TranslatableMessage;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
+use Thelia\Core\Translation\StoredMessage;
 use Thelia\Domain\Webhook\Exception\InvalidWebhookUrlException;
 use Thelia\Model\WebhookDelivery;
 use Thelia\Model\WebhookSubscription;
@@ -50,11 +52,15 @@ final readonly class WebhookDeliverer
                 'body' => $delivery->getPayload(),
             ]);
             $code = $response->getStatusCode();
-            $body = $this->readLimited($response);
+            $body = $this->safeBody($this->readLimited($response), $subscription->getSecret());
         } catch (InvalidWebhookUrlException $exception) {
-            $body = $exception->getMessage();
+            // The validator words its refusals as messages to translate.
+            $body = StoredMessage::encode(new TranslatableMessage($exception->getMessage()));
         } catch (\Throwable $exception) {
-            $body = $exception::class;
+            // Neither the exception nor its message is kept: it quotes the address, and
+            // a class name means nothing to a merchant. Its kind is what can be acted on.
+            $failure = WebhookTransportFailure::of($exception);
+            $body = StoredMessage::encode($failure->message(), ['kind' => $failure->value]);
         }
 
         $succeeded = null !== $code && $code >= 200 && $code < 300;
@@ -63,7 +69,7 @@ final readonly class WebhookDeliverer
             ->setAttempts($delivery->getAttempts() + 1)
             ->setResponseCode($code)
             ->setDurationMs((int) round((hrtime(true) - $startedAt) / 1_000_000))
-            ->setResponseBody($this->safeBody($body, $subscription->getSecret()))
+            ->setResponseBody($body)
             ->setStatus($succeeded ? WebhookStatus::DELIVERY_SUCCEEDED : $delivery->getStatus())
             ->setDeliveredAt($succeeded ? new \DateTimeImmutable() : null)
             ->save();
@@ -88,12 +94,8 @@ final readonly class WebhookDeliverer
         return $body;
     }
 
-    private function safeBody(?string $body, string $secret): ?string
+    private function safeBody(string $body, string $secret): string
     {
-        if (null === $body) {
-            return null;
-        }
-
         $body = str_replace($secret, '[redacted]', mb_scrub(mb_strcut($body, 0, self::RESPONSE_BODY_LIMIT)));
 
         return $body;
