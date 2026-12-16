@@ -15,8 +15,10 @@ declare(strict_types=1);
 namespace Thelia\Tests\Api\Admin;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\Translation\TranslatableMessage;
 use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
+use Thelia\Core\Translation\StoredMessage;
 use Thelia\Domain\Webhook\WebhookStatus;
 use Thelia\Model\Admin;
 use Thelia\Model\WebhookDelivery;
@@ -63,6 +65,24 @@ final class WebhookSubscriptionApiTest extends ApiTestCase
         $events = array_column(json_decode((string) $response->getContent(), true)['hydra:member'], 'events');
         self::assertContains([], $events);
         self::assertContains(['order.created'], $events);
+    }
+
+    public function testTheFailureReasonIsReadAsTextInTheLanguageAsked(): void
+    {
+        $token = $this->authenticateAsAdmin();
+        $subscription = $this->subscription(WebhookStatus::SUBSCRIPTION_ERROR);
+        $subscription->setFailureReason(StoredMessage::encode(new TranslatableMessage('The last delivery failed after %attempts attempts. %reason', ['%attempts' => 5, '%reason' => new TranslatableMessage('The address did not answer in time.')]), ['kind' => 'timeout']))->save();
+        $legacy = $this->subscription(WebhookStatus::SUBSCRIPTION_ERROR);
+
+        $french = $this->jsonRequest('GET', self::URI.'/'.$subscription->getId().'?locale=fr_FR', token: $token);
+        $english = $this->jsonRequest('GET', self::URI.'/'.$subscription->getId().'?locale=en_US', token: $token);
+        $written = $this->jsonRequest('GET', self::URI.'/'.$legacy->getId(), token: $token);
+
+        self::assertSame(200, $french->getStatusCode(), (string) $french->getContent());
+        self::assertSame('La dernière livraison a échoué après 5 tentatives. L\'adresse n\'a pas répondu à temps.', json_decode((string) $french->getContent(), true)['failureReason'] ?? null);
+        self::assertSame('The last delivery failed after 5 attempts. The address did not answer in time.', json_decode((string) $english->getContent(), true)['failureReason'] ?? null);
+        self::assertSame('Delivery x failed after 5 attempts.', json_decode((string) $written->getContent(), true)['failureReason'] ?? null, 'A reason written before is read as it is.');
+        self::assertSame(200, $this->jsonRequest('GET', self::URI.'/'.$subscription->getId().'?locale=..%2Fx', token: $token)->getStatusCode(), 'A malformed locale falls back to the default language.');
     }
 
     public function testNoReadEverCarriesTheSecret(): void
