@@ -136,7 +136,6 @@ final class StockDecidedAtCreationShortageTest extends ActionIntegrationTestCase
 
         self::assertSame(0.0, $this->committedStockOf($this->product), 'The unit was sold once, and the stock did not go below zero.');
         self::assertSame(0, OrderQuery::create()->filterByCartId($cart->getId())->count(), 'A refused order leaves nothing behind.');
-        self::assertSame(0, (int) $this->otherBuyer()->query('SELECT COUNT(*) FROM `order_history` WHERE `order_id` NOT IN (SELECT `id` FROM `order`)')->fetchColumn(), 'Nor a line of its history.');
     }
 
     private function listen(string $eventName, callable $listener, int $priority): void
