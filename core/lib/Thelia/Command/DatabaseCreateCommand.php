@@ -54,7 +54,7 @@ final class DatabaseCreateCommand extends Command
             return Command::FAILURE;
         }
 
-        $dsn = \sprintf('mysql:host=%s;port=%s', $host, $port);
+        $dsn = \sprintf('mysql:host=%s;port=%s;charset=utf8mb4', $host, $port);
 
         try {
             $pdo = new \PDO($dsn, $user, $password, [
