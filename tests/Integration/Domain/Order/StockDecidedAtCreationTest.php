@@ -19,8 +19,12 @@ use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Catalog\Stock\StockSettings;
 use Thelia\Domain\Order\Enum\OrderHistoryEventType;
 use Thelia\Domain\Order\Enum\OrderStatusActionTrigger;
+use Thelia\Domain\Order\Service\OrderHistoryPurger;
 use Thelia\Domain\Order\StatusAction\Effect\AdjustStockAction;
+use Thelia\Domain\Order\StatusAction\OrderStatusActionRunner;
+use Thelia\Exception\TheliaProcessException;
 use Thelia\Model\ConfigQuery;
+use Thelia\Model\Event\OrderHistoryEvent;
 use Thelia\Model\Order;
 use Thelia\Model\OrderHistoryQuery;
 use Thelia\Model\OrderQuery;
@@ -106,13 +110,66 @@ final class StockDecidedAtCreationTest extends ActionIntegrationTestCase
         [$order, $product] = $this->placedOrderOf(stock: 10, quantity: 3);
         self::assertSame(7.0, $this->stockOfProduct($product), 'Precondition: the stock left when the order was placed.');
 
+        // The shop then switches the action off, and takes the stock at payment instead: a stock
+        // action on "Paid" takes out the stock of every order that did not take it when placed.
         $action->setActive(false)->save();
+        $this->takeOutOnEntering(OrderStatus::CODE_PAID);
+        $this->getService(OrderStatusActionRunner::class)->reset();
         $order = OrderQuery::create()->findPk($order->getId());
         self::assertNotNull($order);
 
         $this->moveOrderTo($order, OrderStatus::CODE_PAID);
 
-        self::assertSame(7.0, $this->stockOfProduct($product), 'The order took its stock when placed: switching the action off does not make the payment take it again.');
+        self::assertSame(7.0, $this->stockOfProduct($product), 'The order took its stock when placed, as its history says: the action on "Paid" does not take it again.');
+    }
+
+    public function testAStockActionLimitedToThePaymentModuleOfTheOrderTakesItsStockWhenItIsPlaced(): void
+    {
+        $action = $this->takeOutOnEnteringNotPaid([AdjustStockAction::FIELD_PAYMENT_MODULES => ['Cheque']]);
+        [$order, $product] = $this->placedOrderOf(stock: 10, quantity: 3);
+
+        self::assertSame(7.0, $this->stockOfProduct($product));
+        self::assertSame(
+            [['from' => null, 'to' => OrderStatus::CODE_NOT_PAID, 'stock' => 'decrease', 'stock_action_id' => $action->getId()]],
+            $this->statusLinesOf($order),
+        );
+    }
+
+    public function testTheHistoryPurgeKeepsTheStockDecisionOfAnOrderWaitingForItsPayment(): void
+    {
+        $this->takeOutOnEnteringNotPaid();
+        [$order, $product] = $this->placedOrderOf(stock: 10, quantity: 3);
+        self::assertSame(7.0, $this->stockOfProduct($product), 'Precondition: the stock left when the order was placed.');
+
+        // The cheque takes forty days to arrive, and the shop keeps thirty days of history.
+        OrderHistoryQuery::create()
+            ->filterByOrderId($order->getId())
+            ->update(['CreatedAt' => (new \DateTime())->modify('-40 days')]);
+        $this->getService(OrderHistoryPurger::class)->purgeOrderHistory(30);
+
+        $order = OrderQuery::create()->findPk($order->getId());
+        self::assertNotNull($order);
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+
+        self::assertSame(7.0, $this->stockOfProduct($product), 'The decision outlives the retention period: the payment does not take the stock a second time.');
+    }
+
+    public function testADecisionLineThatCannotBeWrittenRefusesTheOrder(): void
+    {
+        $this->takeOutOnEnteringNotPaid();
+        $listener = static function (OrderHistoryEvent $event): void {
+            $event->stopPropagation();
+        };
+        $this->dispatcher->addListener(OrderHistoryEvent::PRE_INSERT, $listener, 1024);
+
+        try {
+            $this->placedOrderOf(stock: 10, quantity: 3);
+            self::fail('An order whose stock decision is not kept would have its stock moved twice: it must be refused.');
+        } catch (TheliaProcessException $refusal) {
+            self::assertStringContainsString('stock decision', $refusal->getMessage());
+        } finally {
+            $this->dispatcher->removeListener(OrderHistoryEvent::PRE_INSERT, $listener);
+        }
     }
 
     public function testAStockActionLimitedToAnotherPaymentModuleDecidesNothingWhenTheOrderIsPlaced(): void
@@ -145,9 +202,17 @@ final class StockDecidedAtCreationTest extends ActionIntegrationTestCase
      */
     private function takeOutOnEnteringNotPaid(array $limits = []): OrderStatusAction
     {
+        return $this->takeOutOnEntering(OrderStatus::CODE_NOT_PAID, $limits);
+    }
+
+    /**
+     * @param array<string, mixed> $limits
+     */
+    private function takeOutOnEntering(string $statusCode, array $limits = []): OrderStatusAction
+    {
         $action = (new OrderStatusAction())
             ->setTriggerType(OrderStatusActionTrigger::ENTER->value)
-            ->setToStatusId($this->orderStatus(OrderStatus::CODE_NOT_PAID)->getId())
+            ->setToStatusId($this->orderStatus($statusCode)->getId())
             ->setActionType(AdjustStockAction::getType())
             ->setDecodedPayload([AdjustStockAction::FIELD_OPERATION => AdjustStockAction::OPERATION_DECREASE] + $limits)
             ->setPosition(1)

@@ -113,6 +113,39 @@ final class OrderHistoryPurgeTest extends ActionIntegrationTestCase
         self::assertStringContainsString('2 to delete', implode("\n", $event->getResults()));
     }
 
+    /**
+     * The line that says what a stock action decided when the order was placed is the only trace
+     * of it: an order still waiting for its payment past the retention period would otherwise
+     * have its stock taken a second time when paid. It is recognised on its content, whatever the
+     * order of its keys or the spaces in it; every other line goes as before.
+     */
+    public function testTheStockDecisionTakenWhenTheOrderWasPlacedIsNeverPurged(): void
+    {
+        $order = $this->factory->order();
+
+        $kept = [
+            $this->entryAgedDays($order, 400, '{"from":null,"to":"not_paid","stock":"decrease","stock_action_id":12}'),
+            $this->entryAgedDays($order, 400, '{ "stock_action_id" : 12, "to": "not_paid", "stock":"decrease", "from" : null }'),
+            $this->entryAgedDays($order, 400, '{"to":"not_paid","stock":"decrease","stock_action_id":12}'),
+        ];
+        $this->entryAgedDays($order, 400, '{"from":"not_paid","to":"paid","stock":"decrease","stock_action_id":12}');
+        $this->entryAgedDays($order, 400, '{"from":null,"to":"not_paid","stock":"decrease","stock_action_id":null}');
+        $this->entryAgedDays($order, 400, '{"from":null,"to":"not_paid","stock_action_id":12}', OrderHistoryEventType::SHIPMENT_OPENED->value);
+        $this->entryAgedDays($order, 400, 'not json');
+        $this->entryAgedDays($order, 400, null);
+
+        $purger = $this->getService(OrderHistoryPurger::class);
+
+        self::assertSame(5, $purger->countOrderHistory(180));
+        self::assertSame(5, $purger->purgeOrderHistory(180));
+
+        $remaining = array_map(
+            static fn (OrderHistory $entry): int => (int) $entry->getId(),
+            OrderHistoryQuery::create()->filterByOrderId($order->getId())->orderById()->find()->getData(),
+        );
+        self::assertSame(array_map(static fn (OrderHistory $entry): int => (int) $entry->getId(), $kept), $remaining);
+    }
+
     private function runMaintenancePurge(bool $dryRun = false): MaintenancePurgeEvent
     {
         $event = new MaintenancePurgeEvent($dryRun);
@@ -121,14 +154,14 @@ final class OrderHistoryPurgeTest extends ActionIntegrationTestCase
         return $event;
     }
 
-    private function entryAgedDays(Order $order, int $days): OrderHistory
+    private function entryAgedDays(Order $order, int $days, ?string $payload = '{"from":"not_paid","to":"paid"}', string $eventType = OrderHistoryEventType::STATUS_CHANGED->value): OrderHistory
     {
         $entry = new OrderHistory();
         $entry
             ->setOrderId($order->getId())
-            ->setEventType(OrderHistoryEventType::STATUS_CHANGED->value)
+            ->setEventType($eventType)
             ->setActorType(OrderHistoryActorType::SYSTEM->value)
-            ->setPayload('{"from":"not_paid","to":"paid"}')
+            ->setPayload($payload)
             ->setVisibleToCustomer(0)
             ->save($this->getPropelConnection());
 
