@@ -167,6 +167,10 @@ class CompanyCustomer implements PropelResourceInterface, CollectionPreloadableI
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_ADMIN_WRITE, self::GROUP_ADMIN_CREATE, self::GROUP_FRONT_READ, self::GROUP_FRONT_WRITE])]
     public ?string $period = null;
 
+    /** Every order of the buyer waits for an approver of the company, whatever its amount. Only the administration reads and writes it. */
+    #[Groups([self::GROUP_ADMIN_READ, self::GROUP_ADMIN_WRITE])]
+    public ?bool $approvalAlways = null;
+
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_FRONT_READ])]
     public ?\DateTime $createdAt = null;
 
@@ -298,6 +302,18 @@ class CompanyCustomer implements PropelResourceInterface, CollectionPreloadableI
     public function setPeriod(?string $period): self
     {
         $this->period = $period;
+
+        return $this;
+    }
+
+    public function getApprovalAlways(): ?bool
+    {
+        return $this->approvalAlways;
+    }
+
+    public function setApprovalAlways(?bool $approvalAlways): self
+    {
+        $this->approvalAlways = $approvalAlways;
 
         return $this;
     }

@@ -56,6 +56,7 @@ final readonly class CompanyAdminWriteProcessor implements ProcessorInterface
                 notificationEmail: $data->getNotificationEmail(),
                 internalNote: $data->getInternalNote(),
                 billingAddressId: $data->getBillingAddressId(),
+                approvalThreshold: $data->getApprovalThreshold(),
             );
 
             if ($operation instanceof Post) {

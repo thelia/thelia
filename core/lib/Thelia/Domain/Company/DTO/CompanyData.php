@@ -27,6 +27,7 @@ final readonly class CompanyData
         public ?string $notificationEmail = null,
         public ?string $internalNote = null,
         public ?int $billingAddressId = null,
+        public ?string $approvalThreshold = null,
     ) {
     }
 }

@@ -169,6 +169,14 @@ class Company implements PropelResourceInterface
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_ADMIN_WRITE])]
     public ?int $billingAddressId = null;
 
+    /**
+     * An order of a buyer above this amount, taxes and delivery included, in the default currency, waits
+     * for an approver of the company, as a decimal string; null for no threshold, 0 for every order. Only
+     * the administration reads and writes it.
+     */
+    #[Groups([self::GROUP_ADMIN_READ, self::GROUP_ADMIN_WRITE])]
+    public ?string $approvalThreshold = null;
+
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_FRONT_READ])]
     public ?\DateTime $createdAt = null;
 
@@ -279,6 +287,18 @@ class Company implements PropelResourceInterface
     public function setBillingAddressId(?int $billingAddressId): self
     {
         $this->billingAddressId = $billingAddressId;
+
+        return $this;
+    }
+
+    public function getApprovalThreshold(): ?string
+    {
+        return $this->approvalThreshold;
+    }
+
+    public function setApprovalThreshold(?string $approvalThreshold): self
+    {
+        $this->approvalThreshold = $approvalThreshold;
 
         return $this;
     }
