@@ -14,11 +14,14 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Action;
 
+use Propel\Runtime\ActiveQuery\Criteria;
 use Thelia\Core\Event\Country\CountryCreateEvent;
 use Thelia\Core\Event\Country\CountryDeleteEvent;
+use Thelia\Core\Event\Country\CountryToggleDefaultEvent;
 use Thelia\Core\Event\Country\CountryToggleVisibilityEvent;
 use Thelia\Core\Event\Country\CountryUpdateEvent;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Model\Country;
 use Thelia\Model\CountryQuery;
 use Thelia\Test\ActionIntegrationTestCase;
 
@@ -100,6 +103,27 @@ final class CountryActionTest extends ActionIntegrationTestCase
         $this->dispatch($event, TheliaEvents::COUNTRY_TOGGLE_VISIBILITY);
 
         self::assertSame(0, (int) CountryQuery::create()->findPk($country->getId())->getVisible());
+    }
+
+    public function testToggleDefaultOnTheDefaultCountryKeepsItDefault(): void
+    {
+        $default = Country::getDefaultCountry();
+
+        $this->dispatch(new CountryToggleDefaultEvent($default->getId()), TheliaEvents::COUNTRY_TOGGLE_DEFAULT);
+
+        self::assertSame(1, CountryQuery::create()->filterByByDefault(1)->count());
+        self::assertSame($default->getId(), Country::getDefaultCountry()->getId());
+    }
+
+    public function testToggleDefaultMovesTheFlagToAnotherCountry(): void
+    {
+        $previous = Country::getDefaultCountry();
+        $other = CountryQuery::create()->filterById($previous->getId(), Criteria::NOT_EQUAL)->findOne();
+
+        $this->dispatch(new CountryToggleDefaultEvent($other->getId()), TheliaEvents::COUNTRY_TOGGLE_DEFAULT);
+
+        self::assertSame(1, CountryQuery::create()->filterByByDefault(1)->count());
+        self::assertSame($other->getId(), Country::getDefaultCountry()->getId());
     }
 
     public function testDeleteRemovesCountry(): void
