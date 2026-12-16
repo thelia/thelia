@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -46,13 +46,9 @@ use Thelia\Model\Map\SupplierContactTableMap;
     normalizationContext: ['groups' => [self::GROUP_ADMIN_READ]],
     denormalizationContext: ['groups' => [self::GROUP_ADMIN_WRITE]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id',
-        'supplier.id' => ['strategy' => 'exact', 'fieldPath' => 'supplier_contact.supplier_id'],
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'supplier.id', filter: SearchFilter::class, property: 'supplier.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'supplier_contact.supplier_id'])]
 class SupplierContact implements PropelResourceInterface
 {
     use PropelResourceTrait;

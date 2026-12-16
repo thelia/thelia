@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -50,21 +50,12 @@ use Thelia\Model\Map\CatalogRestrictionTableMap;
     normalizationContext: ['groups' => [self::GROUP_ADMIN_READ]],
     denormalizationContext: ['groups' => [self::GROUP_ADMIN_WRITE]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id',
-        'mode' => 'exact',
-        'customerGroup.id' => [
-            'strategy' => 'exact',
-            'fieldPath' => 'catalog_restriction.customer_group_id',
-        ],
-        'customer.id' => [
-            'strategy' => 'exact',
-            'fieldPath' => 'catalog_restriction.customer_id',
-        ],
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'mode', filter: SearchFilter::class, property: 'mode', filterContext: 'exact')]
+#[QueryParameter(key: 'mode[]', filter: SearchFilter::class, property: 'mode', filterContext: 'exact')]
+#[QueryParameter(key: 'customerGroup.id', filter: SearchFilter::class, property: 'customerGroup.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'catalog_restriction.customer_group_id'])]
+#[QueryParameter(key: 'customer.id', filter: SearchFilter::class, property: 'customer.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'catalog_restriction.customer_id'])]
 class CatalogRestriction implements PropelResourceInterface
 {
     use PropelResourceTrait;

@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -55,27 +55,12 @@ use Thelia\Model\PriceListItemQuery;
     normalizationContext: ['groups' => [self::GROUP_ADMIN_READ]],
     denormalizationContext: ['groups' => [self::GROUP_ADMIN_WRITE]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id',
-        'priceList.id' => [
-            'strategy' => 'exact',
-            'fieldPath' => 'price_list_item.price_list_id',
-        ],
-        'productSaleElements.id' => [
-            'strategy' => 'exact',
-            'fieldPath' => 'price_list_item.product_sale_elements_id',
-        ],
-    ],
-)]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'minQuantity',
-        'price',
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'priceList.id', filter: SearchFilter::class, property: 'priceList.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'price_list_item.price_list_id'])]
+#[QueryParameter(key: 'productSaleElements.id', filter: SearchFilter::class, property: 'productSaleElements.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'price_list_item.product_sale_elements_id'])]
+#[QueryParameter(key: 'order[minQuantity]', filter: OrderFilter::class, property: 'minQuantity')]
+#[QueryParameter(key: 'order[price]', filter: OrderFilter::class, property: 'price')]
 class PriceListItem implements PropelResourceInterface
 {
     use PropelResourceTrait;

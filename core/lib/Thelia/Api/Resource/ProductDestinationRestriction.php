@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -44,7 +44,10 @@ use Thelia\Model\Map\ProductDestinationRestrictionTableMap;
     normalizationContext: ['groups' => [self::GROUP_ADMIN_READ]],
     denormalizationContext: ['groups' => [self::GROUP_ADMIN_WRITE]],
 )]
-#[ApiFilter(filterClass: SearchFilter::class, properties: ['product.id', 'destinationRestriction.id'])]
+#[QueryParameter(key: 'product.id', filter: SearchFilter::class, property: 'product.id')]
+#[QueryParameter(key: 'product.id[]', filter: SearchFilter::class, property: 'product.id')]
+#[QueryParameter(key: 'destinationRestriction.id', filter: SearchFilter::class, property: 'destinationRestriction.id')]
+#[QueryParameter(key: 'destinationRestriction.id[]', filter: SearchFilter::class, property: 'destinationRestriction.id')]
 class ProductDestinationRestriction implements PropelResourceInterface
 {
     use PropelResourceTrait;

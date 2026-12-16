@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
@@ -50,29 +50,22 @@ use Thelia\Model\Map\WebhookDeliveryTableMap;
     paginationItemsPerPage: 25,
     paginationMaximumItemsPerPage: 50,
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id' => 'exact',
-        'subscriptionId' => 'exact',
-        'event' => 'exact',
-        'status' => 'exact',
-        'deliveryUuid' => 'exact',
-    ],
-)]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'id',
-        'createdAt',
-    ],
-)]
-#[ApiFilter(
-    filterClass: DateFilter::class,
-    properties: [
-        'createdAt' => DateFilter::EXCLUDE_NULL,
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id', filterContext: 'exact')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id', filterContext: 'exact')]
+#[QueryParameter(key: 'subscriptionId', filter: SearchFilter::class, property: 'subscriptionId', filterContext: 'exact')]
+#[QueryParameter(key: 'subscriptionId[]', filter: SearchFilter::class, property: 'subscriptionId', filterContext: 'exact')]
+#[QueryParameter(key: 'event', filter: SearchFilter::class, property: 'event', filterContext: 'exact')]
+#[QueryParameter(key: 'event[]', filter: SearchFilter::class, property: 'event', filterContext: 'exact')]
+#[QueryParameter(key: 'status', filter: SearchFilter::class, property: 'status', filterContext: 'exact')]
+#[QueryParameter(key: 'status[]', filter: SearchFilter::class, property: 'status', filterContext: 'exact')]
+#[QueryParameter(key: 'deliveryUuid', filter: SearchFilter::class, property: 'deliveryUuid', filterContext: 'exact')]
+#[QueryParameter(key: 'deliveryUuid[]', filter: SearchFilter::class, property: 'deliveryUuid', filterContext: 'exact')]
+#[QueryParameter(key: 'order[id]', filter: OrderFilter::class, property: 'id')]
+#[QueryParameter(key: 'order[createdAt]', filter: OrderFilter::class, property: 'createdAt')]
+#[QueryParameter(key: 'createdAt[before]', filter: DateFilter::class, property: 'createdAt', filterContext: 'exclude_null')]
+#[QueryParameter(key: 'createdAt[strictly_before]', filter: DateFilter::class, property: 'createdAt', filterContext: 'exclude_null')]
+#[QueryParameter(key: 'createdAt[after]', filter: DateFilter::class, property: 'createdAt', filterContext: 'exclude_null')]
+#[QueryParameter(key: 'createdAt[strictly_after]', filter: DateFilter::class, property: 'createdAt', filterContext: 'exclude_null')]
 class WebhookDelivery implements PropelResourceInterface
 {
     use PropelResourceTrait;

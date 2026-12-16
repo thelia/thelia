@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -44,7 +44,10 @@ use Thelia\Model\Map\DestinationRestrictionCountryTableMap;
     normalizationContext: ['groups' => [self::GROUP_ADMIN_READ]],
     denormalizationContext: ['groups' => [self::GROUP_ADMIN_WRITE]],
 )]
-#[ApiFilter(filterClass: SearchFilter::class, properties: ['destinationRestriction.id', 'country.id'])]
+#[QueryParameter(key: 'destinationRestriction.id', filter: SearchFilter::class, property: 'destinationRestriction.id')]
+#[QueryParameter(key: 'destinationRestriction.id[]', filter: SearchFilter::class, property: 'destinationRestriction.id')]
+#[QueryParameter(key: 'country.id', filter: SearchFilter::class, property: 'country.id')]
+#[QueryParameter(key: 'country.id[]', filter: SearchFilter::class, property: 'country.id')]
 class DestinationRestrictionCountry implements PropelResourceInterface
 {
     use PropelResourceTrait;

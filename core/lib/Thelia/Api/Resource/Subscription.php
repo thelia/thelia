@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Get;
@@ -111,23 +111,17 @@ use Thelia\Model\SubscriptionOrderQuery;
     ],
     normalizationContext: ['groups' => [self::GROUP_FRONT_READ]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id',
-        'ref',
-        'status',
-        'customer.id',
-    ],
-)]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'id',
-        'nextBillingAt',
-        'createdAt',
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'ref', filter: SearchFilter::class, property: 'ref')]
+#[QueryParameter(key: 'ref[]', filter: SearchFilter::class, property: 'ref')]
+#[QueryParameter(key: 'status', filter: SearchFilter::class, property: 'status')]
+#[QueryParameter(key: 'status[]', filter: SearchFilter::class, property: 'status')]
+#[QueryParameter(key: 'customer.id', filter: SearchFilter::class, property: 'customer.id')]
+#[QueryParameter(key: 'customer.id[]', filter: SearchFilter::class, property: 'customer.id')]
+#[QueryParameter(key: 'order[id]', filter: OrderFilter::class, property: 'id')]
+#[QueryParameter(key: 'order[nextBillingAt]', filter: OrderFilter::class, property: 'nextBillingAt')]
+#[QueryParameter(key: 'order[createdAt]', filter: OrderFilter::class, property: 'createdAt')]
 class Subscription implements PropelResourceInterface
 {
     use PropelResourceTrait;

@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -59,14 +59,12 @@ use Thelia\Model\Map\TagElementTableMap;
     normalizationContext: ['groups' => [self::GROUP_ADMIN_READ]],
     denormalizationContext: ['groups' => [self::GROUP_ADMIN_WRITE]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id',
-        'elementKey',
-        'elementId',
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'elementKey', filter: SearchFilter::class, property: 'elementKey')]
+#[QueryParameter(key: 'elementKey[]', filter: SearchFilter::class, property: 'elementKey')]
+#[QueryParameter(key: 'elementId', filter: SearchFilter::class, property: 'elementId')]
+#[QueryParameter(key: 'elementId[]', filter: SearchFilter::class, property: 'elementId')]
 class TagElement implements PropelResourceInterface
 {
     use PropelResourceTrait;

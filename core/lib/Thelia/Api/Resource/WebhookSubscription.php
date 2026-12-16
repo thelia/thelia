@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -84,22 +84,14 @@ use Thelia\Model\WebhookSubscription as WebhookSubscriptionModel;
     paginationItemsPerPage: 25,
     paginationMaximumItemsPerPage: 50,
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id' => 'exact',
-        'title' => 'partial',
-        'status' => 'exact',
-    ],
-)]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'id',
-        'title',
-        'status',
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id', filterContext: 'exact')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id', filterContext: 'exact')]
+#[QueryParameter(key: 'title', filter: SearchFilter::class, property: 'title', filterContext: 'partial')]
+#[QueryParameter(key: 'status', filter: SearchFilter::class, property: 'status', filterContext: 'exact')]
+#[QueryParameter(key: 'status[]', filter: SearchFilter::class, property: 'status', filterContext: 'exact')]
+#[QueryParameter(key: 'order[id]', filter: OrderFilter::class, property: 'id')]
+#[QueryParameter(key: 'order[title]', filter: OrderFilter::class, property: 'title')]
+#[QueryParameter(key: 'order[status]', filter: OrderFilter::class, property: 'status')]
 class WebhookSubscription implements PropelResourceInterface
 {
     use PropelResourceTrait;

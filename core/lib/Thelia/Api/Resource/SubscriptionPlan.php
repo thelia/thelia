@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
@@ -91,26 +91,13 @@ use Thelia\Model\SubscriptionPlanPriceQuery;
     ],
     normalizationContext: ['groups' => [self::GROUP_FRONT_READ]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id',
-        'product.id',
-    ],
-)]
-#[ApiFilter(
-    filterClass: BooleanFilter::class,
-    properties: [
-        'visible',
-        'pausable',
-    ],
-)]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'position',
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'product.id', filter: SearchFilter::class, property: 'product.id')]
+#[QueryParameter(key: 'product.id[]', filter: SearchFilter::class, property: 'product.id')]
+#[QueryParameter(key: 'visible', filter: BooleanFilter::class, property: 'visible')]
+#[QueryParameter(key: 'pausable', filter: BooleanFilter::class, property: 'pausable')]
+#[QueryParameter(key: 'order[position]', filter: OrderFilter::class, property: 'position')]
 class SubscriptionPlan extends AbstractTranslatableResource
 {
     public const GROUP_ADMIN_READ = 'admin:subscription_plan:read';
