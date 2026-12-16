@@ -17,7 +17,7 @@ namespace Thelia\Api\Resource;
 use ApiPlatform\Metadata\ApiResource;
 use Symfony\Component\Serializer\Annotation\Groups;
 
-#[ApiResource]
+#[ApiResource(operations: [])]
 class FilterValue
 {
     private ?int $mainId = null;

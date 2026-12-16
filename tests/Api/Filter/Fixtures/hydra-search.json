@@ -4464,9 +4464,6 @@
             ]
         }
     },
-    "/api/filter_values": {
-        "status": 404
-    },
     "/api/front/account/addresses": {
         "status": 200,
         "search": {
@@ -7183,9 +7180,6 @@
                 }
             ]
         }
-    },
-    "/api/pickup_location_addresses": {
-        "status": 404
     },
     "/api/recently_viewed": {
         "status": 200,

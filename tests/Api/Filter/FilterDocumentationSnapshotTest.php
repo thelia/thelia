@@ -38,17 +38,6 @@ final class FilterDocumentationSnapshotTest extends ApiTestCase
 {
     private const UPDATE_VARIABLE = 'THELIA_UPDATE_FILTER_SNAPSHOT';
 
-    /**
-     * The collections the documentation lists and that no caller can read today, frozen with their 404
-     * until they are fixed (their hydra:search is then written in the reference, which will differ):
-     * FilterValue and PickupLocationAddress are bare `#[ApiResource]` classes, serialised inside other
-     * resources, with no provider: their generated collection routes answer 404 "Not Found".
-     */
-    private const KNOWN_REFUSALS = [
-        '/api/filter_values',
-        '/api/pickup_location_addresses',
-    ];
-
     private const OPENAPI_REFERENCE = __DIR__.'/Fixtures/openapi-collection-parameters.json';
 
     private const HYDRA_REFERENCE = __DIR__.'/Fixtures/hydra-search.json';
@@ -91,9 +80,9 @@ final class FilterDocumentationSnapshotTest extends ApiTestCase
 
         self::assertGreaterThan(50, \count($actual), 'The documentation should list the collections of the API.');
         self::assertSame(
-            self::KNOWN_REFUSALS,
+            [],
             array_keys(array_filter($actual, static fn (array $search): bool => 200 !== $search['status'])),
-            'Only the known collections may be refused to the caller they are meant for.',
+            'Every collection the documentation lists answers the caller it is meant for.',
         );
 
         $this->compareWithReference(self::HYDRA_REFERENCE, $actual);
@@ -169,7 +158,7 @@ final class FilterDocumentationSnapshotTest extends ApiTestCase
      * collection is meant for: an administrator on `/api/admin/*`, a customer on `/api/front/account/*`
      * (a company administrator on the company ones, which refuse any other customer with 403), nobody
      * on the rest. A collection that does not answer 200 to that is recorded by its status, so the
-     * answer a caller gets stays frozen too (see KNOWN_REFUSALS).
+     * answer a caller gets stays frozen too.
      *
      * The anonymous reads come first, before any sign-in: a client that has signed in keeps a session
      * the open payment collections then refuse with 400 ("Session has not been set"), which no
