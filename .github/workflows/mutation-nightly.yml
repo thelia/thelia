@@ -46,7 +46,14 @@ jobs:
         env:
           DOMAIN_INPUT: ${{ github.event.inputs.domain }}
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
+          # GitHub starts a scheduled run hours after its cron (02:17 UTC): runs began at
+          # 16:00 to 21:42 UTC on 2026-12-11..15 and 13:29 on 2026-12-16. Its 40 jobs then
+          # hold the 20 concurrent jobs of the organisation for about three hours in the
+          # working day, and every pull request waits behind them: such a run mutates nothing.
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$(date -u +%H)" -ge 5 ]; then
+            echo "::notice::Scheduled run started at $(date -u +%H:%M) UTC, after the 05:00 UTC limit: nothing is mutated, to keep the shared job quota free in the working day."
+            domains='[]'
+          elif [ "${{ github.event_name }}" = "pull_request" ]; then
             domains='["Promotion"]'
           elif [ -n "$DOMAIN_INPUT" ]; then
             domains=$(jq -cn --arg domain "$DOMAIN_INPUT" '[$domain]')
@@ -59,6 +66,8 @@ jobs:
   mutate:
     name: Mutation testing of Domain/${{ matrix.domain }}
     needs: domains
+    # Skipped, not failed, when the list is empty: the alert job below ignores a skipped job.
+    if: needs.domains.outputs.domains != '[]'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
