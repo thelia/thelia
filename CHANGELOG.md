@@ -241,6 +241,7 @@ Not released yet.
 - An order whose delivery a coupon offers ("removes the postage", as the `FREESHIP` code of the demo data) is placed again: the cart such a coupon leaves without postage gave the order an empty postage, which the database refused, and the payment step failed with an error. The order now owes a postage of 0 (`CheckoutPaymentService`).
 - With a domain for each language, a request that lands on the domain of another language than the one of the session takes that language in the session and in the request alike (#562). The session alone changed, so what reads the language of the request (the `format_quantity` filter, Symfony) and what reads the one of the session (the translator) wrote that page in two languages.
 - The page that sets a new administrator password only accepts a token of the form the core mails (32 lowercase hexadecimal characters), in the core `SessionController` and in the default-twig back office. `setup/update/sql/3.4.3.sql` sets an empty `admin`.`password_renew_token` to NULL, as on a fresh install.
+- A customer who signs in with an empty cart, fills it, signs out and signs in again finds the cart they filled (#4485). The cart written at the sign-in (`Thelia\Action\Customer::login()`) now gets the token of its cookie, as a cart does on its first line; saved without one, no cookie found it again and the next sign-in started an empty cart.
 
 ## Upgrade notes
 
