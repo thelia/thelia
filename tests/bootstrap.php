@@ -35,6 +35,14 @@ if (method_exists(Dotenv::class, 'bootEnv')) {
     (new Dotenv())->bootEnv(dirname(__DIR__).'/.env');
 }
 
+// phpunit.xml sets APP_ENV in $_SERVER only, and the PHP processes the concurrency tests start
+// inherit the process environment alone: without this, a suite started without APP_ENV exported
+// (vendor/bin/infection called directly) gave them the dev environment, so no .env.test.local and
+// a shop they took for not installed.
+if (false === getenv('APP_ENV') && isset($_SERVER['APP_ENV'])) {
+    putenv('APP_ENV='.$_SERVER['APP_ENV']);
+}
+
 // In test mode, Symfony Dotenv skips .env.local by design (test isolation).
 // However, the database connection is typically the same in dev and test.
 // Bridge DATABASE_* vars from .env.local when they are not already defined
