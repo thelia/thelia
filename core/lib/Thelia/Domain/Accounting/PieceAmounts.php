@@ -87,8 +87,9 @@ final class PieceAmounts
     }
 
     /**
-     * Each line converted at the rate of the order, the cent the conversion leaves on the
-     * largest credit so that the piece still balances.
+     * Each line converted at the rate of the order and rounded half up to the cent the way
+     * {@see cents()} rounds, so that the piece is the same on every PHP version; the cent the
+     * conversion leaves goes on the largest credit so that the piece still balances.
      *
      * @param list<AccountingEntry> $entries
      *
@@ -104,8 +105,8 @@ final class PieceAmounts
                 $entry->role,
                 $entry->account,
                 $entry->rateKey,
-                (int) round($entry->debitCents / $rate),
-                (int) round($entry->creditCents / $rate),
+                self::cents($entry->debitCents / 100 / $rate),
+                self::cents($entry->creditCents / 100 / $rate),
                 $entry->debitCents + $entry->creditCents,
             );
         }

@@ -16,6 +16,7 @@ namespace Thelia\Tests\Unit\Domain\Accounting;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Thelia\Domain\Accounting\AccountingEntry;
 use Thelia\Domain\Accounting\PieceAmounts;
 
 final class PieceAmountsTest extends TestCase
@@ -39,5 +40,17 @@ final class PieceAmountsTest extends TestCase
     public function testAnAmountIsCountedInCentsRoundedHalfUp(float $amount, int $expected): void
     {
         self::assertSame($expected, PieceAmounts::cents($amount));
+    }
+
+    public function testALineIsConvertedToTheShopCurrencyHalfUpOnEveryPhpVersion(): void
+    {
+        // 7 / 0.56 is 12.49999… as a float: PHP 8.4 dropped the pre-rounding of round() and gives 12.
+        $converted = PieceAmounts::inShopCurrency([
+            new AccountingEntry(AccountingEntry::ROLE_CUSTOMER, '411', null, 7, 0),
+            new AccountingEntry(AccountingEntry::ROLE_PRODUCT, '707', '20', 0, 7),
+        ], 0.56);
+
+        self::assertSame([13, 0], [$converted[0]->debitCents, $converted[0]->creditCents]);
+        self::assertSame([0, 13], [$converted[1]->debitCents, $converted[1]->creditCents]);
     }
 }
