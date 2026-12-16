@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\DataTransfer\Import\Type;
 
+use Symfony\Component\Translation\TranslatableMessage;
 use Thelia\Domain\DataTransfer\Import\AbstractImport;
 use Thelia\Domain\Shipping\DestinationRestriction\DestinationRestrictionChecker;
 use Thelia\Domain\Shipping\DestinationRestriction\DestinationRestrictionException;
@@ -34,7 +35,7 @@ class ProductDestinationRestrictionImport extends AbstractImport
 
     private ?DestinationRestrictionFacade $facade = null;
 
-    public function importData(array $data): ?string
+    public function importData(array $data): string|TranslatableMessage|null
     {
         // The import handler builds its handlers with new: the facade is built here.
         $this->facade ??= new DestinationRestrictionFacade(new DestinationRestrictionChecker(new CartShippingRules()));
@@ -42,7 +43,8 @@ class ProductDestinationRestrictionImport extends AbstractImport
         try {
             $this->facade->attachProductByReference(trim((string) $data['ref']), trim((string) $data['restriction_code']));
         } catch (DestinationRestrictionException $refusal) {
-            return $refusal->getMessage();
+            // The facade words its refusals as messages to translate.
+            return new TranslatableMessage($refusal->getMessage());
         }
 
         ++$this->importedRows;

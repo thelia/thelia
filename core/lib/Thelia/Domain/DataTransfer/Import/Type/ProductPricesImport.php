@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\DataTransfer\Import\Type;
 
-use Thelia\Core\Translation\Translator;
+use Symfony\Component\Translation\TranslatableMessage;
 use Thelia\Domain\DataTransfer\Import\AbstractImport;
 use Thelia\Model\Currency;
 use Thelia\Model\CurrencyQuery;
@@ -40,12 +40,12 @@ class ProductPricesImport extends AbstractImport
         'promo',
     ];
 
-    public function importData(array $data): ?string
+    public function importData(array $data): string|TranslatableMessage|null
     {
         $pse = ProductSaleElementsQuery::create()->findPk($data['id']);
 
         if (null === $pse) {
-            return Translator::getInstance()->trans(
+            return new TranslatableMessage(
                 "The product sale element id %id doesn't exist",
                 [
                     '%id' => $data['id'],
@@ -66,7 +66,7 @@ class ProductPricesImport extends AbstractImport
                 continue;
             }
 
-            return Translator::getInstance()->trans(
+            return new TranslatableMessage(
                 'The value "%value" of the column %column is not a number (product sale element id %id)',
                 ['%value' => self::cellText($data[$column] ?? null), '%column' => $column, '%id' => self::cellText($data['id'] ?? null)],
             );
@@ -78,7 +78,7 @@ class ProductPricesImport extends AbstractImport
         $currency = '' === $code ? Currency::getDefaultCurrency() : CurrencyQuery::create()->findOneByCode($code);
 
         if (null === $currency) {
-            return Translator::getInstance()->trans(
+            return new TranslatableMessage(
                 'The currency "%code" does not exist (product sale element id %id)',
                 ['%code' => $code, '%id' => self::cellText($data['id'] ?? null)],
             );
@@ -88,7 +88,7 @@ class ProductPricesImport extends AbstractImport
         $promo = self::promoFlag($data['promo'] ?? null);
 
         if (false === $promo) {
-            return Translator::getInstance()->trans(
+            return new TranslatableMessage(
                 'The value "%value" of the column %column must be 0 or 1 (product sale element id %id)',
                 ['%value' => self::cellText($data['promo']), '%column' => 'promo', '%id' => self::cellText($data['id'] ?? null)],
             );

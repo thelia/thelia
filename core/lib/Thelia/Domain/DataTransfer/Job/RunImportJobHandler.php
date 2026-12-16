@@ -160,7 +160,7 @@ final readonly class RunImportJobHandler
     {
         $job->setStatus(JobStatus::DONE->value)
             ->setImportedRows((int) $event->getImport()->getImportedRows())
-            ->setRowErrorList(array_values($event->getErrors()))
+            ->setRowErrorList(array_values($event->getErrorMessages()))
             ->setFinishedAt(new \DateTime())
             ->save();
     }

@@ -1405,4 +1405,7 @@ return [
     'Not sent: the subscription is in error.' => 'Non envoyé : l\'abonnement est en erreur.',
     'Not sent: the subscription is not active.' => 'Non envoyé : l\'abonnement n\'est pas actif.',
     'The delivery could not be queued.' => 'La livraison n\'a pas pu être mise en file d\'attente.',
+    'The currency "%code" does not exist (product sale element id %id)' => 'La devise « %code » n\'existe pas (id de déclinaison de produit %id)',
+    'The value "%value" of the column %column must be 0 or 1 (product sale element id %id)' => 'La valeur « %value » de la colonne %column doit être 0 ou 1 (id de déclinaison de produit %id)',
+    'Line %line has %count cell(s) where the header has %expected: the line was refused' => 'La ligne %line a %count cellule(s) là où l\'en-tête en a %expected : la ligne a été refusée',
 ];
