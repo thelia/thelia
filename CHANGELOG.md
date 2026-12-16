@@ -285,6 +285,7 @@ Not released yet.
 - The product prices excluding taxes export writes each combination once per currency, with the product title in the language of the export, instead of once per translation of the product, as the export including taxes already did (#4471).
 - The administration logs (`AdminLogQuery::getEntries()`) are listed newest first, then by descending id, instead of in the order the database returns them, oldest first on most installs (#4479).
 - The seeded `en_US` and `es_ES` languages use a 24-hour time (`H:i:s`, `m-d-Y H:i:s`) and `it_IT` a four-digit year (`d/m/Y H:i:s`). The 12-hour format without AM/PM could not read back an afternoon time (a coupon given `12-31-2026 18:00:00` lost its date, and 15:26 was shown as 03:26). `setup/update/sql/3.5.0.sql` fixes an install that still holds the old seeded values and leaves a format a merchant chose (#4469).
+- The checkout steps the core adds itself (`company.spending_limit`, `credit.on_account`) are listed in the back office by a title in de_DE, en_US, es_ES, fr_FR and it_IT, not by their code. A step provider can name its step by implementing the new, optional `CheckoutStepTitleProviderInterface`; the synchronisation writes its titles for a new step, and for a step whose row has no wording in one of those languages (a title already written is kept). A provider that does not implement it is created and listed by its code, as before (#4475).
 
 ## Upgrade notes
 

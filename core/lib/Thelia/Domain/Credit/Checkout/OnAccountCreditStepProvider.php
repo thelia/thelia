@@ -16,6 +16,7 @@ namespace Thelia\Domain\Credit\Checkout;
 
 use Propel\Runtime\Exception\PropelException;
 use Thelia\Domain\Checkout\Service\Step\CheckoutStepProviderInterface;
+use Thelia\Domain\Checkout\Service\Step\CheckoutStepTitleProviderInterface;
 use Thelia\Domain\Checkout\Service\Step\CheckoutStepViolationCollectorInterface;
 use Thelia\Domain\Credit\Checkout\Exception\CreditAccountBlockedException;
 use Thelia\Domain\Credit\Checkout\Exception\CreditLimitExceededException;
@@ -38,7 +39,7 @@ use Thelia\Model\Cart;
  * this step is what gives the refusal its own code, for the theme and the API to branch on.
  * The refusals say nothing of the limit.
  */
-final readonly class OnAccountCreditStepProvider implements CheckoutStepProviderInterface, CheckoutStepViolationCollectorInterface
+final readonly class OnAccountCreditStepProvider implements CheckoutStepProviderInterface, CheckoutStepTitleProviderInterface, CheckoutStepViolationCollectorInterface
 {
     public const string CODE = 'credit.on_account';
 
@@ -51,6 +52,17 @@ final readonly class OnAccountCreditStepProvider implements CheckoutStepProvider
     public function code(): string
     {
         return self::CODE;
+    }
+
+    public function titles(): array
+    {
+        return [
+            'de_DE' => 'Zahlung auf Kundenkonto',
+            'en_US' => 'Payment on account',
+            'es_ES' => 'Pago con cargo a cuenta',
+            'fr_FR' => 'Paiement sur compte',
+            'it_IT' => 'Pagamento su conto',
+        ];
     }
 
     /**
