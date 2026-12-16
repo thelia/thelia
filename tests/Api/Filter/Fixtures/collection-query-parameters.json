@@ -1,0 +1,1371 @@
+{
+    "/api/admin/addresses": {
+        "all_parameters": 400,
+        "parameters": {
+            "createdAt[after]": 400,
+            "createdAt[before]": 400,
+            "createdAt[strictly_after]": 400,
+            "createdAt[strictly_before]": 400,
+            "customer.id": 200,
+            "customer.id[]": 200,
+            "id": 200,
+            "id[]": 200,
+            "isDefault": 200,
+            "label": 200,
+            "label[]": 200,
+            "not_in[id]": 400,
+            "updatedAt[after]": 400,
+            "updatedAt[before]": 400,
+            "updatedAt[strictly_after]": 400,
+            "updatedAt[strictly_before]": 400
+        },
+        "status": 200
+    },
+    "/api/admin/ai/connections": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/ai/models": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/ai/tiers": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/ai/usage-settings": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/attribute-templates": {
+        "status": 200
+    },
+    "/api/admin/attribute_avs": {
+        "all_parameters": 400,
+        "parameters": {
+            "attribute.id": 200,
+            "attribute.id[]": 200,
+            "id": 200,
+            "id[]": 200,
+            "locale": 200,
+            "not_in[id]": 400,
+            "order[position]": 200,
+            "title": 200,
+            "title[]": 200
+        },
+        "status": 200
+    },
+    "/api/admin/attributes": {
+        "all_parameters": 400,
+        "parameters": {
+            "id": 200,
+            "id[]": 200,
+            "locale": 200,
+            "not_in[id]": 400,
+            "order[position]": 200,
+            "title": 200,
+            "title[]": 200
+        },
+        "status": 200
+    },
+    "/api/admin/block_groups": {
+        "all_parameters": 400,
+        "parameters": {
+            "id": 200,
+            "id[]": 200,
+            "locale": 200,
+            "order[id]": 200,
+            "slug": 200,
+            "slug[]": 200,
+            "title": 200,
+            "title[]": 200,
+            "visible": 200
+        },
+        "status": 200
+    },
+    "/api/admin/brand_documents": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/brand_images": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/brands": {
+        "all_parameters": 400,
+        "parameters": {
+            "id": 200,
+            "id[]": 200,
+            "locale": 200,
+            "order[position]": 200,
+            "products.id": 200,
+            "products.id[]": 200,
+            "title": 200,
+            "title[]": 200,
+            "visible": 200
+        },
+        "status": 200
+    },
+    "/api/admin/cart_addresses": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/cart_items": {
+        "status": 200
+    },
+    "/api/admin/carts": {
+        "status": 200
+    },
+    "/api/admin/catalog_price_rules": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/catalog_restrictions": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/categories": {
+        "all_parameters": 400,
+        "parameters": {
+            "id": 200,
+            "id[]": 200,
+            "not_in[id]": 400,
+            "not_in[parent]": 400,
+            "order[position]": 200,
+            "parent": 200,
+            "parent[]": 200,
+            "visible": 200
+        },
+        "status": 200
+    },
+    "/api/admin/category_documents": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/category_images": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/companies": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/company_customers": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/company_roles": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/configs": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/content_documents": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/content_images": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/contents": {
+        "all_parameters": 400,
+        "parameters": {
+            "contentFolders.defaultFolder": 200,
+            "contentFolders.folder.id": 200,
+            "contentFolders.folder.id[]": 200,
+            "id": 200,
+            "id[]": 200,
+            "not_in[id]": 400,
+            "order[position]": 200,
+            "visible": 200
+        },
+        "status": 200
+    },
+    "/api/admin/countries": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/currencies": {
+        "all_parameters": 400,
+        "parameters": {
+            "byDefault": 200,
+            "code": 200,
+            "code[]": 200,
+            "id": 200,
+            "id[]": 200,
+            "not_in[id]": 400,
+            "order[position]": 200,
+            "visible": 200
+        },
+        "status": 200
+    },
+    "/api/admin/customer_group_product_prices": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/customer_groups": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/customer_payment_methods": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/customer_titles": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/customers": {
+        "all_parameters": 400,
+        "parameters": {
+            "createdAt[after]": 400,
+            "createdAt[before]": 400,
+            "createdAt[strictly_after]": 400,
+            "createdAt[strictly_before]": 400,
+            "customerGroup.id": 200,
+            "customerGroup.id[]": 200,
+            "firstname": 200,
+            "firstname[]": 200,
+            "id": 200,
+            "id[]": 200,
+            "lastname": 200,
+            "lastname[]": 200,
+            "order[createdAt]": 200,
+            "order[firstname]": 200,
+            "order[lastname]": 200,
+            "ref": 200,
+            "ref[]": 200,
+            "reseller": 200,
+            "updatedAt[after]": 400,
+            "updatedAt[before]": 400,
+            "updatedAt[strictly_after]": 400,
+            "updatedAt[strictly_before]": 400
+        },
+        "status": 200
+    },
+    "/api/admin/destination_restriction_countries": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/destination_restrictions": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/feature-templates": {
+        "status": 200
+    },
+    "/api/admin/feature_avs": {
+        "all_parameters": 400,
+        "parameters": {
+            "feature.id": 200,
+            "id": 200,
+            "id[]": 200,
+            "not_in[id]": 400,
+            "order[position]": 200
+        },
+        "status": 200
+    },
+    "/api/admin/features": {
+        "all_parameters": 400,
+        "parameters": {
+            "id": 200,
+            "id[]": 200,
+            "locale": 200,
+            "not_in[id]": 400,
+            "order[position]": 200,
+            "title": 200,
+            "title[]": 200,
+            "visible": 200
+        },
+        "status": 200
+    },
+    "/api/admin/folder_documents": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/folder_images": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/folders": {
+        "all_parameters": 400,
+        "parameters": {
+            "contentFolders.content.id": 200,
+            "contentFolders.content.id[]": 200,
+            "id": 200,
+            "id[]": 200,
+            "not_in[id]": 400,
+            "not_in[parent]": 400,
+            "order[position]": 200,
+            "parent": 200,
+            "parent[]": 200,
+            "visible": 200
+        },
+        "status": 200
+    },
+    "/api/admin/item_block_groups": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/languages": {
+        "all_parameters": 400,
+        "parameters": {
+            "active": 200,
+            "byDefault": 200,
+            "code": 200,
+            "code[]": 200,
+            "id": 200,
+            "id[]": 200,
+            "not_in[id]": 400,
+            "order[position]": 200,
+            "visible": 200
+        },
+        "status": 200
+    },
+    "/api/admin/library_image_tags": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/library_images": {
+        "all_parameters": 400,
+        "parameters": {
+            "id": 200,
+            "id[]": 200,
+            "locale": 200,
+            "order[id]": 200,
+            "title": 200
+        },
+        "status": 200
+    },
+    "/api/admin/library_item_images": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/library_tags": {
+        "all_parameters": 400,
+        "parameters": {
+            "colorCode": 200,
+            "colorCode[]": 200,
+            "id": 200,
+            "id[]": 200,
+            "locale": 200,
+            "order[id]": 200,
+            "title": 200
+        },
+        "status": 200
+    },
+    "/api/admin/module_configs": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/module_images": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/modules": {
+        "all_parameters": 400,
+        "parameters": {
+            "activate": 200,
+            "category": 200,
+            "category[]": 200,
+            "code": 200,
+            "code[]": 200,
+            "hidden": 200,
+            "id": 200,
+            "id[]": 200,
+            "mandatory": 200,
+            "not_in[id]": 400,
+            "order[position]": 200,
+            "type": 200,
+            "type[]": 200
+        },
+        "status": 200
+    },
+    "/api/admin/news_letters": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/order_addresses": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/order_coupons": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/order_payment_parts": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/order_product_taxes": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/order_products": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/order_return_lines": {
+        "status": 200
+    },
+    "/api/admin/order_return_reasons": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/order_return_statutes": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/order_returns": {
+        "all_parameters": 400,
+        "parameters": {
+            "createdAt[after]": 400,
+            "createdAt[before]": 400,
+            "createdAt[strictly_after]": 400,
+            "createdAt[strictly_before]": 400,
+            "customer.id": 200,
+            "customer.id[]": 200,
+            "expectedResolution": 200,
+            "expectedResolution[]": 200,
+            "id": 200,
+            "id[]": 200,
+            "order.id": 200,
+            "order.id[]": 200,
+            "order.ref": 200,
+            "orderReturnStatus.code": 200,
+            "orderReturnStatus.code[]": 200,
+            "order[createdAt]": 200,
+            "order[updatedAt]": 200,
+            "ref": 200
+        },
+        "status": 200
+    },
+    "/api/admin/order_shipment_items": {
+        "status": 200
+    },
+    "/api/admin/order_shipments": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/order_statutes": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/orders": {
+        "all_parameters": 400,
+        "parameters": {
+            "createdAt[after]": 400,
+            "createdAt[before]": 400,
+            "createdAt[strictly_after]": 400,
+            "createdAt[strictly_before]": 400,
+            "customer.id": 200,
+            "customer.id[]": 200,
+            "discount[gt]": 200,
+            "discount[gte]": 200,
+            "discount[lt]": 200,
+            "discount[lte]": 200,
+            "id": 200,
+            "id[]": 200,
+            "invoiceOrderAddress.company": 200,
+            "invoiceOrderAddress.firstname": 200,
+            "invoiceOrderAddress.lastname": 200,
+            "not_in[orderStatus.code]": 400,
+            "orderStatus.code": 200,
+            "orderStatus.code[]": 200,
+            "order[createdAt]": 200,
+            "order[updatedAt]": 200,
+            "paymentModule.code": 200,
+            "ref": 200,
+            "totalAmount": 500,
+            "totalAmount[]": 500,
+            "updatedAt[after]": 400,
+            "updatedAt[before]": 400,
+            "updatedAt[strictly_after]": 400,
+            "updatedAt[strictly_before]": 400
+        },
+        "status": 200
+    },
+    "/api/admin/price_list_assignments": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/price_list_items": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/price_lists": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/product_association_types": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/product_associations": {
+        "all_parameters": 400,
+        "parameters": {
+            "associatedProduct.id": 200,
+            "associatedProduct.id[]": 200,
+            "id": 200,
+            "id[]": 200,
+            "order[position]": 200,
+            "product.id": 200,
+            "product.id[]": 400,
+            "type.code": 200,
+            "type.code[]": 200
+        },
+        "status": 200
+    },
+    "/api/admin/product_bundle_items": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/product_destination_restrictions": {
+        "all_parameters": 400,
+        "parameters": {
+            "destinationRestriction.id": 200,
+            "destinationRestriction.id[]": 200,
+            "product.id": 200,
+            "product.id[]": 400
+        },
+        "status": 200
+    },
+    "/api/admin/product_documents": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/product_excluded_delivery_modules": {
+        "all_parameters": 400,
+        "parameters": {
+            "module.id": 200,
+            "module.id[]": 200,
+            "product.id": 200,
+            "product.id[]": 400
+        },
+        "status": 200
+    },
+    "/api/admin/product_images": {
+        "all_parameters": 400,
+        "parameters": {
+            "id": 200,
+            "id[]": 200,
+            "not_in[id]": 400,
+            "order[position]": 200,
+            "product.id": 200,
+            "visible": 200
+        },
+        "status": 200
+    },
+    "/api/admin/product_sale_elements": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/product_sale_elements_product_image": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/product_sale_elements_product_video": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/product_sale_elements_suppliers": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/product_videos": {
+        "all_parameters": 400,
+        "parameters": {
+            "id": 200,
+            "id[]": 200,
+            "not_in[id]": 400,
+            "order[position]": 200,
+            "product.id": 200,
+            "provider": 200,
+            "provider[]": 200,
+            "visible": 200
+        },
+        "status": 200
+    },
+    "/api/admin/products": {
+        "all_parameters": 400,
+        "parameters": {
+            "brand.id": 200,
+            "brand.id[]": 200,
+            "createdAt[after]": 400,
+            "createdAt[before]": 400,
+            "createdAt[strictly_after]": 400,
+            "createdAt[strictly_before]": 400,
+            "depth": 200,
+            "featureProducts.feature.id": 200,
+            "featureProducts.feature.id[]": 200,
+            "featureProducts.featureAv.id": 200,
+            "featureProducts.featureAv.id[]": 200,
+            "id": 200,
+            "id[]": 200,
+            "locale": 200,
+            "not_in[id]": 400,
+            "not_in[productCategories.category.id]": 400,
+            "not_in[ref]": 400,
+            "not_in[taxRule.id]": 400,
+            "order[createdAt]": 200,
+            "order[position]": 200,
+            "order[productCategories.createdAt]": 200,
+            "order[productCategories.position]": 200,
+            "order[ref]": 200,
+            "order[title]": 200,
+            "order[updatedAt]": 200,
+            "productAssociatedContents.content.id": 200,
+            "productAssociatedContents.content.id[]": 200,
+            "productCategories.category.id": 200,
+            "productCategories.category.id[]": 200,
+            "productCategories.defaultCategory": 200,
+            "productSaleElements.eanCode": 200,
+            "productSaleElements.eanCode[]": 200,
+            "productSaleElements.isDefault": 200,
+            "productSaleElements.mpn": 200,
+            "productSaleElements.mpn[]": 200,
+            "productSaleElements.newness": 200,
+            "productSaleElements.productPrices.currency.id": 200,
+            "productSaleElements.productPrices.currency.id[]": 200,
+            "productSaleElements.productPrices.price[gt]": 200,
+            "productSaleElements.productPrices.price[gte]": 200,
+            "productSaleElements.productPrices.price[lt]": 200,
+            "productSaleElements.productPrices.price[lte]": 200,
+            "productSaleElements.productPrices.promoPrice[gt]": 200,
+            "productSaleElements.productPrices.promoPrice[gte]": 200,
+            "productSaleElements.productPrices.promoPrice[lt]": 200,
+            "productSaleElements.productPrices.promoPrice[lte]": 200,
+            "productSaleElements.promo": 200,
+            "productSaleElements.quantity[gt]": 200,
+            "productSaleElements.quantity[gte]": 200,
+            "productSaleElements.quantity[lt]": 200,
+            "productSaleElements.quantity[lte]": 200,
+            "productSaleElements.weight[gt]": 200,
+            "productSaleElements.weight[gte]": 200,
+            "productSaleElements.weight[lt]": 200,
+            "productSaleElements.weight[lte]": 200,
+            "ref": 200,
+            "ref[]": 200,
+            "taxRule.id": 200,
+            "taxRule.id[]": 200,
+            "title": 200,
+            "untaxed_price_order": 200,
+            "updatedAt[after]": 400,
+            "updatedAt[before]": 400,
+            "updatedAt[strictly_after]": 400,
+            "updatedAt[strictly_before]": 400,
+            "virtual": 200,
+            "visible": 200
+        },
+        "status": 200
+    },
+    "/api/admin/quotes": {
+        "all_parameters": 400,
+        "parameters": {
+            "companyId": 200,
+            "companyId[]": 200,
+            "createdAt[after]": 400,
+            "createdAt[before]": 400,
+            "createdAt[strictly_after]": 400,
+            "createdAt[strictly_before]": 400,
+            "customerId": 200,
+            "customerId[]": 200,
+            "id": 200,
+            "id[]": 200,
+            "order[createdAt]": 200,
+            "order[id]": 200,
+            "order[sentAt]": 200,
+            "order[validUntil]": 200,
+            "ref": 200,
+            "state": 200,
+            "state[]": 200,
+            "validUntil[after]": 400,
+            "validUntil[before]": 400,
+            "validUntil[strictly_after]": 400,
+            "validUntil[strictly_before]": 400
+        },
+        "status": 200
+    },
+    "/api/admin/replenishment_lines": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/sale_unit_configs": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/sale_unit_module_configs": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/sale_unit_product_prices": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/sale_unit_product_sale_elements": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/sale_units": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/sales": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/states": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/subscription_plans": {
+        "all_parameters": 400,
+        "parameters": {
+            "id": 200,
+            "id[]": 200,
+            "order[position]": 200,
+            "pausable": 200,
+            "product.id": 200,
+            "product.id[]": 400,
+            "visible": 200
+        },
+        "status": 200
+    },
+    "/api/admin/subscriptions": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/supplier_closures": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/supplier_contacts": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/supplier_orders": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/suppliers": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/tag-elements": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/tags": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/tax_rules": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/taxes": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/admin/templates": {
+        "status": 200
+    },
+    "/api/admin/webhook-deliveries": {
+        "all_parameters": 400,
+        "parameters": {
+            "createdAt[after]": 400,
+            "createdAt[before]": 400,
+            "createdAt[strictly_after]": 400,
+            "createdAt[strictly_before]": 400,
+            "deliveryUuid": 200,
+            "deliveryUuid[]": 200,
+            "event": 200,
+            "event[]": 200,
+            "id": 200,
+            "id[]": 200,
+            "order[createdAt]": 200,
+            "order[id]": 200,
+            "status": 200,
+            "status[]": 200,
+            "subscriptionId": 200,
+            "subscriptionId[]": 200
+        },
+        "status": 200
+    },
+    "/api/admin/webhook-subscriptions": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/front/account/addresses": {
+        "all_parameters": 400,
+        "parameters": {
+            "createdAt[after]": 400,
+            "createdAt[before]": 400,
+            "createdAt[strictly_after]": 400,
+            "createdAt[strictly_before]": 400,
+            "customer.id": 200,
+            "customer.id[]": 200,
+            "id": 200,
+            "id[]": 200,
+            "isDefault": 200,
+            "label": 200,
+            "label[]": 200,
+            "not_in[id]": 400,
+            "updatedAt[after]": 400,
+            "updatedAt[before]": 400,
+            "updatedAt[strictly_after]": 400,
+            "updatedAt[strictly_before]": 400
+        },
+        "status": 200
+    },
+    "/api/front/account/company/customers": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/front/account/company/roles": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/front/account/order_products": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/front/account/order_return_reasons": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/front/account/order_return_statutes": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/front/account/order_returns": {
+        "all_parameters": 400,
+        "parameters": {
+            "createdAt[after]": 400,
+            "createdAt[before]": 400,
+            "createdAt[strictly_after]": 400,
+            "createdAt[strictly_before]": 400,
+            "customer.id": 200,
+            "customer.id[]": 200,
+            "expectedResolution": 200,
+            "expectedResolution[]": 200,
+            "id": 200,
+            "id[]": 200,
+            "order.id": 200,
+            "order.id[]": 200,
+            "order.ref": 200,
+            "orderReturnStatus.code": 200,
+            "orderReturnStatus.code[]": 200,
+            "order[createdAt]": 200,
+            "order[updatedAt]": 200,
+            "ref": 200
+        },
+        "status": 200
+    },
+    "/api/front/account/order_shipments": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/front/account/orders": {
+        "all_parameters": 400,
+        "parameters": {
+            "createdAt[after]": 400,
+            "createdAt[before]": 400,
+            "createdAt[strictly_after]": 400,
+            "createdAt[strictly_before]": 400,
+            "customer.id": 200,
+            "customer.id[]": 200,
+            "discount[gt]": 200,
+            "discount[gte]": 200,
+            "discount[lt]": 200,
+            "discount[lte]": 200,
+            "id": 200,
+            "id[]": 200,
+            "invoiceOrderAddress.company": 200,
+            "invoiceOrderAddress.firstname": 200,
+            "invoiceOrderAddress.lastname": 200,
+            "not_in[orderStatus.code]": 400,
+            "orderStatus.code": 200,
+            "orderStatus.code[]": 200,
+            "order[createdAt]": 200,
+            "order[updatedAt]": 200,
+            "paymentModule.code": 200,
+            "ref": 200,
+            "scope": 200,
+            "totalAmount": 500,
+            "totalAmount[]": 500,
+            "updatedAt[after]": 400,
+            "updatedAt[before]": 400,
+            "updatedAt[strictly_after]": 400,
+            "updatedAt[strictly_before]": 400
+        },
+        "status": 200
+    },
+    "/api/front/account/payment_methods": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/front/account/quotes": {
+        "all_parameters": 400,
+        "parameters": {
+            "companyId": 200,
+            "companyId[]": 200,
+            "createdAt[after]": 400,
+            "createdAt[before]": 400,
+            "createdAt[strictly_after]": 400,
+            "createdAt[strictly_before]": 400,
+            "customerId": 200,
+            "customerId[]": 200,
+            "id": 200,
+            "id[]": 200,
+            "order[createdAt]": 200,
+            "order[id]": 200,
+            "order[sentAt]": 200,
+            "order[validUntil]": 200,
+            "ref": 200,
+            "state": 200,
+            "state[]": 200,
+            "validUntil[after]": 400,
+            "validUntil[before]": 400,
+            "validUntil[strictly_after]": 400,
+            "validUntil[strictly_before]": 400
+        },
+        "status": 200
+    },
+    "/api/front/account/subscriptions": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/front/attribute_avs": {
+        "all_parameters": 400,
+        "parameters": {
+            "attribute.id": 200,
+            "attribute.id[]": 200,
+            "id": 200,
+            "id[]": 200,
+            "locale": 200,
+            "not_in[id]": 400,
+            "order[position]": 200,
+            "title": 200,
+            "title[]": 200
+        },
+        "status": 200
+    },
+    "/api/front/attributes": {
+        "all_parameters": 400,
+        "parameters": {
+            "id": 200,
+            "id[]": 200,
+            "locale": 200,
+            "not_in[id]": 400,
+            "order[position]": 200,
+            "title": 200,
+            "title[]": 200
+        },
+        "status": 200
+    },
+    "/api/front/block_groups": {
+        "all_parameters": 400,
+        "parameters": {
+            "id": 200,
+            "id[]": 200,
+            "locale": 200,
+            "order[id]": 200,
+            "slug": 200,
+            "slug[]": 200,
+            "title": 200,
+            "title[]": 200,
+            "visible": 200
+        },
+        "status": 200
+    },
+    "/api/front/brands": {
+        "all_parameters": 400,
+        "parameters": {
+            "id": 200,
+            "id[]": 200,
+            "locale": 200,
+            "order[position]": 200,
+            "products.id": 200,
+            "products.id[]": 200,
+            "title": 200,
+            "title[]": 200,
+            "visible": 200
+        },
+        "status": 200
+    },
+    "/api/front/cart_items": {
+        "status": 200
+    },
+    "/api/front/categories": {
+        "all_parameters": 400,
+        "parameters": {
+            "id": 200,
+            "id[]": 200,
+            "not_in[id]": 400,
+            "not_in[parent]": 400,
+            "order[position]": 200,
+            "parent": 200,
+            "parent[]": 200,
+            "visible": 200
+        },
+        "status": 200
+    },
+    "/api/front/category_documents": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/front/category_images": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/front/content_documents": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/front/content_images": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/front/contents": {
+        "all_parameters": 400,
+        "parameters": {
+            "contentFolders.defaultFolder": 200,
+            "contentFolders.folder.id": 200,
+            "contentFolders.folder.id[]": 200,
+            "id": 200,
+            "id[]": 200,
+            "not_in[id]": 400,
+            "order[position]": 200,
+            "visible": 200
+        },
+        "status": 200
+    },
+    "/api/front/countries": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/front/currencies": {
+        "all_parameters": 400,
+        "parameters": {
+            "byDefault": 200,
+            "code": 200,
+            "code[]": 200,
+            "id": 200,
+            "id[]": 200,
+            "not_in[id]": 400,
+            "order[position]": 200,
+            "visible": 200
+        },
+        "status": 200
+    },
+    "/api/front/customer_titles": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/front/delivery_modules": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/front/feature_avs": {
+        "all_parameters": 400,
+        "parameters": {
+            "feature.id": 200,
+            "id": 200,
+            "id[]": 200,
+            "not_in[id]": 400,
+            "order[position]": 200
+        },
+        "status": 200
+    },
+    "/api/front/feature_products": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/front/features": {
+        "all_parameters": 400,
+        "parameters": {
+            "id": 200,
+            "id[]": 200,
+            "locale": 200,
+            "not_in[id]": 400,
+            "order[position]": 200,
+            "title": 200,
+            "title[]": 200,
+            "visible": 200
+        },
+        "status": 200
+    },
+    "/api/front/folders": {
+        "all_parameters": 400,
+        "parameters": {
+            "contentFolders.content.id": 200,
+            "contentFolders.content.id[]": 200,
+            "id": 200,
+            "id[]": 200,
+            "not_in[id]": 400,
+            "not_in[parent]": 400,
+            "order[position]": 200,
+            "parent": 200,
+            "parent[]": 200,
+            "visible": 200
+        },
+        "status": 200
+    },
+    "/api/front/languages": {
+        "all_parameters": 400,
+        "parameters": {
+            "active": 200,
+            "byDefault": 200,
+            "code": 200,
+            "code[]": 200,
+            "id": 200,
+            "id[]": 200,
+            "not_in[id]": 400,
+            "order[position]": 200,
+            "visible": 200
+        },
+        "status": 200
+    },
+    "/api/front/library_images": {
+        "all_parameters": 400,
+        "parameters": {
+            "id": 200,
+            "id[]": 200,
+            "locale": 200,
+            "order[id]": 200,
+            "title": 200
+        },
+        "status": 200
+    },
+    "/api/front/library_item_images": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/front/library_tags": {
+        "all_parameters": 400,
+        "parameters": {
+            "colorCode": 200,
+            "colorCode[]": 200,
+            "id": 200,
+            "id[]": 200,
+            "locale": 200,
+            "order[id]": 200,
+            "title": 200
+        },
+        "status": 200
+    },
+    "/api/front/module_images": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/front/order_statutes": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/front/payment/express-buttons": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/front/payment/modules": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/front/product_association_types": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/front/product_associations": {
+        "all_parameters": 400,
+        "parameters": {
+            "associatedProduct.id": 200,
+            "associatedProduct.id[]": 200,
+            "id": 200,
+            "id[]": 200,
+            "order[position]": 200,
+            "product.id": 200,
+            "product.id[]": 400,
+            "type.code": 200,
+            "type.code[]": 200
+        },
+        "status": 200
+    },
+    "/api/front/product_bundle_items": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/front/product_documents": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/front/product_images": {
+        "all_parameters": 400,
+        "parameters": {
+            "id": 200,
+            "id[]": 200,
+            "not_in[id]": 400,
+            "order[position]": 200,
+            "product.id": 200,
+            "visible": 200
+        },
+        "status": 200
+    },
+    "/api/front/product_sale_elements": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/front/product_sale_elements_product_image": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/front/product_sale_elements_product_video": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/front/product_videos": {
+        "all_parameters": 400,
+        "parameters": {
+            "id": 200,
+            "id[]": 200,
+            "not_in[id]": 400,
+            "order[position]": 200,
+            "product.id": 200,
+            "provider": 200,
+            "provider[]": 200,
+            "visible": 200
+        },
+        "status": 200
+    },
+    "/api/front/products": {
+        "all_parameters": 400,
+        "parameters": {
+            "brand.id": 200,
+            "brand.id[]": 200,
+            "createdAt[after]": 400,
+            "createdAt[before]": 400,
+            "createdAt[strictly_after]": 400,
+            "createdAt[strictly_before]": 400,
+            "depth": 200,
+            "featureProducts.feature.id": 200,
+            "featureProducts.feature.id[]": 200,
+            "featureProducts.featureAv.id": 200,
+            "featureProducts.featureAv.id[]": 200,
+            "id": 200,
+            "id[]": 200,
+            "locale": 200,
+            "not_in[id]": 400,
+            "not_in[productCategories.category.id]": 400,
+            "not_in[ref]": 400,
+            "not_in[taxRule.id]": 400,
+            "order[createdAt]": 200,
+            "order[position]": 200,
+            "order[productCategories.createdAt]": 200,
+            "order[productCategories.position]": 200,
+            "order[ref]": 200,
+            "order[title]": 200,
+            "order[updatedAt]": 200,
+            "productAssociatedContents.content.id": 200,
+            "productAssociatedContents.content.id[]": 200,
+            "productCategories.category.id": 200,
+            "productCategories.category.id[]": 200,
+            "productCategories.defaultCategory": 200,
+            "productSaleElements.eanCode": 200,
+            "productSaleElements.eanCode[]": 200,
+            "productSaleElements.isDefault": 200,
+            "productSaleElements.mpn": 200,
+            "productSaleElements.mpn[]": 200,
+            "productSaleElements.newness": 200,
+            "productSaleElements.productPrices.currency.id": 200,
+            "productSaleElements.productPrices.currency.id[]": 200,
+            "productSaleElements.productPrices.price[gt]": 200,
+            "productSaleElements.productPrices.price[gte]": 200,
+            "productSaleElements.productPrices.price[lt]": 200,
+            "productSaleElements.productPrices.price[lte]": 200,
+            "productSaleElements.productPrices.promoPrice[gt]": 200,
+            "productSaleElements.productPrices.promoPrice[gte]": 200,
+            "productSaleElements.productPrices.promoPrice[lt]": 200,
+            "productSaleElements.productPrices.promoPrice[lte]": 200,
+            "productSaleElements.promo": 200,
+            "productSaleElements.quantity[gt]": 200,
+            "productSaleElements.quantity[gte]": 200,
+            "productSaleElements.quantity[lt]": 200,
+            "productSaleElements.quantity[lte]": 200,
+            "productSaleElements.weight[gt]": 200,
+            "productSaleElements.weight[gte]": 200,
+            "productSaleElements.weight[lt]": 200,
+            "productSaleElements.weight[lte]": 200,
+            "ref": 200,
+            "ref[]": 200,
+            "searchSubmitted": 200,
+            "taxRule.id": 200,
+            "taxRule.id[]": 200,
+            "title": 200,
+            "untaxed_price_order": 200,
+            "updatedAt[after]": 400,
+            "updatedAt[before]": 400,
+            "updatedAt[strictly_after]": 400,
+            "updatedAt[strictly_before]": 400,
+            "virtual": 200,
+            "visible": 200
+        },
+        "status": 200
+    },
+    "/api/front/sale_units": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/front/sales": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/front/subscription_plans": {
+        "all_parameters": 400,
+        "parameters": {
+            "id": 200,
+            "id[]": 200,
+            "order[position]": 200,
+            "pausable": 200,
+            "product.id": 200,
+            "product.id[]": 400,
+            "visible": 200
+        },
+        "status": 200
+    },
+    "/api/front/tax_rules": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/front/taxes": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/header-highlights": {
+        "all_parameters": 500,
+        "parameters": {
+            "createdAt": 500,
+            "createdAt[]": 500,
+            "format": 200,
+            "headerHighlights.displayType": 200,
+            "height": 200,
+            "id": 200,
+            "id[]": 200,
+            "locale": 200,
+            "order[headerHighlights.imageBlock]": 200,
+            "resize_mode": 200,
+            "title": 200,
+            "title[]": 200,
+            "updatedAt": 500,
+            "updatedAt[]": 500,
+            "use_thelia_library": 200,
+            "visible": 200,
+            "width": 200
+        },
+        "status": 200
+    },
+    "/api/recently_viewed": {
+        "status": 200
+    }
+}
