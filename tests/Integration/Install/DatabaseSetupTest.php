@@ -81,6 +81,26 @@ final class DatabaseSetupTest extends IntegrationTestCase
         self::assertInstanceOf(\PDO::class, $setup->getPdo());
     }
 
+    /**
+     * The seed files hold UTF-8 text. A connection that does not declare its charset
+     * negotiates the server default (latin1 on many shared hosts), and the server then
+     * reads each UTF-8 byte as a latin1 character: "Français" lands in the table as
+     * 4672616EC383C2A7616973 instead of 4672616EC3A7616973.
+     *
+     * The test is only red against a server whose default charset is not utf8mb4.
+     */
+    public function testConnectionTalksUtf8mb4WhateverTheServerDefaultIs(): void
+    {
+        $setup = $this->createDatabaseSetup();
+        $setup->connect();
+
+        $variables = $setup->getPdo()
+            ->query('SELECT @@character_set_client AS client, @@character_set_connection AS connection, @@character_set_results AS results')
+            ->fetch(\PDO::FETCH_ASSOC);
+
+        self::assertSame(['client' => 'utf8mb4', 'connection' => 'utf8mb4', 'results' => 'utf8mb4'], $variables);
+    }
+
     public function testGetWarningsIsEmptyByDefault(): void
     {
         $setup = new DatabaseSetup('db', '3306', 'test', 'db', 'db');

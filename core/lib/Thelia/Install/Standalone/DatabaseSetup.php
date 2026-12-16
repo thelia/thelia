@@ -48,7 +48,7 @@ final class DatabaseSetup
 
     public function createDatabase(): void
     {
-        $pdo = new \PDO("mysql:host={$this->host};port={$this->port}", $this->user, $this->password, [
+        $pdo = new \PDO("mysql:host={$this->host};port={$this->port};charset=utf8mb4", $this->user, $this->password, [
             \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
         ]);
         // The collation must match the one the core tables declare: comparing two
@@ -60,7 +60,7 @@ final class DatabaseSetup
     public function connect(): void
     {
         $this->pdo = new \PDO(
-            "mysql:host={$this->host};dbname={$this->dbName};port={$this->port}",
+            "mysql:host={$this->host};dbname={$this->dbName};port={$this->port};charset=utf8mb4",
             $this->user,
             $this->password,
             [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION],

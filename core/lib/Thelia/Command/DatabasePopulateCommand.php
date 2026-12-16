@@ -69,7 +69,7 @@ final class DatabasePopulateCommand extends Command
             return Command::FAILURE;
         }
 
-        $dsn = \sprintf('mysql:host=%s;dbname=%s;port=%s', $host, $dbName, $port);
+        $dsn = \sprintf('mysql:host=%s;dbname=%s;port=%s;charset=utf8mb4', $host, $dbName, $port);
 
         try {
             $pdo = new \PDO($dsn, $user, $password, [
