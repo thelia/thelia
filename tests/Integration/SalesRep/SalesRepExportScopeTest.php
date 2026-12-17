@@ -16,6 +16,7 @@ namespace Thelia\Tests\Integration\SalesRep;
 
 use Thelia\Core\Serializer\SerializerManager;
 use Thelia\Domain\Accounting\AccountingChart;
+use Thelia\Domain\DataTransfer\Exception\JobRefusedException;
 use Thelia\Domain\DataTransfer\Export\AbstractExport;
 use Thelia\Domain\DataTransfer\Export\Type\DuePaymentsExport;
 use Thelia\Domain\DataTransfer\Export\Type\SalesByProductExport;
@@ -129,6 +130,18 @@ final class SalesRepExportScopeTest extends ActionIntegrationTestCase
 
         self::assertSame(JobStatus::DONE, $job->getJobStatus(), (string) $job->getError());
         self::assertSame([$this->myOrder->getRef()], array_values(array_intersect(array_column($this->csvOf((string) $job->getFilePath()), 'ref'), $this->orderRefs())));
+    }
+
+    /**
+     * The funnel counts the carts of the whole shop, most of them anonymous: no portfolio narrows it.
+     */
+    public function testTheConversionFunnelIsRefusedToARepresentativeOnly(): void
+    {
+        self::assertNotEmpty($this->handlerRows('thelia.export.conversion_funnel', null), 'Run for no representative.');
+
+        $this->expectException(JobRefusedException::class);
+
+        $this->handlerRows('thelia.export.conversion_funnel', (int) $this->rep->getId());
     }
 
     public function testASalesReportExportOfARepresentativeCountsItsPortfolioOnly(): void

@@ -1358,4 +1358,5 @@ return [
     'Customer id' => 'Customer id',
     'IP address' => 'IP address',
     'Orders placed' => 'Orders placed',
+    'The export "%ref" counts the whole shop: a sales representative cannot run it.' => 'The export "%ref" counts the whole shop: a sales representative cannot run it.',
 ];

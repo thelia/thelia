@@ -48,7 +48,10 @@ authenticated on the admin API.
 | Sales journal, due payments, order approvals | the admin readers take the administrator's id |
 
 A console export or a scheduled report has no administrator and stays unbounded. The
-conversion funnel is not bounded: it counts carts, most of them anonymous.
+conversion funnel counts carts, most of them anonymous, and no portfolio narrows it: it is
+hidden from a sales representative, like the scheduled reports. Its export implements
+`ShopWideExportInterface`, which `ExportHandler::export()` refuses when a portfolio bounds
+the export.
 
 ## Acting on behalf of a customer
 
