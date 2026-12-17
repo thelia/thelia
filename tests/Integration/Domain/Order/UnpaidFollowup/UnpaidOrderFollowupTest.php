@@ -14,12 +14,14 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Domain\Order\UnpaidFollowup;
 
+use App\Kernel;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Mailer\MailerInterface;
 use Thelia\Core\Template\Parser\ParserResolver;
 use Thelia\Core\Template\TemplateHelperInterface;
@@ -32,7 +34,11 @@ use Thelia\Domain\Order\UnpaidFollowup\UnpaidOrderFollowup;
 use Thelia\Domain\Order\UnpaidFollowup\UnpaidOrderPaymentLinkGenerator;
 use Thelia\Mailer\Exception\EmailNotSentException;
 use Thelia\Model\ConfigQuery;
+use Thelia\Model\Map\MessageI18nTableMap;
+use Thelia\Model\Map\MessageTableMap;
 use Thelia\Model\Map\OrderTableMap;
+use Thelia\Model\MessageI18nQuery;
+use Thelia\Model\MessageQuery;
 use Thelia\Model\Order;
 use Thelia\Model\OrderHistoryQuery;
 use Thelia\Model\OrderQuery;
@@ -42,6 +48,7 @@ use Thelia\Model\ProductSaleElements;
 use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Test\ActionIntegrationTestCase;
 use Thelia\Test\RecordingMailerFactory;
+use Thelia\Tools\URL;
 
 /**
  * The unpaid orders are reminded, then cancelled, as the schedule of the shop says, from the
@@ -262,6 +269,54 @@ final class UnpaidOrderFollowupTest extends ActionIntegrationTestCase
     }
 
     /**
+     * A console process has no request: nothing built the URL service the reminder template
+     * needs, so the command has to.
+     */
+    public function testTheCommandSendsTheReminderFromAConsoleWithoutRequest(): void
+    {
+        $order = $this->unpaidOrder(hoursAgo: 25);
+        $this->takeTheRequestsAway();
+        $this->reminderBodyLinksToTheAccount();
+        ConfigQuery::write('store_email', 'shop@example.com');
+        // As in a console process, nothing has built the URL service yet: the container of
+        // the test kernel already holds one, so the command runs in a kernel of its own.
+        $urlInstance = new \ReflectionProperty(URL::class, 'instance');
+        $previousUrl = $urlInstance->getValue();
+        $urlInstance->setValue(null, null);
+        $consoleKernel = new Kernel('test', false);
+        $consoleKernel->boot();
+
+        try {
+            $tester = new CommandTester((new Application($consoleKernel))->find('order:unpaid-followup'));
+
+            self::assertSame(Command::SUCCESS, $tester->execute(['--limit' => '1000']));
+        } finally {
+            $urlInstance->setValue(null, $previousUrl);
+        }
+
+        self::assertStringContainsString(\sprintf('Order #%d: reminder at 24h, reminded', $order->getId()), $tester->getDisplay());
+        self::assertSame([['step' => 'reminder', 'delay_hours' => 24, 'message_code' => self::REMINDER]], $this->followupHistoryOf($order));
+    }
+
+    public function testARunStartedWhileAnotherHoldsTheLockDoesNothing(): void
+    {
+        $order = $this->unpaidOrder(hoursAgo: 25);
+        $lock = $this->getService(LockFactory::class)->createLock('thelia.order_unpaid_followup');
+        self::assertTrue($lock->acquire());
+
+        try {
+            $tester = new CommandTester((new Application(self::$kernel))->find('order:unpaid-followup'));
+
+            self::assertSame(Command::SUCCESS, $tester->execute([]));
+        } finally {
+            $lock->release();
+        }
+
+        self::assertStringContainsString('another run is in progress, nothing done', $tester->getDisplay());
+        self::assertSame([], $this->followupHistoryOf($order));
+    }
+
+    /**
      * @return list<UnpaidFollowupOutcome> the outcome of every step applied to the orders of this test
      */
     private function followUpTheOrdersOfThisTest(): array
@@ -357,6 +412,24 @@ final class UnpaidOrderFollowupTest extends ActionIntegrationTestCase
             $this->getService(ParserResolver::class),
             $this->getService(MailerInterface::class),
         );
+    }
+
+    /**
+     * Whatever the mail theme installed carries, the reminder is rendered from a body that
+     * builds a link to the shop, as the reminder of the default mail theme does.
+     */
+    private function reminderBodyLinksToTheAccount(): void
+    {
+        $message = MessageQuery::create()->findOneByName(self::REMINDER);
+        self::assertNotNull($message);
+
+        MessageQuery::create()->filterById($message->getId())->update(['HtmlTemplateFileName' => null, 'TextTemplateFileName' => null], $this->getPropelConnection());
+        MessageI18nQuery::create()->filterById($message->getId())->update([
+            'HtmlMessage' => '<a href="{{ thelia_url(\'/account\') }}">account</a>',
+            'TextMessage' => "{{ thelia_url('/account') }}",
+        ], $this->getPropelConnection());
+        MessageTableMap::clearInstancePool();
+        MessageI18nTableMap::clearInstancePool();
     }
 
     private function takeTheRequestsAway(): void
