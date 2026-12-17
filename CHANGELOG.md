@@ -1,3 +1,19 @@
+# 3.4.4
+
+Patch release of the 3.4 line. It keeps the thumbnails working with `imagine/imagine` 1.6, stops opening a session for a visitor who only reads pages, and adds the distance of a pickup location to the front API. It ships `setup/update/sql/3.4.4.sql`, which only records the version.
+
+## Fixed
+
+- Thumbnails work again with `imagine/imagine` 1.6 (released on 15 December 2026, allowed by the `^1.3.2` constraint): Imagine now refuses the `animated` option outside GIF and WebP, and every JPEG or PNG thumbnail failed once a shop updated its dependencies. The core asks for the frames of an animated source on GIF output only.
+
+## Behaviour changes
+
+- An anonymous visitor who only reads pages gets no session: no session file, no session cookie, no `thelia_cart=deleted`, and the next request stays shareable by the shared cache. The session opens on its first write (cart, login, a language or currency other than the one the request gives, a CSRF token kept in the session, a flash message). `KernelListener::warmupSession()` starts it only when the browser sent its session cookie; until then `Session` answers reads with empty values and `getFlashBag()` with a bag that reads empty, and the `Session` service the container autowires reads and starts through the session of the request. The language and the currency the request already gives are not written: code that reads `thelia.current.lang` or `thelia.current.currency` straight from the session gets null there, while `getLang()` and `getCurrency()` return the same values as before. `Session` gains `isUsable()`, `exists()`, `markUsable()`, `setBrowserSentCookie()` and `setRequestLang()`.
+
+## API
+
+- `DeliveryPickupLocation` gets an optional `distance`, in meters, in the front read group (`/api/front/delivery_pickup_locations/{city}/{zipcode}` and `resources()` in a theme). It is `null` when the carrier does not give it; a pickup module fills it with `setDistance()`.
+
 # 3.4.3
 
 Patch release of the 3.4 line. It ships `setup/update/sql/3.4.3.sql`, which adds two indexes to the administration log, sets an empty administrator password renewal token to NULL and records the version. Each statement can be replayed.
