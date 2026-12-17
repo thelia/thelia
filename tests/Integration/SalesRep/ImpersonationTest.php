@@ -29,6 +29,8 @@ use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Core\Security\SecurityContext;
 use Thelia\Core\Template\TemplateHelperInterface;
 use Thelia\Domain\Customer\Service\CustomerGroupPaymentPolicy;
+use Thelia\Domain\Sales\Impersonation\Event\ImpersonationEndedEvent;
+use Thelia\Domain\Sales\Impersonation\Event\ImpersonationStartedEvent;
 use Thelia\Domain\Sales\Impersonation\EventListener\ImpersonatedOrderListener;
 use Thelia\Domain\Sales\Impersonation\EventListener\ImpersonationGuardListener;
 use Thelia\Domain\Sales\Impersonation\Exception\ImpersonationRefusedException;
@@ -93,6 +95,7 @@ final class ImpersonationTest extends ActionIntegrationTestCase
 
         $this->getService(PortfolioResolver::class)->reset();
         ConfigQuery::write('impersonation_payment_mode', 'forbidden');
+        ConfigQuery::write(ImpersonatedOrderListener::NOTIFY_CONFIG_KEY, '1');
 
         parent::tearDown();
     }
@@ -184,6 +187,41 @@ final class ImpersonationTest extends ActionIntegrationTestCase
         $this->enter($url);
     }
 
+    public function testTheLinkCarriesNoReadableReusableCustomerId(): void
+    {
+        [, $customer] = $this->repAndCustomer();
+        $customerId = (string) $customer->getId();
+
+        $first = $this->impersonation->entryUrl((int) $customer->getId());
+        $second = $this->impersonation->entryUrl((int) $customer->getId());
+
+        foreach ([$first, $second] as $url) {
+            parse_str((string) parse_url($url, \PHP_URL_QUERY), $query);
+            $names = array_keys($query);
+            sort($names);
+
+            self::assertSame(['_expiration', '_hash', 'token'], $names, 'The link holds a token and its signature, nothing else.');
+            self::assertSame('/impersonation/start', parse_url($url, \PHP_URL_PATH));
+            self::assertNotSame($customerId, $query['token']);
+        }
+
+        parse_str((string) parse_url($first, \PHP_URL_QUERY), $firstQuery);
+        parse_str((string) parse_url($second, \PHP_URL_QUERY), $secondQuery);
+        self::assertNotSame($firstQuery['token'], $secondQuery['token'], 'Each link has a token of its own.');
+    }
+
+    public function testOnlyACustomerAccountCanBeTargeted(): void
+    {
+        [$rep] = $this->repAndCustomer();
+        $guest = $this->customer();
+        $guest->setIsGuest(1)->save($this->getPropelConnection());
+        $this->getService(SalesRepPortfolioService::class)->assignCustomers((int) $rep->getId(), [(int) $guest->getId()]);
+
+        $this->expectException(ImpersonationRefusedException::class);
+
+        $this->impersonation->entryUrl((int) $guest->getId());
+    }
+
     public function testAnImpersonationInsideAnotherIsRefused(): void
     {
         [$rep, $customer] = $this->repAndCustomer();
@@ -216,6 +254,42 @@ final class ImpersonationTest extends ActionIntegrationTestCase
         $log = ImpersonationLogQuery::create()->findPk($marker->logId);
         self::assertNotNull($log?->getEndedAt());
         self::assertSame('resumed', $log->getEndReason());
+    }
+
+    public function testTheStartAndTheEndAreLoggedAndToldToTheModules(): void
+    {
+        [$rep, $customer] = $this->repAndCustomer();
+        $told = [];
+        $onStarted = static function (ImpersonationStartedEvent $event) use (&$told): void {
+            $told[] = ['started', $event->marker->logId, $event->marker->customerId];
+        };
+        $onEnded = static function (ImpersonationEndedEvent $event) use (&$told): void {
+            $told[] = ['ended', $event->marker->logId, $event->reason];
+        };
+        $this->dispatcher->addListener(ImpersonationStartedEvent::class, $onStarted);
+        $this->dispatcher->addListener(ImpersonationEndedEvent::class, $onEnded);
+
+        try {
+            $marker = $this->enter($this->impersonation->entryUrl((int) $customer->getId()));
+            $this->impersonation->end(ImpersonationService::REASON_RESUMED);
+        } finally {
+            $this->dispatcher->removeListener(ImpersonationStartedEvent::class, $onStarted);
+            $this->dispatcher->removeListener(ImpersonationEndedEvent::class, $onEnded);
+        }
+
+        self::assertSame([
+            ['started', $marker->logId, (int) $customer->getId()],
+            ['ended', $marker->logId, ImpersonationService::REASON_RESUMED],
+        ], $told);
+
+        $log = ImpersonationLogQuery::create()->findPk($marker->logId);
+        self::assertInstanceOf(ImpersonationLog::class, $log);
+        self::assertSame((int) $rep->getId(), (int) $log->getAdminId());
+        self::assertSame((int) $customer->getId(), (int) $log->getCustomerId());
+        self::assertSame('10.0.0.7', $log->getIpAddress());
+        self::assertNotNull($log->getStartedAt());
+        self::assertNotNull($log->getEndedAt());
+        self::assertSame(0, $log->getOrdersCount());
     }
 
     public function testTheEndIsReachableWhateverStateTheMarkerIsIn(): void
@@ -400,6 +474,22 @@ final class ImpersonationTest extends ActionIntegrationTestCase
             self::assertStringContainsString((string) $order->getRef(), $body, $part.': the order is named.');
             self::assertStringContainsString('shop@example.com', $body, $part.': the customer knows whom to ask.');
         }
+    }
+
+    public function testNoEmailIsSentWhenTheShopTurnedTheNotificationOff(): void
+    {
+        ConfigQuery::write(ImpersonatedOrderListener::NOTIFY_CONFIG_KEY, '0');
+        [$rep, $customer] = $this->repAndCustomer();
+        $marker = $this->enter($this->impersonation->entryUrl((int) $customer->getId()));
+        $order = $this->factory->order($customer);
+        $order->setPlacedByAdminId($rep->getId())->save($this->getPropelConnection());
+
+        $mailer = $this->createMock(MailerFactory::class);
+        $mailer->expects(self::never())->method('sendEmailToCustomer');
+
+        (new ImpersonatedOrderListener($this->impersonation, $mailer))->onOrderPlaced(new OrderEvent($order));
+
+        self::assertSame(1, ImpersonationLogQuery::create()->findPk($marker->logId)?->getOrdersCount(), 'The order is still counted.');
     }
 
     public function testAnOrderOfTheCustomerAloneIsNeitherCountedNorTold(): void
