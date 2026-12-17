@@ -32,6 +32,8 @@ use Thelia\Domain\Order\UnpaidFollowup\UnpaidFollowupOutcome;
 use Thelia\Domain\Order\UnpaidFollowup\UnpaidFollowupSettings;
 use Thelia\Domain\Order\UnpaidFollowup\UnpaidOrderFollowup;
 use Thelia\Domain\Order\UnpaidFollowup\UnpaidOrderPaymentLinkGenerator;
+use Thelia\Domain\Payment\Enum\PaymentTransactionState;
+use Thelia\Domain\Payment\Enum\PaymentTransactionType;
 use Thelia\Mailer\Exception\EmailNotSentException;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Map\MessageI18nTableMap;
@@ -41,6 +43,7 @@ use Thelia\Model\MessageI18nQuery;
 use Thelia\Model\MessageQuery;
 use Thelia\Model\Order;
 use Thelia\Model\OrderHistoryQuery;
+use Thelia\Model\OrderPaymentTransaction;
 use Thelia\Model\OrderQuery;
 use Thelia\Model\OrderStatus;
 use Thelia\Model\OrderStatusQuery;
@@ -165,6 +168,37 @@ final class UnpaidOrderFollowupTest extends ActionIntegrationTestCase
         $order->setStatusId((int) $status->getId())->save($this->getPropelConnection());
 
         self::assertSame([UnpaidFollowupOutcome::REMINDED], $this->followUpTheOrdersOfThisTest());
+    }
+
+    /**
+     * `awaiting_capture` stands for `not_paid`, but the money is reserved: the customer has
+     * nothing left to pay.
+     */
+    public function testAnOrderAwaitingTheCaptureOfItsAuthorizationIsNeverFollowedUp(): void
+    {
+        $order = $this->unpaidOrder(hoursAgo: 25, statusCode: OrderStatus::CODE_AWAITING_CAPTURE);
+        self::assertSame(OrderStatus::CODE_AWAITING_CAPTURE, $order->getOrderStatus()->getCode());
+
+        self::assertSame([], $this->dueFor($order, $this->followup()->dueFollowups(new \DateTimeImmutable(), 1000)));
+        self::assertSame([], $this->followUpTheOrdersOfThisTest());
+    }
+
+    public function testAnUnpaidOrderWhoseAuthorizationAwaitsItsAnswerIsLeftAlone(): void
+    {
+        $order = $this->unpaidOrder(hoursAgo: 25);
+        (new OrderPaymentTransaction())
+            ->setOrderId($order->getId())
+            ->setType(PaymentTransactionType::AUTHORIZATION->value)
+            ->setState(PaymentTransactionState::PENDING->value)
+            ->setAmount('10.00')
+            ->setCurrencyId($order->getCurrencyId())
+            ->setPspReference(uniqid('authorization', false))
+            ->setActorType('customer')
+            ->save($this->getPropelConnection());
+
+        self::assertSame([UnpaidFollowupOutcome::SKIPPED], $this->followUpTheOrdersOfThisTest());
+        self::assertSame([], $this->mailer->parametersOfMessagesSent(self::REMINDER));
+        self::assertSame([], $this->followupHistoryOf($order));
     }
 
     public function testAnExcludedPaymentModuleIsNeverFollowedUp(): void
