@@ -69,6 +69,9 @@ class OrderUnpaidFollowupCommand extends ContainerAwareCommand
         }
 
         try {
+            // A console run has no request: the reminder templates build links to the shop.
+            $this->initRequest();
+
             return $this->followUp($output, $limit, $dryRun);
         } finally {
             if (!$dryRun) {
