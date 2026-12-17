@@ -252,7 +252,8 @@ class Coupon extends BaseAction implements EventSubscriberInterface
      */
     public function resolveCouponsOnTheNewSaleUnit(CartSaleUnitSwitchedEvent $event, $eventName, EventDispatcherInterface $dispatcher): void
     {
-        $codesBefore = array_values($this->getSession()?->getConsumedCoupons() ?? []);
+        $codesBefore = $event->getCouponCodesBeforeTheSwitch()
+            ?? array_values($this->getSession()?->getConsumedCoupons() ?? []);
 
         $this->updateOrderDiscount($event, $eventName, $dispatcher);
 

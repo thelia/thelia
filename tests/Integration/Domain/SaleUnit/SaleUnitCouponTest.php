@@ -21,6 +21,7 @@ use Thelia\Core\Event\Cart\CartSaleUnitSwitchedEvent;
 use Thelia\Core\Event\Coupon\CouponCreateOrUpdateEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\HttpFoundation\Request;
+use Thelia\Domain\Catalog\Quantity\QuantityRule;
 use Thelia\Domain\Promotion\Coupon\Exception\CouponCodeAlreadyUsedException;
 use Thelia\Domain\Promotion\Coupon\Service\CouponManager;
 use Thelia\Domain\Promotion\Coupon\Type\CouponAbstract;
@@ -148,6 +149,36 @@ final class SaleUnitCouponTest extends ActionIntegrationPromotionTestCase
 
         $summary = $this->session()->getFlashBag()->get(CartSaleUnitSwitchedEvent::FLASH_KEY);
         self::assertCount(1, $summary, 'A code left the cart: the theme is told, though no line changed.');
+        self::assertSame([$onlyOnTheFirst], $summary[0]['removed_coupons']);
+    }
+
+    public function testACodeThatLeavesWhileALineIsBroughtBackToItsRulesIsToldToo(): void
+    {
+        ConfigQuery::write('check-available-stock', '1');
+        $onlyOnTheFirst = 'FIRST-'.uniqid();
+        $this->coupon($onlyOnTheFirst, $this->first, 1.0);
+        $bySix = $this->product();
+        $saleElements = $this->defaultPseFor($bySix);
+        (new QuantityRule(minQuantity: 6.0, step: 6.0))->applyTo($saleElements);
+        $saleElements->save($this->getPropelConnection());
+
+        $cart = $this->cartOn($this->first);
+        $this->addItem($cart, $bySix, 12);
+        $this->factory->saleUnitProductSaleElements($this->second, $saleElements, 7.0);
+        $this->session()->setConsumedCoupons([$onlyOnTheFirst]);
+        $this->couponManager->invalidateCurrentCoupons();
+        self::assertCount(1, $this->couponManager->getCurrentCoupons());
+
+        $this->buyFrom($this->second);
+        $this->session()->getSessionCart($this->dispatcher);
+
+        self::assertCount(1, $this->switches);
+        self::assertCount(1, $this->switches[0]->getReducedLines(), 'The stock of the unit cuts the line to 7, its rules to 6: an adjustment is told before the move.');
+        self::assertSame([], array_values($this->session()->getConsumedCoupons()));
+        self::assertSame([$onlyOnTheFirst], $this->switches[0]->getRemovedCouponCodes(), 'The adjustment prices the discount before the move is told: the code it dropped is told all the same.');
+
+        $summary = $this->session()->getFlashBag()->get(CartSaleUnitSwitchedEvent::FLASH_KEY);
+        self::assertCount(1, $summary);
         self::assertSame([$onlyOnTheFirst], $summary[0]['removed_coupons']);
     }
 
