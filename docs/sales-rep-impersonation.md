@@ -24,7 +24,7 @@ customer who joins the group, or a buyer attached to the company, enters the por
 with no new row. Deleting the administrator, the customer, the group or the company
 deletes the assignments that name it.
 
-`SalesRepPortfolioManager` writes the assignments and the marker. `PortfolioResolver` is
+`SalesRepPortfolioService` writes the assignments and the marker. `PortfolioResolver` is
 the one place that answers which customers an administrator reaches:
 
 | Method | Answers |

@@ -34,7 +34,7 @@ use Thelia\Domain\Sales\Impersonation\Exception\ImpersonationRefusedException;
 use Thelia\Domain\Sales\Impersonation\ImpersonationPaymentGate;
 use Thelia\Domain\Sales\Impersonation\ImpersonationService;
 use Thelia\Domain\Sales\Service\PortfolioResolver;
-use Thelia\Domain\Sales\Service\SalesRepPortfolioManager;
+use Thelia\Domain\Sales\Service\SalesRepPortfolioService;
 use Thelia\Mailer\MailerFactory;
 use Thelia\Model\Admin;
 use Thelia\Model\ConfigQuery;
@@ -187,7 +187,7 @@ final class ImpersonationTest extends ActionIntegrationTestCase
     {
         [$rep, $customer] = $this->repAndCustomer();
         $other = $this->customer();
-        $this->getService(SalesRepPortfolioManager::class)->assignCustomers((int) $rep->getId(), [(int) $other->getId()]);
+        $this->getService(SalesRepPortfolioService::class)->assignCustomers((int) $rep->getId(), [(int) $other->getId()]);
         $this->enter($this->impersonation->entryUrl((int) $customer->getId()));
 
         $this->expectException(ImpersonationRefusedException::class);
@@ -262,7 +262,7 @@ final class ImpersonationTest extends ActionIntegrationTestCase
     {
         [$rep, $customer] = $this->repAndCustomer();
         $marker = $this->enter($this->impersonation->entryUrl((int) $customer->getId()));
-        $manager = $this->getService(SalesRepPortfolioManager::class);
+        $manager = $this->getService(SalesRepPortfolioService::class);
         $manager->unassign((int) $rep->getId(), (int) $manager->assignments((int) $rep->getId())[0]->getId());
 
         $this->requestEventFor('index');
@@ -401,7 +401,7 @@ final class ImpersonationTest extends ActionIntegrationTestCase
         );
         $rep->setIsSalesRep(1)->save($this->getPropelConnection());
         $customer = $this->customer();
-        $this->getService(SalesRepPortfolioManager::class)->assignCustomers((int) $rep->getId(), [(int) $customer->getId()]);
+        $this->getService(SalesRepPortfolioService::class)->assignCustomers((int) $rep->getId(), [(int) $customer->getId()]);
         $this->securityContext->setAdminUser($rep);
 
         return [$rep, $customer];

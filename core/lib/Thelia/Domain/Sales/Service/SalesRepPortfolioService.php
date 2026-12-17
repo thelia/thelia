@@ -30,7 +30,7 @@ use Thelia\Model\SalesRepPortfolioQuery;
  * there is kept as it is, so assigning a list twice changes nothing. An id that names nothing is
  * refused before anything is written: a list is assigned whole or not at all.
  */
-final readonly class SalesRepPortfolioManager
+final readonly class SalesRepPortfolioService
 {
     public function __construct(private PortfolioResolver $resolver)
     {

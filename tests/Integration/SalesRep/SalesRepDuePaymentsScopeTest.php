@@ -17,7 +17,7 @@ namespace Thelia\Tests\Integration\SalesRep;
 use Thelia\Domain\Credit\DTO\DuePaymentsFilter;
 use Thelia\Domain\Credit\DTO\DuePaymentsPage;
 use Thelia\Domain\Credit\Service\DuePaymentsReader;
-use Thelia\Domain\Sales\Service\SalesRepPortfolioManager;
+use Thelia\Domain\Sales\Service\SalesRepPortfolioService;
 use Thelia\Model\Admin;
 use Thelia\Model\Customer;
 use Thelia\Tests\Integration\Credit\CreditTestCase;
@@ -42,7 +42,7 @@ final class SalesRepDuePaymentsScopeTest extends CreditTestCase
         $this->rep->setIsSalesRep(1)->save();
         $this->mine = $this->customer();
         $this->theirs = $this->customer();
-        $this->getService(SalesRepPortfolioManager::class)->assignCustomers((int) $this->rep->getId(), [(int) $this->mine->getId()]);
+        $this->getService(SalesRepPortfolioService::class)->assignCustomers((int) $this->rep->getId(), [(int) $this->mine->getId()]);
 
         $this->orderOf($this->mine, '100');
         $this->orderOf($this->theirs, '200');

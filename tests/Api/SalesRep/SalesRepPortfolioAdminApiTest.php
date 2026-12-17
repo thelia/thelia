@@ -16,7 +16,7 @@ namespace Thelia\Tests\Api\SalesRep;
 
 use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
-use Thelia\Domain\Sales\Service\SalesRepPortfolioManager;
+use Thelia\Domain\Sales\Service\SalesRepPortfolioService;
 use Thelia\Model\AddressQuery;
 use Thelia\Model\Admin;
 use Thelia\Model\CountryQuery;
@@ -153,7 +153,7 @@ final class SalesRepPortfolioAdminApiTest extends QuoteApiTestCase
     {
         $admin = $this->profiledAdmin();
         $admin->setIsSalesRep(1)->save($this->getPropelConnection());
-        $this->getService(SalesRepPortfolioManager::class)->assignCustomers((int) $admin->getId(), [(int) $this->mine->getId()]);
+        $this->getService(SalesRepPortfolioService::class)->assignCustomers((int) $admin->getId(), [(int) $this->mine->getId()]);
 
         return $admin;
     }

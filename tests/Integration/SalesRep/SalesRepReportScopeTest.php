@@ -18,7 +18,7 @@ use Thelia\Domain\Report\Customer\CustomerLifetimeCalculator;
 use Thelia\Domain\Report\Sales\SalesReportCalculator;
 use Thelia\Domain\Report\Sales\SalesReportCriteria;
 use Thelia\Domain\Report\Sales\StatusScope;
-use Thelia\Domain\Sales\Service\SalesRepPortfolioManager;
+use Thelia\Domain\Sales\Service\SalesRepPortfolioService;
 use Thelia\Model\Admin;
 use Thelia\Model\Customer;
 use Thelia\Model\OrderStatus;
@@ -49,7 +49,7 @@ final class SalesRepReportScopeTest extends ActionIntegrationTestCase
 
         $this->mine = $this->factory->customer($this->factory->customerTitle());
         $this->theirs = $this->factory->customer($this->factory->customerTitle());
-        $this->getService(SalesRepPortfolioManager::class)->assignCustomers((int) $this->rep->getId(), [(int) $this->mine->getId()]);
+        $this->getService(SalesRepPortfolioService::class)->assignCustomers((int) $this->rep->getId(), [(int) $this->mine->getId()]);
 
         $this->orderOf($this->mine, 'MINE', '10.000000');
         $this->orderOf($this->theirs, 'THEIRS', '20.000000');
