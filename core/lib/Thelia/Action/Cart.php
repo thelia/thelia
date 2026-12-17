@@ -986,14 +986,36 @@ class Cart extends BaseAction implements EventSubscriberInterface
             throw $exception;
         }
 
+        $switched = new CartSaleUnitSwitchedEvent($cart, $previousSaleUnitId, $saleUnitId, $changes);
+        $typedCouponCodes = $this->typedCouponCodes();
+
+        if (null !== $typedCouponCodes) {
+            // Read before the adjustments: each one prices the discount on the new unit,
+            // and a code that names nothing there has left the session once they are told.
+            $switched->setCouponCodesBeforeTheSwitch($typedCouponCodes);
+        }
+
         foreach ($adjustments as $adjustment) {
             $dispatcher->dispatch($adjustment, TheliaEvents::CART_ITEM_QUANTITY_ADJUSTED);
         }
 
-        $dispatcher->dispatch(
-            new CartSaleUnitSwitchedEvent($cart, $previousSaleUnitId, $saleUnitId, $changes),
-            TheliaEvents::CART_SALE_UNIT_SWITCHED,
-        );
+        $dispatcher->dispatch($switched, TheliaEvents::CART_SALE_UNIT_SWITCHED);
+    }
+
+    /**
+     * @return list<string>|null null without a session: a command, a worker
+     */
+    private function typedCouponCodes(): ?array
+    {
+        $request = $this->requestStack->getMainRequest();
+
+        if (null === $request || !$request->hasSession()) {
+            return null;
+        }
+
+        $session = $request->getSession();
+
+        return $session instanceof Session ? array_values((array) $session->getConsumedCoupons()) : null;
     }
 
     /**

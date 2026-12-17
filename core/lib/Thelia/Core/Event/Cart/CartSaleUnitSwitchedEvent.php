@@ -36,6 +36,9 @@ class CartSaleUnitSwitchedEvent extends ActionEvent
     /** @var list<string> */
     private array $removedCouponCodes = [];
 
+    /** @var list<string>|null */
+    private ?array $couponCodesBeforeTheSwitch = null;
+
     /**
      * @param list<CartLineChange> $changes
      */
@@ -97,6 +100,28 @@ class CartSaleUnitSwitchedEvent extends ActionEvent
     public function getRepricedLines(): array
     {
         return array_values(array_filter($this->changes, static fn (CartLineChange $change): bool => $change->isRepriced()));
+    }
+
+    /**
+     * The codes the visitor had typed when the cart left its sale unit, read before the
+     * lines moved: a line brought back to its rules prices the discount on the new unit
+     * before this event is dispatched, and a code may have left the cart by then.
+     *
+     * @param list<string> $couponCodesBeforeTheSwitch
+     */
+    public function setCouponCodesBeforeTheSwitch(array $couponCodesBeforeTheSwitch): static
+    {
+        $this->couponCodesBeforeTheSwitch = array_values($couponCodesBeforeTheSwitch);
+
+        return $this;
+    }
+
+    /**
+     * @return list<string>|null null when the sender did not read them
+     */
+    public function getCouponCodesBeforeTheSwitch(): ?array
+    {
+        return $this->couponCodesBeforeTheSwitch;
     }
 
     /**
