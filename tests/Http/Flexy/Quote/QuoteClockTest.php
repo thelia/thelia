@@ -24,6 +24,12 @@ use Symfony\Component\Clock\MockClock;
  */
 final class QuoteClockTest extends QuoteFlexyTestCase
 {
+    /**
+     * The shop answers the quote on its last day: the core refuses a validity that is already past on its own clock,
+     * so the clock is set before the answer, never left on the day the suite runs.
+     */
+    private const string QUOTED_ON = '2026-12-16 10:00:00';
+
     private ?ClockInterface $clockBefore = null;
 
     protected function tearDown(): void
@@ -37,6 +43,7 @@ final class QuoteClockTest extends QuoteFlexyTestCase
 
     public function testTheLastDayOfTheQuoteIsStillOfferedOnThatDayAndNotTheDayAfter(): void
     {
+        $this->setTheClockTo(self::QUOTED_ON);
         $scenario = $this->quotedQuote(null, null, new \DateTimeImmutable('2026-12-16'));
         $this->signInAs($scenario['buyer']);
 
@@ -49,6 +56,7 @@ final class QuoteClockTest extends QuoteFlexyTestCase
 
     public function testAnAcceptanceRefusedBecauseTheLastDayWentByIsToldAsExpiredOnTheDayOfTheCore(): void
     {
+        $this->setTheClockTo(self::QUOTED_ON);
         $scenario = $this->quotedQuote(null, null, new \DateTimeImmutable('2026-12-16'));
         $token = $this->tokenForTheSession();
         $this->signInAs($scenario['buyer']);
