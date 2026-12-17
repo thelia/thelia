@@ -336,11 +336,12 @@ class CartItem extends BaseCartItem
      * Under the rules of the Union, a line that is not shipped (a download, a
      * service) is taxed where the cart is invoiced. The invoice address is read
      * only for such a line and such a regime, so pricing a cart costs no query
-     * more than it did.
+     * more than it did. The place of the regime itself (the shop country under the
+     * national regime) is applied by the calculator.
      *
      * @throws PropelException
      */
-    private function taxationPlace(Country $deliveryCountry, ?State $deliveryState): TaxationPlace
+    public function taxationPlace(Country $deliveryCountry, ?State $deliveryState): TaxationPlace
     {
         $resolver = TaxationCountryResolver::fromShopConfiguration();
 

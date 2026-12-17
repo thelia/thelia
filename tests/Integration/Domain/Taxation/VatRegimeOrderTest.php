@@ -155,6 +155,35 @@ final class VatRegimeOrderTest extends ActionIntegrationTestCase
         self::assertEqualsWithDelta($cartTotal, (float) $order->getTotalAmount(), 0.0001);
     }
 
+    /**
+     * The lines of a French shop delivering to Germany under the national regime are
+     * taxed at 20 %: a discount of 6.00 is 5.00 untaxed and 1.00 of VAT, not the 5.04
+     * the German 19 % would give.
+     */
+    public function testTheNationalRegimeUntaxesTheDiscountAtTheRateOfTheLines(): void
+    {
+        $this->configure(VatRegime::NATIONAL);
+        $cart = $this->cartDeliveredTo('DE')['cart'];
+        $cart->setDiscount('6.00')->save($this->getPropelConnection());
+
+        self::assertEqualsWithDelta(5.00, $cart->getCalculatedDiscount(false, $this->countryOf('DE')), 0.0001);
+        self::assertEqualsWithDelta(1.00, (float) $cart->getTotalVAT($this->countryOf('DE')), 0.0001);
+    }
+
+    /**
+     * A line shipped to Germany (19 %) and a download invoiced in Spain (21 %): the
+     * discount is untaxed at the average of the rates the lines are taxed at.
+     */
+    public function testTheDiscountOfAMixedCartIsUntaxedWhereEachLineIsTaxed(): void
+    {
+        $this->configure(VatRegime::ONE_STOP_SHOP);
+        $fixtures = $this->cartDeliveredTo('DE', 'ES');
+        $this->addLine($fixtures['cart'], $this->product(virtual: true), '50.00');
+        $fixtures['cart']->setDiscount('12.00')->save($this->getPropelConnection());
+
+        self::assertEqualsWithDelta(10.00, $fixtures['cart']->getCalculatedDiscount(false, $this->countryOf('DE')), 0.0001);
+    }
+
     public function testThePerCountryRulesTaxALineThatIsNotShippedWhereTheOrderIsDelivered(): void
     {
         $this->configure(VatRegime::PER_COUNTRY_RULES);

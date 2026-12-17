@@ -45,8 +45,10 @@ member state that the tax rule of a product has no row for gets no tax at all.
 The back office lists such rules on the one-stop shop screen.
 
 `Calculator` reads the place when it prices the catalog, the cart and the
-postage; `OrderFacade` and `OrderEditor` when they write an order. A cart that
-mixes shipped and non-shipped lines taxes each line at its own place.
+postage; `OrderFacade` and `OrderEditor` when they write an order, and
+`OrderApprovalSubmitter` when it freezes an approval request. A cart that mixes
+shipped and non-shipped lines taxes each line at its own place, and its discount
+is untaxed at the rates of those places (`Calculator::computeCartTaxFactor()`).
 
 An exempt sale to a business with a verified VAT number keeps its own rule
 (`VatExemptionResolver`, setting `vat_exemption_mode`), whatever the regime.
@@ -98,6 +100,8 @@ with `php Thelia export`.
 `OneStopShopLedger::threshold($year, $locale)` returns a `OneStopShopThreshold`:
 the sales of the calendar year to consumers of other member states, excluding
 VAT, postage included, less the credit notes, against `oss_threshold`.
+The amount is read in the shop currency and no rate converts it: a shop outside
+the euro area enters in `oss_threshold` the equivalent of 10,000 euros itself.
 
 - The destination is the delivery address, the invoice address for a line that
   is not shipped. It does not read the country of taxation: under the national
@@ -130,10 +134,6 @@ A theme release older than this core shows none of it.
   order: its lines are not linked to the lines of the order.
 - **An untaxed line of an order that kept its country takes `order.tax_country`.**
 - **The threshold is read in the shop currency**, taken as the euro.
-- **The cart discount factor is computed on one country** in a cart that mixes
-  places of taxation.
-- **An approval request (order approval) taxes every line at the delivery
-  country**, with no case for the lines that are not shipped.
 - **A module that replaces the calculator** (`TAX_GET_CALCULATOR`) does not apply
   the regime.
 - The demo orders (`OrdersImporter`) are written without rate nor country.
@@ -141,7 +141,8 @@ A theme release older than this core shows none of it.
 ## Tests
 
 - `tests/Unit/Taxation/TaxationCountryResolverTest.php`: the three regimes, shipped and non-shipped lines, a shop or a destination outside the Union.
-- `tests/Integration/Domain/Taxation/VatRegimeOrderTest.php`: an order under each regime, a sale out of the Union, a line not shipped, the cart total against the order, the gift wrapping, a rate changed after the order.
+- `tests/Integration/Domain/Taxation/VatRegimeOrderTest.php`: an order under each regime, a sale out of the Union, a line not shipped, the cart total against the order, the discount under the national regime and in a mixed cart, the gift wrapping, a rate changed after the order.
+- `tests/Integration/OrderApproval/OrderApprovalVatRegimeTest.php`: an approval request freezes a line not shipped at the rate of the invoice country.
 - `tests/Integration/Domain/Shipping/PostageTaxBreakdownTest.php`: the rate and country of the postage lines.
 - `tests/Integration/Domain/Taxation/OneStopShopLedgerTest.php`: the scopes, postage, mixed cart, exempt and outside the Union, reconstituted orders, the totals against the journal, the export, the threshold over the years.
 - `tests/Integration/Domain/Accounting/CreditNoteJournalTest.php`: a credit note in the country of its order and off the threshold.
