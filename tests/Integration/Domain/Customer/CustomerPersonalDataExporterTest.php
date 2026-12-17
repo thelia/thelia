@@ -350,7 +350,7 @@ final class CustomerPersonalDataExporterTest extends IntegrationTestCase
             $module,
             'pm_export_secret_token',
             'Visa ending 4242',
-            new \DateTimeImmutable('2030-12-31'),
+            new \DateTimeImmutable('today +5 years'),
         );
 
         $event = new CustomerPersonalDataExportEvent($customer);

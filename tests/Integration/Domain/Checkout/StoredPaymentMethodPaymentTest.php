@@ -97,7 +97,7 @@ final class StoredPaymentMethodPaymentTest extends IntegrationTestCase
     public function testTheOrderIsPaidWithTheMethodChosenOnTheCart(): void
     {
         [$cart, $customer] = $this->cartReadyToPay();
-        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', '2030-12-31');
+        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', $this->storedMethodExpiry());
         $this->choose($cart, $method);
 
         $this->place($cart, $customer);
@@ -109,7 +109,7 @@ final class StoredPaymentMethodPaymentTest extends IntegrationTestCase
     public function testWithoutAChosenMethodTheModuleIsAskedToPayWithANewOne(): void
     {
         [$cart, $customer] = $this->cartReadyToPay();
-        $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', '2030-12-31');
+        $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', $this->storedMethodExpiry());
 
         $this->place($cart, $customer);
 
@@ -119,7 +119,7 @@ final class StoredPaymentMethodPaymentTest extends IntegrationTestCase
     public function testAMethodForgottenBetweenTheChoiceAndThePaymentLeavesANewOne(): void
     {
         [$cart, $customer] = $this->cartReadyToPay();
-        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', '2030-12-31');
+        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', $this->storedMethodExpiry());
         $this->choose($cart, $method);
 
         $this->getService(CustomerPaymentMethodService::class)->forget($customer, $method);
@@ -131,7 +131,7 @@ final class StoredPaymentMethodPaymentTest extends IntegrationTestCase
     public function testAMethodExpiredSinceTheChoiceLeavesANewOne(): void
     {
         [$cart, $customer] = $this->cartReadyToPay();
-        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', '2030-12-31');
+        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', $this->storedMethodExpiry());
         $this->choose($cart, $method);
 
         $method->setExpiresAt('2020-01-31')->save($this->getPropelConnection());
@@ -147,7 +147,7 @@ final class StoredPaymentMethodPaymentTest extends IntegrationTestCase
     public function testAMethodOfAnotherCustomerWrittenOnTheCartIsNotUsed(): void
     {
         [$cart, $customer] = $this->cartReadyToPay();
-        $methodOfSomebodyElse = $this->storedMethodRow($this->factory->customer($this->factory->customerTitle()), $this->module, 'Visa ending 4242', '2030-12-31');
+        $methodOfSomebodyElse = $this->storedMethodRow($this->factory->customer($this->factory->customerTitle()), $this->module, 'Visa ending 4242', $this->storedMethodExpiry());
         $cart->setCustomerPaymentMethodId($methodOfSomebodyElse->getId())->save($this->getPropelConnection());
 
         $this->place($cart, $customer);
@@ -158,7 +158,7 @@ final class StoredPaymentMethodPaymentTest extends IntegrationTestCase
     public function testAnotherAttemptOnTheSameOrderPaysWithTheSameMethod(): void
     {
         [$cart, $customer] = $this->cartReadyToPay();
-        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', '2030-12-31');
+        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', $this->storedMethodExpiry());
         $this->choose($cart, $method);
 
         $first = $this->payThroughTheCheckout($cart);
@@ -177,7 +177,7 @@ final class StoredPaymentMethodPaymentTest extends IntegrationTestCase
     public function testAnAttemptAfterThePlacementPresentsTheSameOrderAgain(): void
     {
         [$cart, $customer] = $this->cartReadyToPay();
-        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', '2030-12-31');
+        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', $this->storedMethodExpiry());
         $this->choose($cart, $method);
 
         $this->place($cart, $customer);
@@ -196,8 +196,8 @@ final class StoredPaymentMethodPaymentTest extends IntegrationTestCase
     public function testChoosingAnotherStoredMethodPlacesAnotherOrder(): void
     {
         [$cart, $customer] = $this->cartReadyToPay();
-        $first = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', '2030-12-31');
-        $second = $this->storedMethodRow($customer, $this->module, 'Mastercard ending 1111', '2031-06-30');
+        $first = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', $this->storedMethodExpiry());
+        $second = $this->storedMethodRow($customer, $this->module, 'Mastercard ending 1111', $this->storedMethodExpiry('+6 years'));
         $this->choose($cart, $first);
 
         $firstOrder = $this->payThroughTheCheckout($cart);
@@ -212,7 +212,7 @@ final class StoredPaymentMethodPaymentTest extends IntegrationTestCase
     public function testTooManyPaymentsWithAStoredMethodAreRefusedBeforeTheProviderIsAsked(): void
     {
         [$cart, $customer] = $this->cartReadyToPay();
-        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', '2030-12-31');
+        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', $this->storedMethodExpiry());
         $this->choose($cart, $method);
         $this->spendTheWholeHourlyAllowanceOf($customer, $method);
 
@@ -239,7 +239,7 @@ final class StoredPaymentMethodPaymentTest extends IntegrationTestCase
     public function testTheAllowanceIsNeitherAStepOfTheTunnelNorAViolationOfTheCheckout(): void
     {
         [$cart, $customer] = $this->cartReadyToPay();
-        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', '2030-12-31');
+        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', $this->storedMethodExpiry());
         $this->choose($cart, $method);
         $this->spendTheWholeHourlyAllowanceOf($customer, $method);
         $cart = $this->reread($cart);
@@ -259,7 +259,7 @@ final class StoredPaymentMethodPaymentTest extends IntegrationTestCase
     public function testAPaymentThroughTheThemeOverTheAllowanceIsRefusedBeforeTheOrderIsWritten(): void
     {
         [$cart, $customer] = $this->cartReadyToPay();
-        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', '2030-12-31');
+        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', $this->storedMethodExpiry());
         $this->choose($cart, $method);
         $this->spendTheWholeHourlyAllowanceOf($customer, $method);
 
@@ -289,7 +289,7 @@ final class StoredPaymentMethodPaymentTest extends IntegrationTestCase
     public function testARetryThroughPayAgainIsRefusedWithoutCallingTheModuleWhenTheLimitIsHit(): void
     {
         [$cart, $customer] = $this->cartReadyToPay();
-        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', '2030-12-31');
+        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', $this->storedMethodExpiry());
         $this->choose($cart, $method);
         $this->spendTheWholeHourlyAllowanceOf($customer, $method, self::PAYMENTS_ALLOWED_PER_HOUR - 1);
 
@@ -315,7 +315,7 @@ final class StoredPaymentMethodPaymentTest extends IntegrationTestCase
     public function testTheAllowanceIsAskedOfTheMethodOnTheCartWhenTheRequestLeavesItOut(): void
     {
         [$cart, $customer] = $this->cartReadyToPay();
-        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', '2030-12-31');
+        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', $this->storedMethodExpiry());
         $this->choose($cart, $method);
         $this->spendTheWholeHourlyAllowanceOf($customer, $method);
         $cart = $this->reread($cart);
@@ -344,7 +344,7 @@ final class StoredPaymentMethodPaymentTest extends IntegrationTestCase
     public function testAnUnpaidOrderIsNotCancelledForAPaymentOverTheAllowance(): void
     {
         [$cart, $customer] = $this->cartReadyToPay();
-        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', '2030-12-31');
+        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', $this->storedMethodExpiry());
         $this->choose($cart, $method);
         $this->spendTheWholeHourlyAllowanceOf($customer, $method, self::PAYMENTS_ALLOWED_PER_HOUR - 1);
 

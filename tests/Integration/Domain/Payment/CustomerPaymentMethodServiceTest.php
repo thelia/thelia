@@ -76,7 +76,9 @@ final class CustomerPaymentMethodServiceTest extends IntegrationTestCase
     {
         $customer = $this->customer();
 
-        $method = $this->service->register($customer, $this->module, 'pm_first', 'Visa ending 4242', new \DateTimeImmutable('2030-12-31'));
+        $expiresAt = (new \DateTimeImmutable('today +5 years'))->format('Y-m-d');
+
+        $method = $this->service->register($customer, $this->module, 'pm_first', 'Visa ending 4242', new \DateTimeImmutable($expiresAt));
 
         $stored = CustomerPaymentMethodQuery::create()->findPk($method->getId());
         self::assertNotNull($stored);
@@ -84,7 +86,7 @@ final class CustomerPaymentMethodServiceTest extends IntegrationTestCase
         self::assertSame($this->module->getId(), $stored->getPaymentModuleId());
         self::assertSame('pm_first', $stored->getToken());
         self::assertSame('Visa ending 4242', $stored->getLabel());
-        self::assertSame('2030-12-31', $stored->getExpiresAt('Y-m-d'));
+        self::assertSame($expiresAt, $stored->getExpiresAt('Y-m-d'));
         self::assertTrue($stored->getIsDefault(), 'The first method of a customer is the default one.');
     }
 
@@ -92,15 +94,17 @@ final class CustomerPaymentMethodServiceTest extends IntegrationTestCase
     {
         $customer = $this->customer();
 
-        $first = $this->service->register($customer, $this->module, 'pm_same', 'Visa ending 4242', new \DateTimeImmutable('2030-12-31'));
-        $second = $this->service->register($customer, $this->module, 'pm_same', 'Visa ending 4242 (renewed)', new \DateTimeImmutable('2032-06-30'));
+        $renewedExpiresAt = (new \DateTimeImmutable('today +6 years'))->format('Y-m-d');
+
+        $first = $this->service->register($customer, $this->module, 'pm_same', 'Visa ending 4242', new \DateTimeImmutable('today +5 years'));
+        $second = $this->service->register($customer, $this->module, 'pm_same', 'Visa ending 4242 (renewed)', new \DateTimeImmutable($renewedExpiresAt));
 
         self::assertSame($first->getId(), $second->getId());
         self::assertCount(1, $this->service->listFor($customer));
 
         $stored = CustomerPaymentMethodQuery::create()->findPk($first->getId());
         self::assertSame('Visa ending 4242 (renewed)', $stored->getLabel());
-        self::assertSame('2032-06-30', $stored->getExpiresAt('Y-m-d'));
+        self::assertSame($renewedExpiresAt, $stored->getExpiresAt('Y-m-d'));
     }
 
     /**

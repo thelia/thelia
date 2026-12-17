@@ -71,7 +71,7 @@ final class StoredPaymentMethodOptionsTest extends IntegrationTestCase
     public function testTheUsableMethodsOfTheBuyerAreOfferedWithTheChoiceOfANewOne(): void
     {
         $customer = $this->customer();
-        $usable = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', '2030-12-31', default: true);
+        $usable = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', $this->storedMethodExpiry(), default: true);
         $this->storedMethodRow($customer, $this->module, 'Mastercard ending 1111', '2020-01-31');
         $this->storedMethodRow($customer, $this->chequeModule(), 'Mandate FR76 …', null);
 
@@ -88,7 +88,7 @@ final class StoredPaymentMethodOptionsTest extends IntegrationTestCase
         self::assertSame('stored_method_'.$usable->getId(), $stored->getCode());
         self::assertSame($usable->getId(), $stored->getCustomerPaymentMethodId());
         self::assertSame('Visa ending 4242', $stored->getTitle());
-        self::assertSame('2030-12-31', $stored->getExpiresAt());
+        self::assertSame($this->storedMethodExpiry(), $stored->getExpiresAt());
         self::assertTrue($stored->isDefault());
 
         self::assertInstanceOf(PaymentModuleStoredMethodOption::class, $new);
@@ -110,7 +110,7 @@ final class StoredPaymentMethodOptionsTest extends IntegrationTestCase
     public function testAGuestIsOfferedNoStoredMethod(): void
     {
         $guest = $this->factory->guestCustomer($this->factory->customerTitle());
-        $this->storedMethodRow($guest, $this->module, 'Visa ending 4242', '2030-12-31');
+        $this->storedMethodRow($guest, $this->module, 'Visa ending 4242', $this->storedMethodExpiry());
 
         self::assertSame([], $this->optionGroupsFor($this->factory->cart($guest)));
     }
@@ -127,7 +127,7 @@ final class StoredPaymentMethodOptionsTest extends IntegrationTestCase
     public function testAModuleThatNoLongerOffersStoredMethodsOffersNone(): void
     {
         $customer = $this->customer();
-        $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', '2030-12-31');
+        $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', $this->storedMethodExpiry());
         StoredMethodsPaymentModule::$offersStoredMethods = false;
 
         self::assertSame([], $this->optionGroupsFor($this->factory->cart($customer)));
@@ -157,7 +157,7 @@ final class StoredPaymentMethodOptionsTest extends IntegrationTestCase
             ->setCategory('payment')
             ->setActivate(BaseModule::IS_ACTIVATED);
         $recorded->save($this->getPropelConnection());
-        $this->storedMethodRow($customer, $recorded, 'Visa ending 4242', '2030-12-31');
+        $this->storedMethodRow($customer, $recorded, 'Visa ending 4242', $this->storedMethodExpiry());
 
         self::assertCount(2, $this->theStoredMethodsGroup($this->optionGroupsFor($this->factory->cart($customer), $recorded))->getOptions());
         self::assertTrue($this->getService(CustomerPaymentMethodService::class)->offersStoredMethods($recorded));
@@ -171,7 +171,7 @@ final class StoredPaymentMethodOptionsTest extends IntegrationTestCase
     public function testTheListingSerializesTheOptionsWithoutTheProviderReference(): void
     {
         $customer = $this->customer();
-        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', '2030-12-31', default: true);
+        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', $this->storedMethodExpiry(), default: true);
 
         $session = static::getContainer()->get('request_stack')->getCurrentRequest()?->getSession();
         self::assertInstanceOf(Session::class, $session);
@@ -199,7 +199,7 @@ final class StoredPaymentMethodOptionsTest extends IntegrationTestCase
         self::assertSame(
             [
                 'customerPaymentMethodId' => $method->getId(),
-                'expiresAt' => '2030-12-31',
+                'expiresAt' => $this->storedMethodExpiry(),
                 'default' => true,
                 'code' => 'stored_method_'.$method->getId(),
                 'valid' => true,
