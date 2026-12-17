@@ -32,6 +32,7 @@ use Thelia\Model\Customer;
 use Thelia\Model\ExportQuery;
 use Thelia\Model\Lang;
 use Thelia\Model\LangQuery;
+use Thelia\Model\Newsletter;
 use Thelia\Model\Order;
 use Thelia\Model\OrderProductTax;
 use Thelia\Model\OrderStatus;
@@ -100,6 +101,25 @@ final class SalesRepExportScopeTest extends ActionIntegrationTestCase
     {
         foreach ([null, (int) $this->plainAdmin->getId()] as $adminId) {
             self::assertEqualsCanonicalizing([$this->mine->getRef(), $this->theirs->getRef()], $this->only($this->handlerRows('thelia.export.complete', $adminId), 'ref', [$this->mine, $this->theirs]));
+        }
+    }
+
+    /**
+     * A subscriber is not tied to a customer: the representative gets the addresses of its
+     * portfolio only, anyone else every subscriber, customer or not.
+     */
+    public function testTheMailingExportOfARepresentativeListsTheSubscribersOfItsPortfolioOnly(): void
+    {
+        $this->subscribe((string) $this->mine->getEmail());
+        $this->subscribe((string) $this->theirs->getEmail());
+        $stranger = 'not-a-customer-'.uniqid('', true).'@example.com';
+        $this->subscribe($stranger);
+        $subscribers = [(string) $this->mine->getEmail(), (string) $this->theirs->getEmail(), $stranger];
+
+        self::assertSame([(string) $this->mine->getEmail()], array_values(array_intersect(array_column($this->handlerRows('thelia.export.mailing', (int) $this->rep->getId()), 'Email'), $subscribers)));
+
+        foreach ([null, (int) $this->plainAdmin->getId()] as $adminId) {
+            self::assertEqualsCanonicalizing($subscribers, array_values(array_intersect(array_column($this->handlerRows('thelia.export.mailing', $adminId), 'Email'), $subscribers)));
         }
     }
 
@@ -198,6 +218,17 @@ final class SalesRepExportScopeTest extends ActionIntegrationTestCase
         self::assertSame([$this->myOrder->getRef()], array_values(array_intersect(array_column($this->rowsOf($scoped), 'order_ref'), $this->orderRefs())));
         self::assertEqualsCanonicalizing($this->orderRefs(), array_values(array_intersect(array_column($this->rowsOf($all), 'order_ref'), $this->orderRefs())));
         self::assertEqualsCanonicalizing($this->orderRefs(), array_values(array_intersect(array_column($this->rowsOf($plain), 'order_ref'), $this->orderRefs())));
+    }
+
+    private function subscribe(string $email): void
+    {
+        (new Newsletter())
+            ->setEmail($email)
+            ->setFirstname('John')
+            ->setLastname('Doe')
+            ->setLocale('en_US')
+            ->setUnsubscribed(false)
+            ->save();
     }
 
     /**
