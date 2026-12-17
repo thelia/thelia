@@ -36,6 +36,7 @@ use Thelia\Domain\DataTransfer\Export\SaleUnitScopedExportInterface;
 use Thelia\Domain\DataTransfer\Export\ShopWideExportInterface;
 use Thelia\Domain\DataTransfer\Service\ExportCachePurger;
 use Thelia\Domain\Purchasing\Replenishment\OverstockCalculator;
+use Thelia\Domain\Sales\Service\PortfolioResolver;
 use Thelia\Log\Tlog;
 use Thelia\Messenger\JobFailureMessage;
 use Thelia\Model\Export;
@@ -117,7 +118,8 @@ class ExportHandler
 
         $instance = $this->configuredInstance($export, $archiver, $language, $includeImages, $includeDocuments, $rangeDate, $saleUnitIds, $filters, $purchasePrices, $portfolioOfAdminId);
 
-        if (null !== $portfolioOfAdminId && $instance instanceof ShopWideExportInterface) {
+        // Every back office job names its administrator: only a sales representative is refused.
+        if ($instance instanceof ShopWideExportInterface && null !== $portfolioOfAdminId && null !== (new PortfolioResolver())->customerIdsSubqueryForAdminId($portfolioOfAdminId)) {
             throw new JobRefusedException(Translator::getInstance()->trans('The export "%ref" counts the whole shop: a sales representative cannot run it.', ['%ref' => $export->getRef()]));
         }
 

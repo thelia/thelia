@@ -164,6 +164,23 @@ final class SalesRepExportScopeTest extends ActionIntegrationTestCase
         $this->handlerRows('thelia.export.conversion_funnel', (int) $this->rep->getId());
     }
 
+    /**
+     * A back office job always names its administrator: one who is not marked keeps the funnel.
+     */
+    public function testTheConversionFunnelJobOfAnAdministratorNotMarkedIsRun(): void
+    {
+        $job = $this->getService(ExportJobLauncher::class)->launch(
+            ExportQuery::create()->findOneByRef('thelia.export.conversion_funnel'),
+            'thelia.csv',
+            language: LangQuery::create()->findOneByLocale('en_US'),
+            adminId: (int) $this->plainAdmin->getId(),
+        );
+        $this->files[] = (string) $job->getFilePath();
+
+        self::assertSame(JobStatus::DONE, $job->getJobStatus(), (string) $job->getError());
+        self::assertNotEmpty($this->handlerRows('thelia.export.conversion_funnel', (int) $this->plainAdmin->getId()));
+    }
+
     public function testASalesReportExportOfARepresentativeCountsItsPortfolioOnly(): void
     {
         $export = new SalesByProductExport();
