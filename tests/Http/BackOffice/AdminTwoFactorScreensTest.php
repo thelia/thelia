@@ -26,6 +26,7 @@ use Thelia\Domain\Admin\TwoFactor\TwoFactorVerification;
 use Thelia\Model\Admin;
 use Thelia\Model\AdminLogQuery;
 use Thelia\Model\ConfigQuery;
+use Thelia\Model\CountryQuery;
 use Thelia\Test\WebIntegrationTestCase;
 
 final class AdminTwoFactorScreensTest extends WebIntegrationTestCase
@@ -372,6 +373,7 @@ final class AdminTwoFactorScreensTest extends WebIntegrationTestCase
             'thelia_configuration_store[store_address1]' => '1 Main Street',
             'thelia_configuration_store[store_zipcode]' => '75001',
             'thelia_configuration_store[store_city]' => 'Paris',
+            'thelia_configuration_store[store_country]' => (string) CountryQuery::create()->findOneByIsoalpha2('FR')?->getId(),
         ]);
 
         $this->client->submit($form);
