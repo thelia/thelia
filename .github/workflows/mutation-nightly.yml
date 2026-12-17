@@ -28,7 +28,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # One group per trigger: GitHub can start the scheduled run hours late, and in the same group it
+  # cancelled a run started by hand while it mutated nothing itself, past the 05:00 UTC limit (2026-12-17).
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
