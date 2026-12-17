@@ -36,10 +36,27 @@ final class AdminLogIndexesUpdateTest extends IntegrationTestCase
     protected bool $useTransaction = false;
 
     /**
+     * The script also records its own version, outside a transaction: the version rows are
+     * put back, or every later test reads the install as that older version.
+     *
+     * @var array<string, string>
+     */
+    private array $initialVersionRows = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->initialVersionRows = $this->readVersionRows();
+    }
+
+    /**
      * Should the script fail or go wrong, the table gets its indexes back before the next test.
      */
     protected function tearDown(): void
     {
+        $this->writeVersionRows($this->initialVersionRows);
+
         $pdo = $this->getPropelConnection()->getWrappedConnection();
         $actual = $this->indexesOfAdminLog();
 
@@ -105,6 +122,33 @@ final class AdminLogIndexesUpdateTest extends IntegrationTestCase
         ksort($rows);
 
         return array_map('strval', $rows);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function readVersionRows(): array
+    {
+        $rows = [];
+        $statement = $this->getPropelConnection()->query("SELECT `name`, `value` FROM `config` WHERE `name` LIKE 'thelia\\_%version'");
+
+        while (($row = $statement->fetch(\PDO::FETCH_ASSOC)) !== false) {
+            $rows[(string) $row['name']] = (string) $row['value'];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param array<string, string> $rows
+     */
+    private function writeVersionRows(array $rows): void
+    {
+        $statement = $this->getPropelConnection()->prepare('UPDATE `config` SET `value` = ? WHERE `name` = ?');
+
+        foreach ($rows as $name => $value) {
+            $statement->execute([$value, $name]);
+        }
     }
 
     private function updateScript(): string
