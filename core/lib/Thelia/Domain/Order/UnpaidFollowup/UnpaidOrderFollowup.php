@@ -168,9 +168,14 @@ final readonly class UnpaidOrderFollowup
         );
     }
 
+    /**
+     * An order whose payment is authorized, or whose authorization awaits its answer, has
+     * nothing left for its customer to pay, whatever its status says.
+     */
     private function isUnpaid(Order $order): bool
     {
-        return $order->getOrderStatus()->hasStatusHelper(OrderStatus::CODE_NOT_PAID);
+        return $order->getOrderStatus()->hasStatusHelper(OrderStatus::CODE_NOT_PAID)
+            && !$order->isPaymentSecured();
     }
 
     private function wasApplied(DueUnpaidFollowup $followup): bool
@@ -251,14 +256,15 @@ final readonly class UnpaidOrderFollowup
     }
 
     /**
-     * @return list<int> the statuses that stand for an unpaid order, custom equivalents included
+     * @return list<int> the statuses that stand for an unpaid order, custom equivalents included,
+     *                   but for the hold of an authorized payment, which waits for its capture
      */
     private function notPaidStatusIds(): array
     {
         $ids = [];
 
         foreach (OrderStatusQuery::create()->find() as $status) {
-            if ($status->hasStatusHelper(OrderStatus::CODE_NOT_PAID)) {
+            if (OrderStatus::CODE_AWAITING_CAPTURE !== $status->getCode() && $status->hasStatusHelper(OrderStatus::CODE_NOT_PAID)) {
                 $ids[] = (int) $status->getId();
             }
         }
