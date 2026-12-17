@@ -88,8 +88,11 @@ or to the back office home.
 `ImpersonationGuardListener` refuses with 403, by route name and before any controller
 runs, every action listed in `ImpersonationGuardListener::FORBIDDEN_ROUTES`: changing the
 password, the e-mail address or the identity of the account, exporting the personal data,
-the forgotten-password and reset flows, and signing in or registering another account.
-Signing the customer out ends the impersonation instead.
+the forgotten-password and reset flows, signing in or registering another account, and
+inviting someone to a company or accepting an invitation (the account it creates or attaches
+would outlive the impersonation). Signing the customer out ends the impersonation instead and
+redirects like the stop button: the theme's logout never runs, so the account the browser was
+signed in with before stays signed in, with its remember-me cookie.
 
 The front API (`/api/front/...`) is stateless and authenticated by JWT: it never reads
 this session, so no token can be obtained for the customer through an impersonation.

@@ -20,10 +20,12 @@ use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
 use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
+use Thelia\Core\SharedCache\SharedCacheMode;
 use Thelia\Domain\Sales\Impersonation\ImpersonationService;
 use Thelia\Domain\Sales\Service\PortfolioResolver;
 use Thelia\Domain\Sales\Service\SalesRepPortfolioService;
 use Thelia\Model\Admin;
+use Thelia\Model\ConfigQuery;
 use Thelia\Model\Customer;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\WebIntegrationTestCase;
@@ -52,6 +54,8 @@ final class ImpersonationBannerTest extends WebIntegrationTestCase
 
     private Customer $customer;
 
+    private ?string $sharedCacheMode = null;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -68,6 +72,11 @@ final class ImpersonationBannerTest extends WebIntegrationTestCase
 
     protected function tearDown(): void
     {
+        if (null !== $this->sharedCacheMode) {
+            ConfigQuery::write(SharedCacheMode::CONFIG_KEY, $this->sharedCacheMode);
+            ConfigQuery::resetCache();
+        }
+
         if (isset($this->injector)) {
             $this->getService(EventDispatcherInterface::class)->removeSubscriber($this->injector);
             $this->injector->clear();
@@ -113,6 +122,43 @@ final class ImpersonationBannerTest extends WebIntegrationTestCase
         self::assertCount(0, $crawler->filter('form[action$="/account/password"]'), 'No password form.');
         self::assertCount(0, $crawler->filter('form[action$="/account/personal-data"]'), 'No export of the personal data.');
         self::assertCount(0, $crawler->filter('form[action$="/customer/update"]'), 'No form for the identity and the e-mail address.');
+    }
+
+    /**
+     * The pages carry the name of the customer: even with the shared cache on, none of them may be
+     * kept by a proxy and served to another visitor.
+     */
+    public function testEveryPageOfTheImpersonationStaysPrivate(): void
+    {
+        $this->sharedCacheMode = (string) ConfigQuery::read(SharedCacheMode::CONFIG_KEY, '');
+        ConfigQuery::write(SharedCacheMode::CONFIG_KEY, SharedCacheMode::ENABLED->value);
+        ConfigQuery::resetCache();
+        $this->enterAsTheCustomer();
+
+        foreach (['/', '/contact', '/checkout/cart'] as $url) {
+            $this->client->request('GET', $url);
+            $response = $this->client->getResponse();
+
+            self::assertSame(200, $response->getStatusCode(), $url);
+            self::assertFalse($response->headers->hasCacheControlDirective('public'), $url.': not public.');
+            self::assertFalse($response->headers->hasCacheControlDirective('s-maxage'), $url.': no shared lifetime.');
+            self::assertTrue($response->headers->hasCacheControlDirective('private') || $response->headers->hasCacheControlDirective('no-store'), $url.': private.');
+            self::assertFalse($response->headers->has('Surrogate-Control'), $url.': nothing announced to a proxy.');
+        }
+    }
+
+    /**
+     * An invitation would create or attach a company account that outlives the impersonation.
+     */
+    public function testACompanyInvitationIsRefused(): void
+    {
+        $this->enterAsTheCustomer();
+
+        $this->client->request('POST', '/account/company/invitations', ['email' => 'someone@example.com']);
+
+        $response = $this->client->getResponse();
+        self::assertSame(403, $response->getStatusCode());
+        self::assertStringContainsString('not allowed while acting on behalf of a customer', (string) $response->getContent());
     }
 
     public function testTheBannerGivesTheAdministratorTheirIdentityBack(): void

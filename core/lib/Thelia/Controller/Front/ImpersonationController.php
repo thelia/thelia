@@ -18,7 +18,6 @@ use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
-use Symfony\Component\Routing\Exception\RouteNotFoundException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Csrf\CsrfToken;
 use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
@@ -36,9 +35,6 @@ use Thelia\Domain\Sales\Impersonation\ImpersonationService;
 #[AsController]
 final readonly class ImpersonationController
 {
-    /** The sheet of a customer in the back office, when the theme declares it. */
-    private const string CUSTOMER_SHEET_ROUTE = 'admin.customer.update.view';
-
     public function __construct(
         private ImpersonationService $impersonation,
         private UrlGeneratorInterface $urlGenerator,
@@ -66,23 +62,7 @@ final readonly class ImpersonationController
         $customerId = $this->impersonation->current()?->customerId;
         $this->impersonation->end(ImpersonationService::REASON_RESUMED);
 
-        return $this->noStore(new RedirectResponse($this->backOfficeUrl($customerId)));
-    }
-
-    /**
-     * Built by the router: the back office may live under another path than /admin.
-     */
-    private function backOfficeUrl(?int $customerId): string
-    {
-        if (null !== $customerId) {
-            try {
-                return $this->urlGenerator->generate(self::CUSTOMER_SHEET_ROUTE, ['customer_id' => $customerId]);
-            } catch (RouteNotFoundException) {
-                // A back office without that sheet: its home.
-            }
-        }
-
-        return $this->urlGenerator->generate('admin');
+        return $this->noStore(new RedirectResponse($this->impersonation->backOfficeUrl($customerId)));
     }
 
     private function noStore(RedirectResponse $response): RedirectResponse

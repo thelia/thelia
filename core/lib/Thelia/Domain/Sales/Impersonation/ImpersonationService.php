@@ -19,6 +19,7 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\UriSigner;
+use Symfony\Component\Routing\Exception\RouteNotFoundException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Core\Security\AccessManager;
@@ -65,6 +66,9 @@ final readonly class ImpersonationService
     public const string REASON_OUT_OF_PORTFOLIO = 'out_of_portfolio';
     public const string REASON_REVOKED = 'revoked';
     public const string REASON_ADMIN_LOGOUT = 'admin_logout';
+
+    /** The sheet of a customer in the back office, when the theme declares it. */
+    private const string CUSTOMER_SHEET_ROUTE = 'admin.customer.update.view';
 
     private const string MARKER_KEY = 'thelia.impersonation';
     private const string PENDING_KEY = 'thelia.impersonation.pending';
@@ -242,6 +246,24 @@ final readonly class ImpersonationService
         }
 
         $this->dispatcher->dispatch(new ImpersonationEndedEvent($marker, $reason));
+    }
+
+    /**
+     * Where the administrator lands once they have taken their identity back: the sheet of the
+     * customer when the back office has one, its home otherwise. Built by the router, the back
+     * office may live under another path than /admin.
+     */
+    public function backOfficeUrl(?int $customerId): string
+    {
+        if (null !== $customerId) {
+            try {
+                return $this->urlGenerator->generate(self::CUSTOMER_SHEET_ROUTE, ['customer_id' => $customerId]);
+            } catch (RouteNotFoundException) {
+                // A back office without that sheet: its home.
+            }
+        }
+
+        return $this->urlGenerator->generate('admin');
     }
 
     /**

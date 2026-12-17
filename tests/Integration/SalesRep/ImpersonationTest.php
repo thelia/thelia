@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\SalesRep;
 
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
@@ -284,15 +285,41 @@ final class ImpersonationTest extends ActionIntegrationTestCase
         self::assertSame('admin_logout', ImpersonationLogQuery::create()->findPk($marker->logId)?->getEndReason());
     }
 
-    public function testSigningTheCustomerOutEndsTheImpersonationInstead(): void
+    /**
+     * The logout of the theme must not run: it would sign out the account of the browser that the
+     * end has just given back, and clear its remember-me cookie.
+     */
+    public function testSigningTheCustomerOutEndsTheImpersonationInsteadAndKeepsTheOwnAccount(): void
     {
         [$rep, $customer] = $this->repAndCustomer();
-        $this->enter($this->impersonation->entryUrl((int) $customer->getId()));
+        $ownAccount = $this->customer();
+        $this->securityContext->setCustomerUser($ownAccount);
+        $marker = $this->enter($this->impersonation->entryUrl((int) $customer->getId()));
 
-        $this->requestEventFor('customer_logout');
+        $event = $this->requestEventFor('customer_logout');
 
         self::assertNull($this->impersonation->current());
+        self::assertSame('resumed', ImpersonationLogQuery::create()->findPk($marker->logId)?->getEndReason());
         self::assertSame((int) $rep->getId(), (int) $this->securityContext->getAdminUser()?->getId());
+        self::assertSame((int) $ownAccount->getId(), (int) $this->securityContext->getCustomerUser()?->getId());
+        $response = $event->getResponse();
+        self::assertInstanceOf(RedirectResponse::class, $response, 'Answered before the logout of the theme.');
+        self::assertSame($this->impersonation->backOfficeUrl((int) $customer->getId()), $response->getTargetUrl());
+        self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
+    }
+
+    /**
+     * Named one by one: the list of the guard is the source of the data provider above, and a route
+     * dropped from it would drop its case too.
+     */
+    public function testTheInvitationsOfACompanyAreRefused(): void
+    {
+        [, $customer] = $this->repAndCustomer();
+        $this->enter($this->impersonation->entryUrl((int) $customer->getId()));
+
+        foreach (['account_company_invite', 'account_company_invitation_accept', 'account_company_invitation_register'] as $route) {
+            self::assertSame(Response::HTTP_FORBIDDEN, $this->requestEventFor($route)->getResponse()?->getStatusCode(), $route);
+        }
     }
 
     public function testThePaymentFollowsTheSettingAndOnlyDuringAnImpersonation(): void
