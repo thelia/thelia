@@ -215,13 +215,20 @@ class Calculator implements TaxCalculatorInterface
 
         $cartItems = $cart->getCartItems();
 
-        // The factor depends on the destination and on the products in the cart,
-        // both of which change while a request is being served.
+        // Each line is untaxed where it is taxed: the place the regime of the shop
+        // gives its delivery country, or its invoice country for a line that is not
+        // shipped. Read once a line, the places also make the key of the factor,
+        // which depends on the destination and on the products in the cart, both
+        // of which change while a request is being served.
+        $places = [];
         $key = implode(':', [$country->getId(), $state?->getId()]);
 
         /** @var CartItem $cartItem */
         foreach ($cartItems as $cartItem) {
-            $key .= ':'.$cartItem->getProductId();
+            $linePlace = $cartItem->taxationPlace($country, $state);
+            $place = $this->taxationPlace($linePlace->country, $linePlace->state);
+            $places[] = [$cartItem, $place];
+            $key .= ':'.$cartItem->getProductId().'@'.$place->country->getId().'/'.$place->state?->getId();
         }
 
         self::$cartTaxFactors ??= new \WeakMap();
@@ -235,15 +242,14 @@ class Calculator implements TaxCalculatorInterface
         // Get the average of tax factor to apply it to the discount
         $cartTaxFactors = [];
 
-        /** @var CartItem $cartItem */
-        foreach ($cartItems as $cartItem) {
+        foreach ($places as [$cartItem, $place]) {
             $product = ProductQuery::create()->findPk($cartItem->getProductId());
 
             if (null === $product) {
                 continue;
             }
 
-            $taxRulesCollection = TaxRuleQuery::create()->getTaxCalculatorCollection($product->getTaxRule(), $country, $state);
+            $taxRulesCollection = TaxRuleQuery::create()->getTaxCalculatorCollection($product->getTaxRule(), $place->country, $place->state);
 
             /** @var TaxRule $taxRule */
             foreach ($taxRulesCollection as $taxRule) {

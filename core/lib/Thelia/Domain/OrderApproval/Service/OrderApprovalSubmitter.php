@@ -34,6 +34,7 @@ use Thelia\Domain\OrderApproval\OrderApprovalEventAction;
 use Thelia\Domain\OrderApproval\OrderApprovalSettings;
 use Thelia\Domain\OrderApproval\OrderApprovalStatus;
 use Thelia\Domain\OrderApproval\Rule\OrderApprovalTrigger;
+use Thelia\Domain\Taxation\Service\TaxationCountryResolver;
 use Thelia\Model\Cart;
 use Thelia\Model\CartAddress;
 use Thelia\Model\CartItem;
@@ -91,7 +92,7 @@ final readonly class OrderApprovalSubmitter
         $taxedFor = $this->checkoutTotal->addressTheCartIsTaxedFor($cart);
         $currency = $cart->getCurrency() ?? Currency::getDefaultCurrency();
         $total = $this->checkoutTotal->of($cart);
-        $lines = $this->linesOf($cart, $taxedFor?->getCountry(), $locale);
+        $lines = $this->linesOf($cart, $taxedFor?->getCountry(), $cart->getCartAddressRelatedByAddressInvoiceId()?->getCountry(), $locale);
         $giftWrapping = null === $taxedFor?->getCountry() ? null : $this->giftWrappingLineFactory->freeze($cart, $taxedFor->getCountry(), $taxedFor->getState(), $locale, $cart->isVatExempted());
         $coupons = $this->coupons->keptForTheCart();
         $now = $this->clock->now();
@@ -178,11 +179,14 @@ final readonly class OrderApprovalSubmitter
      * The lines the buyer pays for, in the order of the cart. A line a coupon offers is left out:
      * it is the coupon's, and is offered again when the coupon applies to the rebuilt cart.
      *
+     * Each line is taxed where the order would tax it: the delivery country for what is shipped,
+     * the invoice country for a line that is not under the rules of the Union.
+     *
      * @return list<array<string, int|float|string|null>>
      *
      * @throws PropelException
      */
-    private function linesOf(Cart $cart, ?Country $taxCountry, string $locale): array
+    private function linesOf(Cart $cart, ?Country $taxCountry, ?Country $invoiceCountry, string $locale): array
     {
         /** @var list<CartItem> $items */
         $items = [...CartItemQuery::create()
@@ -205,6 +209,7 @@ final readonly class OrderApprovalSubmitter
         }
 
         $vatExempted = $cart->isVatExempted();
+        $taxationCountryResolver = TaxationCountryResolver::fromShopConfiguration();
         $lines = [];
 
         foreach ($items as $position => $item) {
@@ -215,8 +220,12 @@ final readonly class OrderApprovalSubmitter
             $taxes = [];
 
             if (!$vatExempted && null !== $taxCountry) {
+                $lineTaxCountry = null === $invoiceCountry
+                    ? $taxCountry
+                    : $taxationCountryResolver->placeForLine(1 !== (int) $product->getVirtual(), $taxCountry, null, $invoiceCountry, null)->country;
+
                 /** @var OrderProductTax $tax */
-                foreach ($this->taxProvider->computeTaxesForCartItem($product, $taxCountry, (float) $price, (float) $promoPrice, $locale) ?? [] as $tax) {
+                foreach ($this->taxProvider->computeTaxesForCartItem($product, $lineTaxCountry, (float) $price, (float) $promoPrice, $locale) ?? [] as $tax) {
                     $taxes[] = [
                         'title' => $tax->getTitle(),
                         'description' => $tax->getDescription(),
