@@ -16,6 +16,7 @@ namespace Thelia\Domain\Sales\Impersonation\EventListener;
 
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
@@ -48,8 +49,9 @@ final readonly class ImpersonationGuardListener
 {
     /**
      * The routes refused while an impersonation runs: the password, the e-mail address and the
-     * identity of the account, the export of the personal data, and anything that would sign
-     * another account in. Route names of the default front-office theme.
+     * identity of the account, the export of the personal data, anything that would sign another
+     * account in, and the invitations of a company, which create or attach accounts that would
+     * outlive the impersonation. Route names of the default front-office theme.
      */
     public const array FORBIDDEN_ROUTES = [
         'account_password',
@@ -59,9 +61,15 @@ final readonly class ImpersonationGuardListener
         'customer_register_create',
         'password_forgotten_send',
         'password_reset_action',
+        'account_company_invite',
+        'account_company_invitation_accept',
+        'account_company_invitation_register',
     ];
 
-    /** Signing the customer out ends the impersonation instead. */
+    /**
+     * Signing the customer out ends the impersonation instead, and answers at once: the logout of
+     * the theme would otherwise sign out the account of the browser the end has just given back.
+     */
     private const string CUSTOMER_LOGOUT_ROUTE = 'customer_logout';
 
     public function __construct(
@@ -100,6 +108,9 @@ final readonly class ImpersonationGuardListener
 
         if (self::CUSTOMER_LOGOUT_ROUTE === $route) {
             $this->impersonation->end(ImpersonationService::REASON_RESUMED);
+            $event->setResponse(new RedirectResponse($this->impersonation->backOfficeUrl($marker->customerId), Response::HTTP_FOUND, [
+                'Cache-Control' => 'no-store',
+            ]));
 
             return;
         }
