@@ -24,7 +24,7 @@ use Thelia\Domain\DataTransfer\Export\Type\TaxSummaryExport;
 use Thelia\Domain\DataTransfer\ExportHandler;
 use Thelia\Domain\DataTransfer\Job\ExportJobLauncher;
 use Thelia\Domain\DataTransfer\Job\JobStatus;
-use Thelia\Domain\Sales\Service\SalesRepPortfolioManager;
+use Thelia\Domain\Sales\Service\SalesRepPortfolioService;
 use Thelia\Model\Admin;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Customer;
@@ -68,7 +68,7 @@ final class SalesRepExportScopeTest extends ActionIntegrationTestCase
 
         $this->mine = $this->factory->customer($this->factory->customerTitle());
         $this->theirs = $this->factory->customer($this->factory->customerTitle());
-        $this->getService(SalesRepPortfolioManager::class)->assignCustomers((int) $this->rep->getId(), [(int) $this->mine->getId()]);
+        $this->getService(SalesRepPortfolioService::class)->assignCustomers((int) $this->rep->getId(), [(int) $this->mine->getId()]);
 
         $this->myOrder = $this->invoicedOrder($this->mine, 'MINE');
         $this->theirOrder = $this->invoicedOrder($this->theirs, 'THEIRS');

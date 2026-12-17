@@ -16,7 +16,7 @@ namespace Thelia\Tests\Integration\SalesRep;
 
 use Propel\Runtime\ActiveQuery\Criteria;
 use Thelia\Domain\Sales\Service\PortfolioResolver;
-use Thelia\Domain\Sales\Service\SalesRepPortfolioManager;
+use Thelia\Domain\Sales\Service\SalesRepPortfolioService;
 use Thelia\Model\Admin;
 use Thelia\Model\Company;
 use Thelia\Model\CompanyCustomer;
@@ -40,14 +40,14 @@ final class PortfolioResolverTest extends ActionIntegrationTestCase
 
     private PortfolioResolver $resolver;
 
-    private SalesRepPortfolioManager $manager;
+    private SalesRepPortfolioService $manager;
 
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->resolver = $this->getService(PortfolioResolver::class);
-        $this->manager = $this->getService(SalesRepPortfolioManager::class);
+        $this->manager = $this->getService(SalesRepPortfolioService::class);
     }
 
     protected function tearDown(): void

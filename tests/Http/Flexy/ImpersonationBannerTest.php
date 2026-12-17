@@ -22,7 +22,7 @@ use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Domain\Sales\Impersonation\ImpersonationService;
 use Thelia\Domain\Sales\Service\PortfolioResolver;
-use Thelia\Domain\Sales\Service\SalesRepPortfolioManager;
+use Thelia\Domain\Sales\Service\SalesRepPortfolioService;
 use Thelia\Model\Admin;
 use Thelia\Model\Customer;
 use Thelia\Test\FixtureFactory;
@@ -165,7 +165,7 @@ final class ImpersonationBannerTest extends WebIntegrationTestCase
             AdminResources::HOME => [AccessManager::VIEW],
         ]);
         $admin->eraseCredentials();
-        $portfolios = $this->getService(SalesRepPortfolioManager::class);
+        $portfolios = $this->getService(SalesRepPortfolioService::class);
         $portfolios->markSalesRep((int) $admin->getId(), true);
         $admin->setIsSalesRep(1);
         $portfolios->assignCustomers((int) $admin->getId(), [(int) $this->customer->getId()]);

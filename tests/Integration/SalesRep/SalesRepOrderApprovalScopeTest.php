@@ -16,7 +16,7 @@ namespace Thelia\Tests\Integration\SalesRep;
 
 use Thelia\Domain\OrderApproval\DTO\OrderApprovalListFilter;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalReader;
-use Thelia\Domain\Sales\Service\SalesRepPortfolioManager;
+use Thelia\Domain\Sales\Service\SalesRepPortfolioService;
 use Thelia\Tests\Integration\OrderApproval\OrderApprovalTestCase;
 
 /**
@@ -35,7 +35,7 @@ final class SalesRepOrderApprovalScopeTest extends OrderApprovalTestCase
 
         $rep = $this->fixtures->admin();
         $rep->setIsSalesRep(1)->save();
-        $this->getService(SalesRepPortfolioManager::class)->assignCustomers((int) $rep->getId(), [(int) $buyer->getId()]);
+        $this->getService(SalesRepPortfolioService::class)->assignCustomers((int) $rep->getId(), [(int) $buyer->getId()]);
         $plain = $this->fixtures->admin();
         $reader = $this->getService(OrderApprovalReader::class);
 
