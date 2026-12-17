@@ -22,6 +22,7 @@ use Thelia\Model\Address;
 use Thelia\Model\AddressQuery;
 use Thelia\Model\Admin;
 use Thelia\Model\ConfigQuery;
+use Thelia\Model\CountryQuery;
 use Thelia\Model\Map\AddressTableMap;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\WebIntegrationTestCase;
@@ -206,6 +207,7 @@ final class VatExemptionBackOfficeTest extends WebIntegrationTestCase
             'thelia_configuration_store[store_address1]' => '1 Main Street',
             'thelia_configuration_store[store_zipcode]' => '75001',
             'thelia_configuration_store[store_city]' => 'Paris',
+            'thelia_configuration_store[store_country]' => (string) CountryQuery::create()->findOneByIsoalpha2('FR')?->getId(),
             // store_vat_exempt is a checkbox and stays unticked: the coherence
             // rule refuses an exemption on a shop that charges no VAT at all.
             'thelia_configuration_store[vat_exemption_mode]' => VatExemptionMode::VERIFIED_VAT_NUMBER->value,
