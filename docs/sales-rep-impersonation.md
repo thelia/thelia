@@ -128,7 +128,7 @@ elsewhere is not touched.
 | Value | Effect |
 |---|---|
 | `forbidden` (default) | no payment module is offered and no order can be placed: the representative prepares the cart, the customer pays it later |
-| `deferred` | only modules implementing `DeferredPaymentModuleInterface` (cheque, wire transfer, payment on account) |
+| `deferred` | only modules implementing `DeferredPaymentModuleInterface`: payment on account for now, as Cheque and WireTransfer do not implement it yet |
 | `allowed` | every module the customer could use |
 
 Any other value reads as `forbidden`. `OnAccountPaymentModuleInterface` extends
