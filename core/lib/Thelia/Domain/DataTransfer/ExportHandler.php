@@ -24,6 +24,7 @@ use Thelia\Core\Serializer\SerializerInterface;
 use Thelia\Core\Serializer\SerializerManager;
 use Thelia\Core\Translation\Translator;
 use Thelia\Domain\DataTransfer\Exception\HandlerUnavailableException;
+use Thelia\Domain\DataTransfer\Exception\JobRefusedException;
 use Thelia\Domain\DataTransfer\Export\AbstractExport;
 use Thelia\Domain\DataTransfer\Export\CustomerPortfolioScopedExportInterface;
 use Thelia\Domain\DataTransfer\Export\ExportPeriod;
@@ -32,6 +33,7 @@ use Thelia\Domain\DataTransfer\Export\FilterableExportInterface;
 use Thelia\Domain\DataTransfer\Export\OverstockCalculatorAwareInterface;
 use Thelia\Domain\DataTransfer\Export\PurchasePriceScopedExportInterface;
 use Thelia\Domain\DataTransfer\Export\SaleUnitScopedExportInterface;
+use Thelia\Domain\DataTransfer\Export\ShopWideExportInterface;
 use Thelia\Domain\DataTransfer\Service\ExportCachePurger;
 use Thelia\Domain\Purchasing\Replenishment\OverstockCalculator;
 use Thelia\Log\Tlog;
@@ -114,6 +116,11 @@ class ExportHandler
         }
 
         $instance = $this->configuredInstance($export, $archiver, $language, $includeImages, $includeDocuments, $rangeDate, $saleUnitIds, $filters, $purchasePrices, $portfolioOfAdminId);
+
+        if (null !== $portfolioOfAdminId && $instance instanceof ShopWideExportInterface) {
+            throw new JobRefusedException(Translator::getInstance()->trans('The export "%ref" counts the whole shop: a sales representative cannot run it.', ['%ref' => $export->getRef()]));
+        }
+
         $event = new ExportEvent($instance, $serializer, $archiver);
 
         $this->eventDispatcher->dispatch($event, TheliaEvents::EXPORT_BEGIN);

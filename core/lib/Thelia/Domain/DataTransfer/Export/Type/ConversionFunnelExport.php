@@ -21,6 +21,7 @@ use Thelia\Domain\DataTransfer\Exception\DataTransferNoDataFoundException;
 use Thelia\Domain\DataTransfer\Export\ArrayAbstractExport;
 use Thelia\Domain\DataTransfer\Export\MailableReportInterface;
 use Thelia\Domain\DataTransfer\Export\ReportSummaryLine;
+use Thelia\Domain\DataTransfer\Export\ShopWideExportInterface;
 use Thelia\Domain\Report\ConversionFunnel\ConversionFunnelCalculator;
 use Thelia\Domain\Report\ConversionFunnel\FunnelStep;
 
@@ -31,7 +32,7 @@ use Thelia\Domain\Report\ConversionFunnel\FunnelStep;
  * The period starts on the cart purge horizon at the earliest, as on the back-office
  * report: before it, the orders would be set against carts that no longer exist.
  */
-class ConversionFunnelExport extends ArrayAbstractExport implements MailableReportInterface
+class ConversionFunnelExport extends ArrayAbstractExport implements MailableReportInterface, ShopWideExportInterface
 {
     public const FILE_NAME = 'conversion_funnel';
     public const USE_RANGE_DATE = true;

@@ -1419,4 +1419,5 @@ return [
     'Customer id' => 'ID du client',
     'IP address' => 'Adresse IP',
     'Orders placed' => 'Commandes passées',
+    'The export "%ref" counts the whole shop: a sales representative cannot run it.' => 'L\'export « %ref » porte sur toute la boutique : un représentant commercial ne peut pas le lancer.',
 ];
