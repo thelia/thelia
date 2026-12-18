@@ -2,5 +2,7 @@
 liip_imagine:
     # valid drivers options include "gd" or "gmagick" or "imagick"
     driver: "gd"
+    # Thelia renders through Twig; the symfony/templating integration is deprecated and loads a deprecated helper.
+    templating: false
     twig:
         mode: lazy

@@ -73,4 +73,5 @@ return [
     'Log of the actions on behalf of customers' => 'Záznam akcí jménem zákazníků',
     'Message sent to the customer when an administrator places an order on their behalf' => 'Zpráva odeslaná zákazníkovi, když administrátor zadá objednávku jeho jménem',
     'Order {{ order_ref }} placed on your behalf on {{ config("store_name") }}' => 'Objednávka {{ order_ref }} zadaná vaším jménem v {{ config("store_name") }}',
+    'Your order {{ order_ref }} on {{ config("store_name") }} is waiting for its payment' => 'Vaše objednávka {{ order_ref }} v {{ config("store_name") }} čeká na platbu',
 ];

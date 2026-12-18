@@ -1818,4 +1818,8 @@ return [
     'Log of the actions on behalf of customers' => 'Log of the actions on behalf of customers',
     'Message sent to the customer when an administrator places an order on their behalf' => 'Message sent to the customer when an administrator places an order on their behalf',
     'Order {{ order_ref }} placed on your behalf on {{ config("store_name") }}' => 'Order {{ order_ref }} placed on your behalf on {{ config("store_name") }}',
+    'Unpaid order follow-up: its steps as JSON, in hours from the creation of the order (empty = no reminder and no cancellation)' => 'Unpaid order follow-up: its steps as JSON, in hours from the creation of the order (empty = no reminder and no cancellation)',
+    'Payment modules whose unpaid orders are never followed up, as codes separated by commas (bank transfer, cheque)' => 'Payment modules whose unpaid orders are never followed up, as codes separated by commas (bank transfer, cheque)',
+    'Reminder sent to the customer of an unpaid order' => 'Reminder sent to the customer of an unpaid order',
+    'Your order {{ order_ref }} on {{ config("store_name") }} is waiting for its payment' => 'Your order {{ order_ref }} on {{ config("store_name") }} is waiting for its payment',
 ];
