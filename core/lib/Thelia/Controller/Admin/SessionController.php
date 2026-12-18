@@ -14,8 +14,10 @@ declare(strict_types=1);
 
 namespace Thelia\Controller\Admin;
 
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\Administrator\AdministratorEvent;
 use Thelia\Core\Event\Administrator\AdministratorUpdatePasswordEvent;
@@ -31,6 +33,7 @@ use Thelia\Domain\Localization\Service\LangService;
 use Thelia\Form\AdminLogin;
 use Thelia\Form\Definition\AdminForm;
 use Thelia\Form\Exception\FormValidationException;
+use Thelia\Log\Tlog;
 use Thelia\Model\Admin;
 use Thelia\Model\AdminLog;
 use Thelia\Model\AdminQuery;
@@ -51,6 +54,8 @@ class SessionController extends BaseAdminController
         private readonly LangService $langService,
         private readonly AdminTwoFactorManager $twoFactorManager,
         private readonly TwoFactorChallenge $twoFactorChallenge,
+        #[Autowire(service: 'limiter.admin_lost_password')]
+        private readonly ?RateLimiterFactoryInterface $lostPasswordLimiter = null,
     ) {
     }
 
@@ -118,22 +123,7 @@ class SessionController extends BaseAdminController
 
             $data = $form->getData();
 
-            // Check if user exists
-            if (null === $admin = AdminQuery::create()->findOneByEmail($data['username_or_email'])) {
-                $admin = AdminQuery::create()->findOneByLogin($data['username_or_email']);
-            }
-
-            if (null === $admin) {
-                throw new \Exception($this->getTranslator()->trans('Invalid username or email.'));
-            }
-
-            $email = $admin->getEmail();
-
-            if (empty($email)) {
-                throw new \Exception($this->getTranslator()->trans('Sorry, no email defined for this administrator.'));
-            }
-
-            $eventDispatcher->dispatch(new AdministratorEvent($admin), TheliaEvents::ADMINISTRATOR_CREATEPASSWORD);
+            $this->requestPasswordCreationLink(trim((string) $data['username_or_email']), $eventDispatcher);
 
             // Redirect to the success URL
             return $this->generateSuccessRedirect($adminLostPasswordForm);
@@ -159,6 +149,65 @@ class SessionController extends BaseAdminController
         }
 
         return $this->render('lost-password', ['create_request_success' => true]);
+    }
+
+    /**
+     * Mails a link that sets a new password to the administrator named, if there is one
+     * who can receive it.
+     *
+     * The visitor is answered the same way whatever happens here: an unknown name, an
+     * administrator without an e-mail address and an administrator already mailed too
+     * many links are only told to the administration log.
+     */
+    private function requestPasswordCreationLink(string $usernameOrEmail, EventDispatcherInterface $eventDispatcher): void
+    {
+        // Both lookups run whatever the first one finds, so that an e-mail address does
+        // not come back faster than a login name.
+        $byEmail = AdminQuery::create()->findOneByEmail($usernameOrEmail);
+        $byLogin = AdminQuery::create()->findOneByLogin($usernameOrEmail);
+        $admin = $byEmail ?? $byLogin;
+
+        if (null === $admin) {
+            $this->logLostPasswordRequest('Lost password request for an unknown username or email');
+
+            return;
+        }
+
+        if (empty($admin->getEmail())) {
+            $this->logLostPasswordRequest('Lost password request for an administrator without an email', $admin);
+
+            return;
+        }
+
+        // Naming an administrator is not a proof of being them: the administrator named
+        // is mailed a few links an hour, whoever asks.
+        if ($this->lostPasswordLimiter instanceof RateLimiterFactoryInterface
+            && !$this->lostPasswordLimiter->create((string) $admin->getId())->consume()->isAccepted()) {
+            $this->logLostPasswordRequest('Too many lost password requests for this administrator', $admin);
+
+            return;
+        }
+
+        try {
+            $eventDispatcher->dispatch(new AdministratorEvent($admin), TheliaEvents::ADMINISTRATOR_CREATEPASSWORD);
+        } catch (\Exception $exception) {
+            // A mail that could not leave must not read differently from an unknown name.
+            Tlog::getInstance()->error('The lost password link could not be sent: {error}', ['error' => $exception->getMessage()]);
+            $this->logLostPasswordRequest('The lost password link could not be sent', $admin);
+        }
+    }
+
+    private function logLostPasswordRequest(string $message, ?Admin $admin = null): void
+    {
+        AdminLog::append(
+            'admin',
+            'ADMIN_LOST_PASSWORD',
+            $message,
+            $this->getRequest(),
+            null,
+            true,
+            $admin?->getId(),
+        );
     }
 
     /**
