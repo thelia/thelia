@@ -303,6 +303,12 @@ class OrderReturn extends BaseAction implements EventSubscriberInterface
                 throw new ReturnNotAllowedException(\sprintf('The return cannot move from "%s" to "%s".', $fromCode ?? 'none', $toCode));
             }
 
+            $expectedCode = $event->getExpectedStatusCode();
+
+            if (null !== $expectedCode && $expectedCode !== $fromCode) {
+                throw new ReturnNotAllowedException(\sprintf('The return is no longer "%s" but "%s".', $expectedCode, $fromCode));
+            }
+
             $changes = [];
 
             if (OrderReturnStatus::CODE_RECEIVED === $toCode) {
@@ -315,6 +321,7 @@ class OrderReturn extends BaseAction implements EventSubscriberInterface
             }
 
             $return->setStatusId($targetStatusId)->save($connection);
+            $event->setPreviousStatusCode($fromCode);
 
             return $changes;
         });
@@ -354,6 +361,7 @@ class OrderReturn extends BaseAction implements EventSubscriberInterface
             'order_ref' => $return->getOrder()?->getRef(),
             'status_code' => $return->getStatusCode(),
             'refusal_reason' => $return->getRefusalReason(),
+            'previous_status_code' => $event->getPreviousStatusCode(),
         ]);
     }
 

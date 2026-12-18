@@ -230,6 +230,11 @@ Not released yet.
 - The export "VAT by country" (`thelia.export.vat_by_country`) writes that breakdown for a date range.
 - `AccountingChart::forTaxReturn()` books any rate without accounts; `FrozenOrderAmounts` gives the country of each line and postage share; `CreditNoteReader::origins()` gives the order and the country of credit notes.
 
+## Returns
+
+- A return request the merchant never answers expires by itself (#464). `order-return:expire-unanswered` expires the requests left unchanged longer than the new `order_return_unanswered_request_days` setting (30 by default, counted from the last change of the request, so a request the customer completed after a question of the merchant starts again; 0 leaves every request open), and the scheduler of the shop runs it once a day at 3:45 (`THELIA_SCHEDULE_ORDER_RETURN_EXPIRY`). Each request moves through the status update of every other transition (`OrderReturnStateMachine::TRANSITIONS` now lets `requested` go to `expired`, as `accepted` already could: a module that reads the constant sees the new edge): the history records it, the customer gets the status e-mail, and the quantity it held can be asked back. `--dry-run` lists the overdue requests without touching them.
+- `OrderReturnEvent::setExpectedStatusCode()` makes the status update refuse a return that left the status the caller read (`ReturnNotAllowedException`): the scheduled run never expires a request the merchant accepted in the meantime. `getPreviousStatusCode()` gives the status the return left once the update is done, and the status e-mail receives it as `previous_status_code`, so a template tells an unanswered request from a parcel that never came.
+
 ## PHP versions
 
 - Thelia 3.5 is the last minor version that supports PHP 8.3: the next one will require PHP 8.4 or later.

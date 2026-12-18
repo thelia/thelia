@@ -71,6 +71,8 @@ final readonly class TheliaSchedule implements ScheduleProviderInterface
         private string $subscriptionBilling = '',
         #[Autowire(env: 'THELIA_SCHEDULE_ORDER_UNPAID_FOLLOWUP')]
         private string $orderUnpaidFollowup = '',
+        #[Autowire(env: 'THELIA_SCHEDULE_ORDER_RETURN_EXPIRY')]
+        private string $orderReturnExpiry = '',
     ) {
     }
 
@@ -105,6 +107,7 @@ final readonly class TheliaSchedule implements ScheduleProviderInterface
             [$this->reportMails, 'report:send-due'],
             [$this->subscriptionBilling, 'subscription:bill-due'],
             [$this->orderUnpaidFollowup, 'order:unpaid-followup'],
+            [$this->orderReturnExpiry, 'order-return:expire-unanswered'],
         ];
     }
 }

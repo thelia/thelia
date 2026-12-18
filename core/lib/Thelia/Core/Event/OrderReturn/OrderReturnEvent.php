@@ -29,6 +29,19 @@ class OrderReturnEvent extends ActionEvent
     protected ?string $refusalReason = null;
 
     /**
+     * The effective code of the status the return left, set by the status update so the
+     * status e-mail can tell an unanswered request that expired from a parcel that never came.
+     */
+    protected ?string $previousStatusCode = null;
+
+    /**
+     * The effective code of the status the caller saw the return in. When set, the status
+     * update is refused if the return has moved since: a scheduled run that read a request
+     * never expires a return the merchant accepted in the meantime.
+     */
+    protected ?string $expectedStatusCode = null;
+
+    /**
      * What the merchant says came back, per return line id. Read by the
      * ORDER_RETURN_RECEIVE listener, ignored everywhere else.
      *
@@ -102,6 +115,36 @@ class OrderReturnEvent extends ActionEvent
     public function setRefusalReason(?string $refusalReason): self
     {
         $this->refusalReason = $refusalReason;
+
+        return $this;
+    }
+
+    public function getPreviousStatusCode(): ?string
+    {
+        return $this->previousStatusCode;
+    }
+
+    /**
+     * @return $this
+     */
+    public function setPreviousStatusCode(?string $previousStatusCode): self
+    {
+        $this->previousStatusCode = $previousStatusCode;
+
+        return $this;
+    }
+
+    public function getExpectedStatusCode(): ?string
+    {
+        return $this->expectedStatusCode;
+    }
+
+    /**
+     * @return $this
+     */
+    public function setExpectedStatusCode(?string $expectedStatusCode): self
+    {
+        $this->expectedStatusCode = $expectedStatusCode;
 
         return $this;
     }

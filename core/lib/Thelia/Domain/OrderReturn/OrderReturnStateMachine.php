@@ -21,10 +21,13 @@ use Thelia\Model\OrderReturnStatus;
  *
  * The graph is the one described in the return specification:
  *
- *   requested    -> refused | accepted | info_awaited
+ *   requested    -> refused | accepted | info_awaited | expired
  *   info_awaited -> requested
  *   accepted     -> received | expired
  *   received     -> settled
+ *
+ * A request expires when the merchant never answers it (order-return:expire-unanswered),
+ * an accepted return when its parcel never arrives.
  *
  * Comparison is made on the effective (canonical) code, so a custom status
  * declaring an equivalence follows the transitions of the code it stands for.
@@ -39,6 +42,7 @@ final class OrderReturnStateMachine
             OrderReturnStatus::CODE_REFUSED,
             OrderReturnStatus::CODE_ACCEPTED,
             OrderReturnStatus::CODE_INFO_AWAITED,
+            OrderReturnStatus::CODE_EXPIRED,
         ],
         OrderReturnStatus::CODE_INFO_AWAITED => [
             OrderReturnStatus::CODE_REQUESTED,
