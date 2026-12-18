@@ -224,6 +224,8 @@ final class ReferenceCostProvider implements ResetInterface
             ->filterByIsMain(1)
             ->filterByPrice(null, Criteria::ISNOTNULL)
             ->joinWith(SupplierTableMap::getTableMap()->getPhpName())
+            // The currency of each supplier read with it: one query whatever the number of links.
+            ->joinWith(SupplierTableMap::getTableMap()->getPhpName().'.Currency')
             ->find();
 
         $defaultCurrency = Currency::getDefaultCurrency();
