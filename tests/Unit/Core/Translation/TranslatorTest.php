@@ -66,6 +66,55 @@ final class TranslatorTest extends TestCase
         self::assertSame('de_DE', $this->translator->getLocale());
     }
 
+    public function testASessionClosedAfterItsLocaleWasReadIsNotOpenedAgain(): void
+    {
+        $session = new Session(new MockArraySessionStorage());
+        $session->setLang((new Lang())->setLocale('de_DE'));
+        $request = new Request();
+        $request->setSession($session);
+        $this->requestStack->push($request);
+        self::assertSame('de_DE', $this->translator->getLocale());
+
+        $session->save();
+
+        self::assertSame('de_DE', $this->translator->getLocale());
+        self::assertFalse($session->isStarted());
+    }
+
+    public function testALanguageChangedWhileTheSessionIsOpenIsTheLocale(): void
+    {
+        $session = new Session(new MockArraySessionStorage());
+        $session->setLang((new Lang())->setLocale('de_DE'));
+        $request = new Request();
+        $request->setSession($session);
+        $this->requestStack->push($request);
+        self::assertSame('de_DE', $this->translator->getLocale());
+
+        $session->setLang((new Lang())->setLocale('fr_FR'));
+
+        self::assertSame('fr_FR', $this->translator->getLocale());
+    }
+
+    public function testTheLocaleReadInAnotherRequestDoesNotAnswerForAClosedSession(): void
+    {
+        $previous = new Session(new MockArraySessionStorage());
+        $previous->setLang((new Lang())->setLocale('de_DE'));
+        $previousRequest = new Request();
+        $previousRequest->setSession($previous);
+        $this->requestStack->push($previousRequest);
+        self::assertSame('de_DE', $this->translator->getLocale());
+        $this->requestStack->pop();
+
+        $storage = new MockArraySessionStorage();
+        $storage->setSessionData(['_sf2_attributes' => ['thelia.current.lang' => (new Lang())->setLocale('fr_FR')]]);
+        $session = new Session($storage);
+        $request = new Request();
+        $request->setSession($session);
+        $this->requestStack->push($request);
+
+        self::assertSame('fr_FR', $this->translator->getLocale());
+    }
+
     public function testARequestWithoutSessionKeepsTheTranslatorLocale(): void
     {
         $this->requestStack->push(new Request());
