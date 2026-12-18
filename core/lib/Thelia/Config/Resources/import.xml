@@ -46,7 +46,7 @@
 
         <import id="thelia.import.supplier_links" class="Thelia\Domain\DataTransfer\Import\Type\SupplierLinksImport" category_id="thelia.import.products">
             <import_descriptive locale="fr_FR">
-                <title>Importer les références et prix fournisseurs</title>
+                <title>Références et prix fournisseurs</title>
                 <description>
                     <![CDATA[
                     Le fichier de l'export « Références et prix fournisseurs », modifié. Colonnes obligatoires :
@@ -59,7 +59,7 @@
                 </description>
             </import_descriptive>
             <import_descriptive locale="en_US">
-                <title>Import the supplier references and prices</title>
+                <title>Supplier references and prices</title>
                 <description>
                     <![CDATA[
                     The file of the "Supplier references and prices" export, edited. Required columns:
@@ -104,7 +104,7 @@
 
         <import id="thelia.import.price" class="Thelia\Domain\DataTransfer\Import\Type\ProductPricesImport" category_id="thelia.import.products">
             <import_descriptive locale="fr_FR">
-                <title>Importer vos prix Hors-Taxes</title>
+                <title>Prix hors taxes</title>
                 <description>
                     <![CDATA[
                     Votre fichier doit avoir les colonnes suivantes:
@@ -122,7 +122,7 @@
                 </description>
             </import_descriptive>
             <import_descriptive locale="en_US">
-                <title>Import your prices excluding taxes</title>
+                <title>Prices excluding taxes</title>
                 <description>
                     <![CDATA[
                     Your file must have the following columns:
