@@ -19,7 +19,12 @@ A combination (`product_sale_elements`) carries its unit cost in `purchase_price
 
 - Admin API: `purchasePrice` on the combination, zero or more, null to clear.
 - Event: `ProductSaleElementUpdateEvent::setPurchasePrice()`. An event that does not call it leaves the stored value alone, so a caller that does not know the field never wipes it; `null` clears it; a negative value throws `\InvalidArgumentException`.
-- Reception of a supplier order: unless told not to (`updatePurchasePrice`), each combination received takes the unit price of its line, converted to the default currency at the rate of the day.
+- Reception of a supplier order: unless told not to (`updatePurchasePrice`, the box "Recalculate the average cost" of the back office), the cost of each combination received becomes the weighted average of its stock and of what arrives: `(stock × cost + quantity × price) / (stock + quantity)`, rounded to six decimals. 100 in stock at 3.00 and 10 received at 4.50 give 3.136364.
+  - The stock is the national stock of the combination, read under the lock of the reception, before the goods come in.
+  - The price is the unit price of the line, converted to the default currency at the rate of the day. Several lines of the same combination are added up first; a line without price does not move the cost.
+  - The cost is the purchase price, else the reference cost (the price of the main supplier). Without any cost, or with a stock at zero or below (sold ahead, pre-orders), the price received becomes the cost.
+  - Cancelling the last reception puts back the purchase price it found, unless the price changed since (a later reception, a price entered by hand).
+  - The orders already placed keep the cost frozen on their lines (`order_product.unit_cost`): their margins do not move.
 
 ## Exports
 

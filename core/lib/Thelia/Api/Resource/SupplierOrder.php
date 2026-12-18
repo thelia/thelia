@@ -146,7 +146,7 @@ use Thelia\Model\SupplierOrderLineQuery;
                 description: 'The quantities that arrived, by line, or everything still expected with "all": true. A surplus is accepted. Each line repeats the receivedQuantity read on the order: a line received since answers 409 and nothing is received.',
                 requestBody: new OpenApiRequestBody(content: new \ArrayObject(['application/json' => ['schema' => ['type' => 'object', 'properties' => [
                     'all' => ['type' => 'boolean'],
-                    'updatePurchasePrice' => ['type' => 'boolean', 'default' => true],
+                    'updatePurchasePrice' => ['type' => 'boolean', 'default' => true, 'description' => 'The purchase price of each combination received becomes the weighted average of its stock and of what arrives. Needs admin.purchase-price; ignored without it.'],
                     'lines' => ['type' => 'array', 'items' => ['type' => 'object', 'required' => ['lineId', 'quantity', 'receivedQuantity'], 'properties' => ['lineId' => ['type' => 'integer'], 'quantity' => ['type' => 'number'], 'receivedQuantity' => ['type' => 'number', 'description' => 'What the line had received when it was read.']]]],
                 ]]]])),
             ),
