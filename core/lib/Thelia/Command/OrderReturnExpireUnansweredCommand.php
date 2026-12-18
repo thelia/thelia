@@ -53,6 +53,9 @@ class OrderReturnExpireUnansweredCommand extends ContainerAwareCommand
             return self::SUCCESS;
         }
 
+        // A console run has no request: the status e-mail builds links to the shop.
+        $this->initRequest();
+
         $expired = 0;
 
         foreach ($ids as $id) {

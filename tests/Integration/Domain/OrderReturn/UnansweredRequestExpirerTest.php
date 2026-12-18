@@ -14,17 +14,24 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Domain\OrderReturn;
 
+use App\Kernel;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\Mailer\Event\MessageEvent;
+use Symfony\Component\Mime\Email;
 use Thelia\Core\Event\OrderReturn\OrderReturnEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\OrderReturn\Service\ReturnEligibilityChecker;
 use Thelia\Domain\OrderReturn\Service\UnansweredRequestExpirer;
 use Thelia\Model\ConfigQuery;
+use Thelia\Model\Map\MessageI18nTableMap;
+use Thelia\Model\Map\MessageTableMap;
 use Thelia\Model\Map\OrderReturnTableMap;
+use Thelia\Model\MessageI18nQuery;
+use Thelia\Model\MessageQuery;
 use Thelia\Model\OrderProduct as OrderProductModel;
 use Thelia\Model\OrderReturn;
 use Thelia\Model\OrderReturnLine;
@@ -33,6 +40,7 @@ use Thelia\Model\OrderReturnStatus;
 use Thelia\Model\OrderReturnStatusQuery;
 use Thelia\Model\OrderStatus;
 use Thelia\Test\ActionIntegrationTestCase;
+use Thelia\Tools\URL;
 
 /**
  * A request the merchant never answers expires by itself once the delay of the shop is
@@ -124,6 +132,45 @@ final class UnansweredRequestExpirerTest extends ActionIntegrationTestCase
         self::assertSame(OrderReturnStatus::CODE_ACCEPTED, $this->reloaded($return)->getStatusCode());
     }
 
+    /**
+     * A console process has no request: nothing built the URL service the status e-mail
+     * needs to link to the shop, so the command has to, or the mail is lost without a word.
+     */
+    public function testTheCommandSendsTheStatusEmailFromAConsoleWithoutRequest(): void
+    {
+        [$return] = $this->returnInStatus(OrderReturnStatus::CODE_REQUESTED, lastChangedDaysAgo: 31);
+        $this->takeTheRequestsAway();
+        $this->statusEmailBodyLinksToTheAccount();
+        ConfigQuery::write('store_email', 'shop@example.com');
+        // As in a console process, nothing has built the URL service yet: the container of
+        // the test kernel already holds one, so the command runs in a kernel of its own.
+        $urlInstance = new \ReflectionProperty(URL::class, 'instance');
+        $previousUrl = $urlInstance->getValue();
+        $urlInstance->setValue(null, null);
+        $consoleKernel = new Kernel('test', false);
+        $consoleKernel->boot();
+        $sent = [];
+        $consoleKernel->getContainer()->get('event_dispatcher')->addListener(MessageEvent::class, static function (MessageEvent $event) use (&$sent): void {
+            if (!$event->isQueued()) {
+                $sent[] = $event->getMessage();
+            }
+        });
+
+        try {
+            $tester = new CommandTester((new Application($consoleKernel))->find('order-return:expire-unanswered'));
+
+            self::assertSame(Command::SUCCESS, $tester->execute([]));
+        } finally {
+            $urlInstance->setValue(null, $previousUrl);
+        }
+
+        self::assertSame(OrderReturnStatus::CODE_EXPIRED, $this->reloaded($return)->getStatusCode());
+        $toTheCustomer = array_filter($sent, static fn (object $message): bool => $message instanceof Email
+            && $message->getTo()[0]?->getAddress() === $return->getCustomer()?->getEmail());
+        self::assertCount(1, $toTheCustomer, 'The customer must be told the request expired.');
+        self::assertStringContainsString('/account', (string) array_values($toTheCustomer)[0]->getTextBody());
+    }
+
     private function expirer(): UnansweredRequestExpirer
     {
         return $this->getService(UnansweredRequestExpirer::class);
@@ -134,6 +181,24 @@ final class UnansweredRequestExpirerTest extends ActionIntegrationTestCase
         OrderReturnTableMap::clearInstancePool();
 
         return OrderReturnQuery::create()->findPk($return->getId()) ?? self::fail('The return is gone.');
+    }
+
+    /**
+     * Whatever the mail theme installed carries, the status e-mail is rendered from a body
+     * that builds a link to the shop, as the e-mail of the default mail theme does.
+     */
+    private function statusEmailBodyLinksToTheAccount(): void
+    {
+        $message = MessageQuery::create()->findOneByName('order_return_status_changed');
+        self::assertNotNull($message);
+
+        MessageQuery::create()->filterById($message->getId())->update(['HtmlTemplateFileName' => null, 'TextTemplateFileName' => null], $this->getPropelConnection());
+        MessageI18nQuery::create()->filterById($message->getId())->update([
+            'HtmlMessage' => '<a href="{{ thelia_url(\'/account\') }}">account</a>',
+            'TextMessage' => "{{ thelia_url('/account') }}",
+        ], $this->getPropelConnection());
+        MessageTableMap::clearInstancePool();
+        MessageI18nTableMap::clearInstancePool();
     }
 
     private function takeTheRequestsAway(): void
