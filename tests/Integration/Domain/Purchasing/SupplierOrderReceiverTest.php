@@ -375,7 +375,7 @@ final class SupplierOrderReceiverTest extends IntegrationTestCase
         $this->receiver->receive($order->getId(), [$line->getId() => 2.0], null);
         $this->service->updateLine($line->getId(), 4.0, '5');
         $this->receiver->receiveAll($order->getId(), null);
-        self::assertSame('5.000000', ProductSaleElementsQuery::create()->findPk($saleElements->getId())->getPurchasePrice());
+        self::assertSame('4.750000', ProductSaleElementsQuery::create()->findPk($saleElements->getId())->getPurchasePrice(), '(2 × 4.50 + 2 × 5.00) / 4');
 
         $this->receiver->cancelLastReception($order->getId(), null);
         self::assertSame('4.500000', ProductSaleElementsQuery::create()->findPk($saleElements->getId())->getPurchasePrice());

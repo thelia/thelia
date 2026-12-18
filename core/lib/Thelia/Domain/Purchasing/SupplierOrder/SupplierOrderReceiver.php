@@ -21,6 +21,7 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\ProductSaleElement\StockLevelChange;
 use Thelia\Domain\Catalog\Stock\StockLevelAnnouncer;
 use Thelia\Domain\Pricing\CurrencyConverter;
+use Thelia\Domain\Purchasing\Cost\ReferenceCostProvider;
 use Thelia\Domain\Purchasing\Enum\SupplierOrderState;
 use Thelia\Domain\Purchasing\Event\SupplierOrderEvent;
 use Thelia\Domain\Purchasing\Event\SupplierOrderReceivedEvent;
@@ -47,6 +48,9 @@ use Thelia\Model\SupplierOrderReceptionQuery;
  * The stock is raised in SQL (`quantity = quantity + q`), never rounded, and the change is told
  * through StockLevelAnnouncer, which waits for the transaction of a caller to end. A reception is
  * dated and signed; its cancellation is an inverse write, also dated and signed.
+ *
+ * Unless told not to, a reception turns the cost of each combination into the weighted average
+ * of the stock it had and of what arrives: (stock × cost + quantity × price) / (stock + quantity).
  */
 final readonly class SupplierOrderReceiver
 {
@@ -55,14 +59,16 @@ final readonly class SupplierOrderReceiver
         private RestockDateUpdater $restockDateUpdater,
         private CurrencyConverter $currencyConverter,
         private EventDispatcherInterface $dispatcher,
+        private ReferenceCostProvider $referenceCosts,
     ) {
     }
 
     /**
      * @param array<int, float|int|string>      $quantitiesByLineId   what arrived, by supplier order line id; more than
      *                                                                expected is a surplus, accepted
-     * @param bool                              $updatePurchasePrice  the purchase price of each sale element takes the
-     *                                                                price of its line, at today's rate of the shop
+     * @param bool                              $updatePurchasePrice  the purchase price of each sale element becomes the
+     *                                                                average of its stock and of what arrives, the
+     *                                                                price of the lines at today's rate of the shop
      * @param array<int, float|int|string>|null $receivedSeenByLineId what the screen or the client saw received on
      *                                                                each line; a line received since is refused,
      *                                                                so a form sent twice adds nothing twice
@@ -235,7 +241,7 @@ final readonly class SupplierOrderReceiver
 
             $changes = $this->moveStock($lines, $quantities, $connection);
             self::addToReceived($quantities, $connection);
-            $priceChanges = $updatePurchasePrice ? $this->updatePurchasePrices($order, $lines, $quantities, $connection) : [];
+            $priceChanges = $updatePurchasePrice ? $this->updatePurchasePrices($order, $lines, $quantities, self::stockBefore($changes), $connection) : [];
             self::recordReceptionLines((int) $reception->getId(), $quantities, $lines, $priceChanges, $connection);
 
             $events = $this->settleState($order, $id, $connection);
@@ -399,15 +405,17 @@ final readonly class SupplierOrderReceiver
     }
 
     /**
-     * The purchase price of each sale element received takes the price of its line, converted
-     * to the default currency at today's rate.
+     * The purchase price of each sale element received becomes the weighted average of the stock
+     * it had and of what arrives, the price of the lines converted to the default currency at the
+     * rate of the day. Several lines of the same sale element are added up first.
      *
      * @param array<int, SupplierOrderLine> $lines
      * @param array<int, float>             $quantitiesByLineId
+     * @param array<int, float>             $stockBefore        by sale element id, read under the lock of the stock
      *
      * @return array<int, array{0: string|null, 1: string}> the price before and the price written, by sale element id
      */
-    private function updatePurchasePrices(SupplierOrder $order, array $lines, array $quantitiesByLineId, ConnectionInterface $connection): array
+    private function updatePurchasePrices(SupplierOrder $order, array $lines, array $quantitiesByLineId, array $stockBefore, ConnectionInterface $connection): array
     {
         /** @var Currency|null $currency */
         $currency = CurrencyQuery::create()->findPk($order->getCurrencyId(), $connection);
@@ -416,11 +424,13 @@ final readonly class SupplierOrderReceiver
             return [];
         }
 
-        $prices = [];
+        // By sale element: the quantity received at a known price, and what it cost.
+        $received = [];
 
-        foreach (array_keys($quantitiesByLineId) as $lineId) {
+        foreach ($quantitiesByLineId as $lineId => $quantity) {
             $line = $lines[$lineId];
 
+            // A line without price says nothing of the cost: its units take the average of the others.
             if (null === $line->getUnitPrice() || null === $line->getProductSaleElementsId()) {
                 continue;
             }
@@ -430,24 +440,39 @@ final readonly class SupplierOrderReceiver
                 : $this->currencyConverter->toDefaultCurrency((float) $line->getUnitPrice(), $currency);
 
             if (null !== $price) {
-                $prices[(int) $line->getProductSaleElementsId()] = number_format($price, 6, '.', '');
+                $saleElementsId = (int) $line->getProductSaleElementsId();
+                $received[$saleElementsId][0] = ($received[$saleElementsId][0] ?? 0.0) + $quantity;
+                $received[$saleElementsId][1] = ($received[$saleElementsId][1] ?? 0.0) + $quantity * $price;
             }
+        }
+
+        if ([] === $received) {
+            return [];
+        }
+
+        $ids = implode(', ', array_keys($received));
+        $before = $connection->prepare(\sprintf('SELECT `id`, `purchase_price` FROM `%s` WHERE `id` IN (%s) FOR UPDATE', ProductSaleElementsTableMap::TABLE_NAME, $ids));
+        $before->execute();
+        $stored = [];
+
+        foreach ($before->fetchAll(\PDO::FETCH_NUM) as [$id, $price]) {
+            $stored[(int) $id] = null === $price ? null : (string) $price;
+        }
+
+        // Without a purchase price, the stock is valued as the margins value it: at the price of its main supplier.
+        $withoutPrice = array_keys(array_filter($stored, static fn (?string $price): bool => null === $price));
+        $referenceCosts = [] === $withoutPrice ? [] : $this->referenceCosts->forSaleElements($withoutPrice);
+        $prices = [];
+        $changes = [];
+
+        foreach ($stored as $saleElementsId => $price) {
+            [$quantity, $amount] = $received[$saleElementsId];
+            $prices[$saleElementsId] = self::averageCost($stockBefore[$saleElementsId] ?? 0.0, $price ?? $referenceCosts[$saleElementsId] ?? null, $quantity, $amount);
+            $changes[$saleElementsId] = [$price, $prices[$saleElementsId]];
         }
 
         if ([] === $prices) {
             return [];
-        }
-
-        $before = $connection->prepare(\sprintf(
-            'SELECT `id`, `purchase_price` FROM `%s` WHERE `id` IN (%s) FOR UPDATE',
-            ProductSaleElementsTableMap::TABLE_NAME,
-            implode(', ', array_keys($prices)),
-        ));
-        $before->execute();
-        $changes = [];
-
-        foreach ($before->fetchAll(\PDO::FETCH_NUM) as [$id, $price]) {
-            $changes[(int) $id] = [null === $price ? null : (string) $price, $prices[(int) $id]];
         }
 
         [$case, $parameters] = self::caseOf($prices);
@@ -466,6 +491,37 @@ final readonly class SupplierOrderReceiver
         }
 
         return $changes;
+    }
+
+    /**
+     * (stock × cost + amount received) / (stock + quantity received), to six decimals like the
+     * column. Without a cost, or without a stock to value (none, or sold ahead of the
+     * reception), the price received is the cost: there is never a division by zero, since the
+     * quantity received is always above zero.
+     */
+    private static function averageCost(float $stock, ?string $cost, float $quantity, float $amount): string
+    {
+        $average = null === $cost || $stock <= ExpectedQuantityReader::NOTHING
+            ? $amount / $quantity
+            : ($stock * (float) $cost + $amount) / ($stock + $quantity);
+
+        return number_format($average, 6, '.', '');
+    }
+
+    /**
+     * @param list<StockLevelChange> $changes
+     *
+     * @return array<int, float> the stock before the reception, by sale element id
+     */
+    private static function stockBefore(array $changes): array
+    {
+        $stock = [];
+
+        foreach ($changes as $change) {
+            $stock[$change->productSaleElementsId] = $change->previousQuantity;
+        }
+
+        return $stock;
     }
 
     /**
