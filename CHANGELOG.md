@@ -323,6 +323,7 @@ Not released yet.
 
 ## Upgrade notes
 
+- A project created before 3.5.0 builds its container with a deprecation of LiipImagineBundle (`Templating\Helper\FilterHelper`): set `templating: false` under `liip_imagine` in `config/packages/liip_imagine.yaml`, or run `composer recipes:update liip/imagine-bundle`. Thelia renders images through Twig only.
 - Declare `THELIA_ENCRYPTION_KEY` before updating (`php Thelia thelia:secrets:generate-key`), then run `php Thelia thelia:secrets:encrypt` once: the secrets stored before 3.5.0 are read in clear until then. `admin_two_factor.secret` and `webhook_subscription.secret` widen to `VARCHAR(255)`.
 - `vat_regime` is created with `per_country_rules`: taxes do not change until the regime is set in the store settings. Under `one_stop_shop`, a member state that a tax rule has no row for is not taxed: give each tax rule a rate for every member state the shop sells to before choosing it.
 - Orders paid, processing or sent before the payment journal of 3.4.0, or in a status equivalent to one of them (such as `partially_shipped`), have none: `setup/update/php/3.5.0.php` writes for each of them the capture it was paid with (its total, its `transaction_ref` as reference, the shop as author, dated from its invoice), so what they collected can be refunded from Thelia. Refunded and cancelled orders, and orders that already have a line, are left alone; replaying the script writes nothing more.
