@@ -430,7 +430,7 @@ final readonly class SupplierOrderReceiver
         foreach ($quantitiesByLineId as $lineId => $quantity) {
             $line = $lines[$lineId];
 
-            // A line without price says nothing of the cost: its units take the average of the others.
+            // A line without price says nothing of the cost: its units come into stock without moving it.
             if (null === $line->getUnitPrice() || null === $line->getProductSaleElementsId()) {
                 continue;
             }

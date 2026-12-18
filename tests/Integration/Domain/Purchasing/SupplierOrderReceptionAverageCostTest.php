@@ -96,6 +96,17 @@ final class SupplierOrderReceptionAverageCostTest extends IntegrationTestCase
         self::assertSame('4.500000', $this->costOf($saleElements), 'the units sold ahead are already out: nothing in stock carries the old cost');
     }
 
+    public function testAStockSoldAsMuchBelowZeroAsWhatArrivesIsNoDivisionByZero(): void
+    {
+        $saleElements = $this->article(stock: -10.0, cost: '3.000000');
+        $order = $this->sentOrder($saleElements, [[10.0, '4.5']]);
+
+        $this->receiver->receiveAll($order->getId(), null, true);
+
+        self::assertSame('4.500000', $this->costOf($saleElements));
+        self::assertSame(0.0, $this->stockOf($saleElements));
+    }
+
     public function testCancellingTheReceptionPutsTheCostOfBeforeBack(): void
     {
         $saleElements = $this->article(stock: 100.0, cost: '3.000000');
@@ -216,6 +227,17 @@ final class SupplierOrderReceptionAverageCostTest extends IntegrationTestCase
         $this->receiver->receiveAll($order->getId(), null, true);
 
         self::assertSame('3.000000', $this->costOf($saleElements));
+    }
+
+    public function testALineWithoutPriceNextToAPricedOneOfTheSameArticleLeavesTheAverageToThePricedOne(): void
+    {
+        $saleElements = $this->article(stock: 100.0, cost: '3.000000');
+        $order = $this->sentOrder($saleElements, [[10.0, '4.5'], [10.0, null]]);
+
+        $this->receiver->receiveAll($order->getId(), null, true);
+
+        self::assertSame('3.136364', $this->costOf($saleElements), 'the units without price come into stock, the cost is the one the priced line gives');
+        self::assertSame(120.0, $this->stockOf($saleElements));
     }
 
     public function testTheCostOfMoreArticlesWithoutPurchasePriceCostsNoMoreQueries(): void
