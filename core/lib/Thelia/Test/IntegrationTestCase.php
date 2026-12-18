@@ -185,7 +185,27 @@ abstract class IntegrationTestCase extends KernelTestCase
             $searchDictionary->forgetAfterTheRequest();
         }
 
+        $this->forgetTheVisitorSession();
+
         RowsKeptInMemory::forget();
+    }
+
+    /**
+     * The php session of the process is one for the whole run: the session a test filled (the
+     * carrier a buyer picked, the order being placed) is the one the next test opens on, even
+     * on another kernel, and a postage estimate prices on the carrier it names.
+     */
+    private function forgetTheVisitorSession(): void
+    {
+        if (!static::$booted || !static::getContainer()->has(Session::class)) {
+            return;
+        }
+
+        $session = static::getContainer()->get(Session::class);
+
+        if ($session instanceof Session) {
+            $session->clear();
+        }
     }
 
     /**
