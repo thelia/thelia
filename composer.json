@@ -205,6 +205,13 @@
             "symfony/runtime": true,
             "composer/installers": true,
             "infection/extension-installer": false
+        },
+        "audit": {
+            "ignore": {
+                "PKSA-nc9z-648j-dtr1": {"apply": "block", "reason": "Fixed on this branch by the 3.3 backport; the advisory range still lists 3.3.x until 3.3.4 is published"},
+                "PKSA-52xt-ph4s-d3kw": {"apply": "block", "reason": "Fixed on this branch by the 3.3 backport; the advisory range still lists 3.3.x until 3.3.4 is published"},
+                "PKSA-ypt2-xg2s-d7j8": {"apply": "block", "reason": "Fixed on default-twig 1.3 by the backport; the advisory range still lists 1.3.x until 1.3.5 is published"}
+            }
         }
     }
 }
