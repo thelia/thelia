@@ -1,4 +1,15 @@
-# 3.3.4 (unreleased)
+# 3.3.4
+
+Patch release of the 3.3 line. It brings to 3.3 the two administrator password reset fixes of 3.4.1 and 3.4.3, and lets `bin/install` write the address of the shop. It ships `setup/update/sql/3.3.4.sql`, which sets an empty administrator password renewal token to NULL and records the version. Each statement can be replayed. Update the back-office theme to default-twig 1.3.5 with it: the page that sets a new administrator password is served by the theme.
+
+## Security
+
+- [GHSA-2gqc-8grg-8ff4](https://github.com/thelia/thelia/security/advisories/GHSA-2gqc-8grg-8ff4): the links of the e-mails (choosing a new password, for a customer or an administrator, confirming an account, leaving the newsletter) are built on the address of the shop, `url_site`, or the domain of the language of the mail when `one_domain_foreach_lang` is on, whenever the page that sent the mail was reached on a host the shop does not declare: its address, the domain of a language or of an active sale unit, or any host once `framework.trusted_hosts` is set. A shop with no `url_site` builds them on `DEFAULT_URI` unless it names the machine itself (localhost, a loopback IP); a shop with neither keeps building them on the host of the request, and logs a warning that names `url_site` (`Thelia\Mailer\MailLinkBaseUrl`). Every shop should set `url_site`.
+- [GHSA-vjxm-v4jr-64wj](https://github.com/thelia/thelia/security/advisories/GHSA-vjxm-v4jr-64wj): the page that sets a new administrator password only accepts a token of the form the core mails (32 lowercase hexadecimal characters), in the core `SessionController` and in the default-twig back office (1.3.5). `setup/update/sql/3.3.4.sql` sets an empty `admin`.`password_renew_token` to NULL, as on a fresh install.
+
+## Install
+
+- `bin/install` writes the address of the shop (`url_site`), which a fresh install used to leave empty: the new `--url` option gives it (an address that is not absolute http or https stops the install before anything is created), else `DEFAULT_URI` when it names more than the machine itself. The install command without `--url` and with the `http://localhost` shipped in `.env` leaves it empty, as before.
 
 ## API
 
