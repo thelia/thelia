@@ -90,6 +90,18 @@ final class UnansweredRequestExpirerTest extends ActionIntegrationTestCase
         self::assertStringContainsString(\sprintf('Return #%d expired', $return->getId()), $tester->getDisplay());
     }
 
+    public function testADryRunListsTheOverdueRequestsWithoutExpiringThem(): void
+    {
+        [$return] = $this->returnInStatus(OrderReturnStatus::CODE_REQUESTED, lastChangedDaysAgo: 31);
+        $this->takeTheRequestsAway();
+        $tester = new CommandTester((new Application(self::$kernel))->find('order-return:expire-unanswered'));
+
+        self::assertSame(Command::SUCCESS, $tester->execute(['--dry-run' => true]));
+
+        self::assertSame(OrderReturnStatus::CODE_REQUESTED, $this->reloaded($return)->getStatusCode());
+        self::assertStringContainsString(\sprintf('Return #%d (would expire)', $return->getId()), $tester->getDisplay());
+    }
+
     public function testARequestChangedWithinTheDelayStaysOpen(): void
     {
         [$return] = $this->returnInStatus(OrderReturnStatus::CODE_REQUESTED, lastChangedDaysAgo: 1);
@@ -113,6 +125,21 @@ final class UnansweredRequestExpirerTest extends ActionIntegrationTestCase
         [$return] = $this->returnInStatus(OrderReturnStatus::CODE_ACCEPTED, lastChangedDaysAgo: 31);
 
         self::assertNotContains((int) $return->getId(), $this->expirer()->overdueRequestIds(new \DateTimeImmutable()));
+    }
+
+    /**
+     * A status of the merchant declared as standing for a request is a request as well.
+     */
+    public function testARequestInACustomStatusStandingForARequestIsOverdueToo(): void
+    {
+        [$return] = $this->returnInStatus(OrderReturnStatus::CODE_REQUESTED, lastChangedDaysAgo: 31);
+        $custom = (new OrderReturnStatus())
+            ->setCode('awaiting_review_'.uniqid())
+            ->setEquivalentCode(OrderReturnStatus::CODE_REQUESTED);
+        $custom->save($this->getPropelConnection());
+        OrderReturnQuery::create()->filterById($return->getId())->update(['StatusId' => $custom->getId()], $this->getPropelConnection());
+
+        self::assertContains((int) $return->getId(), $this->expirer()->overdueRequestIds(new \DateTimeImmutable()));
     }
 
     /**
