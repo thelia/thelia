@@ -1,3 +1,16 @@
+# 3.4.5
+
+Patch release of the 3.4 line. It ships `setup/update/sql/3.4.5.sql`, which only records the version. Install it together with the default-twig back office 1.4.2.
+
+## Fixed
+
+- The administrator lost-password form answers every login name or e-mail address the same way: it always leads to the confirmation page, and the reset link is only created and mailed when an administrator with an e-mail address matches and the per-administrator limit (`limiter.admin_lost_password`) allows it. An unknown name, an administrator without an e-mail address, a reached limit and a mail that could not leave are written to the administration log only. This covers the core route `/admin/password-create-request` and the default-twig back office (1.4.2).
+- The sign-in form of the back office shows the same message for an unknown login name and a wrong password; the cause goes to the log.
+
+## Behaviour changes
+
+- `Thelia\Controller\Admin\SessionController` takes the `limiter.admin_lost_password` rate limiter as an optional last constructor argument. A class that extends it keeps working.
+
 # 3.4.4
 
 Patch release of the 3.4 line. It keeps the thumbnails working with `imagine/imagine` 1.6, stops opening a session for a visitor who only reads pages, and adds the distance of a pickup location to the front API. It ships `setup/update/sql/3.4.4.sql`, which only records the version.
