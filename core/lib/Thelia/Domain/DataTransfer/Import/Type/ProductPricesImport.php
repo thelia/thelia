@@ -16,6 +16,7 @@ namespace Thelia\Domain\DataTransfer\Import\Type;
 
 use Symfony\Component\Translation\TranslatableMessage;
 use Thelia\Domain\DataTransfer\Import\AbstractImport;
+use Thelia\Domain\DataTransfer\Import\ExportFileImportInterface;
 use Thelia\Model\Currency;
 use Thelia\Model\CurrencyQuery;
 use Thelia\Model\ProductPrice;
@@ -27,7 +28,7 @@ use Thelia\Model\ProductSaleElementsQuery;
  *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
-class ProductPricesImport extends AbstractImport
+class ProductPricesImport extends AbstractImport implements ExportFileImportInterface
 {
     protected array $mandatoryColumns = [
         'id',
@@ -39,6 +40,14 @@ class ProductPricesImport extends AbstractImport
         'promo_price',
         'promo',
     ];
+
+    /**
+     * The file of the prices export, edited.
+     */
+    public function exportRef(): string
+    {
+        return 'thelia.export.prices';
+    }
 
     public function importData(array $data): string|TranslatableMessage|null
     {
