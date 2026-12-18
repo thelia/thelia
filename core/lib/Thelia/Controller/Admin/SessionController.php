@@ -18,6 +18,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
+use Symfony\Component\Security\Core\Exception\UserNotFoundException;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\Administrator\AdministratorEvent;
 use Thelia\Core\Event\Administrator\AdministratorUpdatePasswordEvent;
@@ -366,9 +367,11 @@ class SessionController extends BaseAdminController
         } catch (FormValidationException $ex) {
             // Validation problem
             $message = $this->createStandardFormValidationErrorMessage($ex);
-        } catch (AuthenticationException $ex) {
+        } catch (AuthenticationException|UserNotFoundException $ex) {
             $username = $authenticator instanceof AdminUsernamePasswordFormAuthenticator ? $authenticator->getUsername() : 'unknown';
-            // Log authentication failure
+            // Log authentication failure. The visitor reads the same message whether the
+            // name is unknown or the password is wrong: the cause goes to the log only,
+            // written by setupFormErrorContext() below.
             AdminLog::append('admin', 'LOGIN', \sprintf("Authentication failure for username '%s'", $username), $request, null, false);
 
             $message = $this->getTranslator()->trans('Login failed. Please check your username and password.');
