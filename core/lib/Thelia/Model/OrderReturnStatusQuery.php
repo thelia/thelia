@@ -59,4 +59,47 @@ class OrderReturnStatusQuery extends BaseOrderReturnStatusQuery
     {
         return $this->findOneByCodeCached($code)?->getId();
     }
+
+    /**
+     * The ids of the statuses that stand for one of the given codes, custom statuses
+     * declaring an equivalence included.
+     *
+     * @param list<string> $codes
+     *
+     * @return list<int>
+     */
+    public function findIdsStandingFor(array $codes): array
+    {
+        return $this->findIdsWhere(static fn (OrderReturnStatus $status): bool => $status->hasStatusHelper($codes));
+    }
+
+    /**
+     * The ids of the statuses that stand for none of the given codes.
+     *
+     * @param list<string> $codes
+     *
+     * @return list<int>
+     */
+    public function findIdsNotStandingFor(array $codes): array
+    {
+        return $this->findIdsWhere(static fn (OrderReturnStatus $status): bool => !$status->hasStatusHelper($codes));
+    }
+
+    /**
+     * @param \Closure(OrderReturnStatus): bool $kept
+     *
+     * @return list<int>
+     */
+    private function findIdsWhere(\Closure $kept): array
+    {
+        $ids = [];
+
+        foreach ($this->find() as $status) {
+            if ($kept($status)) {
+                $ids[] = (int) $status->getId();
+            }
+        }
+
+        return $ids;
+    }
 }

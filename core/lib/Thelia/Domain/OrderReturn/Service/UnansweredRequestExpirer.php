@@ -46,7 +46,7 @@ final readonly class UnansweredRequestExpirer
     public function overdueRequestIds(\DateTimeImmutable $now): array
     {
         $days = $this->eligibility->unansweredRequestDays();
-        $requestedStatusIds = $this->requestedStatusIds();
+        $requestedStatusIds = OrderReturnStatusQuery::create()->findIdsStandingFor([OrderReturnStatus::CODE_REQUESTED]);
 
         if (0 === $days || [] === $requestedStatusIds) {
             return [];
@@ -88,21 +88,5 @@ final readonly class UnansweredRequestExpirer
         }
 
         return true;
-    }
-
-    /**
-     * @return list<int> the statuses that stand for a request, custom equivalents included
-     */
-    private function requestedStatusIds(): array
-    {
-        $ids = [];
-
-        foreach (OrderReturnStatusQuery::create()->find() as $status) {
-            if ($status->hasStatusHelper(OrderReturnStatus::CODE_REQUESTED)) {
-                $ids[] = (int) $status->getId();
-            }
-        }
-
-        return $ids;
     }
 }

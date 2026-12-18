@@ -523,16 +523,6 @@ final class ReturnEligibilityChecker
      */
     private function consumingStatusIds(): array
     {
-        $statusQuery = OrderReturnStatusQuery::create();
-        $freed = [OrderReturnStatus::CODE_REFUSED, OrderReturnStatus::CODE_EXPIRED];
-
-        $ids = [];
-        foreach ($statusQuery->find() as $status) {
-            if (!$status->hasStatusHelper($freed)) {
-                $ids[] = (int) $status->getId();
-            }
-        }
-
-        return $ids;
+        return OrderReturnStatusQuery::create()->findIdsNotStandingFor([OrderReturnStatus::CODE_REFUSED, OrderReturnStatus::CODE_EXPIRED]);
     }
 }
