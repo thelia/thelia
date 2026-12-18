@@ -16,6 +16,7 @@ namespace Thelia\Tests\Integration\Domain\Purchasing;
 
 use Propel\Runtime\Propel;
 use Thelia\Domain\Catalog\Stock\StockLevelAnnouncer;
+use Thelia\Domain\Purchasing\Cost\ReferenceCostProvider;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderReceiver;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
 use Thelia\Model\Currency;
@@ -28,6 +29,7 @@ use Thelia\Model\SupplierOrderLineQuery;
 use Thelia\Model\SupplierOrderReceptionLineQuery;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\IntegrationTestCase;
+use Thelia\Test\Trait\RecordsSqlQueries;
 use Thelia\Tests\Support\Stock\TestCallerTransaction;
 
 /**
@@ -37,6 +39,7 @@ use Thelia\Tests\Support\Stock\TestCallerTransaction;
 final class SupplierOrderReceptionAverageCostTest extends IntegrationTestCase
 {
     use PurchasingFixtures;
+    use RecordsSqlQueries;
     use SupplierOrderFixtures;
 
     private FixtureFactory $factory;
@@ -213,6 +216,38 @@ final class SupplierOrderReceptionAverageCostTest extends IntegrationTestCase
         $this->receiver->receiveAll($order->getId(), null, true);
 
         self::assertSame('3.000000', $this->costOf($saleElements));
+    }
+
+    public function testTheCostOfMoreArticlesWithoutPurchasePriceCostsNoMoreQueries(): void
+    {
+        $one = $this->ordersOfArticlesPricedByTheirMainSupplier(1);
+        $four = $this->ordersOfArticlesPricedByTheirMainSupplier(4);
+
+        // Each measure starts as cold as the other: the provider remembers whether any main supplier has a price.
+        $this->getService(ReferenceCostProvider::class)->reset();
+        $receivingOne = $this->recordSqlQueries(fn () => $this->receiver->receiveAll($one->getId(), null, true));
+        $this->getService(ReferenceCostProvider::class)->reset();
+        $receivingFour = $this->recordSqlQueries(fn () => $this->receiver->receiveAll($four->getId(), null, true));
+
+        self::assertCount(\count($receivingOne), $receivingFour, 'the stock, the costs and the prices of the main suppliers are read for all the lines at once');
+    }
+
+    /**
+     * A sent order of articles in stock at no purchase price, each priced by its own main supplier.
+     */
+    private function ordersOfArticlesPricedByTheirMainSupplier(int $count): SupplierOrder
+    {
+        $saleElements = $this->saleElements($this->factory, $count);
+        $order = $this->service->createDraft($this->supplier()->getId());
+
+        foreach ($saleElements as $each) {
+            $each->setQuantity(100.0)->setPurchasePrice(null)->save($this->getPropelConnection());
+            $this->link($this->supplier(), $each, ['price' => '3.000000', 'isMain' => 1]);
+            $line = $this->service->addLine($order->getId(), $each->getId(), 10.0, 'en_US');
+            $this->service->updateLine($line->getId(), 10.0, '4.5');
+        }
+
+        return $this->service->markSent($order->getId(), new \DateTimeImmutable('2026-12-01'));
     }
 
     private function article(float $stock, ?string $cost): ProductSaleElements
