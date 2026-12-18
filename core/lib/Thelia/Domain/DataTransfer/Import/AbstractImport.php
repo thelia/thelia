@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Domain\DataTransfer\Import;
 
 use Symfony\Component\HttpFoundation\File\File;
+use Symfony\Component\Translation\TranslatableMessage;
 use Thelia\Core\Translation\Translator;
 use Thelia\Domain\DataTransfer\Exception\MissingColumnsException;
 use Thelia\Model\Lang;
@@ -206,9 +207,11 @@ abstract class AbstractImport implements \Iterator
      *
      * @param array $data Data to import
      *
-     * @return string|null String with error, null otherwise
+     * @return string|TranslatableMessage|null why the row is refused, null otherwise; a
+     *                                         message is translated when the result is read, in the
+     *                                         language of the reader
      */
-    abstract public function importData(array $data): ?string;
+    abstract public function importData(array $data): string|TranslatableMessage|null;
 
     /**
      * A cell an import may write as a number: text or a number, within what the columns

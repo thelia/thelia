@@ -14,7 +14,6 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -22,6 +21,7 @@ use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
+use ApiPlatform\Metadata\QueryParameter;
 use Propel\Runtime\Map\TableMap;
 use Symfony\Component\Serializer\Annotation\Groups;
 use Thelia\Api\Bridge\Propel\Filter\BooleanFilter;
@@ -68,24 +68,10 @@ use Thelia\Model\Map\CustomerTitleTableMap;
     ],
     normalizationContext: ['groups' => [self::GROUP_FRONT_READ]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id' => 'exact',
-    ],
-)]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'position',
-    ],
-)]
-#[ApiFilter(
-    filterClass: BooleanFilter::class,
-    properties: [
-        'byDefault',
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id', filterContext: 'exact')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id', filterContext: 'exact')]
+#[QueryParameter(key: 'order[position]', filter: OrderFilter::class, property: 'position')]
+#[QueryParameter(key: 'byDefault', filter: BooleanFilter::class, property: 'byDefault')]
 class CustomerTitle extends AbstractTranslatableResource
 {
     public const GROUP_ADMIN_READ = 'admin:customer_title:read';

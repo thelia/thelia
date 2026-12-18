@@ -244,7 +244,7 @@ final class PriceListLineImportTest extends PriceListImportTestCase
     public static function provideRefusedHeaders(): iterable
     {
         yield 'a column that is not expected' => ["pse_id;price;path\n1;2;/etc/passwd\n", 'Unknown column'];
-        yield 'no sale element column' => ["min_quantity;price\n1;2\n", 'pse_ref or pse_id'];
+        yield 'no sale element column' => ["min_quantity;price\n1;2\n", 'pse_ref, pse_id or product_ref'];
         yield 'no amount column' => ["pse_id;min_quantity\n1;2\n", 'price or discount_percent'];
         yield 'a column twice' => ["pse_id;price;price\n1;2;3\n", 'twice'];
         yield 'an empty file' => ['', 'empty'];

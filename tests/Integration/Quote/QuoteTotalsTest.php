@@ -17,6 +17,7 @@ namespace Thelia\Tests\Integration\Quote;
 use Thelia\Domain\Quote\DTO\QuoteItemRequestInput;
 use Thelia\Domain\Quote\DTO\QuoteRequestInput;
 use Thelia\Domain\Quote\DTO\QuoteTotals;
+use Thelia\Domain\Quote\Enum\QuoteState;
 use Thelia\Domain\Quote\Exception\QuoteDraftRefusedException;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Country;
@@ -211,6 +212,27 @@ final class QuoteTotalsTest extends QuoteDomainTestCase
         } catch (QuoteDraftRefusedException $refused) {
             self::assertSame(QuoteDraftRefusedException::DISCOUNT_ABOVE_TOTAL, $refused->reason());
         }
+    }
+
+    public function testADiscountIsComparedToTheLinesTheWayTheyAreBothBroughtToTheCent(): void
+    {
+        $scenario = $this->requestedScenario();
+        $quote = $scenario['quote'];
+        $lines = $this->revisionOf($quote, 1);
+
+        // The lines come to 1 440: a discount that rounds to it is accepted, one that rounds above it is refused.
+        $this->quotes->saveDraft($quote, null, $this->draftFrom($lines, discount: '1440.004'));
+        $this->quotes->send($quote, null);
+        self::assertSame(QuoteState::Quoted->value, $this->reread($quote)->getState());
+    }
+
+    public function testADiscountThatRoundsAboveTheLinesIsRefusedAtTheSending(): void
+    {
+        $scenario = $this->requestedScenario();
+        $this->quotes->saveDraft($scenario['quote'], null, $this->draftFrom($this->revisionOf($scenario['quote'], 1), discount: '1440.005'));
+
+        $this->expectException(QuoteDraftRefusedException::class);
+        $this->quotes->send($scenario['quote'], null);
     }
 
     private function taxRuleOf(string $percent, string $title): TaxRule

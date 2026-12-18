@@ -2235,6 +2235,23 @@ INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description
     (@overstock_coverage_days_config_id, 'nl_NL', 'Aantal dagen verwachte verkoop dat een voorraad mag dekken voordat het overvoorraadrapport hem vermeldt (180 indien ongeldig)', NULL, NULL, NULL),
     (@overstock_coverage_days_config_id, 'ru_RU', 'Число дней прогнозных продаж, которое может покрывать запас, прежде чем его укажет отчёт об избытке запасов (180, если значение недопустимо)', NULL, NULL, NULL);
 
+-- The lead time counted for an article when neither its supplier link nor its supplier has one:
+-- 7 days, on a fresh install as on an updated shop. 0 gives back the delivery the same day.
+INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`, `updated_at`) VALUES
+    ('replenishment_default_lead_time_days', '7', 0, 0, NOW(), NOW());
+
+SET @replenishment_default_lead_time_days_config_id := (SELECT `id` FROM `config` WHERE `name` = 'replenishment_default_lead_time_days');
+
+INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`) VALUES
+    (@replenishment_default_lead_time_days_config_id, 'cs_CZ', 'Dodací lhůta ve dnech počítaná pro položku, když ji nemá ani její vazba na dodavatele, ani dodavatel, 0 pro dodání ve stejný den (7, pokud je neplatná)', NULL, NULL, NULL),
+    (@replenishment_default_lead_time_days_config_id, 'de_DE', 'Lieferzeit in Tagen für einen Artikel, wenn weder seine Lieferantenzuordnung noch sein Lieferant eine hat, 0 für eine Lieferung am selben Tag (7, wenn ungültig)', NULL, NULL, NULL),
+    (@replenishment_default_lead_time_days_config_id, 'en_US', 'Lead time in days counted for an article when neither its supplier link nor its supplier has one, 0 for a delivery the same day (7 when invalid)', NULL, NULL, NULL),
+    (@replenishment_default_lead_time_days_config_id, 'es_ES', 'Plazo de entrega en días que se cuenta para un artículo cuando ni su vínculo con el proveedor ni su proveedor tienen uno, 0 para una entrega el mismo día (7 si no es válido)', NULL, NULL, NULL),
+    (@replenishment_default_lead_time_days_config_id, 'fr_FR', 'Délai en jours compté pour un article quand ni son rattachement fournisseur ni son fournisseur n''en ont, 0 pour une livraison le jour même (7 si invalide)', NULL, NULL, NULL),
+    (@replenishment_default_lead_time_days_config_id, 'it_IT', 'Tempo di consegna in giorni contato per un articolo quando né il suo collegamento al fornitore né il suo fornitore ne hanno uno, 0 per una consegna in giornata (7 se non valido)', NULL, NULL, NULL),
+    (@replenishment_default_lead_time_days_config_id, 'nl_NL', 'Levertijd in dagen voor een artikel wanneer noch de leverancierskoppeling noch de leverancier er een heeft, 0 voor levering op dezelfde dag (7 indien ongeldig)', NULL, NULL, NULL),
+    (@replenishment_default_lead_time_days_config_id, 'ru_RU', 'Срок поставки в днях для товара, если он не указан ни в привязке к поставщику, ни у поставщика; 0 означает поставку в тот же день (7, если значение недопустимо)', NULL, NULL, NULL);
+
 -- ---------------------------------------------------------------------
 -- Purchase price of a sale element
 --
@@ -2301,5 +2318,403 @@ FROM `config` WHERE `config`.`name` = 'dashboard_low_stock_limit'
 UNION ALL
 SELECT `config`.`id`, 'ru_RU', 'Количество товаров с низким запасом, которое показывает панель управления, от 0 до 100 (5 при неверном значении)', NULL, NULL, NULL
 FROM `config` WHERE `config`.`name` = 'dashboard_low_stock_limit';
+
+-- ---------------------------------------------------------------------
+-- `price_list.for_everyone` makes a price list apply to every buyer: a visitor,
+-- a guest and a customer of any group, on top of the groups and customers it is
+-- assigned to. Existing lists keep 0 and apply as before. The column is added
+-- only when missing, so the script can be replayed.
+-- ---------------------------------------------------------------------
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'price_list' AND `COLUMN_NAME` = 'for_everyone');
+SET @statement := IF(@add_column, 'ALTER TABLE `price_list` ADD `for_everyone` TINYINT DEFAULT 0 NOT NULL COMMENT \'1 when the list applies to every buyer, signed in or not, whatever their customer group, on top of its assignments\' AFTER `active`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+-- ---------------------------------------------------------------------
+-- `price_list_tier_policy` says how a quantity tier of a price list meets the
+-- promotion and the discounts: `lowest` (the lowest price wins), `tier` (the
+-- tier is final) or `compose` (the tier applies on top of them). A shop that
+-- updates keeps `tier`, the behaviour it had; a new install starts on `lowest`.
+-- ---------------------------------------------------------------------
+
+INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`, `updated_at`) VALUES ('price_list_tier_policy', 'tier', 0, 0, NOW(), NOW());
+
+INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`)
+SELECT `config`.`id`, 'en_US', 'How a quantity tier of a price list meets the promotion and the discounts: lowest (the lowest price wins), tier (the tier is final) or compose (the tier applies on top of them)', NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'price_list_tier_policy'
+UNION ALL
+SELECT `config`.`id`, 'fr_FR', 'Comment un palier de quantité d''une liste de prix se combine avec la promotion et les remises : lowest (le prix le plus bas gagne), tier (le palier prime) ou compose (le palier s''y ajoute)', NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'price_list_tier_policy';
+
+-- ---------------------------------------------------------------------
+-- Session tokens stored as their fingerprint
+--
+-- The remember-me tokens of customers and administrators and the password
+-- renewal token of administrators were stored as sent to the browser or by
+-- e-mail, so a read of the database was enough to open a session. 3.5.0 keeps
+-- their SHA-256 fingerprint instead (`TokenFingerprint`), and so does this
+-- update for the tokens already issued: the cookies of the customers and the
+-- renewal links already sent keep working, and none can be rebuilt from the
+-- database. The history of the customer accounts (`customer_version`) holds
+-- copies of the token, rewritten the same way. The remember-me tokens of the
+-- previous versions were a uniqid(), short enough to be found again from their
+-- fingerprint: those of the administrators are dropped instead, and each
+-- administrator signs in once more. A value that already is a fingerprint (64
+-- hexadecimal characters, which no token of the previous versions was) is left
+-- alone, so the script can be replayed.
+-- ---------------------------------------------------------------------
+
+UPDATE `customer` SET `remember_me_token` = SHA2(`remember_me_token`, 256)
+WHERE `remember_me_token` IS NOT NULL AND `remember_me_token` <> '' AND `remember_me_token` NOT REGEXP '^[0-9a-f]{64}$';
+
+UPDATE `customer_version` SET `remember_me_token` = SHA2(`remember_me_token`, 256)
+WHERE `remember_me_token` IS NOT NULL AND `remember_me_token` <> '' AND `remember_me_token` NOT REGEXP '^[0-9a-f]{64}$';
+
+UPDATE `admin` SET `remember_me_token` = NULL
+WHERE `remember_me_token` IS NOT NULL AND `remember_me_token` <> '' AND `remember_me_token` NOT REGEXP '^[0-9a-f]{64}$';
+
+UPDATE `admin` SET `password_renew_token` = SHA2(`password_renew_token`, 256)
+WHERE `password_renew_token` IS NOT NULL AND `password_renew_token` <> '' AND `password_renew_token` NOT REGEXP '^[0-9a-f]{64}$';
+
+-- ---------------------------------------------------------------------
+-- Encrypted secrets
+--
+-- The TOTP secret of the administrators and the signing secret of the webhook
+-- subscriptions are stored encrypted with THELIA_ENCRYPTION_KEY: the encrypted
+-- value is longer than the columns allowed. Widening a column keeps its values,
+-- and the statements can be replayed. The values written in clear by a previous
+-- version are encrypted by the command thelia:secrets:encrypt, or the next time
+-- they are saved.
+-- ---------------------------------------------------------------------
+
+ALTER TABLE `admin_two_factor` MODIFY `secret` VARCHAR(255) NOT NULL COMMENT 'the shared TOTP secret, base32 encoded, encrypted with THELIA_ENCRYPTION_KEY';
+
+ALTER TABLE `webhook_subscription` MODIFY `secret` VARCHAR(255) NOT NULL COMMENT 'the shared secret that signs every request, shown once at creation, encrypted with THELIA_ENCRYPTION_KEY';
+
+-- ---------------------------------------------------------------------
+-- 24-hour time formats of the seeded languages
+--
+-- en_US and es_ES were seeded with the 12-hour `h:i:s` (and `m-d-Y h:i:s`)
+-- without an AM/PM marker: a time after noon could not be read back (18:00:00
+-- is refused by `h`, 15:26 is shown as 03:26) and a coupon date was replaced
+-- by a default. it_IT was seeded with a two-digit year (`d/m/y H:i:s`) next to
+-- a four-digit `date_format`. Only a value still equal to the old seed is
+-- rewritten, so a format a merchant chose is kept, and the script can be
+-- replayed.
+-- ---------------------------------------------------------------------
+
+UPDATE `lang` SET `time_format` = 'H:i:s'
+WHERE `locale` IN ('en_US', 'es_ES') AND `time_format` = 'h:i:s';
+
+UPDATE `lang` SET `datetime_format` = 'm-d-Y H:i:s'
+WHERE `locale` IN ('en_US', 'es_ES') AND `datetime_format` = 'm-d-Y h:i:s';
+
+UPDATE `lang` SET `datetime_format` = 'd/m/Y H:i:s'
+WHERE `locale` = 'it_IT' AND `datetime_format` = 'd/m/y H:i:s';
+
+-- VAT regime (#335): per_country_rules keeps what Thelia has always done, so an upgrade changes no price
+
+INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`, `updated_at`) VALUES
+    ('vat_regime', 'per_country_rules', 0, 0, NOW(), NOW());
+
+SET @vat_regime_config_id := (SELECT `id` FROM `config` WHERE `name` = 'vat_regime');
+
+INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`) VALUES
+    (@vat_regime_config_id, 'cs_CZ', 'DPH, kterou platí spotřebitel z jiného členského státu: per_country_rules (daňová pravidla země doručení), national (DPH země obchodu) nebo one_stop_shop (DPH země spotřebitele), per_country_rules, pokud je neplatná', NULL, NULL, NULL),
+    (@vat_regime_config_id, 'de_DE', 'MwSt., die ein Verbraucher eines anderen Mitgliedstaats zahlt: per_country_rules (Steuerregeln des Lieferlandes), national (MwSt. des Shop-Landes) oder one_stop_shop (MwSt. des Verbraucherlandes), per_country_rules wenn ungültig', NULL, NULL, NULL),
+    (@vat_regime_config_id, 'en_US', 'VAT a consumer of another member state pays: per_country_rules (the tax rules of the delivery country), national (the VAT of the shop country) or one_stop_shop (the VAT of the consumer country), per_country_rules when invalid', NULL, NULL, NULL),
+    (@vat_regime_config_id, 'es_ES', 'IVA que paga un consumidor de otro Estado miembro: per_country_rules (reglas de impuestos del país de entrega), national (IVA del país de la tienda) o one_stop_shop (IVA del país del consumidor), per_country_rules si no es válido', NULL, NULL, NULL),
+    (@vat_regime_config_id, 'fr_FR', 'TVA que paie un consommateur d''un autre État membre : per_country_rules (règles de taxe du pays de livraison), national (TVA du pays de la boutique) ou one_stop_shop (TVA du pays du consommateur), per_country_rules si invalide', NULL, NULL, NULL),
+    (@vat_regime_config_id, 'it_IT', 'IVA pagata da un consumatore di un altro Stato membro: per_country_rules (regole fiscali del paese di consegna), national (IVA del paese del negozio) o one_stop_shop (IVA del paese del consumatore), per_country_rules se non valido', NULL, NULL, NULL),
+    (@vat_regime_config_id, 'nl_NL', 'Btw die een consument uit een andere lidstaat betaalt: per_country_rules (belastingregels van het leveringsland), national (btw van het land van de winkel) of one_stop_shop (btw van het land van de consument), per_country_rules indien ongeldig', NULL, NULL, NULL),
+    (@vat_regime_config_id, 'ru_RU', 'НДС, который платит потребитель из другого государства-члена: per_country_rules (налоговые правила страны доставки), national (НДС страны магазина) или one_stop_shop (НДС страны потребителя), per_country_rules, если значение недопустимо', NULL, NULL, NULL);
+
+INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`, `updated_at`) VALUES
+    ('oss_threshold', '10000', 0, 0, NOW(), NOW());
+
+SET @oss_threshold_config_id := (SELECT `id` FROM `config` WHERE `name` = 'oss_threshold');
+
+INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`) VALUES
+    (@oss_threshold_config_id, 'cs_CZ', 'Roční částka bez DPH prodejů spotřebitelům z jiných členských států, nad kterou se uplatní jednotné kontaktní místo (10000, pokud je neplatná)', NULL, NULL, NULL),
+    (@oss_threshold_config_id, 'de_DE', 'Jährlicher Nettobetrag der Verkäufe an Verbraucher anderer Mitgliedstaaten, ab dem der One-Stop-Shop gilt (10000, wenn ungültig)', NULL, NULL, NULL),
+    (@oss_threshold_config_id, 'en_US', 'Yearly amount excluding VAT of the sales to consumers of other member states above which the one-stop shop is due (10000 when invalid)', NULL, NULL, NULL),
+    (@oss_threshold_config_id, 'es_ES', 'Importe anual sin IVA de las ventas a consumidores de otros Estados miembros a partir del cual se aplica la ventanilla única (10000 si no es válido)', NULL, NULL, NULL),
+    (@oss_threshold_config_id, 'fr_FR', 'Montant annuel hors TVA des ventes aux consommateurs d''autres États membres au-delà duquel le guichet unique s''impose (10000 si invalide)', NULL, NULL, NULL),
+    (@oss_threshold_config_id, 'it_IT', 'Importo annuo al netto dell''IVA delle vendite a consumatori di altri Stati membri oltre il quale si applica lo sportello unico (10000 se non valido)', NULL, NULL, NULL),
+    (@oss_threshold_config_id, 'nl_NL', 'Jaarbedrag exclusief btw van de verkopen aan consumenten in andere lidstaten waarboven het éénloketsysteem geldt (10000 indien ongeldig)', NULL, NULL, NULL),
+    (@oss_threshold_config_id, 'ru_RU', 'Годовая сумма без НДС продаж потребителям других государств-членов, выше которой применяется единое окно (10000, если значение недопустимо)', NULL, NULL, NULL);
+
+-- VAT regime (#335): the rate and the country that taxed each line, frozen on the order
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_product_tax' AND `COLUMN_NAME` = 'tax_rate');
+SET @statement := IF(@add_column, 'ALTER TABLE `order_product_tax` ADD COLUMN `tax_rate` DECIMAL(10,4) COMMENT ''the percentage the tax applied, NULL for a tax of a fixed amount and for an order placed before it was kept'' AFTER `promo_amount`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_product_tax' AND `COLUMN_NAME` = 'tax_country');
+SET @statement := IF(@add_column, 'ALTER TABLE `order_product_tax` ADD COLUMN `tax_country` VARCHAR(2) COMMENT ''the ISO alpha-2 code of the country whose rules taxed it, NULL for an order placed before it was kept'' AFTER `tax_rate`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_postage_tax' AND `COLUMN_NAME` = 'tax_rate');
+SET @statement := IF(@add_column, 'ALTER TABLE `order_postage_tax` ADD COLUMN `tax_rate` DECIMAL(10,4) COMMENT ''the percentage the tax applied, NULL for a tax of a fixed amount and for an order placed before it was kept'' AFTER `amount`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_postage_tax' AND `COLUMN_NAME` = 'tax_country');
+SET @statement := IF(@add_column, 'ALTER TABLE `order_postage_tax` ADD COLUMN `tax_country` VARCHAR(2) COMMENT ''the ISO alpha-2 code of the country whose rules taxed it, NULL for an order placed before it was kept'' AFTER `tax_rate`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order' AND `COLUMN_NAME` = 'tax_country');
+SET @statement := IF(@add_column, 'ALTER TABLE `order` ADD COLUMN `tax_country` VARCHAR(2) COMMENT ''the ISO alpha-2 code of the country whose rules taxed the shipped goods and the postage, NULL for an order placed before it was kept'' AFTER `postage_tax_rule_title`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_version' AND `COLUMN_NAME` = 'tax_country');
+SET @statement := IF(@add_column, 'ALTER TABLE `order_version` ADD COLUMN `tax_country` VARCHAR(2) COMMENT ''the ISO alpha-2 code of the country whose rules taxed the shipped goods and the postage, NULL for an order placed before it was kept'' AFTER `postage_tax_rule_title`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+-- ---------------------------------------------------------------------
+-- Promotions of a sale unit
+-- ---------------------------------------------------------------------
+-- A promotion belongs to a sale unit, or to none: a national promotion, which every
+-- sale unit falls back to. The same code can then name one promotion per sale unit,
+-- each with its own dates, conditions and effects, so the code is unique within a
+-- sale unit and no longer across the shop. The promotions already there stay national.
+-- The database counts each NULL as distinct: two national promotions of the same code
+-- pass the index, and the coupon action is what refuses the second one.
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'coupon' AND `COLUMN_NAME` = 'sale_unit_id');
+SET @statement := IF(@add_column, 'ALTER TABLE `coupon` ADD COLUMN `sale_unit_id` INTEGER NULL DEFAULT NULL COMMENT ''the sale unit this promotion belongs to, NULL for a national promotion, which every sale unit falls back to'' AFTER `stop_processing`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'coupon_version' AND `COLUMN_NAME` = 'sale_unit_id');
+SET @statement := IF(@add_column, 'ALTER TABLE `coupon_version` ADD COLUMN `sale_unit_id` INTEGER NULL DEFAULT NULL COMMENT ''the sale unit this promotion belongs to, NULL for a national promotion, which every sale unit falls back to'' AFTER `stop_processing`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_index := (SELECT COUNT(*) = 0 FROM `information_schema`.`STATISTICS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'coupon' AND `INDEX_NAME` = 'idx_coupon_sale_unit_id');
+SET @statement := IF(@add_index, 'ALTER TABLE `coupon` ADD INDEX `idx_coupon_sale_unit_id` (`sale_unit_id`)', 'DO 0');
+PREPARE add_index_statement FROM @statement;
+EXECUTE add_index_statement;
+DEALLOCATE PREPARE add_index_statement;
+
+SET @drop_unique := (SELECT COUNT(*) > 0 FROM `information_schema`.`STATISTICS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'coupon' AND `INDEX_NAME` = 'code_UNIQUE');
+SET @add_index := (SELECT COUNT(*) = 0 FROM `information_schema`.`STATISTICS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'coupon' AND `INDEX_NAME` = 'uk_coupon_code_sale_unit_id');
+SET @statement := IF(@add_index, 'ALTER TABLE `coupon` ADD UNIQUE INDEX `uk_coupon_code_sale_unit_id` (`code`, `sale_unit_id`)', 'DO 0');
+PREPARE add_index_statement FROM @statement;
+EXECUTE add_index_statement;
+DEALLOCATE PREPARE add_index_statement;
+SET @statement := IF(@drop_unique, 'ALTER TABLE `coupon` DROP INDEX `code_UNIQUE`', 'DO 0');
+PREPARE add_index_statement FROM @statement;
+EXECUTE add_index_statement;
+DEALLOCATE PREPARE add_index_statement;
+
+SET @add_fk := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLE_CONSTRAINTS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'coupon' AND `CONSTRAINT_NAME` = 'fk_coupon_sale_unit_id');
+SET @statement := IF(@add_fk, 'ALTER TABLE `coupon` ADD CONSTRAINT `fk_coupon_sale_unit_id` FOREIGN KEY (`sale_unit_id`) REFERENCES `sale_unit` (`id`) ON UPDATE RESTRICT ON DELETE RESTRICT', 'DO 0');
+PREPARE add_fk_statement FROM @statement;
+EXECUTE add_fk_statement;
+DEALLOCATE PREPARE add_fk_statement;
+
+-- ---------------------------------------------------------------------
+-- Sales representatives and impersonation
+--
+-- An administrator marked a sales representative (`admin.is_sales_rep`) sees
+-- only the customers of their portfolio (`sales_rep_portfolio`: a customer,
+-- every customer of a group or every buyer of a company). An administrator
+-- granted the right may act on behalf of a customer of their portfolio: each
+-- impersonation is logged when it starts and when it ends (`impersonation_log`)
+-- and an order placed meanwhile keeps the administrator who placed it
+-- (`order.placed_by_admin_id`, a plain trace with no foreign key). A shop is
+-- untouched: every administrator stays unmarked and sees every customer, no
+-- profile is granted the two new rights, every order keeps a NULL trace.
+--
+-- Replayable: each table is created only when it is missing, each column and
+-- index added only when missing, and the settings, the message and the rights
+-- are inserted only when missing, which keeps what a shop changed.
+-- ---------------------------------------------------------------------
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'admin' AND `COLUMN_NAME` = 'is_sales_rep');
+SET @statement := IF(@add_column, 'ALTER TABLE `admin` ADD COLUMN `is_sales_rep` TINYINT DEFAULT 0 NOT NULL COMMENT ''1 when the administrator is a sales representative: then the customers, orders, quotes and statistics they see are only those of their portfolio; 0 sees every customer'' AFTER `password_renew_token`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order' AND `COLUMN_NAME` = 'placed_by_admin_id');
+SET @statement := IF(@add_column, 'ALTER TABLE `order` ADD COLUMN `placed_by_admin_id` INTEGER COMMENT ''the administrator who placed the order while impersonating the customer, NULL for an order the customer placed; a plain trace with no foreign key, kept when that administrator is deleted'' AFTER `quote_id`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_version' AND `COLUMN_NAME` = 'placed_by_admin_id');
+SET @statement := IF(@add_column, 'ALTER TABLE `order_version` ADD COLUMN `placed_by_admin_id` INTEGER COMMENT ''the administrator who placed the order while impersonating the customer, NULL for an order the customer placed; a plain trace with no foreign key, kept when that administrator is deleted'' AFTER `quote_id`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_index := (SELECT COUNT(*) = 0 FROM `information_schema`.`STATISTICS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order' AND `INDEX_NAME` = 'idx_order_placed_by_admin_id');
+SET @statement := IF(@add_index, 'ALTER TABLE `order` ADD INDEX `idx_order_placed_by_admin_id` (`placed_by_admin_id`)', 'DO 0');
+PREPARE add_index_statement FROM @statement;
+EXECUTE add_index_statement;
+DEALLOCATE PREPARE add_index_statement;
+
+SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'sales_rep_portfolio');
+SET @statement := IF(@create_table, 'CREATE TABLE `sales_rep_portfolio`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `admin_id` INTEGER NOT NULL,
+    `customer_id` INTEGER COMMENT \'the customer assigned to the representative; exactly one of customer_id, customer_group_id and company_id is set\',
+    `customer_group_id` INTEGER COMMENT \'the customer group whose customers are assigned to the representative; exactly one of customer_id, customer_group_id and company_id is set\',
+    `company_id` INTEGER COMMENT \'the company whose buyers are assigned to the representative; exactly one of customer_id, customer_group_id and company_id is set\',
+    `created_at` TIMESTAMP NULL,
+    `updated_at` TIMESTAMP NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE INDEX `sales_rep_portfolio_customer_unique` (`admin_id`, `customer_id`),
+    UNIQUE INDEX `sales_rep_portfolio_customer_group_unique` (`admin_id`, `customer_group_id`),
+    UNIQUE INDEX `sales_rep_portfolio_company_unique` (`admin_id`, `company_id`),
+    INDEX `idx_sales_rep_portfolio_customer_id` (`customer_id`),
+    INDEX `idx_sales_rep_portfolio_customer_group_id` (`customer_group_id`),
+    INDEX `idx_sales_rep_portfolio_company_id` (`company_id`),
+    CONSTRAINT `fk_sales_rep_portfolio_admin_id`
+        FOREIGN KEY (`admin_id`)
+        REFERENCES `admin` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_sales_rep_portfolio_customer_id`
+        FOREIGN KEY (`customer_id`)
+        REFERENCES `customer` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_sales_rep_portfolio_customer_group_id`
+        FOREIGN KEY (`customer_group_id`)
+        REFERENCES `customer_group` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_sales_rep_portfolio_company_id`
+        FOREIGN KEY (`company_id`)
+        REFERENCES `company` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE
+) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC;', 'DO 0');
+PREPARE create_table_statement FROM @statement;
+EXECUTE create_table_statement;
+DEALLOCATE PREPARE create_table_statement;
+
+SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'impersonation_log');
+SET @statement := IF(@create_table, 'CREATE TABLE `impersonation_log`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `admin_id` INTEGER NOT NULL COMMENT \'the administrator who impersonated the customer\',
+    `admin_login` VARCHAR(100) NOT NULL COMMENT \'the login of the administrator when the impersonation started, kept readable once the administrator is deleted\',
+    `customer_id` INTEGER NOT NULL COMMENT \'the customer impersonated\',
+    `token_fingerprint` CHAR(64) NOT NULL COMMENT \'SHA-256 of the entry token, in hexadecimal; the key makes a token usable once\',
+    `started_at` DATETIME NOT NULL,
+    `ended_at` DATETIME COMMENT \'NULL while the impersonation runs\',
+    `end_reason` VARCHAR(32) COMMENT \'why the impersonation ended: resumed (the administrator took their identity back), out_of_portfolio, revoked (the right was taken away), admin_logout or expired; NULL while it runs\',
+    `ip_address` VARCHAR(45) COMMENT \'the address the impersonation was started from\',
+    `orders_count` INTEGER DEFAULT 0 NOT NULL COMMENT \'the orders placed during the impersonation\',
+    PRIMARY KEY (`id`),
+    UNIQUE INDEX `impersonation_log_token_fingerprint_unique` (`token_fingerprint`),
+    INDEX `idx_impersonation_log_admin_id_started_at` (`admin_id`, `started_at`),
+    INDEX `idx_impersonation_log_customer_id_started_at` (`customer_id`, `started_at`),
+    INDEX `idx_impersonation_log_started_at` (`started_at`)
+) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC;', 'DO 0');
+PREPARE create_table_statement FROM @statement;
+EXECUTE create_table_statement;
+DEALLOCATE PREPARE create_table_statement;
+
+INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`, `updated_at`) VALUES
+    ('impersonation_payment_mode', 'forbidden', 0, 0, NOW(), NOW()),
+    ('impersonation_notify_customer', '1', 0, 0, NOW(), NOW());
+
+INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`)
+SELECT `config`.`id`, 'cs_CZ', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'impersonation_payment_mode'
+UNION ALL
+SELECT `config`.`id`, 'de_DE', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'impersonation_payment_mode'
+UNION ALL
+SELECT `config`.`id`, 'en_US', 'What an administrator acting on behalf of a customer may pay with: allowed (any payment module), forbidden (no payment, also when invalid) or deferred (only the payment modules that settle later)', NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'impersonation_payment_mode'
+UNION ALL
+SELECT `config`.`id`, 'es_ES', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'impersonation_payment_mode'
+UNION ALL
+SELECT `config`.`id`, 'fr_FR', 'Ce avec quoi un administrateur qui agit au nom d\'un client peut payer : allowed (tout moyen de paiement), forbidden (aucun paiement, aussi si invalide) ou deferred (seulement les moyens de paiement différés)', NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'impersonation_payment_mode'
+UNION ALL
+SELECT `config`.`id`, 'it_IT', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'impersonation_payment_mode'
+UNION ALL
+SELECT `config`.`id`, 'nl_NL', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'impersonation_payment_mode'
+UNION ALL
+SELECT `config`.`id`, 'ru_RU', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'impersonation_payment_mode';
+
+INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`)
+SELECT `config`.`id`, 'cs_CZ', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'impersonation_notify_customer'
+UNION ALL
+SELECT `config`.`id`, 'de_DE', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'impersonation_notify_customer'
+UNION ALL
+SELECT `config`.`id`, 'en_US', 'Send the customer an e-mail when an administrator acting on their behalf places an order (1) or not (0)', NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'impersonation_notify_customer'
+UNION ALL
+SELECT `config`.`id`, 'es_ES', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'impersonation_notify_customer'
+UNION ALL
+SELECT `config`.`id`, 'fr_FR', 'Envoyer un e-mail au client quand un administrateur qui agit en son nom passe une commande (1) ou non (0)', NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'impersonation_notify_customer'
+UNION ALL
+SELECT `config`.`id`, 'it_IT', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'impersonation_notify_customer'
+UNION ALL
+SELECT `config`.`id`, 'nl_NL', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'impersonation_notify_customer'
+UNION ALL
+SELECT `config`.`id`, 'ru_RU', NULL, NULL, NULL, NULL FROM `config` WHERE `config`.`name` = 'impersonation_notify_customer';
+
+-- The back office needs the rights to exist before a profile can be granted them.
+INSERT IGNORE INTO `resource` (`code`, `created_at`, `updated_at`) VALUES
+    ('admin.customer.impersonation', NOW(), NOW()),
+    ('admin.customer.impersonation.log', NOW(), NOW());
+
+SET @impersonation_resource_id := (SELECT `id` FROM `resource` WHERE `code` = 'admin.customer.impersonation');
+
+INSERT IGNORE INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`) VALUES
+    (@impersonation_resource_id, 'cs_CZ', 'Jednání jménem zákazníka', NULL, NULL, NULL),
+    (@impersonation_resource_id, 'de_DE', 'Im Namen eines Kunden handeln', NULL, NULL, NULL),
+    (@impersonation_resource_id, 'en_US', 'Acting on behalf of a customer', NULL, NULL, NULL),
+    (@impersonation_resource_id, 'es_ES', 'Actuar en nombre de un cliente', NULL, NULL, NULL),
+    (@impersonation_resource_id, 'fr_FR', 'Agir au nom d\'un client', NULL, NULL, NULL),
+    (@impersonation_resource_id, 'it_IT', 'Agire per conto di un cliente', NULL, NULL, NULL),
+    (@impersonation_resource_id, 'nl_NL', 'Handelen namens een klant', NULL, NULL, NULL),
+    (@impersonation_resource_id, 'ru_RU', 'Действия от имени клиента', NULL, NULL, NULL);
+
+SET @impersonation_log_resource_id := (SELECT `id` FROM `resource` WHERE `code` = 'admin.customer.impersonation.log');
+
+INSERT IGNORE INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`) VALUES
+    (@impersonation_log_resource_id, 'cs_CZ', 'Záznam akcí jménem zákazníků', NULL, NULL, NULL),
+    (@impersonation_log_resource_id, 'de_DE', 'Protokoll der Aktionen im Namen von Kunden', NULL, NULL, NULL),
+    (@impersonation_log_resource_id, 'en_US', 'Log of the actions on behalf of customers', NULL, NULL, NULL),
+    (@impersonation_log_resource_id, 'es_ES', 'Registro de las acciones en nombre de clientes', NULL, NULL, NULL),
+    (@impersonation_log_resource_id, 'fr_FR', 'Journal des actions au nom des clients', NULL, NULL, NULL),
+    (@impersonation_log_resource_id, 'it_IT', 'Registro delle azioni per conto dei clienti', NULL, NULL, NULL),
+    (@impersonation_log_resource_id, 'nl_NL', 'Logboek van de acties namens klanten', NULL, NULL, NULL),
+    (@impersonation_log_resource_id, 'ru_RU', 'Журнал действий от имени клиентов', NULL, NULL, NULL);
+
+INSERT IGNORE INTO `message` (`name`, `secured`, `text_template_file_name`, `html_template_file_name`, `created_at`, `updated_at`) VALUES
+    ('order_placed_by_sales_rep', NULL, 'order_placed_by_sales_rep.txt', 'order_placed_by_sales_rep.html', NOW(), NOW());
+
+SET @order_placed_by_sales_rep_message_id := (SELECT `id` FROM `message` WHERE `name` = 'order_placed_by_sales_rep');
+
+INSERT IGNORE INTO `message_i18n` (`id`, `locale`, `title`, `subject`) VALUES
+    (@order_placed_by_sales_rep_message_id, 'cs_CZ', 'Zpráva odeslaná zákazníkovi, když administrátor zadá objednávku jeho jménem', 'Objednávka {{ order_ref }} zadaná vaším jménem v {{ config("store_name") }}'),
+    (@order_placed_by_sales_rep_message_id, 'de_DE', 'Nachricht an den Kunden, wenn ein Administrator in seinem Namen eine Bestellung aufgibt', 'Bestellung {{ order_ref }} in Ihrem Namen bei {{ config("store_name") }} aufgegeben'),
+    (@order_placed_by_sales_rep_message_id, 'en_US', 'Message sent to the customer when an administrator places an order on their behalf', 'Order {{ order_ref }} placed on your behalf on {{ config("store_name") }}'),
+    (@order_placed_by_sales_rep_message_id, 'es_ES', 'Mensaje enviado al cliente cuando un administrador realiza un pedido en su nombre', 'Pedido {{ order_ref }} realizado en su nombre en {{ config("store_name") }}'),
+    (@order_placed_by_sales_rep_message_id, 'fr_FR', 'Message envoyé au client quand un administrateur passe une commande en son nom', 'Commande {{ order_ref }} passée en votre nom sur {{ config("store_name") }}'),
+    (@order_placed_by_sales_rep_message_id, 'it_IT', 'Messaggio inviato al cliente quando un amministratore effettua un ordine per suo conto', 'Ordine {{ order_ref }} effettuato per tuo conto su {{ config("store_name") }}'),
+    (@order_placed_by_sales_rep_message_id, 'nl_NL', 'Bericht aan de klant wanneer een beheerder namens hem een bestelling plaatst', 'Bestelling {{ order_ref }} namens u geplaatst bij {{ config("store_name") }}'),
+    (@order_placed_by_sales_rep_message_id, 'ru_RU', 'Сообщение клиенту, когда администратор оформляет заказ от его имени', 'Заказ {{ order_ref }} оформлен от вашего имени в {{ config("store_name") }}');
 
 SET FOREIGN_KEY_CHECKS = 1;

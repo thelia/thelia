@@ -87,7 +87,7 @@ final class CheckoutStoredPaymentMethodApiTest extends ApiTestCase
     public function testTheBuyerChoosesOneOfTheirStoredMethods(): void
     {
         [$cart, $customer] = $this->cartOfAnAccount();
-        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', '2030-12-31');
+        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', $this->storedMethodExpiry());
 
         $response = $this->choose($cart, $this->authenticateAsCustomer($customer), $this->module, $method->getId());
 
@@ -105,7 +105,7 @@ final class CheckoutStoredPaymentMethodApiTest extends ApiTestCase
     {
         [$cart, $customer] = $this->cartOfAnAccount();
         [, $somebodyElse] = $this->cartOfAnAccount();
-        $methodOfSomebodyElse = $this->storedMethodRow($somebodyElse, $this->module, 'Visa ending 4242', '2030-12-31');
+        $methodOfSomebodyElse = $this->storedMethodRow($somebodyElse, $this->module, 'Visa ending 4242', $this->storedMethodExpiry());
 
         $token = $this->authenticateAsCustomer($customer);
 
@@ -122,7 +122,7 @@ final class CheckoutStoredPaymentMethodApiTest extends ApiTestCase
     public function testAMethodOfAnotherModuleIsRefused(): void
     {
         [$cart, $customer] = $this->cartOfAnAccount();
-        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', '2030-12-31');
+        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', $this->storedMethodExpiry());
 
         $response = $this->choose($cart, $this->authenticateAsCustomer($customer), $this->chequeModule(), $method->getId());
 
@@ -138,7 +138,7 @@ final class CheckoutStoredPaymentMethodApiTest extends ApiTestCase
     public function testPostingTheModuleAgainWithoutTheMethodChoosesANewOne(): void
     {
         [$cart, $customer] = $this->cartOfAnAccount();
-        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', '2030-12-31');
+        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', $this->storedMethodExpiry());
         $token = $this->authenticateAsCustomer($customer);
 
         $this->jsonRequest('POST', $this->url($cart), ['paymentModuleId' => $this->module->getId(), 'customerPaymentMethodId' => $method->getId()], token: $token);
@@ -245,7 +245,7 @@ final class CheckoutStoredPaymentMethodApiTest extends ApiTestCase
 
         [$cart, $customer] = $this->cartOfAnAccount();
         $address = $this->factory->address($customer, $country);
-        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', '2030-12-31');
+        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', $this->storedMethodExpiry());
         // The limiter keeps its count outside the transaction of the test, and a test
         // database built again hands out the same customer ids.
         static::getContainer()->get('limiter.stored_method_payment')->create('customer:'.$customer->getId())->reset();

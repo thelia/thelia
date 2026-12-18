@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Tests\Api\Front;
 
 use Thelia\Api\Service\DataAccess\ProductSaleElementsAccessService;
+use Thelia\Core\Template\Loop\LoopExecutor;
 use Thelia\Model\Category;
 use Thelia\Model\Country;
 use Thelia\Model\Currency;
@@ -61,22 +62,20 @@ final class ProductTaxedPriceApiTest extends ApiTestCase
         $standard = $this->product($this->standardRule, 100.0);
         $reduced = $this->product($this->reducedRule, 49.99, 39.99);
 
-        $country = Country::getDefaultCountry();
-
         foreach ([$standard, $reduced] as $product) {
             $price = $this->listed($product)['productSaleElements'][0]['productPrices'][0];
 
-            // What the product loop reads for TAXED_PRICE and TAXED_PROMO_PRICE.
-            self::assertEqualsWithDelta($product->getTaxedPrice($country, $price['price']), $price['taxedPrice'], 1e-9, $product->getRef());
-            self::assertEqualsWithDelta($product->getTaxedPromoPrice($country, $price['promoPrice']), $price['taxedPromoPrice'], 1e-9, $product->getRef());
+            $loop = $this->productLoopRow($product);
+            self::assertEqualsWithDelta($loop['TAXED_PRICE'], $price['taxedPrice'], 1e-9, $product->getRef());
+            self::assertEqualsWithDelta($loop['TAXED_PROMO_PRICE'], $price['taxedPromoPrice'], 1e-9, $product->getRef());
         }
 
         $price = $this->listed($standard)['productSaleElements'][0]['productPrices'][0];
         self::assertEqualsWithDelta(120.0, $price['taxedPrice'], 1e-9, '100 at 20 %.');
 
         $price = $this->listed($reduced)['productSaleElements'][0]['productPrices'][0];
-        self::assertEqualsWithDelta(49.99 * 1.055, $price['taxedPrice'], 1e-9, '49.99 at 5.5 %.');
-        self::assertEqualsWithDelta(39.99 * 1.055, $price['taxedPromoPrice'], 1e-9, 'The promotional price is taxed at the same rate.');
+        self::assertEqualsWithDelta(52.74, $price['taxedPrice'], 1e-9, '49.99 at 5.5 % is 52.73945, published to the cent.');
+        self::assertEqualsWithDelta(42.19, $price['taxedPromoPrice'], 1e-9, 'The promotional price is taxed at the same rate: 39.99 at 5.5 % is 42.18945.');
     }
 
     /**
@@ -223,6 +222,24 @@ final class ProductTaxedPriceApiTest extends ApiTestCase
         $member->setDiscount((string) $customerDiscount)->save($this->getPropelConnection());
 
         return $member;
+    }
+
+    /**
+     * The product as the product loop gives it.
+     *
+     * @return array<string, mixed>
+     */
+    private function productLoopRow(Product $product): array
+    {
+        $rows = [];
+
+        foreach ($this->getService(LoopExecutor::class)->execute('product', ['id' => $product->getId()]) as $row) {
+            $rows[] = $row->getVarVal();
+        }
+
+        self::assertCount(1, $rows);
+
+        return $rows[0];
     }
 
     /**

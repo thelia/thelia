@@ -67,6 +67,15 @@ trait UsesStoredMethodsPaymentModule
     }
 
     /**
+     * An expiry date that stays in the future whenever the suite runs, since the core
+     * refuses a method expired on the real date.
+     */
+    private function storedMethodExpiry(string $modifier = '+5 years'): string
+    {
+        return (new \DateTimeImmutable('today '.$modifier))->format('Y-m-d');
+    }
+
+    /**
      * Written as a row, the way the provider's answer ends up, so that a test can give a
      * method to a customer the service would refuse (a guest), or to another module.
      */

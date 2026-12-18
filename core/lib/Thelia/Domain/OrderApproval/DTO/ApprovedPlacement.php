@@ -27,8 +27,8 @@ use Thelia\Model\OrderProductTax;
 final readonly class ApprovedPlacement
 {
     /**
-     * @param array<int, list<array{title: string|null, description: string|null, amount: string, promo_amount: string}>> $taxesByCartItemId
-     * @param array<string, mixed>|null                                                                                   $giftWrapping      the wrapping line as frozen ({@see \Thelia\Domain\Order\Service\GiftWrappingLineFactory::freeze()}), null when none was
+     * @param array<int, list<array{title: string|null, description: string|null, amount: string, promo_amount: string, tax_rate?: string|null, tax_country?: string|null}>> $taxesByCartItemId
+     * @param array<string, mixed>|null                                                                                                                                      $giftWrapping      the wrapping line as frozen ({@see \Thelia\Domain\Order\Service\GiftWrappingLineFactory::freeze()}), null when none was
      */
     public function __construct(
         public int $requestId,
@@ -59,7 +59,10 @@ final readonly class ApprovedPlacement
                 ->setTitle((string) $tax['title'])
                 ->setDescription($tax['description'])
                 ->setAmount($tax['amount'])
-                ->setPromoAmount($tax['promo_amount']),
+                ->setPromoAmount($tax['promo_amount'])
+                // Absent from a request submitted before they were kept.
+                ->setTaxRate($tax['tax_rate'] ?? null)
+                ->setTaxCountry($tax['tax_country'] ?? null),
             $taxes,
         );
     }

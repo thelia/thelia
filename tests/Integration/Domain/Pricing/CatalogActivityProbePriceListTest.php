@@ -56,6 +56,17 @@ final class CatalogActivityProbePriceListTest extends ActionIntegrationTestCase
         self::assertTrue($this->probe()->customersMayBePricedApart());
     }
 
+    public function testAListOpenToEveryoneReachesTheVisitorsWithoutAnAssignment(): void
+    {
+        $this->priceList();
+        self::assertFalse($this->probe()->hasDefaultGroupPriceLists);
+
+        $this->forgetRequestMemos();
+        $this->priceList(forEveryone: true);
+        self::assertTrue($this->probe()->hasDefaultGroupPriceLists);
+        self::assertTrue($this->probe()->visitorsMayBeShownApart());
+    }
+
     public function testACatalogRestrictionCounts(): void
     {
         $group = $this->factory->customerGroup();

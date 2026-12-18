@@ -986,14 +986,36 @@ class Cart extends BaseAction implements EventSubscriberInterface
             throw $exception;
         }
 
+        $switched = new CartSaleUnitSwitchedEvent($cart, $previousSaleUnitId, $saleUnitId, $changes);
+        $typedCouponCodes = $this->typedCouponCodes();
+
+        if (null !== $typedCouponCodes) {
+            // Read before the adjustments: each one prices the discount on the new unit,
+            // and a code that names nothing there has left the session once they are told.
+            $switched->setCouponCodesBeforeTheSwitch($typedCouponCodes);
+        }
+
         foreach ($adjustments as $adjustment) {
             $dispatcher->dispatch($adjustment, TheliaEvents::CART_ITEM_QUANTITY_ADJUSTED);
         }
 
-        $dispatcher->dispatch(
-            new CartSaleUnitSwitchedEvent($cart, $previousSaleUnitId, $saleUnitId, $changes),
-            TheliaEvents::CART_SALE_UNIT_SWITCHED,
-        );
+        $dispatcher->dispatch($switched, TheliaEvents::CART_SALE_UNIT_SWITCHED);
+    }
+
+    /**
+     * @return list<string>|null null without a session: a command, a worker
+     */
+    private function typedCouponCodes(): ?array
+    {
+        $request = $this->requestStack->getMainRequest();
+
+        if (null === $request || !$request->hasSession()) {
+            return null;
+        }
+
+        $session = $request->getSession();
+
+        return $session instanceof Session ? array_values((array) $session->getConsumedCoupons()) : null;
     }
 
     /**
@@ -1446,13 +1468,25 @@ class Cart extends BaseAction implements EventSubscriberInterface
 
         $this->getSession()->setSessionCart($cart);
 
-        if (1 === (int) ConfigQuery::read('cart.use_persistent_cookie', 1)) {
+        if (1 === (int) ConfigQuery::read('cart.use_persistent_cookie', 1) && $this->hasCartCookieToDrop()) {
             // set cart_use_cookie to "" to remove the cart cookie
             // see Thelia\Core\EventListener\ResponseListener
             $this->getSession()->set('cart_use_cookie', '');
         }
 
         $cartCreateEvent->setCart($cart);
+    }
+
+    /**
+     * A cart cookie the browser sent, or one this request is about to set: there is nothing to
+     * drop for a visitor who has neither.
+     */
+    private function hasCartCookieToDrop(): bool
+    {
+        $cookieName = ConfigQuery::read('cart.cookie_name', 'thelia_cart');
+
+        return true === $this->requestStack->getMainRequest()?->cookies->has($cookieName)
+            || null !== $this->getSession()->get('cart_use_cookie');
     }
 
     /**

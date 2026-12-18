@@ -396,8 +396,17 @@ class Image extends BaseCachedFile implements EventSubscriberInterface
 
         $image->save(
             $cacheFilePath,
-            ['quality' => $quality, 'animated' => true],
+            ['quality' => $quality, 'animated' => $this->keepsFrames($cacheFilePath)],
         );
+    }
+
+    /**
+     * Only a GIF keeps the frames of an animated source. Imagine refuses the animated option on
+     * the other formats since 1.6, and on WebP it requires a recent ImageMagick.
+     */
+    private function keepsFrames(string|array $cacheFilePath): bool
+    {
+        return \is_string($cacheFilePath) && 'gif' === strtolower(pathinfo($cacheFilePath, \PATHINFO_EXTENSION));
     }
 
     /**

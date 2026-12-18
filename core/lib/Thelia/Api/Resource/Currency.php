@@ -14,7 +14,6 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -22,6 +21,7 @@ use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
+use ApiPlatform\Metadata\QueryParameter;
 use Propel\Runtime\Map\TableMap;
 use Symfony\Component\Serializer\Annotation\Groups;
 use Thelia\Api\Bridge\Propel\Filter\BooleanFilter;
@@ -66,32 +66,14 @@ use Thelia\Model\Map\CurrencyTableMap;
     ],
     normalizationContext: ['groups' => [self::GROUP_FRONT_READ]],
 )]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'position',
-    ],
-)]
-#[ApiFilter(
-    filterClass: BooleanFilter::class,
-    properties: [
-        'visible',
-        'byDefault',
-    ],
-)]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id',
-        'code',
-    ],
-)]
-#[ApiFilter(
-    filterClass: NotInFilter::class,
-    properties: [
-        'id',
-    ],
-)]
+#[QueryParameter(key: 'order[position]', filter: OrderFilter::class, property: 'position')]
+#[QueryParameter(key: 'visible', filter: BooleanFilter::class, property: 'visible')]
+#[QueryParameter(key: 'byDefault', filter: BooleanFilter::class, property: 'byDefault')]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'code', filter: SearchFilter::class, property: 'code')]
+#[QueryParameter(key: 'code[]', filter: SearchFilter::class, property: 'code')]
+#[QueryParameter(key: 'not_in[id]', filter: NotInFilter::class, property: 'id')]
 class Currency extends AbstractTranslatableResource
 {
     public const GROUP_ADMIN_READ = 'admin:currency:read';

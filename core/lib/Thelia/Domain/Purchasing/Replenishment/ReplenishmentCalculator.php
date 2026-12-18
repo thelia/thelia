@@ -29,7 +29,8 @@ use Thelia\Model\SupplierQuery;
  * threshold, or does not cover the sales forecast until an order placed today arrives. What the
  * drafts hold does not count there, as nothing is ordered yet: an item the drafts cover stays
  * listed, with a quantity of zero. The arrival counts the lead time from the day after, the
- * closures of the supplier skipped.
+ * closures of the supplier skipped; an item with no lead time on its link nor on its supplier, or
+ * with no supplier at all, counts the default lead time of the shop.
  *
  * The quantity covers the sales until the arrival and over the coverage days after it, less the
  * stock and what is expected; at least what brings them back above the threshold. It is raised to
@@ -83,7 +84,8 @@ final readonly class ReplenishmentCalculator
         }
 
         $suppliers = $this->suppliers($candidates);
-        [$leadTimes, $arrivals] = $this->arrivals($candidates, $suppliers, $today);
+        $defaultLeadTimeDays = $this->settings->defaultLeadTimeDays();
+        [$leadTimes, $arrivals] = $this->arrivals($candidates, $suppliers, $today, $defaultLeadTimeDays);
 
         $horizons = [];
 
@@ -146,6 +148,7 @@ final readonly class ReplenishmentCalculator
             $coverageDays,
             $this->groups($items, $candidates, $suppliers, $today),
             $this->settings->forecastMode(),
+            $defaultLeadTimeDays,
         );
     }
 
@@ -207,25 +210,27 @@ final readonly class ReplenishmentCalculator
      *
      * @return array{0: array<int, LeadTime>, 1: array<int, \DateTimeImmutable>} the lead time and the arrival of each item
      */
-    private function arrivals(array $candidates, array $suppliers, \DateTimeImmutable $today): array
+    private function arrivals(array $candidates, array $suppliers, \DateTimeImmutable $today, int $defaultLeadTimeDays): array
     {
         $leadTimes = [];
-        $arrivals = [];
         $bySupplier = [];
+        $withoutSupplier = [];
 
         foreach ($candidates as $id => $candidate) {
             $supplier = null === $candidate->supplierId ? null : ($suppliers[$candidate->supplierId] ?? null);
-            $arrivals[$id] = $today;
 
             if (null === $supplier) {
-                $leadTimes[$id] = new LeadTime(0, false);
+                $leadTimes[$id] = LeadTime::resolve(null, null, $defaultLeadTimeDays);
+                $withoutSupplier[$id] = $leadTimes[$id];
 
                 continue;
             }
 
-            $leadTimes[$id] = LeadTime::resolve($candidate->linkLeadTimeDays, $supplier->getLeadTimeDays());
+            $leadTimes[$id] = LeadTime::resolve($candidate->linkLeadTimeDays, $supplier->getLeadTimeDays(), $defaultLeadTimeDays);
             $bySupplier[(int) $supplier->getId()][$id] = $leadTimes[$id];
         }
+
+        $arrivals = $this->calendar->arrivalDatesWithoutSupplier($today, $withoutSupplier);
 
         foreach ($bySupplier as $supplierId => $supplierLeadTimes) {
             foreach ($this->calendar->arrivalDates($supplierId, $today, $supplierLeadTimes) as $id => $arrival) {

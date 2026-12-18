@@ -204,6 +204,21 @@ if (!preg_match('/^APP_SECRET=.+$/m', $baseEnv)) {
     putenv('APP_SECRET='.$appSecret);
 }
 
+// The stored secrets (API keys of modules, SMTP password) are encrypted with their own
+// key, distinct from APP_SECRET. A key already given by the environment, an env file or
+// the Symfony secrets vault is kept; otherwise one is generated, so a fresh install
+// encrypts from its first secret.
+$encryptionKeyVariable = \Thelia\Core\Security\Encryption\SecretCipher::ENVIRONMENT_VARIABLE;
+$hasEncryptionKey = preg_match('/^'.$encryptionKeyVariable.'=.+$/m', $baseEnv)
+    || '' !== trim((string) ($_SERVER[$encryptionKeyVariable] ?? $_ENV[$encryptionKeyVariable] ?? getenv($encryptionKeyVariable)))
+    || [] !== glob(THELIA_ROOT.'config/secrets/'.$appEnv.'/*.'.$encryptionKeyVariable.'.*.php');
+if (!$hasEncryptionKey) {
+    $encryptionKey = \Thelia\Core\Security\Encryption\SecretCipher::generateKey();
+    $envContent .= sprintf("\n###> thelia/encryption ###\n%s=%s\n###< thelia/encryption ###\n", $encryptionKeyVariable, $encryptionKey);
+    $_SERVER[$encryptionKeyVariable] = $_ENV[$encryptionKeyVariable] = $encryptionKey;
+    putenv($encryptionKeyVariable.'='.$encryptionKey);
+}
+
 if (file_exists($envFilePath)) {
     $existing = file_get_contents($envFilePath);
     $existing = preg_replace('/\n?###> thelia\/database-configuration ###.*?###< thelia\/database-configuration ###\n?/s', '', $existing);
@@ -211,6 +226,9 @@ if (file_exists($envFilePath)) {
 } else {
     file_put_contents($envFilePath, $envContent);
 }
+
+// The database password and APP_SECRET: readable by the account that runs the shop only.
+restrictSecretFile($envFilePath);
 
 // Publish the credentials in the current process so the kernel boot below
 // (Propel cache generation, template:set, admin:create) sees them without
@@ -495,6 +513,9 @@ if (!is_file($jwtPrivateKeyPath) || !is_file($jwtPublicKeyPath)) {
     ++$errors;
 }
 
+// The key that signs every API token, generated above or by composer with the default umask.
+restrictSecretFile($jwtPrivateKeyPath);
+
 // ── Result ───────────────────────────────────────────────────────────
 
 if ($errors > 0) {
@@ -597,6 +618,27 @@ function usage(): string
                                        (default: DEFAULT_URI, unless it is localhost or a loopback IP)
 
         TXT;
+}
+
+/**
+ * Leave a file holding secrets readable by its owner only, the account running this script.
+ *
+ * Run as another account than the one the shop runs as, the install leaves the shop unable
+ * to read the file: say so, the page of the documentation on secrets tells what to do.
+ */
+function restrictSecretFile(string $path): void
+{
+    if (!is_file($path)) {
+        return;
+    }
+
+    if (!Thelia\Install\SecretFilePermissions::restrict($path)) {
+        fwrite(STDERR, "  WARNING: could not restrict {$path} to its owner: other accounts of the host can read the secrets it holds. Run \"chmod 600 {$path}\".\n");
+
+        return;
+    }
+
+    echo "  {$path} is now readable by its owner only (mode 600). The account the shop runs as must own it.\n";
 }
 
 function resolveJwtKeyPath(string $envName, string $defaultFileName): string

@@ -2755,6 +2755,11 @@
                     "required": false
                 },
                 {
+                    "variable": "forEveryone",
+                    "property": "forEveryone",
+                    "required": false
+                },
+                {
                     "variable": "id",
                     "property": "id",
                     "required": false
@@ -4458,9 +4463,6 @@
                 }
             ]
         }
-    },
-    "/api/filter_values": {
-        "status": 404
     },
     "/api/front/account/addresses": {
         "status": 200,
@@ -7178,9 +7180,6 @@
                 }
             ]
         }
-    },
-    "/api/pickup_location_addresses": {
-        "status": 404
     },
     "/api/recently_viewed": {
         "status": 200,

@@ -93,7 +93,7 @@ final class StoredMethodAllowanceAtPlacementTest extends IntegrationTestCase
     public function testAnOrderTheInstantMeansPayInFullIsNotRefusedByTheStoredMethodAllowance(): void
     {
         [$cart, $customer] = $this->cartReadyToPay();
-        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', '2030-12-31');
+        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', $this->storedMethodExpiry());
         $this->choose($cart, $method);
         $this->spendTheWholeHourlyAllowanceOf($customer, $method);
 
@@ -120,7 +120,7 @@ final class StoredMethodAllowanceAtPlacementTest extends IntegrationTestCase
     public function testAMethodExpiredSinceTheChoiceIsNotRefusedByTheStoredMethodAllowance(): void
     {
         [$cart, $customer] = $this->cartReadyToPay();
-        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', '2030-12-31');
+        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', $this->storedMethodExpiry());
         $this->choose($cart, $method);
         $this->spendTheWholeHourlyAllowanceOf($customer, $method);
         $method->setExpiresAt((new \DateTimeImmutable('yesterday'))->format('Y-m-d'))->save($this->getPropelConnection());

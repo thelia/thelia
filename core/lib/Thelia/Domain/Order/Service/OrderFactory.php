@@ -20,6 +20,7 @@ use Thelia\Domain\Cart\Service\CartPriceGuard;
 use Thelia\Domain\Company\Checkout\Service\CompanyOrderAttacher;
 use Thelia\Domain\Customer\Service\CustomerGroupResolver;
 use Thelia\Domain\Pricing\CustomerPrice\CustomerDiscountRate;
+use Thelia\Domain\Sales\Impersonation\ImpersonationService;
 use Thelia\Domain\SaleUnit\SaleUnitContext;
 use Thelia\Domain\Shipping\DeliveryDate\Enum\DeliveryDateChoiceMode;
 use Thelia\Domain\Shipping\DeliveryDate\Service\DeliveryDateCalendar;
@@ -40,6 +41,7 @@ readonly class OrderFactory
         private CartPriceGuard $cartPriceGuard,
         private CustomerDiscountRate $customerDiscountRate,
         private CompanyOrderAttacher $companyOrderAttacher,
+        private ?ImpersonationService $impersonation = null,
     ) {
     }
 
@@ -74,6 +76,11 @@ readonly class OrderFactory
         // The company the buyer places this order for, frozen with it: a buyer who changes
         // company later leaves their orders where they were.
         $this->companyOrderAttacher->attach($order, $customer);
+        // The administrator acting on behalf of the customer, read from the session that places
+        // the order, never from the client: a trace with no foreign key, kept when they leave.
+        $order->setPlacedByAdminId(
+            true === $this->impersonation?->isActingFor((int) $customer->getId()) ? $this->impersonation->current()?->adminId : null,
+        );
         // Stamped by the server from the resolved context, never by the client: the
         // order carries the sale unit it was placed on for good, whatever the session
         // does afterwards. NULL is a national (single-shop) order.

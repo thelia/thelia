@@ -16,7 +16,9 @@ namespace Thelia\Domain\DataTransfer\Export\Type;
 
 use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Propel\Runtime\Propel;
+use Thelia\Domain\DataTransfer\Export\CustomerPortfolioScopedExportInterface;
 use Thelia\Domain\DataTransfer\Export\JsonFileAbstractExport;
+use Thelia\Domain\Report\ReportQuery;
 
 /**
  * Class CustomerExport.
@@ -25,7 +27,7 @@ use Thelia\Domain\DataTransfer\Export\JsonFileAbstractExport;
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
  * @author Florian Bernard <fbernard@openstudio.fr>
  */
-class CustomerExport extends JsonFileAbstractExport
+class CustomerExport extends JsonFileAbstractExport implements CustomerPortfolioScopedExportInterface
 {
     public const FILE_NAME = 'customer';
 
@@ -38,7 +40,7 @@ class CustomerExport extends JsonFileAbstractExport
         'customer_discount' => 'discount',
         'customer_group_code' => 'customer_group',
         'customer_group_i18n_title' => 'customer_group_title',
-        'newsletter_id' => 'is_registered_to_newsletter',
+        'newsletter_subscribed' => 'is_registered_to_newsletter',
         'customer_created_at' => 'sign_up_date',
         'address_company' => 'company',
         'address_address1' => 'address1',
@@ -50,6 +52,14 @@ class CustomerExport extends JsonFileAbstractExport
         'address_phone' => 'phone',
         'address_cellphone' => 'cellphone',
     ];
+
+    /** The administrator whose customer portfolio bounds the file (none: every customer). */
+    private ?int $portfolioOfAdminId = null;
+
+    public function restrictToPortfolioOf(?int $adminId): void
+    {
+        $this->portfolioOfAdminId = $adminId;
+    }
 
     protected function getData(): array|string|ModelCriteria
     {
@@ -72,7 +82,7 @@ class CustomerExport extends JsonFileAbstractExport
                         address.zipcode as "address_zipcode",
                         address.city as "address_city",
                         country_i18n.title as "country_i18n_title",
-                        newsletter.id as "newsletter_id",
+                        IF(newsletter.id IS NULL, 0, 1) as "newsletter_subscribed",
                         address.phone as "address_phone",
                         address.cellphone as "address_cellphone",
                         customer.created_at as "customer_created_at"
@@ -82,7 +92,8 @@ class CustomerExport extends JsonFileAbstractExport
                     LEFT JOIN customer_group_i18n ON customer_group.id = customer_group_i18n.id AND customer_group_i18n.locale = :locale
                     LEFT JOIN address ON address.customer_id = customer.id AND address.is_default = 1
                     LEFT JOIN country_i18n ON address.country_id = country_i18n.id AND country_i18n.locale = :locale
-                    LEFT JOIN newsletter ON newsletter.email = customer.email
+                    LEFT JOIN newsletter ON newsletter.email = customer.email AND newsletter.unsubscribed = 0
+                    WHERE '.ReportQuery::portfolioCondition('customer.id', $this->portfolioOfAdminId).'
                     GROUP BY customer.id';
         $stmt = $con->prepare($query);
         $stmt->bindValue('locale', $locale);

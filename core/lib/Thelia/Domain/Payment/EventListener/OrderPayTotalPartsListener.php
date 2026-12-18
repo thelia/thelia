@@ -18,6 +18,7 @@ use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Thelia\Core\Event\Order\OrderPayTotalEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Payment\Service\OrderPaymentPartSettlement;
+use Thelia\Domain\Pricing\MoneyRounding;
 
 /**
  * What a payment module charges for an order paid with several means is the balance its
@@ -60,6 +61,6 @@ final readonly class OrderPayTotalPartsListener
         $complete = $order->getTotalAmount($completeTax, true, true);
         $flagged = $order->getTotalAmount($flaggedTax, $event->isIncludePostage(), $event->isIncludeDiscount());
 
-        $event->setTotal(max(0.0, round((float) $balance + $flagged - $complete, 2)));
+        $event->setTotal(max(0.0, MoneyRounding::toTheCent((float) $balance + $flagged - $complete)));
     }
 }

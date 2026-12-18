@@ -14,8 +14,8 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\DataTransfer\Import\Type;
 
+use Symfony\Component\Translation\TranslatableMessage;
 use Thelia\Core\Event\ProductSaleElement\StockLevelChange;
-use Thelia\Core\Translation\Translator;
 use Thelia\Domain\Catalog\Product\Identifier\InvalidGtinException;
 use Thelia\Domain\Catalog\Product\Identifier\InvalidMpnException;
 use Thelia\Domain\Catalog\Quantity\InvalidQuantityRuleException;
@@ -65,12 +65,12 @@ class ProductStockImport extends AbstractImport
         return $changes;
     }
 
-    public function importData(array $data): ?string
+    public function importData(array $data): string|TranslatableMessage|null
     {
         $pse = ProductSaleElementsQuery::create()->findPk($data['id']);
 
         if (null === $pse) {
-            return Translator::getInstance()->trans(
+            return new TranslatableMessage(
                 "The product sale element id %id doesn't exist",
                 [
                     '%id' => $data['id'],
@@ -81,7 +81,7 @@ class ProductStockImport extends AbstractImport
         // A spreadsheet gives every cell as text: the stock is read as a number, and
         // a cell that is not one refuses this row only.
         if (!self::isStorableNumber($data['stock'])) {
-            return Translator::getInstance()->trans(
+            return new TranslatableMessage(
                 'The value "%value" of the column %column is not a number (product sale element id %id)',
                 ['%value' => self::cellText($data['stock']), '%column' => 'stock', '%id' => self::cellText($data['id'])],
             );
@@ -92,7 +92,7 @@ class ProductStockImport extends AbstractImport
         try {
             $stock = (new QuantityPolicy())->assertStockFits((float) $data['stock'], $pse);
         } catch (QuantityRefusedException|UnreadableQuantityException|InvalidQuantityRuleException $refusal) {
-            return Translator::getInstance()->trans(
+            return new TranslatableMessage(
                 'The stock %stock of the product sale element id %id cannot be kept: %reason',
                 ['%stock' => self::cellText($data['stock']), '%id' => self::cellText($data['id']), '%reason' => $refusal->getMessage()],
             );

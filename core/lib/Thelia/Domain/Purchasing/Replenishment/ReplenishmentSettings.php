@@ -21,8 +21,10 @@ use Thelia\Model\ConfigQuery;
 /**
  * The two durations of the replenishment: the past days the sales forecast averages, and the days
  * of sales an order covers once delivered, each from 1 to MAXIMUM_DAYS days. A stored value
- * outside of them, or not a whole number, reads as the default; writing one is refused. And how the
- * sales are forecast, simply or by season: any other stored value reads as simple.
+ * outside of them, or not a whole number, reads as the default; writing one is refused. The lead
+ * time counted for a supplier link when neither the link nor the supplier has one, from 0 to
+ * MAXIMUM_DAYS days: zero is the delivery the same day. And how the sales are forecast, simply or
+ * by season: any other stored value reads as simple.
  */
 final readonly class ReplenishmentSettings
 {
@@ -30,10 +32,12 @@ final readonly class ReplenishmentSettings
     public const string COVERAGE_DAYS = 'replenishment_coverage_days';
     public const string FORECAST_MODE = 'sales_forecast_mode';
     public const string OVERSTOCK_COVERAGE_DAYS = 'overstock_coverage_days';
+    public const string DEFAULT_LEAD_TIME_DAYS = 'replenishment_default_lead_time_days';
 
     public const int DEFAULT_FORECAST_DAYS = 90;
     public const int DEFAULT_COVERAGE_DAYS = 30;
     public const int DEFAULT_OVERSTOCK_COVERAGE_DAYS = 180;
+    public const int STANDARD_DEFAULT_LEAD_TIME_DAYS = 7;
 
     /** Ten years: past it, a forecast or a coverage means nothing and only slows the screen down. */
     public const int MAXIMUM_DAYS = 3650;
@@ -57,6 +61,15 @@ final readonly class ReplenishmentSettings
         return self::read(self::OVERSTOCK_COVERAGE_DAYS, self::DEFAULT_OVERSTOCK_COVERAGE_DAYS);
     }
 
+    /**
+     * The lead time counted, in days, for a supplier link when neither the link nor the supplier
+     * has one; a stored value outside of 0 to MAXIMUM_DAYS reads as STANDARD_DEFAULT_LEAD_TIME_DAYS.
+     */
+    public function defaultLeadTimeDays(): int
+    {
+        return self::read(self::DEFAULT_LEAD_TIME_DAYS, self::STANDARD_DEFAULT_LEAD_TIME_DAYS, 0);
+    }
+
     public function forecastMode(): SalesForecastMode
     {
         $stored = ConfigQuery::read(self::FORECAST_MODE, SalesForecastMode::Simple->value);
@@ -70,32 +83,42 @@ final readonly class ReplenishmentSettings
     }
 
     /**
-     * @throws InvalidReplenishmentSettingException a duration under 1 or over MAXIMUM_DAYS days; nothing is written then
+     * @param int|null $defaultLeadTimeDays null: left as it is
+     *
+     * @throws InvalidReplenishmentSettingException a duration under 1 or over MAXIMUM_DAYS days, or a default lead time under 0 or over MAXIMUM_DAYS days; nothing is written then
      */
-    public function save(int $forecastDays, int $coverageDays): void
+    public function save(int $forecastDays, int $coverageDays, ?int $defaultLeadTimeDays = null): void
     {
         self::assertDuration(self::FORECAST_DAYS, $forecastDays);
         self::assertDuration(self::COVERAGE_DAYS, $coverageDays);
 
+        if (null !== $defaultLeadTimeDays) {
+            self::assertDuration(self::DEFAULT_LEAD_TIME_DAYS, $defaultLeadTimeDays, 0);
+        }
+
         ConfigQuery::write(self::FORECAST_DAYS, (string) $forecastDays);
         ConfigQuery::write(self::COVERAGE_DAYS, (string) $coverageDays);
+
+        if (null !== $defaultLeadTimeDays) {
+            ConfigQuery::write(self::DEFAULT_LEAD_TIME_DAYS, (string) $defaultLeadTimeDays);
+        }
     }
 
-    private static function read(string $name, int $default): int
+    private static function read(string $name, int $default, int $minimum = 1): int
     {
         $stored = ConfigQuery::read($name, (string) $default);
 
-        if (!\is_string($stored) || !ctype_digit($stored) || (int) $stored < 1 || (int) $stored > self::MAXIMUM_DAYS) {
+        if (!\is_string($stored) || !ctype_digit($stored) || (int) $stored < $minimum || (int) $stored > self::MAXIMUM_DAYS) {
             return $default;
         }
 
         return (int) $stored;
     }
 
-    private static function assertDuration(string $name, int $days): void
+    private static function assertDuration(string $name, int $days, int $minimum = 1): void
     {
-        if ($days < 1 || $days > self::MAXIMUM_DAYS) {
-            throw new InvalidReplenishmentSettingException(\sprintf('The setting %s takes a number of days from 1 to %d, %d given.', $name, self::MAXIMUM_DAYS, $days), $name);
+        if ($days < $minimum || $days > self::MAXIMUM_DAYS) {
+            throw new InvalidReplenishmentSettingException(\sprintf('The setting %s takes a number of days from %d to %d, %d given.', $name, $minimum, self::MAXIMUM_DAYS, $days), $name);
         }
     }
 }

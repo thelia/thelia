@@ -76,7 +76,7 @@ final readonly class OrderApprovalPlacement
         $items = $this->itemsOf($request);
 
         foreach ($this->payableLinesOf($cart) as $index => $line) {
-            /** @var list<array{title: string|null, description: string|null, amount: string, promo_amount: string}> $frozen */
+            /** @var list<array{title: string|null, description: string|null, amount: string, promo_amount: string, tax_rate?: string|null, tax_country?: string|null}> $frozen */
             $frozen = json_decode((string) $items[$index]->getTaxes(), true) ?: [];
             $taxes[(int) $line->getId()] = $frozen;
         }

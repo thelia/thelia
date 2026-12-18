@@ -6942,6 +6942,16 @@
             "explode": false
         },
         {
+            "name": "forEveryone",
+            "in": "query",
+            "required": false,
+            "schema": {
+                "type": "boolean"
+            },
+            "style": "form",
+            "explode": false
+        },
+        {
             "name": "id",
             "in": "query",
             "required": false,
@@ -11220,32 +11230,6 @@
             },
             "style": "form",
             "explode": false
-        }
-    ],
-    "/api/filter_values": [
-        {
-            "name": "itemsPerPage",
-            "in": "query",
-            "required": false,
-            "schema": {
-                "default": 30,
-                "maximum": 100,
-                "minimum": 0,
-                "type": "integer"
-            },
-            "style": "form",
-            "explode": true
-        },
-        {
-            "name": "page",
-            "in": "query",
-            "required": false,
-            "schema": {
-                "default": 1,
-                "type": "integer"
-            },
-            "style": "form",
-            "explode": true
         }
     ],
     "/api/front/account/addresses": [
@@ -18181,32 +18165,6 @@
             "in": "query",
             "required": false,
             "schema": {
-                "type": "integer"
-            },
-            "style": "form",
-            "explode": true
-        }
-    ],
-    "/api/pickup_location_addresses": [
-        {
-            "name": "itemsPerPage",
-            "in": "query",
-            "required": false,
-            "schema": {
-                "default": 30,
-                "maximum": 100,
-                "minimum": 0,
-                "type": "integer"
-            },
-            "style": "form",
-            "explode": true
-        },
-        {
-            "name": "page",
-            "in": "query",
-            "required": false,
-            "schema": {
-                "default": 1,
                 "type": "integer"
             },
             "style": "form",

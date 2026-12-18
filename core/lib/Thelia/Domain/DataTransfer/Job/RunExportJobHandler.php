@@ -112,6 +112,8 @@ final readonly class RunExportJobHandler
             $this->saleUnitsOf($job),
             $this->filtersOf($job),
             $this->mayReadPurchasePrices($job),
+            // The portfolio is the one of the administrator the row names: none for the console or a scheduled report.
+            $job->getAdminId(),
         );
 
         $this->record($job, $event, $archiver instanceof ArchiverInterface ? $archiver->getExtension() : $serializer->getExtension());

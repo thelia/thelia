@@ -24,4 +24,13 @@ PREPARE add_index_statement FROM @statement;
 EXECUTE add_index_statement;
 DEALLOCATE PREPARE add_index_statement;
 
+-- ---------------------------------------------------------------------
+-- Empty password renewal tokens
+-- ---------------------------------------------------------------------
+-- An empty `admin`.`password_renew_token` is no token: it becomes NULL, as
+-- on a fresh install. Replaying the statement changes nothing.
+-- ---------------------------------------------------------------------
+
+UPDATE `admin` SET `password_renew_token` = NULL WHERE `password_renew_token` = '';
+
 SET FOREIGN_KEY_CHECKS = 1;

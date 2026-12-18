@@ -14,7 +14,6 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -22,6 +21,7 @@ use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
+use ApiPlatform\Metadata\QueryParameter;
 use Propel\Runtime\Map\TableMap;
 use Symfony\Component\Serializer\Annotation\Groups;
 use Symfony\Component\Validator\Constraints\Email;
@@ -99,30 +99,19 @@ use Thelia\Model\Map\CompanyTableMap;
     normalizationContext: ['groups' => [self::GROUP_FRONT_READ]],
     denormalizationContext: ['groups' => [self::GROUP_FRONT_WRITE]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id' => 'exact',
-        'name' => 'partial',
-        'siret' => 'exact',
-        'vatNumber' => 'exact',
-        'parentId' => 'exact',
-    ],
-)]
-#[ApiFilter(
-    filterClass: BooleanFilter::class,
-    properties: [
-        'active',
-    ],
-)]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'id',
-        'name',
-        'createdAt',
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id', filterContext: 'exact')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id', filterContext: 'exact')]
+#[QueryParameter(key: 'name', filter: SearchFilter::class, property: 'name', filterContext: 'partial')]
+#[QueryParameter(key: 'siret', filter: SearchFilter::class, property: 'siret', filterContext: 'exact')]
+#[QueryParameter(key: 'siret[]', filter: SearchFilter::class, property: 'siret', filterContext: 'exact')]
+#[QueryParameter(key: 'vatNumber', filter: SearchFilter::class, property: 'vatNumber', filterContext: 'exact')]
+#[QueryParameter(key: 'vatNumber[]', filter: SearchFilter::class, property: 'vatNumber', filterContext: 'exact')]
+#[QueryParameter(key: 'parentId', filter: SearchFilter::class, property: 'parentId', filterContext: 'exact')]
+#[QueryParameter(key: 'parentId[]', filter: SearchFilter::class, property: 'parentId', filterContext: 'exact')]
+#[QueryParameter(key: 'active', filter: BooleanFilter::class, property: 'active')]
+#[QueryParameter(key: 'order[id]', filter: OrderFilter::class, property: 'id')]
+#[QueryParameter(key: 'order[name]', filter: OrderFilter::class, property: 'name')]
+#[QueryParameter(key: 'order[createdAt]', filter: OrderFilter::class, property: 'createdAt')]
 class Company implements PropelResourceInterface
 {
     use PropelResourceTrait;
@@ -168,6 +157,14 @@ class Company implements PropelResourceInterface
     /** An address shared with the company, which invoices are made out to. */
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_ADMIN_WRITE])]
     public ?int $billingAddressId = null;
+
+    /**
+     * An order of a buyer above this amount, taxes and delivery included, in the default currency, waits
+     * for an approver of the company, as a decimal string; null for no threshold, 0 for every order of a non-zero amount. Only
+     * the administration reads and writes it.
+     */
+    #[Groups([self::GROUP_ADMIN_READ, self::GROUP_ADMIN_WRITE])]
+    public ?string $approvalThreshold = null;
 
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_FRONT_READ])]
     public ?\DateTime $createdAt = null;
@@ -279,6 +276,18 @@ class Company implements PropelResourceInterface
     public function setBillingAddressId(?int $billingAddressId): self
     {
         $this->billingAddressId = $billingAddressId;
+
+        return $this;
+    }
+
+    public function getApprovalThreshold(): ?string
+    {
+        return $this->approvalThreshold;
+    }
+
+    public function setApprovalThreshold(?string $approvalThreshold): self
+    {
+        $this->approvalThreshold = $approvalThreshold;
 
         return $this;
     }

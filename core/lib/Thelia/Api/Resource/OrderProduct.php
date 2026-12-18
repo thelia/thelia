@@ -14,7 +14,6 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
 use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
@@ -23,6 +22,7 @@ use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
+use ApiPlatform\Metadata\QueryParameter;
 use Propel\Runtime\Map\TableMap;
 use Symfony\Component\Serializer\Annotation\Groups;
 use Symfony\Component\Validator\Constraints\NotBlank;
@@ -77,25 +77,16 @@ use Thelia\Model\ProductQuery;
     ],
     normalizationContext: ['groups' => [self::GROUP_FRONT_READ]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id',
-        'productSaleElementsId' => 'exact',
-        'productSaleElementsRef' => 'exact',
-        'productRef' => 'exact',
-        'order.id' => [
-            'strategy' => 'exact',
-            'fieldPath' => 'order_product.order_id',
-        ],
-    ],
-)]
-#[ApiFilter(
-    filterClass: BooleanFilter::class,
-    properties: [
-        'virtual',
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'productSaleElementsId', filter: SearchFilter::class, property: 'productSaleElementsId', filterContext: 'exact')]
+#[QueryParameter(key: 'productSaleElementsId[]', filter: SearchFilter::class, property: 'productSaleElementsId', filterContext: 'exact')]
+#[QueryParameter(key: 'productSaleElementsRef', filter: SearchFilter::class, property: 'productSaleElementsRef', filterContext: 'exact')]
+#[QueryParameter(key: 'productSaleElementsRef[]', filter: SearchFilter::class, property: 'productSaleElementsRef', filterContext: 'exact')]
+#[QueryParameter(key: 'productRef', filter: SearchFilter::class, property: 'productRef', filterContext: 'exact')]
+#[QueryParameter(key: 'productRef[]', filter: SearchFilter::class, property: 'productRef', filterContext: 'exact')]
+#[QueryParameter(key: 'order.id', filter: SearchFilter::class, property: 'order.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'order_product.order_id'])]
+#[QueryParameter(key: 'virtual', filter: BooleanFilter::class, property: 'virtual')]
 class OrderProduct implements PropelResourceInterface
 {
     use PropelResourceTrait;

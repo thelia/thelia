@@ -14,6 +14,8 @@ declare(strict_types=1);
 
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use Thelia\Domain\Catalog\Stock\CallerTransactionInterface;
+use Thelia\Domain\FeatureFlag\FeatureFlagProviderInterface;
+use Thelia\Tests\Support\FeatureFlag\TestFeatureFlags;
 use Thelia\Tests\Support\Stock\TestCallerTransaction;
 
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
@@ -32,4 +34,9 @@ return static function (ContainerConfigurator $container): void {
         ->decorate(CallerTransactionInterface::class)
         ->args([service('.inner')])
         ->public();
+
+    // The core may declare no feature flag of its own: the suites switch these two.
+    $container->services()
+        ->set(TestFeatureFlags::class)
+        ->tag(FeatureFlagProviderInterface::TAG);
 };

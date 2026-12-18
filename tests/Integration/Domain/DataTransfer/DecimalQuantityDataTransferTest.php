@@ -15,6 +15,8 @@ declare(strict_types=1);
 namespace Thelia\Tests\Integration\Domain\DataTransfer;
 
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\Translation\TranslatableMessage;
+use Thelia\Core\Translation\StoredMessage;
 use Thelia\Domain\Catalog\Quantity\QuantityRule;
 use Thelia\Domain\Catalog\Quantity\UnitCode;
 use Thelia\Domain\DataTransfer\Export\Type\OrderLineExport;
@@ -67,11 +69,11 @@ final class DecimalQuantityDataTransferTest extends IntegrationTestCase
 
         self::assertSame(
             'The stock 12.5 of the product sale element id '.$byThePiece->getId().' cannot be kept: The quantity must be a whole number.',
-            $wholeNumberError,
+            $wholeNumberError instanceof TranslatableMessage ? StoredMessage::translate($wholeNumberError, 'en_US') : $wholeNumberError,
         );
         self::assertSame(
             'The stock 12.125 of the product sale element id '.$byTheHundredth->getId().' cannot be kept: The quantity cannot carry more than 2 decimal places.',
-            $decimalsError,
+            $decimalsError instanceof TranslatableMessage ? StoredMessage::translate($decimalsError, 'en_US') : $decimalsError,
         );
         self::assertSame(10.0, (float) $this->reloaded($byThePiece)->getQuantity());
         self::assertSame(10.0, (float) $this->reloaded($byTheHundredth)->getQuantity());

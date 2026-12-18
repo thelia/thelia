@@ -14,7 +14,6 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
 use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
@@ -23,6 +22,7 @@ use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
+use ApiPlatform\Metadata\QueryParameter;
 use Propel\Runtime\Map\TableMap;
 use Symfony\Component\Serializer\Annotation\Groups;
 use Symfony\Component\Validator\Constraints\Callback;
@@ -75,20 +75,10 @@ use Thelia\Model\SaleUnitProductSaleElementsQuery;
     normalizationContext: ['groups' => [self::GROUP_ADMIN_READ]],
     denormalizationContext: ['groups' => [self::GROUP_ADMIN_WRITE]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id',
-        'saleUnit.id' => [
-            'strategy' => 'exact',
-            'fieldPath' => 'sale_unit_product_sale_elements.sale_unit_id',
-        ],
-        'productSaleElements.id' => [
-            'strategy' => 'exact',
-            'fieldPath' => 'sale_unit_product_sale_elements.product_sale_elements_id',
-        ],
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'saleUnit.id', filter: SearchFilter::class, property: 'saleUnit.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'sale_unit_product_sale_elements.sale_unit_id'])]
+#[QueryParameter(key: 'productSaleElements.id', filter: SearchFilter::class, property: 'productSaleElements.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'sale_unit_product_sale_elements.product_sale_elements_id'])]
 class SaleUnitProductSaleElements implements PropelResourceInterface
 {
     use PropelResourceTrait;

@@ -93,4 +93,26 @@ final class OrderPostageTest extends TestCase
 
         $this->assertNull($postage->getAmountTax());
     }
+
+    public function testATaxComputedAtHalfACentIsRoundedUp(): void
+    {
+        // 0.75 x 0.7 is 0.52499999… as a float: PHP 8.4 rounds it to 0.52, the cent is 0.53.
+        $constructed = new OrderPostage(10.0, 0.75 * 0.7);
+        $set = new OrderPostage(10.0);
+        $set->setAmountTax(0.75 * 0.7);
+
+        $this->assertSame(0.53, $constructed->getAmountTax());
+        $this->assertSame(0.53, $set->getAmountTax());
+    }
+
+    public function testATaxWithSevenDecimalsJustBelowHalfACentIsRoundedUp(): void
+    {
+        // 0.333333 x 0.015 is 0.004999995, 0.0000005 below half a cent: stored at six decimals it is 0.005, the cent is 0.01.
+        $constructed = new OrderPostage(10.0, 0.333333 * 0.015);
+        $set = new OrderPostage(10.0);
+        $set->setAmountTax(0.333333 * 0.015);
+
+        $this->assertSame(0.01, $constructed->getAmountTax());
+        $this->assertSame(0.01, $set->getAmountTax());
+    }
 }

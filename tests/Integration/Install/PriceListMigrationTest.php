@@ -35,6 +35,9 @@ final class PriceListMigrationTest extends IntegrationTestCase
     /** The pending script, the newest one, which UpdateScriptTest judges too: it moves on at each release. */
     private const PENDING_SCRIPT = '3.4.0.sql';
 
+    /** The script that adds `for_everyone` to the price list table. */
+    private const FOLLOWING_SCRIPT = '3.5.0.sql';
+
     private const BLOCK_TITLES = [
         '-- Price lists, catalog restrictions and price display mode',
         '-- Price display mode and pricing resource',
@@ -219,6 +222,9 @@ final class PriceListMigrationTest extends IntegrationTestCase
         foreach (self::PRICE_DISPLAY_TABLES as $table) {
             if ($this->exists('COLUMNS', $table, 'COLUMN_NAME', 'price_display_mode')) {
                 $this->connection()->exec(\sprintf('ALTER TABLE `%s` DROP COLUMN `price_display_mode`', $table));
+                // A dropped column keeps its place in the row until the table is rebuilt: after enough
+                // drops and additions the wide product tables refuse the column (row size too large).
+                $this->connection()->exec(\sprintf('ALTER TABLE `%s` FORCE', $table));
             }
         }
 
@@ -280,7 +286,7 @@ final class PriceListMigrationTest extends IntegrationTestCase
 
                 if (str_starts_with($statement, 'SET @statement') && $addsIt && str_contains($statement, 'ALTER TABLE')) {
                     // SET @add_column (or @add_index), SET @statement, PREPARE, EXECUTE, DEALLOCATE.
-                    array_push($statements, ...\array_slice($all, $index - 1, 5));
+                    array_push($statements, ...$this->guardedBlockAround($all, $index));
                     $kind = str_contains($statement, 'ADD INDEX') ? 'index' : 'column';
                     $found[$column.' '.$kind] = ($found[$column.' '.$kind] ?? 0) + 1;
                 }
@@ -292,7 +298,52 @@ final class PriceListMigrationTest extends IntegrationTestCase
         self::assertSame(1, $found['price_list_id column'] ?? 0, 'The script must add price_list_id to the cart line table, once.');
         self::assertSame(1, $found['price_list_id index'] ?? 0, 'The script must index price_list_id on the cart line table, once.');
 
+        array_push($statements, ...$this->statementsAddingForEveryone());
+
         return $statements;
+    }
+
+    /**
+     * The release that follows adds `for_everyone` to the table the section above creates: the
+     * statements that do it, so the table comes back in the shape of the current schema.
+     *
+     * @return list<string>
+     */
+    private function statementsAddingForEveryone(): array
+    {
+        $all = $this->split((string) file_get_contents(THELIA_SETUP_DIRECTORY.'update'.\DIRECTORY_SEPARATOR.'sql'.\DIRECTORY_SEPARATOR.self::FOLLOWING_SCRIPT));
+
+        foreach ($all as $index => $statement) {
+            if (str_starts_with($statement, 'SET @statement') && str_contains($statement, 'ADD `for_everyone`')) {
+                return $this->guardedBlockAround($all, $index);
+            }
+        }
+
+        self::fail('The following update script no longer adds price_list.for_everyone.');
+    }
+
+    /**
+     * The five statements that add a column or an index when it is missing, the one at $index being the
+     * second of them: SET @add_..., SET @statement, PREPARE, EXECUTE, DEALLOCATE. A block of another shape
+     * would run other statements without failing, so the shape is checked.
+     *
+     * @param list<string> $statements
+     *
+     * @return list<string>
+     */
+    private function guardedBlockAround(array $statements, int $index): array
+    {
+        $block = \array_slice($statements, $index - 1, 5);
+
+        self::assertCount(5, $block, 'The block that adds a column or an index is cut short by the end of the script.');
+
+        foreach (['SET @add_', 'SET @statement', 'PREPARE ', 'EXECUTE ', 'DEALLOCATE PREPARE '] as $position => $prefix) {
+            self::assertStringStartsWith($prefix, $block[$position], \sprintf('Statement %d of the block around "%s" is not the expected one.', $position + 1, substr($statements[$index], 0, 120)));
+        }
+
+        self::assertSame($statements[$index], $block[1]);
+
+        return $block;
     }
 
     /**

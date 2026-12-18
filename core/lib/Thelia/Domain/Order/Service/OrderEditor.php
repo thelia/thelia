@@ -27,9 +27,11 @@ use Thelia\Domain\Order\Enum\OrderEditRefusal;
 use Thelia\Domain\Order\Enum\OrderHistoryEventType;
 use Thelia\Domain\Order\Exception\OrderEditRefusedException;
 use Thelia\Domain\Order\Exception\StockShortageException;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Shipping\DTO\PostageTaxLine;
 use Thelia\Domain\Shipping\Service\PostageTaxBreakdownCalculator;
 use Thelia\Domain\Taxation\Service\ExemptedVatCalculator;
+use Thelia\Domain\Taxation\Service\TaxationCountryResolver;
 use Thelia\Domain\Taxation\TaxEngine\Calculator;
 use Thelia\Exception\TheliaProcessException;
 use Thelia\Log\Tlog;
@@ -436,7 +438,7 @@ final readonly class OrderEditor
     {
         $before = (string) $order->getPostage();
         $taxRuleTitle = $order->getPostageTaxRuleTitle();
-        $untaxedPostage = $this->amount(round((float) $untaxedPostage, 2));
+        $untaxedPostage = $this->amount(MoneyRounding::toTheCent((float) $untaxedPostage));
 
         $breakdown = [];
 
@@ -460,6 +462,8 @@ final readonly class OrderEditor
                 ->setDescription($line->description)
                 ->setUntaxedAmount((string) $line->untaxedAmount)
                 ->setAmount((string) $line->amount)
+                ->setTaxRate($line->rate)
+                ->setTaxCountry($order->getTaxCountry())
                 ->save($connection);
         }
 
@@ -478,7 +482,7 @@ final readonly class OrderEditor
         $breakdown = $this->postageTaxBreakdownCalculator->splitForEditedOrder($order, $country, $state, (float) $untaxedPostage, $locale);
 
         if ([] !== $breakdown) {
-            $tax = $this->amount(round(array_sum(array_map(static fn (PostageTaxLine $line): float => $line->amount, $breakdown)), 2));
+            $tax = $this->amount(MoneyRounding::toTheCent(array_sum(array_map(static fn (PostageTaxLine $line): float => $line->amount, $breakdown))));
 
             return ['breakdown' => $breakdown, 'taxed' => $this->amount((float) $untaxedPostage + (float) $tax), 'tax' => $tax, 'taxRuleTitle' => null];
         }
@@ -516,7 +520,7 @@ final readonly class OrderEditor
         }
 
         $invoiceAddress
-            ->setVatExemptedAmount($this->amount(round(max(0.0, (float) $invoiceAddress->getVatExemptedAmount() - $before + $after), 2)))
+            ->setVatExemptedAmount($this->amount(MoneyRounding::toTheCent(max(0.0, (float) $invoiceAddress->getVatExemptedAmount() - $before + $after))))
             ->save($connection);
     }
 
@@ -577,10 +581,28 @@ final readonly class OrderEditor
             return;
         }
 
-        foreach ($this->taxProvider->computeTaxesForCartItem($product, $country, (float) $line->getPrice(), (float) $line->getPromoPrice(), $locale) ?? [] as $tax) {
+        foreach ($this->taxProvider->computeTaxesForCartItem($product, $this->lineTaxCountry($line, $product, $country), (float) $line->getPrice(), (float) $line->getPromoPrice(), $locale) ?? [] as $tax) {
             $tax->setOrderProductId($line->getId());
             $tax->save($connection);
         }
+    }
+
+    /**
+     * The country an edited line is taxed in, as it would have been when the order was
+     * placed: a line that is not shipped is taxed where the order is invoiced under the
+     * rules of the Union.
+     */
+    private function lineTaxCountry(OrderProduct $line, Product $product, Country $deliveryCountry): Country
+    {
+        $resolver = TaxationCountryResolver::fromShopConfiguration();
+
+        if (!$resolver->regime()->followsTheUnionRules() || 1 !== (int) $product->getVirtual()) {
+            return $deliveryCountry;
+        }
+
+        $invoiceCountry = OrderAddressQuery::create()->findPk($line->getOrder()->getInvoiceOrderAddressId())?->getCountry();
+
+        return $resolver->placeForLine(false, $deliveryCountry, null, $invoiceCountry, null)->country;
     }
 
     private function holdsStock(Order $order): bool

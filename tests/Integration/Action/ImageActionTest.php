@@ -542,4 +542,39 @@ final class ImageActionTest extends ActionIntegrationTestCase
         self::assertSame([40, 20], \array_slice((array) getimagesize((string) $unturned->getCacheFilepath()), 0, 2));
         self::assertSame([20, 40], \array_slice((array) getimagesize((string) $turned->getCacheFilepath()), 0, 2));
     }
+
+    public function testProcessImageKeepsTheFramesOfAnAnimatedGif(): void
+    {
+        if (!class_exists(\Imagick::class)) {
+            self::markTestSkipped('The Imagick extension is not installed.');
+        }
+
+        $sourceFile = sys_get_temp_dir().\DIRECTORY_SEPARATOR.uniqid('thelia_test_animated_').'.gif';
+        $animation = new \Imagick();
+        foreach (['red', 'blue'] as $color) {
+            $frame = new \Imagick();
+            $frame->newImage(40, 20, new \ImagickPixel($color));
+            $frame->setImageFormat('gif');
+            $animation->addImage($frame);
+        }
+        $animation->writeImages($sourceFile, true);
+        $this->trackFileForCleanup($sourceFile);
+
+        $action = new class(new FileManager([])) extends ImageAction {
+            protected function createImagineInstance(): ImagickImagine|GmagickImagine|GdImagine
+            {
+                return new ImagickImagine();
+            }
+        };
+
+        $event = (new ImageEvent())
+            ->setSourceFilepath($sourceFile)
+            ->setCacheSubdirectory(self::CACHE_SUBDIRECTORY)
+            ->setWidth(20);
+        $action->processImage($event, TheliaEvents::IMAGE_PROCESS, new EventDispatcher());
+        $this->trackFileForCleanup((string) $event->getCacheFilepath());
+        $this->trackFileForCleanup($event->getCacheOriginalFilepath());
+
+        self::assertSame(2, (new \Imagick((string) $event->getCacheFilepath()))->getNumberImages());
+    }
 }

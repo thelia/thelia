@@ -220,6 +220,28 @@ final class PostageTaxBreakdownTest extends ActionIntegrationTestCase
     }
 
     /**
+     * A declaration made months later reads the rate and the country off each share,
+     * not off the tax rules in force that day.
+     */
+    public function testEachFrozenShareKeepsItsRateAndTheCountryThatTaxedIt(): void
+    {
+        $fixtures = $this->createMixedRateCart();
+        ConfigQuery::write(PostageTaxStrategy::CONFIG_KEY, PostageTaxStrategy::PRO_RATA->value);
+        $this->writeQuoteOnCart($fixtures['cart'], 11.51, 1.51);
+
+        $order = $this->checkout($fixtures);
+
+        $breakdown = [];
+        foreach (OrderPostageTaxQuery::create()->filterByOrderId($order->getId())->find() as $line) {
+            $breakdown[$line->getTitle()] = [(string) $line->getTaxRate(), $line->getTaxCountry()];
+        }
+
+        self::assertNotNull($order->getTaxCountry());
+        self::assertSame(['20.0000', $order->getTaxCountry()], $breakdown['VAT 20']);
+        self::assertSame(['5.5000', $order->getTaxCountry()], $breakdown['VAT 5.5']);
+    }
+
+    /**
      * Runs the real Action\Cart post-processing on a fixed delivery quote.
      *
      * Only the module's own answer is replaced, by a listener on the event the

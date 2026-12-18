@@ -20,11 +20,11 @@ on:
         default: ''
         type: string
       php:
-        description: 'PHP version to test (all: the whole matrix)'
+        description: 'PHP version to test (all: the whole matrix; seed: the static checks on 8.3 alone, to fill the cache of the branch)'
         required: false
         default: all
         type: choice
-        options: [ all, '8.3', '8.4', '8.5', '8.6' ]
+        options: [ all, '8.3', '8.4', '8.5', '8.6', seed ]
 
 # A new push to a pull request makes its previous run pointless: cancel it and
 # give the runners back (the organisation shares a pool of concurrent jobs).
@@ -110,36 +110,31 @@ jobs:
     # would skip this job too.
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    continue-on-error: ${{ matrix.php == '8.6' }}
+    # The seeding job (see the matrix) only fills the cache on a commit the merge
+    # queue already tested: whatever stops it must not turn the run of main red, which
+    # would hold back split.yml. Nothing required depends on it there: the `ci` job
+    # is skipped on such a push, and on a run by hand with php=seed.
+    continue-on-error: ${{ matrix.php == '8.6' || (matrix.group == 'static' && (inputs.php == 'seed' || (github.event_name == 'push' && needs.plan.outputs.tested == 'true'))) }}
     strategy:
       fail-fast: false
       matrix:
-        php: ${{ fromJSON((inputs.php == '8.3' || inputs.php == '8.4' || inputs.php == '8.5' || inputs.php == '8.6') && format('["{0}"]', inputs.php) || (github.event_name == 'push' && needs.plan.outputs.tested == 'true') && '["8.6"]' || (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && '["8.3", "8.4", "8.5", "8.6"]' || '["8.3", "8.4", "8.5"]') }}
+        php: ${{ fromJSON(inputs.php == 'seed' && '["8.3"]' || (inputs.php == '8.3' || inputs.php == '8.4' || inputs.php == '8.5' || inputs.php == '8.6') && format('["{0}"]', inputs.php) || (github.event_name == 'push' && needs.plan.outputs.tested == 'true') && '["8.3", "8.6"]' || (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && '["8.3", "8.4", "8.5", "8.6"]' || '["8.3", "8.4", "8.5"]') }}
         group: [ static, integration, api, http, theme ]
         # The integration and api groups are split: their shards are 1 to
         # INTEGRATION_SHARDS and 1 to API_SHARDS. The job name cannot read the
         # environment, so each total is repeated in it: keep the three in step
         # for each group.
         shard: [ 1, 2, 3 ]
-        exclude:
-          - { php: '8.4', group: static }
-          - { php: '8.5', group: static }
-          - { php: '8.6', group: static }
-          - { group: static, shard: 2 }
-          - { group: static, shard: 3 }
-          - { group: api, shard: 3 }
-          - { group: http, shard: 2 }
-          - { group: http, shard: 3 }
-          - { php: '8.4', group: theme }
-          - { php: '8.5', group: theme }
-          - { php: '8.6', group: theme }
-          - { group: theme, shard: 2 }
-          - { group: theme, shard: 3 }
-        include:
-          - { group: integration, suites: integration }
-          - { group: api, suites: api }
-          - { group: http, suites: unit http-flexy http-backoffice }
-          - { group: theme, suites: theme }
+        # Seeding (a run by hand with php=seed, and the push to main of a commit the
+        # merge queue already tested): only `static` plays on 8.3, to fill the cache
+        # of the branch (see the cache step); the other groups stay on the versions
+        # listed above.
+        exclude: ${{ fromJSON((inputs.php == 'seed' || (github.event_name == 'push' && needs.plan.outputs.tested == 'true')) && '[{"php":"8.4","group":"static"},{"php":"8.5","group":"static"},{"php":"8.6","group":"static"},{"group":"static","shard":2},{"group":"static","shard":3},{"group":"api","shard":3},{"group":"http","shard":2},{"group":"http","shard":3},{"php":"8.4","group":"theme"},{"php":"8.5","group":"theme"},{"php":"8.6","group":"theme"},{"group":"theme","shard":2},{"group":"theme","shard":3},{"php":"8.3","group":"integration","shard":1},{"php":"8.3","group":"integration","shard":2},{"php":"8.3","group":"integration","shard":3},{"php":"8.3","group":"api","shard":1},{"php":"8.3","group":"api","shard":2},{"php":"8.3","group":"http","shard":1},{"php":"8.3","group":"theme","shard":1}]' || '[{"php":"8.4","group":"static"},{"php":"8.5","group":"static"},{"php":"8.6","group":"static"},{"group":"static","shard":2},{"group":"static","shard":3},{"group":"api","shard":3},{"group":"http","shard":2},{"group":"http","shard":3},{"php":"8.4","group":"theme"},{"php":"8.5","group":"theme"},{"php":"8.6","group":"theme"},{"group":"theme","shard":2},{"group":"theme","shard":3}]') }}
+        # An entry that matches no cell adds a cell of its own, without PHP (a red
+        # `theme (PHP )` job). Seeding by hand excludes every cell of 8.3 but `static`,
+        # so the list is empty; the push of a tested commit plays 8.6, which has no
+        # theme cell, so the theme entry goes.
+        include: ${{ fromJSON(inputs.php == 'seed' && '[]' || (github.event_name == 'push' && needs.plan.outputs.tested == 'true') && '[{"group":"integration","suites":"integration"},{"group":"api","suites":"api"},{"group":"http","suites":"unit http-flexy http-backoffice"}]' || '[{"group":"integration","suites":"integration"},{"group":"api","suites":"api"},{"group":"http","suites":"unit http-flexy http-backoffice"},{"group":"theme","suites":"theme"}]') }}
     # A leaked DB transaction once kept a DDL test waiting on a metadata lock
     # until the 6-hour runner limit. The longest job (a third of the integration
     # tests, or half of the api group) takes 6 to 10 minutes on a hosted runner; 20
@@ -150,8 +145,8 @@ jobs:
       INTEGRATION_SHARDS: 3
       API_SHARDS: 2
       # The theme suite is cut into THEME_PARTS parts by file (bin/test-shard),
-      # dealt in turn to THEME_PROCESSES processes: small parts even out the
-      # split by hash, which leaves one part twice as long as another.
+      # balanced by the duration of each file (.github/test-durations.json) and
+      # dealt in turn to THEME_PROCESSES processes.
       THEME_PARTS: 6
       THEME_PROCESSES: 2
       PHP_CS_FIXER_IGNORE_ENV: 1
@@ -269,15 +264,61 @@ jobs:
           php bin/console lint:yaml config/ --env=test --no-debug
           php bin/console lint:twig templates/frontOffice templates/email templates/pdf core/lib/Thelia/Resources/views --env=test --no-debug
 
+      - name: Restore the PHPStan result cache and the coding standard cache
+        if: matrix.group == 'static'
+        # var/cache-ci holds both caches (phpstan.neon `tmpDir`, .php-cs-fixer.dist.php
+        # `setCacheFile`). Both are keyed by content, not by date: PHP-CS-Fixer
+        # re-checks a file whose hash or rules changed, and PHPStan re-analyses a file
+        # that changed or whose dependencies (vendor and the generated Propel models
+        # included) changed, and drops the whole cache when its version, its
+        # configuration or its extensions change. Without a lock file the vendor
+        # resolves afresh each run: the hash of its files, not the key, is what
+        # keeps the result right. A stale entry only costs analysis time. The key
+        # ends with the commit so that each run saves its own result; the
+        # restore key takes the latest of the same configuration.
+        uses: actions/cache@v6
+        with:
+          path: var/cache-ci
+          key: static-cache-${{ runner.os }}-php${{ matrix.php }}-${{ hashFiles('composer.json', 'phpstan.neon', 'phpstan-baseline.neon', 'phpstan_autoload.php', '.php-cs-fixer.dist.php') }}-${{ github.sha }}
+          restore-keys: static-cache-${{ runner.os }}-php${{ matrix.php }}-${{ hashFiles('composer.json', 'phpstan.neon', 'phpstan-baseline.neon', 'phpstan_autoload.php', '.php-cs-fixer.dist.php') }}-
+
       # A run by hand reports both checks even when the first one fails: the
       # caller compares each of them with a reference run.
       - name: Coding standard
         if: matrix.group == 'static' && (success() || github.event_name == 'workflow_dispatch')
-        run: composer cs-diff
+        # Seeding (see the matrix) only fills the cache: a failure there is a warning,
+        # not a red run of main (that would hold back split.yml). Any other run fails
+        # as before. `bash {0}` has no -e, so the script reads the exit code itself;
+        # its first line stays the command, which the log prints as "Run composer cs-diff".
+        shell: bash {0}
+        env:
+          SEEDING: ${{ inputs.php == 'seed' || (github.event_name == 'push' && needs.plan.outputs.tested == 'true') }}
+        run: |
+          composer cs-diff
+          status=$?
+          if [ "$status" -ne 0 ] && [ "$SEEDING" = true ]; then
+            echo "::warning title=Coding standard (seeding)::composer cs-diff failed (exit code $status); the run only seeds the cache, so it stays green."
+            exit 0
+          fi
+          exit "$status"
 
       - name: Static analysis
         if: matrix.group == 'static' && (success() || github.event_name == 'workflow_dispatch')
-        run: composer phpstan
+        # Seeding (see the matrix) only fills the cache: a failure there is a warning,
+        # not a red run of main (that would hold back split.yml). Any other run fails
+        # as before. `bash {0}` has no -e, so the script reads the exit code itself;
+        # its first line stays the command, which the log prints as "Run composer phpstan".
+        shell: bash {0}
+        env:
+          SEEDING: ${{ inputs.php == 'seed' || (github.event_name == 'push' && needs.plan.outputs.tested == 'true') }}
+        run: |
+          composer phpstan
+          status=$?
+          if [ "$status" -ne 0 ] && [ "$SEEDING" = true ]; then
+            echo "::warning title=Static analysis (seeding)::composer phpstan failed (exit code $status); the run only seeds the cache, so it stays green."
+            exit 0
+          fi
+          exit "$status"
 
       - name: Restore the Sass and Tailwind binaries
         if: matrix.group != 'static'
@@ -341,8 +382,11 @@ jobs:
         #
         # An integration or api job only plays its share of the test files: PHPUnit
         # runs the files it is given instead of the suite. To replay one share locally:
-        #   composer test:integration -- $(php bin/test-shard tests/Integration 2 3)
-        #   composer test:api -- $(php bin/test-shard tests/Api 2 2)
+        #   composer test:integration -- $(php bin/test-shard tests/Integration 2 3 --durations=.github/test-durations.json)
+        #   composer test:api -- $(php bin/test-shard tests/Api 2 2 --durations=.github/test-durations.json)
+        # The shards are balanced by the duration of each file, kept in
+        # .github/test-durations.json (refresh it with
+        # .github/scripts/update-test-durations.py from the JUnit reports of a green run).
         # The theme group has no composer script: it runs the theme's own PHPUnit
         # configuration, from the root of the project, as the theme's CI does. Each
         # process plays its parts one after the other and writes to its own log,
@@ -352,9 +396,22 @@ jobs:
           play_theme_parts() {
             local token=$1 part status=0 files
             for part in $(seq "$token" "$THEME_PROCESSES" "$THEME_PARTS"); do
-              files=$(php bin/test-shard templates/backOffice/default-twig/tests "$part" "$THEME_PARTS") && [ -n "$files" ] || { echo "::error::No theme test file for part $part/$THEME_PARTS"; status=1; continue; }
+              files=$(php bin/test-shard templates/backOffice/default-twig/tests "$part" "$THEME_PARTS" --durations=.github/test-durations.json) && [ -n "$files" ] || { echo "::error::No theme test file for part $part/$THEME_PARTS"; status=1; continue; }
               echo "=== part $part/$THEME_PARTS, $(echo "$files" | wc -l) files"
               php vendor/bin/phpunit -c templates/backOffice/default-twig/phpunit.xml.dist --do-not-cache-result $files --log-junit "$RUNNER_TEMP/theme-parts/$part.xml" || status=1
+            done
+            return "$status"
+          }
+
+          # The http group plays its suites in two processes at once: the first on the
+          # database prepared above, the second on test_2 (TEST_TOKEN=2, prepared by
+          # the process itself while the first one already runs). Every suite keeps its
+          # own JUnit report and its own log, printed under a group of its name once the
+          # processes are done, so that the reports and the log read as a serial run.
+          play_suites() {
+            local suite status=0
+            for suite in "$@"; do
+              composer "test:$suite" -- --log-junit "$RUNNER_TEMP/junit/$suite.xml" > "$RUNNER_TEMP/http-$suite.log" 2>&1 || status=1
             done
             return "$status"
           }
@@ -362,6 +419,25 @@ jobs:
           status=0
           mkdir -p "$RUNNER_TEMP/junit"
           for suite in ${{ matrix.suites }}; do
+            if [ "${{ matrix.group }}" = http ]; then
+              # The suites of the group are dealt out at the first one, all at once.
+              [ "$suite" = unit ] || continue
+              play_suites http-flexy &
+              pid_first=$!
+              ( export TEST_TOKEN=2; php bin/test-prepare && php bin/console cache:warmup --env=test --no-debug && play_suites unit http-backoffice ) > "$RUNNER_TEMP/http-prepare.log" 2>&1 &
+              pid_second=$!
+              wait "$pid_first" || status=1
+              wait "$pid_second" || status=1
+              echo "::group::test database of process 2"
+              cat "$RUNNER_TEMP/http-prepare.log"
+              echo "::endgroup::"
+              for played in unit http-flexy http-backoffice; do
+                echo "::group::$played"
+                cat "$RUNNER_TEMP/http-$played.log" 2>/dev/null || echo "(not played)"
+                echo "::endgroup::"
+              done
+              continue
+            fi
             if [ "$suite" = theme ]; then
               mkdir -p "$RUNNER_TEMP/theme-parts"
               pids=()
@@ -386,7 +462,7 @@ jobs:
               api) directory=tests/Api; shards=$API_SHARDS ;;
             esac
             if [ -n "$directory" ]; then
-              files=$(php bin/test-shard "$directory" "${{ matrix.shard }}" "$shards") && [ -n "$files" ] || { echo "::error::No test file for shard ${{ matrix.shard }}/$shards"; status=1; continue; }
+              files=$(php bin/test-shard "$directory" "${{ matrix.shard }}" "$shards" --durations=.github/test-durations.json) && [ -n "$files" ] || { echo "::error::No test file for shard ${{ matrix.shard }}/$shards"; status=1; continue; }
             fi
             echo "::group::$suite"
             composer "test:$suite" -- $files --log-junit "$RUNNER_TEMP/junit/$suite.xml" || status=1

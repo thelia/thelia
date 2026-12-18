@@ -20,6 +20,7 @@ use Thelia\Api\Resource\OrderReturnStatus as OrderReturnStatusResource;
 use Thelia\Domain\OrderReturn\Exception\ReturnNotAllowedException;
 use Thelia\Domain\OrderReturn\Service\OrderReturnComposer;
 use Thelia\Domain\OrderReturn\Service\ReturnEligibilityChecker;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Model\Customer;
 use Thelia\Model\OrderProductQuery;
 use Thelia\Model\OrderQuery;
@@ -174,7 +175,7 @@ final readonly class OrderReturnHydrator
             $total += $this->composer->postageRefund($order);
         }
 
-        $data->setRefundAmount(round($total, 2));
+        $data->setRefundAmount(MoneyRounding::toTheCent($total));
     }
 
     /**

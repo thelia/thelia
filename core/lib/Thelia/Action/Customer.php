@@ -482,12 +482,12 @@ class Customer extends BaseAction implements EventSubscriberInterface
         ) {
             $this->langService->setLang($lang);
         }
-        $cart = $this->cartRetriever->fromSession();
-        if (null !== $cart) {
-            $cart->setCustomerId($customer->getId());
-            $cart->save();
-            $this->cartContext->addCartSession($cart);
-        }
+        // A cart written here for the first time gets the token of its cookie, as it would on
+        // its first line: saved without one, nothing finds it again once the customer signs out.
+        $cart = $this->cartRetriever->fromSessionOrCreateNew();
+        $cart->setCustomerId($customer->getId());
+        $cart->save();
+        $this->cartContext->addCartSession($cart);
     }
 
     /**

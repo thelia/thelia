@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Model;
 
+use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Propel;
 use Thelia\Model\Base\CouponQuery as BaseCouponQuery;
@@ -29,6 +30,60 @@ use Thelia\Model\Map\CouponTableMap;
  */
 class CouponQuery extends BaseCouponQuery
 {
+    /**
+     * Keeps the promotions a sale unit sells with: its own and the national ones
+     * (no sale unit), which every unit falls back to. With no sale unit, the
+     * national promotions alone: the promotions of a unit never leave it.
+     */
+    public function filterForSaleUnit(?int $saleUnitId): static
+    {
+        if (null === $saleUnitId) {
+            return $this->filterBySaleUnitId(null, Criteria::ISNULL);
+        }
+
+        return $this
+            ->condition('coupon_of_the_sale_unit', CouponTableMap::COL_SALE_UNIT_ID.' = ?', $saleUnitId, \PDO::PARAM_INT)
+            ->condition('national_coupon', CouponTableMap::COL_SALE_UNIT_ID.' IS NULL')
+            ->where(['coupon_of_the_sale_unit', 'national_coupon'], Criteria::LOGICAL_OR);
+    }
+
+    /**
+     * The promotion a code names on a sale unit: the one of the unit when it has
+     * one, the national one otherwise. Two units can give the same code to two
+     * promotions, each with its own dates, conditions and effects.
+     */
+    public function findOneByCodeForSaleUnit(string $code, ?int $saleUnitId, ?ConnectionInterface $connection = null): ?Coupon
+    {
+        return $this
+            ->filterByCode($code)
+            ->filterForSaleUnit($saleUnitId)
+            // NULL sorts first: descending, the promotion of the unit comes before the national one.
+            ->orderBySaleUnitId(Criteria::DESC)
+            ->findOne($connection);
+    }
+
+    /**
+     * Whether another promotion already answers to this code in this scope: a sale
+     * unit, or the national scope when there is none. The unique index cannot tell
+     * for the national scope, the database counting each NULL as distinct.
+     */
+    public function isCodeTakenInSaleUnit(string $code, ?int $saleUnitId, ?int $exceptCouponId = null, ?ConnectionInterface $connection = null): bool
+    {
+        $this->filterByCode($code);
+
+        if (null === $saleUnitId) {
+            $this->filterBySaleUnitId(null, Criteria::ISNULL);
+        } else {
+            $this->filterBySaleUnitId($saleUnitId);
+        }
+
+        if (null !== $exceptCouponId) {
+            $this->filterById($exceptCouponId, Criteria::NOT_EQUAL);
+        }
+
+        return $this->exists($connection);
+    }
+
     /**
      * Takes one usage off a limited coupon, unless it has none left.
      *

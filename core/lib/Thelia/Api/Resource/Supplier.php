@@ -14,7 +14,6 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
 use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
@@ -22,6 +21,7 @@ use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
+use ApiPlatform\Metadata\QueryParameter;
 use Propel\Runtime\Map\TableMap;
 use Symfony\Component\Serializer\Annotation\Groups;
 use Symfony\Component\Validator\Constraints\Choice;
@@ -66,9 +66,13 @@ use Thelia\Model\Map\SupplierTableMap;
     normalizationContext: ['groups' => [self::GROUP_ADMIN_READ]],
     denormalizationContext: ['groups' => [self::GROUP_ADMIN_WRITE]],
 )]
-#[ApiFilter(filterClass: SearchFilter::class, properties: ['id', 'name'])]
-#[ApiFilter(filterClass: BooleanFilter::class, properties: ['active'])]
-#[ApiFilter(filterClass: OrderFilter::class, properties: ['name', 'id'])]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'name', filter: SearchFilter::class, property: 'name')]
+#[QueryParameter(key: 'name[]', filter: SearchFilter::class, property: 'name')]
+#[QueryParameter(key: 'active', filter: BooleanFilter::class, property: 'active')]
+#[QueryParameter(key: 'order[name]', filter: OrderFilter::class, property: 'name')]
+#[QueryParameter(key: 'order[id]', filter: OrderFilter::class, property: 'id')]
 class Supplier implements PropelResourceInterface
 {
     use PropelResourceTrait;

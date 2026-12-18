@@ -14,7 +14,6 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -22,6 +21,7 @@ use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
+use ApiPlatform\Metadata\QueryParameter;
 use Propel\Runtime\Map\TableMap;
 use Symfony\Component\Serializer\Annotation\Groups;
 use Thelia\Api\Bridge\Propel\Attribute\Relation;
@@ -79,23 +79,12 @@ use Thelia\Model\ProductSaleElementsQuery;
     ],
     normalizationContext: ['groups' => [self::GROUP_FRONT_READ]],
 )]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'id',
-    ],
-)]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'productSaleElements.product.id' => [
-            'strategy' => 'exact',
-            'fieldPath' => 'productsaleelementsproductvideo_productsaleelements.product_id',
-        ],
-        'productSaleElementsId' => 'exact',
-        'productVideoId' => 'exact',
-    ],
-)]
+#[QueryParameter(key: 'order[id]', filter: OrderFilter::class, property: 'id')]
+#[QueryParameter(key: 'productSaleElements.product.id', filter: SearchFilter::class, property: 'productSaleElements.product.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'productsaleelementsproductvideo_productsaleelements.product_id'])]
+#[QueryParameter(key: 'productSaleElementsId', filter: SearchFilter::class, property: 'productSaleElementsId', filterContext: 'exact')]
+#[QueryParameter(key: 'productSaleElementsId[]', filter: SearchFilter::class, property: 'productSaleElementsId', filterContext: 'exact')]
+#[QueryParameter(key: 'productVideoId', filter: SearchFilter::class, property: 'productVideoId', filterContext: 'exact')]
+#[QueryParameter(key: 'productVideoId[]', filter: SearchFilter::class, property: 'productVideoId', filterContext: 'exact')]
 class ProductSaleElementsProductVideo implements PropelResourceInterface
 {
     use PropelResourceTrait;

@@ -1,0 +1,360 @@
+name: test-impact-map
+
+# A map of the tests of the core: for each test class, the methods of the project
+# it executes. A tool that knows which files a change touches reads it to pick the
+# tests that can notice the change, instead of playing the whole suite.
+#
+# The map is the artifact `test-impact-map` (test-impact-map.json.gz, kept 7 days).
+# .github/scripts/test-impact/ holds the recording (a PHPUnit extension on pcov) and
+# the format; the unit tests ran twice as slow with a coverage driver, which is why
+# the map is a workflow of its own and not a step of `test`.
+#
+# Advisory: nothing requires it and a red test does not stop it (the map notes the
+# tests that failed). Not scheduled: scheduled runs of this repository start hours
+# late. It runs on a push to main, at most one at a time and one waiting, the most
+# recent: a busy day does not queue maps. A push records only when the last map of
+# main is 15 commits or 24 hours behind, and not after 2 failed runs in 6 hours
+# (.github/scripts/test-impact/plan.sh); a run started by hand always records.
+#
+# A pull request that changes the recording or this file runs a self-check: it maps
+# two known test classes and requires, and forbids, known edges. It maps nothing else.
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'core/**'
+      - 'src/**'
+      - 'tests/**'
+      - 'templates/**'
+      - 'local/modules/**'
+      - 'composer.json'
+      - '.github/workflows/test-impact-map.yml'
+      - '.github/scripts/test-impact/**'
+  workflow_dispatch:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/test-impact-map.yml'
+      - '.github/scripts/test-impact/**'
+
+# One map at a time, never cancelled: a map that is running is the one the next
+# consumers will download. A newer push replaces the one that waits.
+concurrency:
+  group: test-impact-map${{ github.event_name == 'pull_request' && format('-pr-{0}', github.event.pull_request.number) || '' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Plan the run
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      parts: ${{ steps.parts.outputs.parts }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # A push compares the last map with the head: the commits between them are needed.
+          fetch-depth: ${{ github.event_name == 'push' && 0 || 1 }}
+
+      - name: Check the rule that skips a map
+        # The rule on fixed cases, in the pull request: (commits behind, hours old) -> outcome.
+        if: github.event_name == 'pull_request'
+        run: |
+          failed=0
+          expect() {
+            local got
+            got=$(.github/scripts/test-impact/plan.sh decide "$2" "$3" "$4")
+            if [ "$got" = "$1" ]; then echo "ok: $1 for '$2' commits, '$3' h, $4 failed runs"; else echo "::error title=Plan rule::expected $1, got $got for '$2' commits, '$3' h, $4 failed runs"; failed=1; fi
+          }
+          expect skip 0 0 0
+          expect skip 14 23 1
+          expect record 15 5 0
+          expect record 3 24 0
+          expect record 50 30 1
+          expect record '' '' 0
+          expect brake 50 30 2
+          expect brake 0 0 3
+          expect brake '' '' 2
+          exit "$failed"
+
+      - name: Choose the parts
+        id: parts
+        env:
+          EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # a: the unit and integration suites. b: the api, the two http suites and the
+          # theme of the back office. check: two classes, against known edges.
+          # A run by hand always records. A push records unless the last map is recent.
+          if [ "$EVENT" = pull_request ]; then
+            parts='["check"]'
+          elif [ "$EVENT" = push ]; then
+            case "$(.github/scripts/test-impact/plan.sh push)" in
+              skip)
+                parts='[]'
+                echo "::notice title=Impact map::The last map of main is less than 15 commits and 24 hours behind: no new map."
+                ;;
+              brake)
+                parts='[]'
+                echo "::notice title=Impact map::2 runs of this workflow failed on main in the last 6 hours: no new map until one succeeds or a run is started by hand."
+                ;;
+              *)
+                parts='["a","b"]'
+                ;;
+            esac
+          else
+            parts='["a","b"]'
+          fi
+          echo "parts=$parts" >> "$GITHUB_OUTPUT"
+
+  record:
+    name: Record the map (${{ matrix.part }})
+    needs: plan
+    if: ${{ needs.plan.outputs.parts != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.parts) }}
+    env:
+      COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Start MySQL
+        run: sudo systemctl start mysql.service
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.3'
+          # Enabled, PCOV slows everything down: the recording step switches it on.
+          ini-values: post_max_size=20M, pcov.enabled=0
+          extensions: mbstring, xml, ctype, iconv, intl, pdo_sqlite, mysql, gd, zip
+          coverage: pcov
+
+      - name: Prepare the test database credentials
+        run: printf 'DATABASE_HOST=127.0.0.1\nDATABASE_PORT=3306\nDATABASE_USER=root\nDATABASE_PASSWORD=root\nDATABASE_NAME=test\n' > .env.test.local
+
+      - name: Resolve the themes from their development branch
+        # As the test workflow does: the tip of the core with the tips of the themes.
+        run: |
+          composer require --no-update --no-scripts --no-audit \
+            "thelia/flexy:dev-main as 1.99.0" \
+            "thelia/backoffice-default-twig-template:dev-main as 1.99.0" \
+            "thelia/email-default-template:dev-main as 1.99.0" \
+            "thelia/pdf-default-template:dev-main as 1.99.0"
+
+      - name: Locate the Composer download cache
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the Composer download cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ runner.os }}-${{ hashFiles('composer.json') }}
+          restore-keys: composer-${{ runner.os }}-
+
+      - name: Install Composer dependencies
+        run: composer update --no-progress --prefer-dist --optimize-autoloader
+
+      - name: Drop the files the official recipes write
+        run: rm -f src/Schedule.php config/packages/messenger.yaml
+
+      - name: Build the test database
+        run: php bin/test-prepare
+
+      - name: Restore the Sass and Tailwind binaries
+        uses: actions/cache@v6
+        with:
+          path: |
+            var/dart-sass
+            var/tailwind/v*
+          key: asset-binaries-${{ runner.os }}-${{ hashFiles('composer.lock', 'templates/frontOffice/*/config/**') }}
+          restore-keys: asset-binaries-${{ runner.os }}-
+
+      - name: Build the theme assets and warm the test container
+        # Every HTTP test renders a page: without its assets the page raises and the test skips.
+        run: |
+          php bin/console importmap:install --env=test --no-debug
+          php bin/console tailwind:build --env=test --no-debug
+          php bin/console sass:build --env=test --no-debug
+          php bin/console cache:warmup --env=test --no-debug
+
+      - name: Record the map of the tests
+        id: record
+        env:
+          PART: ${{ matrix.part }}
+        # A red test (exit code 1 or 2) must not stop the map: it only becomes a warning, and the
+        # map lists the failed tests. Any other code is a run that died (a fatal error is 255):
+        # the step fails. A run that stopped without a code (a test called exit) is caught by
+        # merge.php, which refuses a part the extension did not close.
+        run: |
+          root=$(pwd -P)
+          died=0
+          mkdir -p var/test-impact
+          command -v /usr/bin/time > /dev/null || sudo apt-get install -y --no-install-recommends time > /dev/null
+
+          # pcov only sees the project: not vendor/ (but vendor/thelia/), not the tests, not var/
+          # (but the compiled Twig templates, which are reported as their source template).
+          pcov=(-d pcov.enabled=1 -d "pcov.directory=$root" -d "pcov.exclude=~^$root/(vendor/(?!thelia/)|var/(?!cache/test/twig/))|/[Tt]ests/|/\.github/~")
+
+          # record <part name> <configuration> <suite name or empty> <phpunit arguments...>
+          record() {
+            local name=$1 config=$2 suite=$3 copy status=0
+            shift 3
+            copy=$(php .github/scripts/test-impact/with-extension.php "$config" "$root/var/test-impact/$name.json" "$suite")
+            echo "::group::$name ($config)"
+            THELIA_TEST_IMPACT=1 /usr/bin/time -v -o "var/test-impact/time-$name.txt" \
+              env -u DATABASE_HOST -u DATABASE_PORT -u DATABASE_NAME -u DATABASE_USER -u DATABASE_PASSWORD APP_ENV=test \
+              php -d post_max_size=20M -d memory_limit=-1 "${pcov[@]}" vendor/bin/phpunit -c "$copy" --do-not-cache-result "$@" || status=$?
+            echo "::endgroup::"
+            if [ "$status" -gt 2 ]; then
+              echo "::error title=Impact map::PHPUnit died with exit code $status for $name: the map would be partial."
+              died=1
+            elif [ "$status" -ne 0 ]; then
+              echo "::warning title=Impact map::PHPUnit exited with $status for $name: the map lists the failed tests."
+            fi
+            rm -f "$copy"
+          }
+
+          case "$PART" in
+            check)
+              # The unit class first: without a clear between tests, what it executed would
+              # leak into the integration class, which the checks below refuse.
+              record check phpunit.xml.dist '' \
+                tests/Unit/Domain/Accounting/AccountingChartTest.php \
+                tests/Integration/Domain/BrandFacadeTest.php
+              ;;
+            a)
+              record a phpunit.xml.dist '' --testsuite unit,integration
+              ;;
+            b)
+              record b-api phpunit.xml.dist '' --testsuite api,http-flexy,http-backoffice
+              record b-theme templates/backOffice/default-twig/phpunit.xml.dist theme
+              ;;
+          esac
+          exit "$died"
+
+      - name: Check the self-check edges
+        if: matrix.part == 'check'
+        run: |
+          php -d memory_limit=-1 .github/scripts/test-impact/merge.php var/test-impact/check-map.json.gz var/test-impact/check.json | tee -a "$GITHUB_STEP_SUMMARY"
+          zcat var/test-impact/check-map.json.gz > var/test-impact/check-map.json
+
+          chart=core/lib/Thelia/Domain/Accounting/AccountingChart.php
+          brand=core/lib/Thelia/Domain/Catalog/Brand/BrandFacade.php
+          unit_test=tests/Unit/Domain/Accounting/AccountingChartTest.php
+          integration_test=tests/Integration/Domain/BrandFacadeTest.php
+
+          failed=0
+          # expect <message> <jq condition on $file, $unit and $test (the ids), over the map>
+          expect() {
+            if jq -e --arg chart "$chart" --arg brand "$brand" --arg unit_test "$unit_test" --arg integration_test "$integration_test" \
+                'def id($file): [.tests[] | select(.file == $file) | .id] | first;
+                 def covers($file; $unit; $id): any((.files[$file].units[$unit] // [])[]; . == $id);
+                 id($unit_test) as $u | id($integration_test) as $i | '"$2" var/test-impact/check-map.json > /dev/null; then
+              echo "ok: $1"
+            else
+              echo "::error title=Impact map self-check::$1"
+              failed=1
+            fi
+          }
+
+          expect 'both test classes are in the map, in their suite' \
+            '$u != null and $i != null and (.tests[$u].suite == "unit") and (.tests[$i].suite == "integration")'
+          expect 'AccountingChartTest executes AccountingChart::fromValues' \
+            'covers($chart; "AccountingChart::fromValues"; $u)'
+          expect 'AccountingChartTest never calls AccountingChart::fromSettings' \
+            'covers($chart; "AccountingChart::fromSettings"; $u) | not'
+          expect 'BrandFacadeTest executes BrandFacade::toggleVisibility' \
+            'covers($brand; "BrandFacade::toggleVisibility"; $i)'
+          expect 'BrandFacadeTest never calls BrandFacade::delete' \
+            'covers($brand; "BrandFacade::delete"; $i) | not'
+          expect 'BrandFacadeTest never calls BrandFacade::updatePosition' \
+            'covers($brand; "BrandFacade::updatePosition"; $i) | not'
+          expect 'what a class executed is not attributed to the next one (AccountingChart is not in BrandFacadeTest)' \
+            'any((.files[$chart].all // [])[]; . == $i) | not'
+          expect 'what a class executed does not leak into the boot code that follows it' \
+            '(.bootstrap | index($chart)) == null'
+          exit "$failed"
+
+      - name: Keep the part
+        if: ${{ !cancelled() && matrix.part != 'check' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: impact-part-${{ matrix.part }}
+          path: |
+            var/test-impact/*.json
+            var/test-impact/time-*.txt
+          retention-days: 3
+          if-no-files-found: error
+
+  merge:
+    name: Merge the parts into the map
+    needs: [ plan, record ]
+    # Not on the self-check, which maps two classes only.
+    if: ${{ !cancelled() && needs.record.result == 'success' && needs.plan.outputs.parts != '["check"]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout the scripts
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.3'
+          coverage: none
+
+      - name: Fetch the parts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: impact-part-*
+          path: parts
+          merge-multiple: true
+
+      - name: Merge
+        # merge.php fails when a part is missing, empty or incomplete, when a suite lacks more than
+        # 2 % of its test classes, and when the map is over 25 MB gzipped (the size a consumer
+        # can download without noticing).
+        run: |
+          php -d memory_limit=-1 .github/scripts/test-impact/merge.php --verify-suites test-impact-map.json.gz parts/a.json parts/b-api.json parts/b-theme.json | tee stats.txt
+          {
+            echo '### Test impact map'
+            echo
+            echo '```'
+            cat stats.txt
+            echo '```'
+            echo
+            echo '| part | elapsed | peak memory (kB) |'
+            echo '|---|---|---|'
+            for file in parts/time-*.txt; do
+              name=$(basename "$file" .txt)
+              elapsed=$(sed -n 's/.*Elapsed (wall clock) time (h:mm:ss or m:ss): //p' "$file")
+              memory=$(sed -n 's/.*Maximum resident set size (kbytes): //p' "$file")
+              echo "| ${name#time-} | $elapsed | $memory |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the map
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-impact-map
+          path: test-impact-map.json.gz
+          retention-days: 7
+          if-no-files-found: error

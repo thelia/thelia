@@ -16,6 +16,7 @@ namespace Thelia\Domain\Checkout\Service;
 
 use Propel\Runtime\Exception\PropelException;
 use Thelia\Domain\Addressing\Service\AddressAccess;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Model\Address;
 use Thelia\Model\Cart;
 use Thelia\Model\CartAddress;
@@ -49,15 +50,16 @@ final readonly class ExpressCheckoutTotal
             return null;
         }
 
-        return round($cart->getTaxedAmount($country, true, $taxedFor->getState(), true, true), 2);
+        return MoneyRounding::toTheCent($cart->getTaxedAmount($country, true, $taxedFor->getState(), true, true));
     }
 
     /**
      * The delivery address the checkout chose. A cart with nothing to ship is never asked
-     * for one: it is taxed at the address the checkout gives it, the default address of its
-     * buyer ({@see \Thelia\Domain\Shipping\Service\DeliverySetupService::setupVirtualDelivery()}),
-     * so a wallet and any other payment method tax the same cart in the same place. A buyer
-     * with no address of their own is taxed where they are invoiced.
+     * for one: it is taxed at the address the checkout gives it
+     * ({@see \Thelia\Domain\Shipping\Service\DeliverySetupService::setupVirtualDelivery()}),
+     * so a wallet and any other payment method tax the same cart in the same place: the
+     * default address of a buyer with an account, the invoice address of the cart for a
+     * guest or for a buyer with no address of their own.
      *
      * @throws PropelException
      */
@@ -73,13 +75,16 @@ final readonly class ExpressCheckoutTotal
     }
 
     /**
+     * Never an address of a guest row: the row is shared by whoever types the same e-mail
+     * address, so its default address, and its first one, may be another buyer's.
+     *
      * @throws PropelException
      */
     private function addressOfTheBuyer(Cart $cart): ?Address
     {
         $customer = $cart->getCustomer();
 
-        if (null === $customer) {
+        if (null === $customer || $customer->isGuest()) {
             return null;
         }
 

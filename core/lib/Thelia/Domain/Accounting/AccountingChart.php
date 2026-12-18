@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Domain\Accounting;
 
 use Thelia\Core\Translation\Translator;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Model\ConfigQuery;
 
 /**
@@ -63,7 +64,27 @@ final readonly class AccountingChart
         public string $shippingAccount,
         private array $rates,
         public ?string $commercialCreditAccount = null,
+        private bool $anyRate = false,
     ) {
+    }
+
+    /**
+     * A chart that books any rate, for a reading of the journal that wants its amounts and
+     * not its accounts (the sales by country of taxation): no account is needed and none is
+     * written. The rates given are the ones an amount is filed under when it fits one, as
+     * with the rates of a chart; an amount that fits none keeps the rate it makes.
+     *
+     * @param list<string> $rateKeys
+     */
+    public static function forTaxReturn(array $rateKeys): self
+    {
+        $rates = [];
+
+        foreach ($rateKeys as $rateKey) {
+            $rates[self::rateKey((float) $rateKey)] = ['product' => '', 'tax' => ''];
+        }
+
+        return new self(self::DEFAULT_JOURNAL_CODE, self::DEFAULT_JOURNAL_LABEL, '', '', $rates, null, true);
     }
 
     /**
@@ -174,6 +195,10 @@ final readonly class AccountingChart
      */
     public function missing(): array
     {
+        if ($this->anyRate) {
+            return [];
+        }
+
         $missing = [];
 
         if ('' === $this->customerAccount) {
@@ -196,7 +221,7 @@ final readonly class AccountingChart
      */
     public function accountsOf(string $rateKey): ?array
     {
-        return $this->rates[$rateKey] ?? null;
+        return $this->rates[$rateKey] ?? ($this->anyRate ? ['product' => '', 'tax' => ''] : null);
     }
 
     /**
@@ -213,7 +238,7 @@ final readonly class AccountingChart
 
         foreach (array_keys($this->rates) as $chartRate) {
             $chartRate = (string) $chartRate;
-            $taxGap = abs($tax - round($amount * (float) $chartRate / 100, 2));
+            $taxGap = abs($tax - MoneyRounding::toTheCent($amount * (float) $chartRate / 100));
             $rateGap = abs((float) $chartRate - $computed);
 
             if ($taxGap > 0.0101 && $rateGap > self::RATE_TOLERANCE + 0.0001) {

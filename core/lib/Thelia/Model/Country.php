@@ -108,6 +108,10 @@ class Country extends BaseCountry
             throw new \RuntimeException('impossible to just uncheck default country, choose a new one');
         }
 
+        if ($this->getByDefault()) {
+            return;
+        }
+
         $con = Propel::getWriteConnection(CountryTableMap::DATABASE_NAME);
         $con->beginTransaction();
 

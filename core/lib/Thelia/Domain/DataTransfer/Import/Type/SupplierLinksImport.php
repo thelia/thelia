@@ -15,8 +15,8 @@ declare(strict_types=1);
 namespace Thelia\Domain\DataTransfer\Import\Type;
 
 use Symfony\Component\EventDispatcher\EventDispatcher;
+use Symfony\Component\Translation\TranslatableMessage;
 use Thelia\Core\Security\Resource\AdminResources;
-use Thelia\Core\Translation\Translator;
 use Thelia\Domain\DataTransfer\Export\SpreadsheetFormulaGuard;
 use Thelia\Domain\DataTransfer\Import\AbstractImport;
 use Thelia\Domain\DataTransfer\Import\AdminScopedImportInterface;
@@ -115,7 +115,7 @@ class SupplierLinksImport extends AbstractImport implements AdminScopedImportInt
         return array_keys($this->changedSaleElements);
     }
 
-    public function importData(array $data): ?string
+    public function importData(array $data): string|TranslatableMessage|null
     {
         if (!$this->mayWritePrices) {
             foreach (self::PRICE_COLUMNS as $column) {
@@ -133,28 +133,27 @@ class SupplierLinksImport extends AbstractImport implements AdminScopedImportInt
             }
         }
 
-        $translator = Translator::getInstance();
         $reference = trim(self::cellText($data['ref']));
         $saleElementsIds = '' === $reference ? [] : ProductSaleElementsQuery::create()->filterByRef($reference)->select(['Id'])->limit(2)->find()->getData();
 
         if ([] === $saleElementsIds) {
-            return $translator->trans('The product sale element reference "%ref" does not exist', ['%ref' => $reference]);
+            return new TranslatableMessage('The product sale element reference "%ref" does not exist', ['%ref' => $reference]);
         }
 
         if (\count($saleElementsIds) > 1) {
-            return $translator->trans('Several product sale elements have the reference "%ref": the row cannot tell which one', ['%ref' => $reference]);
+            return new TranslatableMessage('Several product sale elements have the reference "%ref": the row cannot tell which one', ['%ref' => $reference]);
         }
 
         $saleElementsId = (int) $saleElementsIds[0];
         $supplierId = (int) self::cellText($data['supplier_id']);
 
         if (!SupplierQuery::create()->filterById($supplierId)->exists()) {
-            return $translator->trans('The supplier id "%id" does not exist (reference "%ref")', ['%id' => self::cellText($data['supplier_id']), '%ref' => $reference]);
+            return new TranslatableMessage('The supplier id "%id" does not exist (reference "%ref")', ['%id' => self::cellText($data['supplier_id']), '%ref' => $reference]);
         }
 
         foreach (['price', 'pack_quantity', 'minimum_quantity', 'lead_time_days'] as $column) {
             if (\array_key_exists($column, $data) && !self::isEmpty($data[$column]) && !self::isStorableNumber(str_replace(',', '.', self::cellText($data[$column])))) {
-                return $translator->trans('The value "%value" of the column %column is not a number (reference "%ref")', ['%value' => self::cellText($data[$column]), '%column' => $column, '%ref' => $reference]);
+                return new TranslatableMessage('The value "%value" of the column %column is not a number (reference "%ref")', ['%value' => self::cellText($data[$column]), '%column' => $column, '%ref' => $reference]);
             }
         }
 
@@ -173,7 +172,7 @@ class SupplierLinksImport extends AbstractImport implements AdminScopedImportInt
 
             (new SupplierLinkService(new EventDispatcher()))->attachOrUpdate($supplierId, $saleElementsId, $linkData);
         } catch (InvalidSupplierDataException $refusal) {
-            return $translator->trans('The row of the reference "%ref" is refused: %reason', ['%ref' => $reference, '%reason' => $refusal->getMessage()]);
+            return new TranslatableMessage('The row of the reference "%ref" is refused: %reason', ['%ref' => $reference, '%reason' => new TranslatableMessage($refusal->getMessage())]);
         }
 
         $this->changedSaleElements[$saleElementsId] = true;

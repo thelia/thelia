@@ -14,7 +14,8 @@ declare(strict_types=1);
 
 namespace Thelia\Model;
 
-use Thelia\Core\Translation\Translator;
+use Symfony\Component\Translation\TranslatableMessage;
+use Thelia\Core\Translation\StoredMessage;
 use Thelia\Domain\DataTransfer\Job\DataTransferJob;
 use Thelia\Model\Base\ImportJob as BaseImportJob;
 use Thelia\Model\Tools\DataTransferJobTrait;
@@ -27,12 +28,14 @@ class ImportJob extends BaseImportJob implements DataTransferJob
     public const ROW_ERRORS_MAX_BYTES = 60000;
 
     /**
-     * Keeps the rows the import refused, each with its reason. A reason quotes the cell
+     * Keeps the rows the import refused, each with its reason. A reason given as a
+     * message is kept as one ({@see StoredMessage}), to be read in the language of
+     * whoever reads it; one given as text is kept as it is. A reason quotes the cell
      * it refused as the file gave it, which may not be UTF-8: such bytes are replaced.
      * Thousands of refused rows do not fit the column: the first ones are kept, and a
      * last line says how many more were refused.
      *
-     * @param list<string> $errors
+     * @param list<string|TranslatableMessage> $errors
      */
     public function setRowErrorList(array $errors): static
     {
@@ -44,11 +47,12 @@ class ImportJob extends BaseImportJob implements DataTransferJob
         $bytes = 2;
 
         foreach ($errors as $index => $error) {
+            $error = $error instanceof TranslatableMessage ? StoredMessage::toArray($error) : (string) $error;
             $size = \strlen(self::encode([$error]));
 
             // Room is left for the line telling how many more there are.
             if ($bytes + $size > self::ROW_ERRORS_MAX_BYTES - 200) {
-                $kept[] = Translator::getInstance()->trans('%count more rows were refused.', ['%count' => \count($errors) - $index]);
+                $kept[] = StoredMessage::toArray(new TranslatableMessage('%count more rows were refused.', ['%count' => \count($errors) - $index]));
 
                 break;
             }
@@ -61,7 +65,7 @@ class ImportJob extends BaseImportJob implements DataTransferJob
     }
 
     /**
-     * @param list<string> $errors
+     * @param list<string|array<string, mixed>> $errors
      */
     private static function encode(array $errors): string
     {
@@ -69,11 +73,13 @@ class ImportJob extends BaseImportJob implements DataTransferJob
     }
 
     /**
-     * The rows the import refused, each with its reason.
+     * The rows the import refused, each with its reason, in the language of the reader
+     * (the one of the translator unless a locale is given). A reason kept as text, as
+     * every reason written before 3.5.0, reads as it is.
      *
      * @return list<string>
      */
-    public function getRowErrorList(): array
+    public function getRowErrorList(?string $locale = null): array
     {
         try {
             $errors = json_decode((string) $this->getRowErrors(), true, 512, \JSON_THROW_ON_ERROR);
@@ -81,6 +87,18 @@ class ImportJob extends BaseImportJob implements DataTransferJob
             return [];
         }
 
-        return \is_array($errors) ? array_values(array_map('strval', $errors)) : [];
+        if (!\is_array($errors)) {
+            return [];
+        }
+
+        return array_values(array_map(static function (mixed $error) use ($locale): string {
+            $message = \is_array($error) ? StoredMessage::fromArray($error) : null;
+
+            if (null !== $message) {
+                return StoredMessage::translate($message, $locale);
+            }
+
+            return \is_scalar($error) ? (string) $error : '';
+        }, $errors));
     }
 }

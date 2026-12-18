@@ -75,6 +75,13 @@ return static function (ContainerConfigurator $container): void {
                 'thelia.cache.search_reindex' => [
                     'adapter' => 'cache.app',
                 ],
+                // What the paid orders of each month that is over add up to, for the
+                // sales statistics of the dashboard (SaleTotalsCache). Shared by every
+                // process of the shop like cache.app, so a month forgotten by the request
+                // that saved one of its orders is forgotten for all of them.
+                'thelia.cache.sale_totals' => [
+                    'adapter' => 'cache.app',
+                ],
             ],
         ],
         'rate_limiter' => [

@@ -35,7 +35,7 @@ set -euo pipefail
 readonly COMPONENTS=(
     'core:core:thelia/core:main 3.1 3.2 3.3 3.4'
     'setup:setup:thelia/setup:main 3.1 3.2 3.3 3.4'
-    'config:local/config:thelia/config:main'
+    'config:local/config:thelia/config:main 3.4'
 )
 
 # Branches this script may publish

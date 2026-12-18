@@ -57,6 +57,52 @@ final class PriceListApiTest extends PriceListApiTestCase
         self::assertNull(PriceListQuery::create()->findPk($created['id']));
     }
 
+    public function testAListOpenToEveryoneIsWrittenAndReadByTheAdminOnly(): void
+    {
+        $token = $this->authenticateAsAdmin();
+        $currency = $this->createFixtureFactory()->currency();
+
+        $created = $this->decode($this->jsonRequest('POST', '/api/admin/price_lists', [
+            'code' => 'OPEN-ALL',
+            'currency' => '/api/admin/currencies/'.$currency->getId(),
+            'forEveryone' => true,
+        ], $token), 201);
+        self::assertTrue($created['forEveryone']);
+        self::assertSame(1, PriceListQuery::create()->findPk($created['id'])->getForEveryone());
+
+        $plain = $this->decode($this->jsonRequest('POST', '/api/admin/price_lists', [
+            'code' => 'CLOSED-ONE',
+            'currency' => '/api/admin/currencies/'.$currency->getId(),
+        ], $token), 201);
+        self::assertFalse($plain['forEveryone'], 'a list is not open to everyone unless it says so');
+        self::assertSame(0, PriceListQuery::create()->findPk($plain['id'])->getForEveryone());
+
+        $this->decode($this->jsonRequest('PATCH', '/api/admin/price_lists/'.$plain['id'], ['forEveryone' => true], $token, 'merge-patch+json'));
+        self::assertSame(1, PriceListQuery::create()->findPk($plain['id'])->getForEveryone());
+
+        $this->decode($this->jsonRequest('PATCH', '/api/admin/price_lists/'.$plain['id'], ['forEveryone' => false], $token, 'merge-patch+json'));
+        self::assertSame(0, PriceListQuery::create()->findPk($plain['id'])->getForEveryone());
+    }
+
+    public function testPatchingAnotherFieldOfAListOpenToEveryoneLeavesItOpen(): void
+    {
+        $token = $this->authenticateAsAdmin();
+        $currency = $this->createFixtureFactory()->currency();
+        $created = $this->decode($this->jsonRequest('POST', '/api/admin/price_lists', [
+            'code' => 'OPEN-STAYS',
+            'currency' => '/api/admin/currencies/'.$currency->getId(),
+            'priority' => 100,
+            'forEveryone' => true,
+        ], $token), 201);
+
+        $patched = $this->decode($this->jsonRequest('PATCH', '/api/admin/price_lists/'.$created['id'], ['priority' => 1], $token, 'merge-patch+json'));
+
+        self::assertTrue($patched['forEveryone']);
+        $row = PriceListQuery::create()->findPk($created['id']);
+        self::assertSame(1, $row->getPriority());
+        self::assertSame(1, $row->getForEveryone(), 'a list open to everyone stays open when another field is patched');
+    }
+
     public function testTheListsAreFilteredByCode(): void
     {
         $wanted = $this->priceList(['code' => 'FILTER-ME']);

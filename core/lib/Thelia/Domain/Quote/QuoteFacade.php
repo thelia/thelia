@@ -20,6 +20,7 @@ use Propel\Runtime\Propel;
 use Psr\Clock\ClockInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Quote\Acceptance\QuoteAcceptance;
 use Thelia\Domain\Quote\Acceptance\QuoteSellability;
 use Thelia\Domain\Quote\DTO\QuoteDraftInput;
@@ -861,7 +862,7 @@ final readonly class QuoteFacade
         $quote->setLocale($locale);
         $totals = $this->totalsCalculator->calculate($quote, $revision, $lines);
 
-        if (round((float) $revision->getDiscount(), 2) > round((float) $totals->itemsUntaxed + (float) $totals->itemsTax, 2)) {
+        if (MoneyRounding::toTheCent((float) $revision->getDiscount()) > MoneyRounding::toTheCent((float) $totals->itemsUntaxed + (float) $totals->itemsTax)) {
             throw QuoteDraftRefusedException::discountAboveTotal();
         }
 

@@ -16,6 +16,7 @@ namespace Thelia\Domain\Accounting;
 
 use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Propel;
+use Thelia\Domain\Report\ReportQuery;
 use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\ModuleQuery;
 
@@ -54,14 +55,16 @@ final class CreditNoteReader
     }
 
     /**
+     * @param int|null $portfolioOfAdminId the administrator whose customer portfolio bounds the notes, none: every note
+     *
      * @return \Generator<int, CreditNoteRecord> by invoice date, then id
      */
-    public function invoiced(?\DateTimeInterface $from, ?\DateTimeInterface $to): \Generator
+    public function invoiced(?\DateTimeInterface $from, ?\DateTimeInterface $to, ?int $portfolioOfAdminId = null): \Generator
     {
         $after = null;
 
         do {
-            $notes = $this->batch($from, $to, $after);
+            $notes = $this->batch($from, $to, $after, $portfolioOfAdminId);
             $lines = $this->linesOf(array_keys($notes));
 
             foreach ($notes as $id => $note) {
@@ -90,7 +93,7 @@ final class CreditNoteReader
      *
      * @return array<int, array<string, mixed>> by id
      */
-    private function batch(?\DateTimeInterface $from, ?\DateTimeInterface $to, ?array $after): array
+    private function batch(?\DateTimeInterface $from, ?\DateTimeInterface $to, ?array $after, ?int $portfolioOfAdminId): array
     {
         $conditions = ['cn.invoice_ref IS NOT NULL', "cn.invoice_ref <> ''", 'cn.invoice_date IS NOT NULL'];
         $parameters = [];
@@ -108,6 +111,11 @@ final class CreditNoteReader
         if (null !== $after) {
             $conditions[] = '(cn.invoice_date > ? OR (cn.invoice_date = ? AND cn.id > ?))';
             array_push($parameters, $after[0], $after[0], $after[1]);
+        }
+
+        // The credit notes of the customers of a sales representative's portfolio, when asked for.
+        if (null !== $portfolioOfAdminId) {
+            $conditions[] = ReportQuery::portfolioCondition('cn.customer_id', $portfolioOfAdminId);
         }
 
         $statement = $this->connection()->prepare(
@@ -161,6 +169,38 @@ final class CreditNoteReader
         }
 
         return $lines;
+    }
+
+    /**
+     * What a credit note gives back is located by its order: the order it was issued for,
+     * and the country of its own invoice address for a credit note without order.
+     *
+     * @param list<int> $creditNoteIds
+     *
+     * @return array<int, array{orderId: ?int, country: ?string}> by credit note
+     */
+    public function origins(array $creditNoteIds): array
+    {
+        if ([] === $creditNoteIds) {
+            return [];
+        }
+
+        $statement = $this->connection()->prepare(\sprintf(
+            'SELECT cn.id, cn.order_id, c.isoalpha2 FROM credit_note cn LEFT JOIN credit_note_address a ON a.id = cn.invoice_address_id LEFT JOIN country c ON c.id = a.country_id WHERE cn.id IN (%s)',
+            implode(', ', array_fill(0, \count($creditNoteIds), '?')),
+        ));
+        $statement->execute($creditNoteIds);
+
+        $origins = [];
+
+        foreach ($statement->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+            $origins[(int) $row['id']] = [
+                'orderId' => null !== $row['order_id'] ? (int) $row['order_id'] : null,
+                'country' => null !== $row['isoalpha2'] ? (string) $row['isoalpha2'] : null,
+            ];
+        }
+
+        return $origins;
     }
 
     private function connection(): ConnectionInterface

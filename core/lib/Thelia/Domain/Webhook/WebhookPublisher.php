@@ -17,6 +17,8 @@ namespace Thelia\Domain\Webhook;
 use Propel\Runtime\ActiveRecord\ActiveRecordInterface;
 use Propel\Runtime\Propel;
 use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Translation\TranslatableMessage;
+use Thelia\Core\Translation\StoredMessage;
 use Thelia\Domain\Webhook\Message\DeliverWebhook;
 use Thelia\Log\Tlog;
 use Thelia\Model\Map\WebhookDeliveryTableMap;
@@ -115,7 +117,7 @@ final readonly class WebhookPublisher
             try {
                 $this->bus->dispatch(new DeliverWebhook($delivery->getId()));
             } catch (\Throwable $exception) {
-                $delivery->setStatus(WebhookStatus::DELIVERY_FAILED)->setResponseBody('The delivery could not be queued: '.$exception::class)->save();
+                $delivery->setStatus(WebhookStatus::DELIVERY_FAILED)->setResponseBody(StoredMessage::encode(new TranslatableMessage('The delivery could not be queued.')))->save();
                 Tlog::getInstance()->error(\sprintf('Webhook "%s" could not be queued: %s', $eventName, $exception::class));
             }
         }

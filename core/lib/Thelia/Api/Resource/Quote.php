@@ -14,7 +14,6 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
 use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
@@ -22,6 +21,7 @@ use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\OpenApi\Model\Operation as OpenApiOperation;
 use ApiPlatform\OpenApi\Model\RequestBody as OpenApiRequestBody;
 use ApiPlatform\OpenApi\Model\Response as OpenApiResponse;
@@ -314,32 +314,27 @@ use Thelia\Model\QuoteRevisionQuery;
     ],
     normalizationContext: ['groups' => [self::GROUP_FRONT_READ]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id' => 'exact',
-        'ref' => 'partial',
-        'customerId' => 'exact',
-        'companyId' => 'exact',
-    ],
-)]
-#[ApiFilter(filterClass: QuoteStateFilter::class, properties: ['state' => 'exact'])]
-#[ApiFilter(
-    filterClass: DateFilter::class,
-    properties: [
-        'validUntil' => DateFilter::EXCLUDE_NULL,
-        'createdAt' => DateFilter::EXCLUDE_NULL,
-    ],
-)]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'id',
-        'createdAt',
-        'validUntil',
-        'sentAt',
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id', filterContext: 'exact')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id', filterContext: 'exact')]
+#[QueryParameter(key: 'ref', filter: SearchFilter::class, property: 'ref', filterContext: 'partial')]
+#[QueryParameter(key: 'customerId', filter: SearchFilter::class, property: 'customerId', filterContext: 'exact')]
+#[QueryParameter(key: 'customerId[]', filter: SearchFilter::class, property: 'customerId', filterContext: 'exact')]
+#[QueryParameter(key: 'companyId', filter: SearchFilter::class, property: 'companyId', filterContext: 'exact')]
+#[QueryParameter(key: 'companyId[]', filter: SearchFilter::class, property: 'companyId', filterContext: 'exact')]
+#[QueryParameter(key: 'state', filter: QuoteStateFilter::class, property: 'state', filterContext: 'exact')]
+#[QueryParameter(key: 'state[]', filter: QuoteStateFilter::class, property: 'state', filterContext: 'exact')]
+#[QueryParameter(key: 'validUntil[before]', filter: DateFilter::class, property: 'validUntil', filterContext: DateFilter::EXCLUDE_NULL)]
+#[QueryParameter(key: 'validUntil[strictly_before]', filter: DateFilter::class, property: 'validUntil', filterContext: DateFilter::EXCLUDE_NULL)]
+#[QueryParameter(key: 'validUntil[after]', filter: DateFilter::class, property: 'validUntil', filterContext: DateFilter::EXCLUDE_NULL)]
+#[QueryParameter(key: 'validUntil[strictly_after]', filter: DateFilter::class, property: 'validUntil', filterContext: DateFilter::EXCLUDE_NULL)]
+#[QueryParameter(key: 'createdAt[before]', filter: DateFilter::class, property: 'createdAt', filterContext: DateFilter::EXCLUDE_NULL)]
+#[QueryParameter(key: 'createdAt[strictly_before]', filter: DateFilter::class, property: 'createdAt', filterContext: DateFilter::EXCLUDE_NULL)]
+#[QueryParameter(key: 'createdAt[after]', filter: DateFilter::class, property: 'createdAt', filterContext: DateFilter::EXCLUDE_NULL)]
+#[QueryParameter(key: 'createdAt[strictly_after]', filter: DateFilter::class, property: 'createdAt', filterContext: DateFilter::EXCLUDE_NULL)]
+#[QueryParameter(key: 'order[id]', filter: OrderFilter::class, property: 'id')]
+#[QueryParameter(key: 'order[createdAt]', filter: OrderFilter::class, property: 'createdAt')]
+#[QueryParameter(key: 'order[validUntil]', filter: OrderFilter::class, property: 'validUntil')]
+#[QueryParameter(key: 'order[sentAt]', filter: OrderFilter::class, property: 'sentAt')]
 class Quote implements PropelResourceInterface
 {
     use PropelResourceTrait;

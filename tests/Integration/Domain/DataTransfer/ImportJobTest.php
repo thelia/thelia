@@ -16,12 +16,15 @@ namespace Thelia\Tests\Integration\Domain\DataTransfer;
 
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\File\File;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Archiver\AbstractArchiver;
 use Thelia\Core\Archiver\ArchiverManager;
+use Thelia\Core\HttpFoundation\Session\Session;
+use Thelia\Core\Translation\Translator;
 use Thelia\Domain\DataTransfer\EventListener\RemovedJobRowListener;
 use Thelia\Domain\DataTransfer\Exception\MissingColumnsException;
 use Thelia\Domain\DataTransfer\Exception\UploadRefusedException;
@@ -40,8 +43,10 @@ use Thelia\Messenger\Monitoring\BackgroundJobsMonitor;
 use Thelia\Messenger\Transport\ConfiguredQueues;
 use Thelia\Messenger\Transport\ShopDatabaseConnection;
 use Thelia\Model\Import;
+use Thelia\Model\ImportJob;
 use Thelia\Model\ImportJobQuery;
 use Thelia\Model\ImportQuery;
+use Thelia\Model\LangQuery;
 use Thelia\Model\ProductSaleElements;
 use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Test\IntegrationTestCase;
@@ -116,6 +121,41 @@ final class ImportJobTest extends IntegrationTestCase
         self::assertSame(JobStatus::DONE, $job->getJobStatus());
         self::assertCount(1, $job->getRowErrorList());
         self::assertStringContainsString('999999999', $job->getRowErrorList()[0]);
+    }
+
+    public function testARefusedRowIsReadInTheLanguageOfItsReaderNotOfTheRun(): void
+    {
+        // The translator speaks the language of the session: the import runs in French.
+        $session = $this->getService(RequestStack::class)->getMainRequest()?->getSession();
+        self::assertInstanceOf(Session::class, $session);
+        $runLanguage = $session->getLang();
+        $session->setLang(LangQuery::create()->findOneByLocale('fr_FR') ?? self::fail('The test shop has no French.'));
+        self::assertSame('fr_FR', Translator::getInstance()->getLocale());
+
+        try {
+            $job = $this->getService(ImportJobLauncher::class)->launch($this->stockImport(), $this->upload(3, extraRow: "999999999,3\n"), 'stock.csv');
+        } finally {
+            $session->setLang($runLanguage);
+        }
+
+        self::assertStringNotContainsString('existe pas', (string) $job->getRowErrors(), 'The language of the run is not stored.');
+        self::assertSame(["The product sale element id 999999999 doesn't exist"], $job->getRowErrorList('en_US'));
+        self::assertSame(["L'id de déclinaison de produit 999999999 n'existe pas"], $job->getRowErrorList('fr_FR'));
+    }
+
+    public function testTheLineTellingHowManyMoreRowsWereRefusedIsTranslatedToo(): void
+    {
+        $job = (new ImportJob())->setRowErrorList(array_fill(0, 2000, str_repeat('x', 40)));
+
+        $errors = $job->getRowErrorList('fr_FR');
+        self::assertMatchesRegularExpression('/^\d+ autres lignes ont été refusées\.$/', (string) end($errors));
+    }
+
+    public function testRefusedRowsWrittenBeforeAreShownAsTheyAre(): void
+    {
+        $job = (new ImportJob())->setRowErrors('["L\'id de déclinaison de produit 999999 n\'existe pas","{\"not\":\"a message\"}"]');
+
+        self::assertSame(["L'id de déclinaison de produit 999999 n'existe pas", '{"not":"a message"}'], $job->getRowErrorList('en_US'));
     }
 
     public function testAFinishedImportIsNotRunAgain(): void

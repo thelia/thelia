@@ -24,6 +24,8 @@ use Thelia\Core\HttpFoundation\RequestPath;
 use Thelia\Core\Security\Authentication\AdminTokenAuthenticator;
 use Thelia\Core\Security\Authentication\CustomerTokenAuthenticator;
 use Thelia\Core\Security\Exception\TokenAuthenticationException;
+use Thelia\Core\Security\Token\CookieTokenProvider;
+use Thelia\Core\Security\Token\TokenProvider;
 use Thelia\Core\Security\User\UserInterface;
 use Thelia\Domain\Admin\TwoFactor\AdminTwoFactorManager;
 use Thelia\Domain\Admin\TwoFactor\TwoFactorChallenge;
@@ -43,6 +45,7 @@ class SessionManager
         private readonly SessionFactory $sessionFactory,
         private readonly AdminTwoFactorManager $twoFactorManager,
         private readonly TwoFactorChallenge $twoFactorChallenge,
+        private readonly CookieTokenProvider $cookieTokenProvider = new CookieTokenProvider(),
     ) {
     }
 
@@ -98,6 +101,8 @@ class SessionManager
                 throw new TokenAuthenticationException('No user found for this token');
             }
 
+            $this->replaceTokenIssuedBefore350($user, $cookie, (string) $cookieCustomerName);
+
             $session->setCustomerUser($user);
 
             $dispatcher->dispatch(
@@ -106,8 +111,28 @@ class SessionManager
             );
         } catch (\Exception) {
             // Clear the cookie
-            $this->clearRememberMeCookie($cookieCustomerName);
+            $this->cookieTokenProvider->clearCookie($cookieCustomerName);
         }
+    }
+
+    /**
+     * A cookie issued before 3.5.0 carries a uniqid(), which a read of the database can
+     * find again from its fingerprint: it is accepted this once, then the account gets a
+     * random token and the browser a new cookie, so the old one opens nothing any more.
+     */
+    private function replaceTokenIssuedBefore350(Customer $customer, string $cookie, string $cookieName): void
+    {
+        $tokenProvider = new TokenProvider();
+
+        if ($tokenProvider->isCurrentToken($tokenProvider->decodeKey($cookie)['token'])) {
+            return;
+        }
+
+        $this->cookieTokenProvider->createCookie(
+            $customer,
+            $cookieName,
+            (int) ConfigQuery::read('customer_remember_me_cookie_expiration', 2592000),
+        );
     }
 
     public function getRememberMeAdmin(Request $request, Session $session): void

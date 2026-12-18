@@ -16,6 +16,7 @@ namespace Thelia\Domain\Pricing\CustomerPrice;
 
 use Thelia\Domain\Pricing\BundleEffectivePriceSource;
 use Thelia\Domain\Pricing\EffectivePrice;
+use Thelia\Domain\Pricing\PriceList\PriceListTierPolicy;
 use Thelia\Model\Currency;
 use Thelia\Model\Customer;
 use Thelia\Model\CustomerGroup;
@@ -25,7 +26,8 @@ use Thelia\Model\CustomerGroup;
  * (loops, API, cart, order) goes through it instead of reading the discount of
  * the customer by itself.
  *
- * The price list that applies to the customer comes first and is final. Otherwise the
+ * The price list that applies to the customer comes first, combined with the promotions and the
+ * discount of the customer as the shop policy says ({@see PriceListTierPolicy}). Otherwise the
  * price of the group a customer belongs to comes first, then the promotions, then the
  * base price less the discount of the group; the discount of the customer always comes last.
  */

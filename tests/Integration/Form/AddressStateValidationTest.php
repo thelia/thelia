@@ -16,10 +16,13 @@ namespace Thelia\Tests\Integration\Form;
 
 use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\Form\FormInterface;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Thelia\Core\Form\TheliaFormFactory;
+use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Form\AddressCreateForm;
 use Thelia\Model\Country;
 use Thelia\Model\CustomerTitle;
+use Thelia\Model\Lang;
 use Thelia\Model\LangQuery;
 use Thelia\Model\State;
 use Thelia\Test\IntegrationTestCase;
@@ -89,6 +92,42 @@ final class AddressStateValidationTest extends IntegrationTestCase
         $form = $this->submit($optional, ['state' => '']);
 
         self::assertCount(0, $form->get('state')->getErrors());
+    }
+
+    public function testAStateWithoutATitleInTheLanguageOfTheCustomerCanBeSelected(): void
+    {
+        $required = $this->country(required: true);
+        $state = $this->stateTitledInTheDefaultLanguageOnly($required);
+        $this->browseInAnotherLanguageThanTheDefaultOne();
+
+        $form = $this->submit($required, ['state' => (string) $state->getId()]);
+
+        self::assertCount(0, $form->get('state')->getErrors(), 'a state titled in the default language only must not block the address');
+        self::assertTrue($form->isValid());
+    }
+
+    private function stateTitledInTheDefaultLanguageOnly(Country $country): State
+    {
+        $state = new State();
+        $state->setCountry($country);
+        $state->setIsocode('D'.++$this->sequence);
+        $state->setVisible(1);
+        $state->setLocale(Lang::getDefaultLanguage()->getLocale())->setTitle('Default language province');
+        $state->save();
+
+        return $state;
+    }
+
+    private function browseInAnotherLanguageThanTheDefaultOne(): void
+    {
+        $other = LangQuery::create()->filterByByDefault(0)->findOne();
+        self::assertInstanceOf(Lang::class, $other);
+
+        /** @var RequestStack $requestStack */
+        $requestStack = static::getContainer()->get('request_stack');
+        $session = $requestStack->getCurrentRequest()?->getSession();
+        \assert($session instanceof Session);
+        $session->setLang($other);
     }
 
     /**

@@ -19,6 +19,7 @@ use ApiPlatform\State\ProcessorInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Thelia\Api\Service\Company\CompanyExceptionTranslator;
 use Thelia\Domain\Company\CompanyFacade;
+use Thelia\Domain\Sales\Service\PortfolioResolver;
 use Thelia\Model\CompanyCustomerQuery;
 
 /**
@@ -27,7 +28,7 @@ use Thelia\Model\CompanyCustomerQuery;
  */
 final readonly class CompanyCustomerAdminDetachProcessor implements ProcessorInterface
 {
-    public function __construct(private CompanyFacade $facade)
+    public function __construct(private CompanyFacade $facade, private PortfolioResolver $portfolio)
     {
     }
 
@@ -35,6 +36,10 @@ final readonly class CompanyCustomerAdminDetachProcessor implements ProcessorInt
     {
         $buyer = CompanyCustomerQuery::create()->findPk((int) ($uriVariables['id'] ?? 0)) ?? throw new NotFoundHttpException('Buyer not found.');
         $customer = $buyer->getCustomer() ?? throw new NotFoundHttpException('Buyer not found.');
+
+        if (!$this->portfolio->reaches((int) $customer->getId())) {
+            throw new NotFoundHttpException('Buyer not found.');
+        }
 
         CompanyExceptionTranslator::translating(fn () => $this->facade->detach($customer));
 

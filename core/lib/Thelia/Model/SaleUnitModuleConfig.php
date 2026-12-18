@@ -15,7 +15,10 @@ declare(strict_types=1);
 namespace Thelia\Model;
 
 use Propel\Runtime\Connection\ConnectionInterface;
+use Thelia\Core\Security\Encryption\StoredSecret;
 use Thelia\Model\Base\SaleUnitModuleConfig as BaseSaleUnitModuleConfig;
+use Thelia\Model\Map\SaleUnitModuleConfigTableMap;
+use Thelia\Module\ModuleSecretSettings;
 
 /**
  * A value a sale unit gives a module setting, read by BaseModule::getConfigValue()
@@ -28,7 +31,7 @@ class SaleUnitModuleConfig extends BaseSaleUnitModuleConfig
      */
     public function getValueForApi(): ?string
     {
-        return true === $this->getSecret() ? null : $this->getValue();
+        return $this->holdsASecret() ? null : $this->getValue();
     }
 
     /**
@@ -37,11 +40,26 @@ class SaleUnitModuleConfig extends BaseSaleUnitModuleConfig
      */
     public function setValueForApi(?string $value): static
     {
-        if (null === $value && true === $this->getSecret()) {
+        if (null === $value && $this->holdsASecret()) {
             return $this;
         }
 
         return $this->setValue($value);
+    }
+
+    /**
+     * A value marked secret, or one of a setting the module declares as a secret, is
+     * encrypted before it is saved.
+     */
+    public function preSave(?ConnectionInterface $con = null): bool
+    {
+        if ($this->isColumnModified(SaleUnitModuleConfigTableMap::COL_VALUE) || $this->isColumnModified(SaleUnitModuleConfigTableMap::COL_SECRET)) {
+            if ($this->holdsASecret()) {
+                $this->value = StoredSecret::seal($this->value);
+            }
+        }
+
+        return parent::preSave($con);
     }
 
     public function postSave(?ConnectionInterface $con = null): void
@@ -56,5 +74,10 @@ class SaleUnitModuleConfig extends BaseSaleUnitModuleConfig
         ModuleConfigQuery::resetConfigCache();
 
         parent::postDelete($con);
+    }
+
+    private function holdsASecret(): bool
+    {
+        return true === $this->getSecret() || ModuleSecretSettings::isSecret((int) $this->getModuleId(), (string) $this->getName());
     }
 }

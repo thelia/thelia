@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Model;
 
+use Thelia\Core\Security\Encryption\StoredSecret;
 use Thelia\Domain\Media\Service\ImageFormatPolicy;
 use Thelia\Domain\SaleUnit\Config\SaleUnitConfigScope;
 use Thelia\Model\Base\ConfigQuery as BaseConfigQuery;
@@ -42,6 +43,16 @@ class ConfigQuery extends BaseConfigQuery
      * meaningless once rounded to the cent.
      */
     public const ROUNDING_MODE_ROUNDING_OF_SUMS = 2;
+
+    /**
+     * The settings that hold a secret: encrypted in the database with
+     * THELIA_ENCRYPTION_KEY, read in clear by read(), never read back by the admin API.
+     *
+     * @var list<string>
+     */
+    public const SECRET_NAMES = [
+        'smtp.password',
+    ];
 
     /**
      * The store settings a sale unit may set for itself, read for the sale unit whose
@@ -152,17 +163,7 @@ class ConfigQuery extends BaseConfigQuery
      */
     public static function read(string $search, $default = null, bool $ignoreCache = false)
     {
-        if ($ignoreCache) {
-            // findOneOrCreate() puts the name in the cache, so the lookup below finds it.
-            self::$cache[$search] = self::create()->filterByName($search)->findOneOrCreate()->getStoredValue();
-        } elseif (!self::$booted) {
-            // Nothing warmed the cache yet (this can run before
-            // ConfigCacheService gets a chance to, e.g. a debug logger reading
-            // its own config while Propel itself is still being wired up).
-            // Load the whole table once instead of paying for every distinct
-            // name read from here on, one row at a time.
-            self::initCache(self::findAllAsMap());
-        }
+        self::loadIntoCache($search, $ignoreCache);
 
         // An environment variable wins over the stored value, but only for the process
         // that has it set. Applying it here rather than caching the result is what
@@ -175,6 +176,38 @@ class ConfigQuery extends BaseConfigQuery
             return (string) $_ENV[$envName];
         }
 
+        return self::storedValue($search, $default, $ignoreCache);
+    }
+
+    /**
+     * What {@see read()} gives when no environment variable overrides the setting: for a
+     * caller that reads the variable itself and falls back on the store setting when the
+     * variable holds nothing it can use.
+     */
+    public static function readIgnoringEnvironment(string $search, mixed $default = null): mixed
+    {
+        self::loadIntoCache($search, false);
+
+        return self::storedValue($search, $default, false);
+    }
+
+    private static function loadIntoCache(string $search, bool $ignoreCache): void
+    {
+        if ($ignoreCache) {
+            // findOneOrCreate() puts the name in the cache, so the lookup below finds it.
+            self::$cache[$search] = self::create()->filterByName($search)->findOneOrCreate()->getStoredValue();
+        } elseif (!self::$booted) {
+            // Nothing warmed the cache yet (this can run before
+            // ConfigCacheService gets a chance to, e.g. a debug logger reading
+            // its own config while Propel itself is still being wired up).
+            // Load the whole table once instead of paying for every distinct
+            // name read from here on, one row at a time.
+            self::initCache(self::findAllAsMap());
+        }
+    }
+
+    private static function storedValue(string $search, mixed $default, bool $ignoreCache): mixed
+    {
         // A sale unit in scope answers for the store settings it sets itself. Nothing
         // is read for a single shop, nor for a setting no sale unit can set.
         $saleUnitId = SaleUnitConfigScope::current();
@@ -198,8 +231,18 @@ class ConfigQuery extends BaseConfigQuery
         }
 
         // The default only applies to a variable that does not exist yet: a stored
-        // '0' or '' is a value, and it is returned as such.
-        return self::$cache[$search] ?? $default;
+        // '0' or '' is a value, and it is returned as such. The cache holds a secret
+        // encrypted, as stored: it is decrypted for this read only.
+        if (null === self::$cache[$search]) {
+            return $default;
+        }
+
+        return \in_array($search, self::SECRET_NAMES, true) ? StoredSecret::open(self::$cache[$search]) : self::$cache[$search];
+    }
+
+    public static function isSecretName(string $name): bool
+    {
+        return \in_array($name, self::SECRET_NAMES, true);
     }
 
     public static function write($configName, $value, $secured = null, $hidden = null): void

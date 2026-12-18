@@ -168,8 +168,9 @@ final readonly class OrderCouponUsageManager
 
     /**
      * The coupon row an order line came from: by id when the order kept one, by
-     * code otherwise. An automatic promotion has no code, so the id is the only
-     * reliable link.
+     * code otherwise, which then names the national promotion (the promotion of a
+     * sale unit is always recorded with its id). An automatic promotion has no code,
+     * so the id is the only reliable link.
      */
     private function resolveCoupon(OrderCoupon $orderCoupon): ?Coupon
     {
@@ -181,7 +182,7 @@ final readonly class OrderCouponUsageManager
         $code = $orderCoupon->getCode();
 
         if (null !== $code && '' !== $code) {
-            return CouponQuery::create()->findOneByCode($code);
+            return CouponQuery::create()->findOneByCodeForSaleUnit($code, null);
         }
 
         return null;

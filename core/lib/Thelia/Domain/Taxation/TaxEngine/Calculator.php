@@ -16,7 +16,11 @@ namespace Thelia\Domain\Taxation\TaxEngine;
 
 use Propel\Runtime\Collection\ObjectCollection;
 use Propel\Runtime\Exception\PropelException;
+use Thelia\Domain\Taxation\Service\TaxationCountryResolver;
+use Thelia\Domain\Taxation\Service\TaxationPlace;
 use Thelia\Domain\Taxation\TaxEngine\Exception\TaxEngineException;
+use Thelia\Domain\Taxation\TaxEngine\TaxType\FixAmountTaxType;
+use Thelia\Domain\Taxation\TaxEngine\TaxType\PricePercentTaxType;
 use Thelia\Model\Cart;
 use Thelia\Model\CartItem;
 use Thelia\Model\Country;
@@ -43,6 +47,12 @@ use Thelia\Tools\I18n;
  */
 class Calculator implements TaxCalculatorInterface
 {
+    /**
+     * The tax types that compute an amount without reading the product they tax: a rule made only
+     * of these can be loaded once with loadTaxRuleWithoutProduct() and price every product.
+     */
+    public const PRODUCT_INDEPENDENT_TAX_TYPES = [PricePercentTaxType::class, FixAmountTaxType::class];
+
     protected TaxRuleQuery $taxRuleQuery;
     protected ?ObjectCollection $taxRulesCollection = null;
     protected $product;
@@ -63,9 +73,12 @@ class Calculator implements TaxCalculatorInterface
      */
     private static ?\WeakMap $cartTaxFactors = null;
 
-    public function __construct()
+    private ?TaxationCountryResolver $taxationCountryResolver;
+
+    public function __construct(?TaxationCountryResolver $taxationCountryResolver = null)
     {
         $this->taxRuleQuery = new TaxRuleQuery();
+        $this->taxationCountryResolver = $taxationCountryResolver;
     }
 
     /**
@@ -202,13 +215,20 @@ class Calculator implements TaxCalculatorInterface
 
         $cartItems = $cart->getCartItems();
 
-        // The factor depends on the destination and on the products in the cart,
-        // both of which change while a request is being served.
+        // Each line is untaxed where it is taxed: the place the regime of the shop
+        // gives its delivery country, or its invoice country for a line that is not
+        // shipped. Read once a line, the places also make the key of the factor,
+        // which depends on the destination and on the products in the cart, both
+        // of which change while a request is being served.
+        $places = [];
         $key = implode(':', [$country->getId(), $state?->getId()]);
 
         /** @var CartItem $cartItem */
         foreach ($cartItems as $cartItem) {
-            $key .= ':'.$cartItem->getProductId();
+            $linePlace = $cartItem->taxationPlace($country, $state);
+            $place = $this->taxationPlace($linePlace->country, $linePlace->state);
+            $places[] = [$cartItem, $place];
+            $key .= ':'.$cartItem->getProductId().'@'.$place->country->getId().'/'.$place->state?->getId();
         }
 
         self::$cartTaxFactors ??= new \WeakMap();
@@ -222,15 +242,14 @@ class Calculator implements TaxCalculatorInterface
         // Get the average of tax factor to apply it to the discount
         $cartTaxFactors = [];
 
-        /** @var CartItem $cartItem */
-        foreach ($cartItems as $cartItem) {
+        foreach ($places as [$cartItem, $place]) {
             $product = ProductQuery::create()->findPk($cartItem->getProductId());
 
             if (null === $product) {
                 continue;
             }
 
-            $taxRulesCollection = TaxRuleQuery::create()->getTaxCalculatorCollection($product->getTaxRule(), $country, $state);
+            $taxRulesCollection = TaxRuleQuery::create()->getTaxCalculatorCollection($product->getTaxRule(), $place->country, $place->state);
 
             /** @var TaxRule $taxRule */
             foreach ($taxRulesCollection as $taxRule) {
@@ -268,11 +287,13 @@ class Calculator implements TaxCalculatorInterface
             throw new TaxEngineException('Country id is empty in Calculator::load', TaxEngineException::UNDEFINED_COUNTRY);
         }
 
-        $this->product = $product;
-        $this->country = $country;
-        $this->state = $state;
+        $place = $this->taxationPlace($country, $state);
 
-        $this->taxRulesCollection = $this->taxRuleQuery->getTaxCalculatorCollection($product->getTaxRule(), $country, $state);
+        $this->product = $product;
+        $this->country = $place->country;
+        $this->state = $place->state;
+
+        $this->taxRulesCollection = $this->taxRuleQuery->getTaxCalculatorCollection($product->getTaxRule(), $place->country, $place->state);
 
         return $this;
     }
@@ -296,11 +317,13 @@ class Calculator implements TaxCalculatorInterface
             throw new TaxEngineException('Product id is empty in Calculator::load', TaxEngineException::UNDEFINED_PRODUCT);
         }
 
-        $this->country = $country;
-        $this->product = $product;
-        $this->state = $state;
+        $place = $this->taxationPlace($country, $state);
 
-        $this->taxRulesCollection = $this->taxRuleQuery->getTaxCalculatorCollection($taxRule, $country, $state);
+        $this->country = $place->country;
+        $this->product = $product;
+        $this->state = $place->state;
+
+        $this->taxRulesCollection = $this->taxRuleQuery->getTaxCalculatorCollection($taxRule, $place->country, $place->state);
 
         return $this;
     }
@@ -345,11 +368,13 @@ class Calculator implements TaxCalculatorInterface
             throw new TaxEngineException('Country id is empty in Calculator::loadTaxRule', TaxEngineException::UNDEFINED_COUNTRY);
         }
 
-        $this->country = $country;
-        $this->product = new Product();
-        $this->state = $state;
+        $place = $this->taxationPlace($country, $state);
 
-        $this->taxRulesCollection = $this->taxRuleQuery->getTaxCalculatorCollection($taxRule, $country, $state);
+        $this->country = $place->country;
+        $this->product = new Product();
+        $this->state = $place->state;
+
+        $this->taxRulesCollection = $this->taxRuleQuery->getTaxCalculatorCollection($taxRule, $place->country, $place->state);
 
         return $this;
     }
@@ -393,20 +418,69 @@ class Calculator implements TaxCalculatorInterface
             throw new TaxEngineException('BAD AMOUNT FORMAT', TaxEngineException::BAD_AMOUNT_FORMAT);
         }
 
-        $taxedPrice = $untaxedPrice;
-        $currentPosition = 1;
-        $currentTax = 0;
-
         if ($taxCollection instanceof OrderProductTaxCollection) {
             $taxCollection = new OrderProductTaxCollection();
         }
 
+        return $this->taxedPriceWith(
+            $untaxedPrice,
+            static fn (Tax $tax): TaxTypeInterface => $tax->getTypeInstance(),
+            $taxCollection,
+            $askedLocale,
+        );
+    }
+
+    /**
+     * The taxed price of each amount, as getTaxedPrice() gives it one by one, with the type of
+     * each tax resolved once for the whole batch instead of once per amount (an event and the
+     * reading of its requirements every time): a listing prices thousands of amounts on the
+     * same rule. The type service is shared by every tax of its type, so each tax works on a
+     * copy that keeps its own requirements.
+     *
+     * @param array<array-key, float> $untaxedPrices
+     *
+     * @return array<array-key, int|float> keyed as the amounts were
+     *
+     * @throws PropelException
+     */
+    public function getTaxedPrices(array $untaxedPrices): array
+    {
+        if (!$this->taxRulesCollection instanceof ObjectCollection) {
+            throw new TaxEngineException('Tax rules collection is empty in Calculator::getTaxedPrices', TaxEngineException::UNDEFINED_TAX_RULES_COLLECTION);
+        }
+
+        if (null === $this->product) {
+            throw new TaxEngineException('Product is empty in Calculator::getTaxedPrices', TaxEngineException::UNDEFINED_PRODUCT);
+        }
+
+        /** @var array<int, TaxTypeInterface> $typeByTaxId */
+        $typeByTaxId = [];
+        $typeOf = static function (Tax $tax) use (&$typeByTaxId): TaxTypeInterface {
+            return $typeByTaxId[(int) $tax->getId()] ??= clone $tax->getTypeInstance();
+        };
+
+        $taxedPrices = [];
+
+        foreach ($untaxedPrices as $key => $untaxedPrice) {
+            $taxedPrices[$key] = $this->taxedPriceWith((float) $untaxedPrice, $typeOf, null, null);
+        }
+
+        return $taxedPrices;
+    }
+
+    /**
+     * @param callable(Tax): TaxTypeInterface $typeOf
+     */
+    private function taxedPriceWith(float $untaxedPrice, callable $typeOf, ?OrderProductTaxCollection $taxCollection, ?string $askedLocale): float
+    {
+        $taxedPrice = $untaxedPrice;
+        $currentPosition = 1;
+        $currentTax = 0;
+
         /** @var Tax $taxRule */
         foreach ($this->taxRulesCollection as $taxRule) {
             $position = (int) $taxRule->getTaxRuleCountryPosition();
-
-            /** @var BaseTaxType $taxType */
-            $taxType = $taxRule->getTypeInstance();
+            $taxType = $typeOf($taxRule);
 
             if ($currentPosition !== $position) {
                 $taxedPrice += $currentTax;
@@ -423,13 +497,40 @@ class Calculator implements TaxCalculatorInterface
                 $orderProductTax = (new OrderProductTax())
                     ->setTitle($taxI18n->getTitle())
                     ->setDescription($taxI18n->getDescription())
-                    ->setAmount((string) $taxAmount);
+                    ->setAmount((string) $taxAmount)
+                    ->setTaxRate(self::rateOf($taxType))
+                    ->setTaxCountry($this->country instanceof Country ? $this->country->getIsoalpha2() : null);
 
                 $taxCollection->addTax($orderProductTax);
             }
         }
 
         return $taxedPrice + $currentTax;
+    }
+
+    /**
+     * The country whose rules price what is loaded, from the VAT regime of the shop.
+     * Read at each load rather than once, so a calculator kept by a long-lived
+     * service follows a regime changed in the back office.
+     */
+    private function taxationPlace(Country $destination, ?State $state): TaxationPlace
+    {
+        return ($this->taxationCountryResolver ?? TaxationCountryResolver::fromShopConfiguration())
+            ->placeFor($destination, $state);
+    }
+
+    /**
+     * The percentage a tax applies, kept on the order so that a declaration made
+     * months later does not depend on the rates in force that day. A tax of a fixed
+     * amount has no rate.
+     */
+    private static function rateOf(BaseTaxType $taxType): ?string
+    {
+        if (!$taxType instanceof PricePercentTaxType) {
+            return null;
+        }
+
+        return (string) $taxType->getRequirement('percent');
     }
 
     /**

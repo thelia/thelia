@@ -27,6 +27,7 @@ use Thelia\Domain\Quote\DTO\QuoteDraftInput;
 use Thelia\Domain\Quote\DTO\QuoteDraftLine;
 use Thelia\Domain\Quote\Exception\QuoteDraftRefusedException;
 use Thelia\Domain\Quote\QuoteFacade;
+use Thelia\Domain\Sales\Service\PortfolioResolver;
 use Thelia\Model\Admin;
 use Thelia\Model\CustomerQuery;
 use Thelia\Model\Quote;
@@ -52,6 +53,7 @@ final readonly class QuoteAdminProcessor implements ProcessorInterface
         private ApiResourcePropelTransformerService $transformer,
         private RequestStack $requestStack,
         private Security $security,
+        private PortfolioResolver $portfolio,
     ) {
     }
 
@@ -90,7 +92,7 @@ final readonly class QuoteAdminProcessor implements ProcessorInterface
     private function create(?Admin $admin): Quote
     {
         $customerId = QuoteRequestBody::of($this->requestStack->getCurrentRequest(), ['customerId'])->integer('customerId');
-        $customer = null === $customerId || $customerId < 1 ? null : CustomerQuery::create()->findPk($customerId);
+        $customer = null === $customerId || $customerId < 1 || !$this->portfolio->reaches($customerId) ? null : CustomerQuery::create()->findPk($customerId);
 
         return $this->quotes->createForCustomer($customer ?? throw QuoteDraftRefusedException::customerCannotHaveQuotes(), $admin);
     }

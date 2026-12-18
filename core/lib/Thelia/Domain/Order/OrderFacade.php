@@ -45,6 +45,7 @@ use Thelia\Domain\Order\Service\BundleOrderPlanner;
 use Thelia\Domain\Order\Service\GiftWrappingLineFactory;
 use Thelia\Domain\Order\Service\OrderAddressPersister;
 use Thelia\Domain\Order\Service\OrderFactory;
+use Thelia\Domain\Order\Service\OrderHistoryRecorder;
 use Thelia\Domain\Order\Service\OrderProductFactory;
 use Thelia\Domain\Order\Service\OrderRefGeneratorInterface;
 use Thelia\Domain\Order\Service\OrderTransactionManager;
@@ -57,6 +58,7 @@ use Thelia\Domain\Order\Service\TaxProvider;
 use Thelia\Domain\Order\Service\TranslationProvider;
 use Thelia\Domain\Order\Service\VirtualProductContext;
 use Thelia\Domain\Order\Service\VirtualProductHandler;
+use Thelia\Domain\Order\StatusAction\StockOperationActionResolver;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalPlacement;
 use Thelia\Domain\Payment\Enum\OrderPaymentPartState;
 use Thelia\Domain\Payment\Exception\PaymentCompositionRefusedException;
@@ -69,6 +71,7 @@ use Thelia\Domain\Shared\Database\LockConflictDetector;
 use Thelia\Domain\Shipping\DeliveryDate\Service\DeliverySlotBooker;
 use Thelia\Domain\Shipping\Service\PostageTaxBreakdownCalculator;
 use Thelia\Domain\Taxation\Service\ExemptedVatCalculator;
+use Thelia\Domain\Taxation\Service\TaxationCountryResolver;
 use Thelia\Exception\TheliaProcessException;
 use Thelia\Model\Cart as CartModel;
 use Thelia\Model\ConfigQuery;
@@ -122,6 +125,8 @@ readonly class OrderFacade
         private ?CreditPlacementGuard $creditPlacement = null,
         private ?QuotePlacement $quotePlacement = null,
         private ?OrderApprovalPlacement $approvalPlacement = null,
+        private ?StockOperationActionResolver $stockActionResolver = null,
+        private ?OrderHistoryRecorder $orderHistoryRecorder = null,
     ) {
         // A facade built without them sells as a shop that does not reserve its stock.
         $this->sellableStock = $sellableStock ?? new SellableStock(new NoReservedQuantity(), new SaleUnitAvailableStock($saleUnitContext, $saleUnitStockResolver));
@@ -272,6 +277,15 @@ readonly class OrderFacade
                 $connection
             );
 
+            // The country whose rules tax the shipped goods and the postage is kept on the
+            // order, and a line that is not shipped is taxed where the order is invoiced:
+            // a declaration made months later reads them instead of today's rules.
+            $taxationCountryResolver = TaxationCountryResolver::fromShopConfiguration();
+            $placedOrder->setTaxCountry($taxationCountryResolver->placeFor($taxCountry)->country->getIsoalpha2());
+            $invoiceCountry = $taxationCountryResolver->regime()->followsTheUnionRules()
+                ? OrderAddressQuery::create()->findPk($placedOrder->getInvoiceOrderAddressId())?->getCountry()
+                : null;
+
             $quotedPostageTax = (float) $placedOrder->getPostageTax();
 
             if ($vatExempted) {
@@ -280,7 +294,8 @@ readonly class OrderFacade
                     ->setPostageTax('0');
             }
 
-            $placedOrder->setStatusId(OrderStatusQuery::getNotPaidStatus()?->getId());
+            $initialStatus = OrderStatusQuery::getNotPaidStatus();
+            $placedOrder->setStatusId($initialStatus?->getId());
 
             try {
                 $placedOrder->save($connection);
@@ -299,7 +314,14 @@ readonly class OrderFacade
                 $this->persistConsentAcceptances($placedOrder, $lang, $connection);
             }
 
-            $manageStockOnCreation = $placedOrder->isStockManagedOnOrderCreation($dispatcher);
+            // A stock action fired by entering the initial status takes the stock now, in this
+            // transaction, whatever the payment module says: a stock that is gone then refuses the
+            // order. Its decision is kept with the order, which every later status change reads.
+            // Without one, the payment module decides, as it always did.
+            $stockDecidedByAnAction = null === $this->orderHistoryRecorder || null === $initialStatus
+                ? null
+                : $this->stockActionResolver?->resolveAtCreation($placedOrder);
+            $manageStockOnCreation = null !== $stockDecidedByAnAction || $placedOrder->isStockManagedOnOrderCreation($dispatcher);
 
             $cartItems = $cart->getCartItems();
 
@@ -354,6 +376,10 @@ readonly class OrderFacade
             $movementOfLine = $this->takeEverythingFromStock($stockTakes, $manageStockOnCreation, $reservedByOtherCarts, $saleUnitId, $connection);
             $stockMovements = array_values(array_filter($movementOfLine));
 
+            if (null !== $stockDecidedByAnAction && null !== $initialStatus) {
+                $this->orderHistoryRecorder?->recordStockDecidedAtCreation((int) $placedOrder->getId(), (string) $initialStatus->getCode(), $stockDecidedByAnAction, $connection);
+            }
+
             // A stock left for the payment moves nothing now, but the confirmation e-mail goes out
             // before it: what is a preorder at this moment is frozen on the line all the same.
             if (!$manageStockOnCreation) {
@@ -382,9 +408,13 @@ readonly class OrderFacade
                 // lines worth zero: the totals are read back from those rows, so their
                 // absence is what keeps the amounts as invoiced once the buyer's number
                 // is revoked or the shop turns the setting off.
+                $lineTaxCountry = null === $invoiceCountry
+                    ? $taxCountry
+                    : $taxationCountryResolver->placeForLine(1 !== (int) $product->getVirtual(), $taxCountry, null, $invoiceCountry, null)->country;
+
                 $taxDetails = $vatExempted ? [] : $approved?->taxesOf($cartItem) ?? $this->taxProvider->computeTaxesForCartItem(
                     $product,
-                    $taxCountry,
+                    $lineTaxCountry,
                     (float) $cartItem->getPrice(),
                     (float) $cartItem->getPromoPrice(),
                     $lang->getLocale()
@@ -866,6 +896,8 @@ readonly class OrderFacade
                 ->setDescription($line->description)
                 ->setUntaxedAmount((string) $line->untaxedAmount)
                 ->setAmount((string) $line->amount)
+                ->setTaxRate($line->rate)
+                ->setTaxCountry($placedOrder->getTaxCountry())
                 ->save($connection);
         }
     }

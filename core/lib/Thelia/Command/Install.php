@@ -27,6 +27,7 @@ use Symfony\Component\Process\Process;
 use Thelia\Core\Install\CheckPermission;
 use Thelia\Core\Install\Database;
 use Thelia\Domain\Module\Composer\ComposerHelper;
+use Thelia\Install\SecretFilePermissions;
 use Thelia\Install\Standalone\DatabaseSetup;
 use Thelia\Install\Standalone\ModuleRegistrationStep;
 use Thelia\Install\TemplateApplier;
@@ -199,6 +200,11 @@ class Install extends ContainerAwareCommand
 
         $this->createConfigFile($connectionInfo);
 
+        // The database password: readable by the account that runs the shop only.
+        if (!SecretFilePermissions::restrict($this->envFilePath())) {
+            $output->writeln(\sprintf('<comment>Could not restrict %1$s to its owner: other accounts of the host can read the secrets it holds. Run "chmod 600 %1$s".</comment>', $this->envFilePath()));
+        }
+
         $output->writeln([
             '',
             '<info>Config file created with success. Your thelia is installed</info>',
@@ -325,8 +331,7 @@ class Install extends ContainerAwareCommand
     {
         $fs = new Filesystem();
 
-        $envFile = 'test' === $this->environment ? '.env.test.local' : '.env.local';
-        $envFilePath = THELIA_ROOT.$envFile;
+        $envFilePath = $this->envFilePath();
 
         if (!$fs->exists($envFilePath)) {
             $fs->touch($envFilePath);
@@ -344,6 +349,11 @@ class Install extends ContainerAwareCommand
             ),
             \FILE_APPEND,
         );
+    }
+
+    private function envFilePath(): string
+    {
+        return THELIA_ROOT.('test' === $this->environment ? '.env.test.local' : '.env.local');
     }
 
     /**

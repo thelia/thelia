@@ -14,13 +14,13 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
+use ApiPlatform\Metadata\QueryParameter;
 use Propel\Runtime\Map\TableMap;
 use Symfony\Component\Serializer\Annotation\Groups;
 use Thelia\Api\Bridge\Propel\Filter\BooleanFilter;
@@ -51,31 +51,19 @@ use Thelia\Model\Map\ModuleTableMap;
     normalizationContext: ['groups' => [self::GROUP_ADMIN_READ]],
     denormalizationContext: ['groups' => [self::GROUP_ADMIN_WRITE]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id',
-        'category' => 'exact',
-        'type' => 'exact',
-        'code',
-    ],
-)]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: ['position'],
-)]
-#[ApiFilter(
-    filterClass: NotInFilter::class,
-    properties: ['id'],
-)]
-#[ApiFilter(
-    filterClass: BooleanFilter::class,
-    properties: [
-        'activate',
-        'hidden',
-        'mandatory',
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'category', filter: SearchFilter::class, property: 'category', filterContext: 'exact')]
+#[QueryParameter(key: 'category[]', filter: SearchFilter::class, property: 'category', filterContext: 'exact')]
+#[QueryParameter(key: 'type', filter: SearchFilter::class, property: 'type', filterContext: 'exact')]
+#[QueryParameter(key: 'type[]', filter: SearchFilter::class, property: 'type', filterContext: 'exact')]
+#[QueryParameter(key: 'code', filter: SearchFilter::class, property: 'code')]
+#[QueryParameter(key: 'code[]', filter: SearchFilter::class, property: 'code')]
+#[QueryParameter(key: 'order[position]', filter: OrderFilter::class, property: 'position')]
+#[QueryParameter(key: 'not_in[id]', filter: NotInFilter::class, property: 'id')]
+#[QueryParameter(key: 'activate', filter: BooleanFilter::class, property: 'activate')]
+#[QueryParameter(key: 'hidden', filter: BooleanFilter::class, property: 'hidden')]
+#[QueryParameter(key: 'mandatory', filter: BooleanFilter::class, property: 'mandatory')]
 class Module extends AbstractTranslatableResource
 {
     public const GROUP_ADMIN_READ = 'admin:module:read';

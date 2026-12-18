@@ -14,7 +14,6 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\CollectionOperationInterface;
 use ApiPlatform\Metadata\Delete;
@@ -22,6 +21,7 @@ use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
+use ApiPlatform\Metadata\QueryParameter;
 use Propel\Runtime\Map\TableMap;
 use Symfony\Component\Serializer\Annotation\Groups;
 use Thelia\Api\Bridge\Propel\Filter\OrderFilter;
@@ -102,21 +102,14 @@ use Thelia\Model\Map\CompanyCustomerTableMap;
     normalizationContext: ['groups' => [self::GROUP_FRONT_READ]],
     denormalizationContext: ['groups' => [self::GROUP_FRONT_WRITE]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id' => 'exact',
-        'companyId' => 'exact',
-        'customerId' => 'exact',
-    ],
-)]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'id',
-        'createdAt',
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id', filterContext: 'exact')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id', filterContext: 'exact')]
+#[QueryParameter(key: 'companyId', filter: SearchFilter::class, property: 'companyId', filterContext: 'exact')]
+#[QueryParameter(key: 'companyId[]', filter: SearchFilter::class, property: 'companyId', filterContext: 'exact')]
+#[QueryParameter(key: 'customerId', filter: SearchFilter::class, property: 'customerId', filterContext: 'exact')]
+#[QueryParameter(key: 'customerId[]', filter: SearchFilter::class, property: 'customerId', filterContext: 'exact')]
+#[QueryParameter(key: 'order[id]', filter: OrderFilter::class, property: 'id')]
+#[QueryParameter(key: 'order[createdAt]', filter: OrderFilter::class, property: 'createdAt')]
 class CompanyCustomer implements PropelResourceInterface, CollectionPreloadableInterface
 {
     use PropelResourceTrait;
@@ -166,6 +159,10 @@ class CompanyCustomer implements PropelResourceInterface, CollectionPreloadableI
     /** week, month or year. */
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_ADMIN_WRITE, self::GROUP_ADMIN_CREATE, self::GROUP_FRONT_READ, self::GROUP_FRONT_WRITE])]
     public ?string $period = null;
+
+    /** Every order of the buyer waits for an approver of the company, whatever its amount. Only the administration reads and writes it. */
+    #[Groups([self::GROUP_ADMIN_READ, self::GROUP_ADMIN_WRITE])]
+    public ?bool $approvalAlways = null;
 
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_FRONT_READ])]
     public ?\DateTime $createdAt = null;
@@ -298,6 +295,18 @@ class CompanyCustomer implements PropelResourceInterface, CollectionPreloadableI
     public function setPeriod(?string $period): self
     {
         $this->period = $period;
+
+        return $this;
+    }
+
+    public function getApprovalAlways(): ?bool
+    {
+        return $this->approvalAlways;
+    }
+
+    public function setApprovalAlways(?bool $approvalAlways): self
+    {
+        $this->approvalAlways = $approvalAlways;
 
         return $this;
     }

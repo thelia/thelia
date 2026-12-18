@@ -20,8 +20,9 @@ namespace Thelia\Module;
  *
  * The core, not the module, counts the order of such a module in the outstanding of its
  * customer (`order.outstanding`, set when the order is placed) and gives it a due date when
- * it is invoiced. The module has nothing to implement and writes nothing of the credit.
+ * it is invoiced. The module has nothing to implement and writes nothing of the credit. It takes
+ * no payment at the order, so it is a deferred payment module too.
  */
-interface OnAccountPaymentModuleInterface extends PaymentModuleInterface
+interface OnAccountPaymentModuleInterface extends DeferredPaymentModuleInterface
 {
 }

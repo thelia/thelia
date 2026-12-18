@@ -14,7 +14,6 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -22,11 +21,15 @@ use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
+use ApiPlatform\Metadata\QueryParameter;
+use Propel\Runtime\ActiveRecord\ActiveRecordInterface;
 use Propel\Runtime\Map\TableMap;
 use Symfony\Component\Serializer\Annotation\Groups;
 use Thelia\Api\Bridge\Propel\Attribute\Relation;
 use Thelia\Api\Bridge\Propel\Filter\SearchFilter;
 use Thelia\Model\Map\ModuleConfigTableMap;
+use Thelia\Model\ModuleConfig as ModuleConfigModel;
+use Thelia\Module\ModuleSecretSettings;
 
 #[ApiResource(
     operations: [
@@ -53,18 +56,12 @@ use Thelia\Model\Map\ModuleConfigTableMap;
     normalizationContext: ['groups' => [self::GROUP_ADMIN_READ]],
     denormalizationContext: ['groups' => [self::GROUP_ADMIN_WRITE]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id',
-        'name',
-        'module.id' => [
-            'strategy' => 'exact',
-            'fieldPath' => 'module_config.module_id',
-        ],
-    ],
-)]
-class ModuleConfig extends AbstractTranslatableResource
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'name', filter: SearchFilter::class, property: 'name')]
+#[QueryParameter(key: 'name[]', filter: SearchFilter::class, property: 'name')]
+#[QueryParameter(key: 'module.id', filter: SearchFilter::class, property: 'module.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'module_config.module_id'])]
+class ModuleConfig extends AbstractTranslatableResource implements HidesSecretTranslations
 {
     public const GROUP_ADMIN_READ = 'admin:module_config:read';
     public const GROUP_ADMIN_READ_SINGLE = 'admin:module_config:read:single';
@@ -157,5 +154,15 @@ class ModuleConfig extends AbstractTranslatableResource
     public static function getI18nResourceClass(): string
     {
         return ModuleConfigI18n::class;
+    }
+
+    /**
+     * The value of a setting the module declares as a secret is never read back.
+     */
+    public static function hidesTranslatedField(ActiveRecordInterface $propelModel, string $field): bool
+    {
+        return 'value' === $field
+            && $propelModel instanceof ModuleConfigModel
+            && ModuleSecretSettings::isSecret((int) $propelModel->getModuleId(), (string) $propelModel->getName());
     }
 }

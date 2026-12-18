@@ -14,10 +14,10 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
+use ApiPlatform\Metadata\QueryParameter;
 use Propel\Runtime\Map\TableMap;
 use Symfony\Component\Serializer\Annotation\Groups;
 use Thelia\Api\Bridge\Propel\Filter\BooleanFilter;
@@ -46,28 +46,16 @@ use Thelia\Model\Map\CatalogPriceRuleTableMap;
     ],
     normalizationContext: ['groups' => [self::GROUP_ADMIN_READ]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id',
-        'audienceMode' => 'exact',
-        'effectType' => 'exact',
-    ],
-)]
-#[ApiFilter(
-    filterClass: BooleanFilter::class,
-    properties: [
-        'active',
-    ],
-)]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'priority',
-        'startDate',
-        'endDate',
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'audienceMode', filter: SearchFilter::class, property: 'audienceMode', filterContext: 'exact')]
+#[QueryParameter(key: 'audienceMode[]', filter: SearchFilter::class, property: 'audienceMode', filterContext: 'exact')]
+#[QueryParameter(key: 'effectType', filter: SearchFilter::class, property: 'effectType', filterContext: 'exact')]
+#[QueryParameter(key: 'effectType[]', filter: SearchFilter::class, property: 'effectType', filterContext: 'exact')]
+#[QueryParameter(key: 'active', filter: BooleanFilter::class, property: 'active')]
+#[QueryParameter(key: 'order[priority]', filter: OrderFilter::class, property: 'priority')]
+#[QueryParameter(key: 'order[startDate]', filter: OrderFilter::class, property: 'startDate')]
+#[QueryParameter(key: 'order[endDate]', filter: OrderFilter::class, property: 'endDate')]
 class CatalogPriceRule extends AbstractTranslatableResource implements CollectionPreloadableInterface
 {
     public const GROUP_ADMIN_READ = 'admin:catalog_price_rule:read';

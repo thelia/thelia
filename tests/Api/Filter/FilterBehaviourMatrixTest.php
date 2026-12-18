@@ -115,6 +115,16 @@ final class FilterBehaviourMatrixTest extends ApiTestCase
         self::assertSame([self::BRAVO, self::DELTA, self::ALPHA, self::CHARLIE], $this->refs('order[createdAt]=desc', sortedByRef: false));
     }
 
+    public function testSeveralOrdersApplyInTheOrderTheQueryGivesThem(): void
+    {
+        $this->seedProducts();
+
+        // The first key sorts, the next ones only break its ties, whatever order the resource declares them in.
+        self::assertSame([self::BRAVO, self::DELTA, self::ALPHA, self::CHARLIE], $this->refs('order[createdAt]=desc&order[ref]=asc', sortedByRef: false));
+        self::assertSame([self::CHARLIE, self::ALPHA, self::DELTA, self::BRAVO], $this->refs('order[createdAt]=asc&order[ref]=desc', sortedByRef: false));
+        self::assertSame([self::DELTA, self::CHARLIE, self::BRAVO, self::ALPHA], $this->refs('order[ref]=desc&order[createdAt]=asc', sortedByRef: false));
+    }
+
     public function testOrderAppliesAfterTheFiltersThatNarrowTheList(): void
     {
         $this->seedProducts();
@@ -294,6 +304,17 @@ final class FilterBehaviourMatrixTest extends ApiTestCase
         // DepthProductFilter::filterProperty returns on a depth that is not numeric or has no category beside it.
         self::assertSame([self::ALPHA], $this->refs($category.'&depth=deep'));
         self::assertSame([self::ALPHA, self::BRAVO, self::CHARLIE, self::DELTA], $this->refs('depth=2'));
+    }
+
+    // ------------------------------------------------------------------
+    // TheliaFilter
+    // ------------------------------------------------------------------
+
+    public function testTheliaFilterKeepsTheProductsOfTheCategoryAsked(): void
+    {
+        $this->seedProducts();
+
+        self::assertSame([self::ALPHA], $this->refs('tfilters[category][0][eq]='.$this->rootCategoryId));
     }
 
     // ------------------------------------------------------------------

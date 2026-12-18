@@ -99,7 +99,9 @@ class OrderCouponQuery extends BaseOrderCouponQuery
 
         $code = $coupon->getCode();
 
-        if (null !== $code && '' !== $code) {
+        // A line that kept no coupon id is read by its code, which names the national
+        // promotion: the promotion of a sale unit is always recorded with its id.
+        if (null !== $code && '' !== $code && null === $coupon->getSaleUnitId()) {
             $query
                 ->condition('without_id', OrderCouponTableMap::COL_COUPON_ID.' IS NULL')
                 ->condition('by_code', OrderCouponTableMap::COL_CODE.' = ?', $code)

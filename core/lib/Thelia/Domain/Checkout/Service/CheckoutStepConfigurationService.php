@@ -21,7 +21,10 @@ use Propel\Runtime\Propel;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Thelia\Domain\Checkout\Exception\CheckoutStepConfigurationException;
 use Thelia\Domain\Checkout\Service\Step\CheckoutStepProviderInterface;
+use Thelia\Domain\Checkout\Service\Step\CheckoutStepTitleProviderInterface;
 use Thelia\Model\CheckoutStep;
+use Thelia\Model\CheckoutStepI18n;
+use Thelia\Model\CheckoutStepI18nQuery;
 use Thelia\Model\CheckoutStepQuery;
 use Thelia\Model\Map\CheckoutStepTableMap;
 
@@ -121,7 +124,9 @@ final readonly class CheckoutStepConfigurationService
      * gives a module's step a line in the back office without a migration of its own.
      *
      * It creates and never deletes: a row whose provider is gone holds the order and
-     * the wording a merchant wrote, and the module may well be reinstalled.
+     * the wording a merchant wrote, and the module may well be reinstalled. A provider
+     * that names its step ({@see CheckoutStepTitleProviderInterface}) gets its titles
+     * written in the languages the step has none in.
      *
      * What a provider does not get to decide is that it comes after the money: the
      * position it declares is clamped to the room the tunnel leaves between the cart and
@@ -139,23 +144,48 @@ final readonly class CheckoutStepConfigurationService
         foreach ($this->stepProviders as $provider) {
             $code = $provider->code();
 
-            if (null !== CheckoutStepQuery::create()->findOneByCode($code)) {
-                continue;
+            $step = CheckoutStepQuery::create()->findOneByCode($code);
+
+            if (null === $step) {
+                $step = (new CheckoutStep())
+                    ->setCode($code)
+                    ->setPosition($this->creationPosition($provider))
+                    ->setActive(1)
+                    ->setMandatory($provider->isMandatory() ? 1 : 0);
+                $step->save();
+
+                $created[] = $code;
             }
 
-            (new CheckoutStep())
-                ->setCode($code)
-                ->setPosition($this->creationPosition($provider))
-                ->setActive(1)
-                ->setMandatory($provider->isMandatory() ? 1 : 0)
-                ->save();
-
-            $created[] = $code;
+            if ($provider instanceof CheckoutStepTitleProviderInterface) {
+                $this->writeMissingTitles($step, $provider->titles());
+            }
         }
 
         sort($created);
 
         return $created;
+    }
+
+    /**
+     * Writes the titles a provider gives in the languages the step has no wording in, and
+     * leaves the others as they are: what a merchant wrote is theirs.
+     *
+     * @param array<string, string> $titles the title by locale
+     *
+     * @throws PropelException
+     */
+    private function writeMissingTitles(CheckoutStep $step, array $titles): void
+    {
+        $written = CheckoutStepI18nQuery::create()->filterById($step->getId())->select('Locale')->find()->toArray();
+
+        foreach ($titles as $locale => $title) {
+            if (\in_array($locale, $written, true)) {
+                continue;
+            }
+
+            (new CheckoutStepI18n())->setId($step->getId())->setLocale($locale)->setTitle($title)->save();
+        }
     }
 
     /**

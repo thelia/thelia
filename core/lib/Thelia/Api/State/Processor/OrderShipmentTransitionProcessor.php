@@ -21,6 +21,7 @@ use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Thelia\Api\Bridge\Propel\Service\ApiResourcePropelTransformerService;
 use Thelia\Api\Resource\OrderShipment as OrderShipmentResource;
 use Thelia\Api\Resource\OrderShipmentTransitionInput;
+use Thelia\Domain\Sales\Service\PortfolioResolver;
 use Thelia\Domain\SaleUnit\Access\AdminSaleUnitScope;
 use Thelia\Domain\Shipping\Exception\ShipmentNotAllowedException;
 use Thelia\Domain\Shipping\Service\OrderShipmentManager;
@@ -36,6 +37,7 @@ final readonly class OrderShipmentTransitionProcessor implements ProcessorInterf
         private OrderShipmentManager $shipmentManager,
         private ApiResourcePropelTransformerService $transformer,
         private AdminSaleUnitScope $adminSaleUnitScope,
+        private PortfolioResolver $portfolio,
     ) {
     }
 
@@ -45,7 +47,7 @@ final readonly class OrderShipmentTransitionProcessor implements ProcessorInterf
 
         // A parcel of an order of a sale unit the administrator is restricted away
         // from answers as the order itself does.
-        if (null === $shipment || !$this->adminSaleUnitScope->allows($shipment->getOrder()?->getSaleUnitId())) {
+        if (null === $shipment || !$this->adminSaleUnitScope->allows($shipment->getOrder()?->getSaleUnitId()) || !$this->portfolio->reaches((int) $shipment->getOrder()?->getCustomerId())) {
             throw new NotFoundHttpException('Shipment not found.');
         }
 

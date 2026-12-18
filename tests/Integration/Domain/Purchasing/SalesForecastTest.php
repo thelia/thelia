@@ -122,6 +122,36 @@ final class SalesForecastTest extends IntegrationTestCase
         self::assertSame(ReplenishmentSettings::DEFAULT_COVERAGE_DAYS, $settings->coverageDays(), 'a zero written by hand reads as the default');
     }
 
+    public function testTheDefaultLeadTimeTakesZeroToTenYearsAndIsLeftAsItIsWhenNotGiven(): void
+    {
+        $settings = $this->getService(ReplenishmentSettings::class);
+
+        self::assertSame(ReplenishmentSettings::STANDARD_DEFAULT_LEAD_TIME_DAYS, $settings->defaultLeadTimeDays(), 'seeded at installation');
+
+        foreach ([-1, ReplenishmentSettings::MAXIMUM_DAYS + 1] as $days) {
+            try {
+                $settings->save(60, 15, $days);
+                self::fail(\sprintf('%d days are refused', $days));
+            } catch (InvalidReplenishmentSettingException $exception) {
+                self::assertSame(ReplenishmentSettings::DEFAULT_LEAD_TIME_DAYS, $exception->getSetting());
+            }
+        }
+
+        self::assertSame([90, 30, 7], [$settings->forecastDays(), $settings->coverageDays(), $settings->defaultLeadTimeDays()], 'nothing written, the durations neither');
+
+        $settings->save(60, 15, 0);
+        self::assertSame(0, $settings->defaultLeadTimeDays(), 'zero: the delivery the same day');
+        $settings->save(60, 15);
+        self::assertSame(0, $settings->defaultLeadTimeDays(), 'not given: left as it is');
+        $settings->save(60, 15, ReplenishmentSettings::MAXIMUM_DAYS);
+        self::assertSame(ReplenishmentSettings::MAXIMUM_DAYS, $settings->defaultLeadTimeDays());
+
+        foreach (['-1', 'soon', '3651', '2.5'] as $stored) {
+            ConfigQuery::write(ReplenishmentSettings::DEFAULT_LEAD_TIME_DAYS, $stored);
+            self::assertSame(ReplenishmentSettings::STANDARD_DEFAULT_LEAD_TIME_DAYS, $settings->defaultLeadTimeDays(), \sprintf('"%s" written by hand reads as the standard default', $stored));
+        }
+    }
+
     private function sold(ProductSaleElements $item, float $quantity, int $daysAgo, string $status = OrderStatus::CODE_PAID, string $lineType = OrderProduct::LINE_TYPE_PRODUCT, ?int $saleUnitId = null): void
     {
         $order = $this->factory->order(null, ['statusCode' => $status]);

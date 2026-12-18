@@ -14,7 +14,10 @@ declare(strict_types=1);
 
 namespace Thelia\Core\HttpFoundation\Session;
 
+use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\HttpFoundation\Session\Flash\FlashBagInterface;
 use Symfony\Component\HttpFoundation\Session\Session as BaseSession;
+use Symfony\Component\HttpFoundation\Session\SessionBagInterface;
 use Symfony\Component\HttpFoundation\Session\Storage\SessionStorageInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Service\Attribute\Required;
@@ -32,6 +35,7 @@ use Thelia\Model\CartQuery;
 use Thelia\Model\Currency;
 use Thelia\Model\Customer;
 use Thelia\Model\Lang;
+use Thelia\Model\LangQuery;
 use Thelia\Model\Order;
 use Thelia\Model\OrderQuery;
 use Thelia\Tools\TokenProvider;
@@ -59,19 +63,276 @@ class Session extends BaseSession
     #[Required]
     public ?LangService $langService = null;
 
+    /**
+     * Lets the session built by the container, which is not the session of the request,
+     * read and write through the session of the request instead of opening its own.
+     */
+    #[Required]
+    public ?RequestStack $requestStack = null;
+
+    /**
+     * Whether the browser came with the cookie of a session. Null when nobody said so (a
+     * session built by hand, a console command): such a session starts as soon as it is
+     * read, as it always did.
+     */
+    private ?bool $browserSentCookie = null;
+
+    /**
+     * Set on the session of a request of the shop that may hold one (KernelListener): it is
+     * started by its first write, and what reads or writes it must not wait for a start.
+     */
+    private bool $usable = false;
+
+    /**
+     * Set once the storage has been opened in this request. The session listener saves and closes
+     * it before the response is sent, isStarted() is false again, and what reads it after that
+     * (a terminate listener, a streamed response) still has a session to read.
+     */
+    private bool $openedInThisRequest = false;
+
+    /**
+     * The language and the currency of this request when they are only what the request
+     * gives anyway (the language of the domain, the default currency): kept for the
+     * request, never written, so that reading a page opens no session. Only their ids are
+     * kept, see copyOfItsOwn().
+     */
+    private ?int $requestLangId = null;
+    private ?int $requestCurrencyId = null;
+
+    /**
+     * Told by SessionFactory, from the request the session is made for.
+     */
+    public function setBrowserSentCookie(bool $sent): void
+    {
+        $this->browserSentCookie = $sent;
+    }
+
+    /**
+     * Marks the session of a request that may have one: a page of the shop, the back office.
+     * Not an API call, a preflight or a sub request on its own.
+     */
+    public function markUsable(): void
+    {
+        $this->usable = true;
+    }
+
+    /**
+     * Whether the request may read and write this session: started already, or to be started
+     * by its first write. Code that used to ask isStarted() to tell a request of the shop from
+     * an API call or a console command asks this: a request of the shop no longer starts its
+     * session before something is written.
+     */
+    public function isUsable(): bool
+    {
+        return $this->isStarted() || $this->usable;
+    }
+
+    /**
+     * Whether this visitor has a session at all: one started during this request, or one the
+     * browser came back with. A visitor who has none gets none by reading: a session is
+     * started by the first write.
+     */
+    public function exists(): bool
+    {
+        return !$this->hasNothingToRead();
+    }
+
+    public function get(string $name, mixed $default = null): mixed
+    {
+        return $this->hasNothingToRead() ? $default : parent::get($name, $default);
+    }
+
+    public function has(string $name): bool
+    {
+        return !$this->hasNothingToRead() && parent::has($name);
+    }
+
+    public function all(): array
+    {
+        return $this->hasNothingToRead() ? [] : parent::all();
+    }
+
+    public function remove(string $name): mixed
+    {
+        return $this->hasNothingToRead() ? null : parent::remove($name);
+    }
+
+    public function clear(): void
+    {
+        if ($this->hasNothingToRead()) {
+            return;
+        }
+
+        parent::clear();
+    }
+
+    public function count(): int
+    {
+        return $this->hasNothingToRead() ? 0 : parent::count();
+    }
+
+    public function getIterator(): \ArrayIterator
+    {
+        return $this->hasNothingToRead() ? new \ArrayIterator([]) : parent::getIterator();
+    }
+
+    /**
+     * Every page reads the flash messages. Read before the visitor has a session, they are
+     * none, and a message added starts the session as it always did.
+     */
+    public function getFlashBag(): FlashBagInterface
+    {
+        if (!$this->hasNothingToRead()) {
+            return parent::getFlashBag();
+        }
+
+        return new DeferredFlashBag(
+            fn (): FlashBagInterface => parent::getFlashBag(),
+            $this->exists(...),
+        );
+    }
+
+    /**
+     * The session built by the container has a storage of its own. Opened on its own, it would
+     * start a second php session, saved apart from the session of the request and never sent
+     * back to the browser by the session listener. It joins the session of the request
+     * instead: once that one is started, php serves both from the same data.
+     */
+    public function getBag(string $name): SessionBagInterface
+    {
+        $session = $this->sessionOfTheRequest();
+
+        if ($session !== $this && !$this->isStarted() && !$session->isStarted()) {
+            $session->startItsOwnStorage();
+        }
+
+        $bag = parent::getBag($name);
+        $this->openedInThisRequest = true;
+
+        return $bag;
+    }
+
+    /**
+     * Starting the session built by the container starts the session of the request, and reads
+     * the php session that one opened: starting its own storage would open a second one.
+     */
+    public function start(): bool
+    {
+        $session = $this->sessionOfTheRequest();
+
+        if ($session !== $this && !$this->isStarted()) {
+            if (!$session->isStarted()) {
+                $session->startItsOwnStorage();
+            }
+
+            if (\PHP_SESSION_ACTIVE === session_status()) {
+                $this->getBag('attributes');
+
+                return true;
+            }
+        }
+
+        return $this->startItsOwnStorage();
+    }
+
+    /**
+     * The session of the request is asked about itself only, never about the session of its own
+     * request: a session kept from a previous kernel may be bound to a stack whose main request
+     * carries the session that asks, and the two would ask each other forever.
+     */
+    private function startItsOwnStorage(): bool
+    {
+        $started = parent::start();
+        $this->openedInThisRequest = true;
+
+        return $started;
+    }
+
+    /**
+     * The language and the currency the session holds no copy of are answered with a copy of
+     * their own, with no relation loaded, as the session handed back once it had stored them.
+     * The default language and currency are objects shared by the whole process, and so is
+     * an object of the instance pool: every cart or order created with them would be added
+     * to their relations, request after request, for as long as the process lives.
+     *
+     * @template T of Lang|Currency
+     *
+     * @param T $model
+     *
+     * @return T
+     */
+    private static function copyOfItsOwn(Lang|Currency $model): Lang|Currency
+    {
+        $copy = new ($model::class)();
+        $copy->fromArray($model->toArray());
+        $copy->setNew(false);
+        $copy->resetModified();
+
+        return $copy;
+    }
+
+    private function hasNothingToRead(): bool
+    {
+        if ($this->isStarted() || $this->openedInThisRequest) {
+            return false;
+        }
+
+        return $this->sessionOfTheRequest()->hasNothingOfItsOwnToRead();
+    }
+
+    private function hasNothingOfItsOwnToRead(): bool
+    {
+        if ($this->isStarted() || $this->openedInThisRequest) {
+            return false;
+        }
+
+        return false === $this->browserSentCookie;
+    }
+
+    private function sessionOfTheRequest(): self
+    {
+        $request = $this->requestStack?->getMainRequest();
+
+        if (null === $request || !$request->hasSession(true)) {
+            return $this;
+        }
+
+        $session = $request->getSession();
+
+        return $session instanceof self ? $session : $this;
+    }
+
     public function getLang(bool $forceDefault = true): ?Lang
     {
         if (Request::$isAdminEnv) {
             return $this->getAdminLang();
         }
 
-        $lang = $this->get('thelia.current.lang');
+        $stored = $this->get('thelia.current.lang');
+
+        if (null !== $stored) {
+            return $stored;
+        }
+
+        $requestLangId = $this->sessionOfTheRequest()->requestLangId;
+        $lang = null !== $requestLangId ? LangQuery::create()->findPk($requestLangId) : null;
 
         if (null === $lang && $forceDefault) {
             $lang = Lang::getDefaultLanguage();
         }
 
-        return $lang;
+        return null !== $lang ? self::copyOfItsOwn($lang) : null;
+    }
+
+    /**
+     * The language of this request, when it is the one the request gives anyway: the session
+     * answers it for the rest of the request and writes nothing. LangService decides.
+     */
+    public function setRequestLang(Lang $lang): static
+    {
+        $this->sessionOfTheRequest()->requestLangId = $lang->getId();
+
+        return $this;
     }
 
     public function setLang(Lang $lang): static
@@ -132,17 +393,28 @@ class Session extends BaseSession
         return $this->get('thelia.current.sale_unit_id');
     }
 
+    /**
+     * The default currency is what a session without a currency answers: it is kept for the
+     * request and not written, unless the visitor had chosen another one, which it replaces.
+     */
     public function setCurrency(Currency $currency): void
     {
+        if (!$this->has('thelia.current.currency') && $currency->getId() === Currency::getDefaultCurrency()->getId()) {
+            $this->sessionOfTheRequest()->requestCurrencyId = $currency->getId();
+
+            return;
+        }
+
         $this->set('thelia.current.currency', $currency);
     }
 
     public function getCurrency(bool $forceDefault = true): Currency
     {
         $currency = $this->get('thelia.current.currency');
+        $requestCurrencyId = $this->sessionOfTheRequest()->requestCurrencyId;
 
-        if (null === $currency && $forceDefault) {
-            $currency = Currency::getDefaultCurrency();
+        if (null === $currency && (null !== $requestCurrencyId || $forceDefault)) {
+            $currency = self::copyOfItsOwn(Currency::getDefaultCurrency());
         }
 
         return $currency;

@@ -1120,6 +1120,7 @@
     <column defaultValue="NULL" description="the list applies from this date on, NULL when it has no start" name="starts_at" type="DATETIME" />
     <column defaultValue="NULL" description="the list applies until this date, NULL when it has no end" name="ends_at" type="DATETIME" />
     <column defaultValue="1" description="a list turned off applies to nobody, and is kept with its lines and assignments" name="active" required="true" type="TINYINT" />
+    <column defaultValue="0" description="1 when the list applies to every buyer, signed in or not, whatever their customer group, on top of its assignments" name="for_everyone" required="true" type="TINYINT" />
     <column defaultValue="NULL" name="title" size="255" type="VARCHAR" />
     <foreign-key foreignTable="currency" name="fk_price_list_currency_id" onDelete="RESTRICT" onUpdate="RESTRICT">
       <reference foreign="id" local="currency_id" />
@@ -1523,6 +1524,7 @@
     <column defaultValue="0.000000" name="postage" required="true" scale="6" size="16" type="DECIMAL" />
     <column defaultValue="0.000000" name="postage_tax" required="true" scale="6" size="16" type="DECIMAL" />
     <column name="postage_tax_rule_title" size="255" type="VARCHAR" />
+    <column description="the ISO alpha-2 code of the country whose rules taxed the shipped goods and the postage, NULL for an order placed before it was kept" name="tax_country" size="2" type="VARCHAR" />
     <column description="the module that took the payment, NULL once that module is gone" name="payment_module_id" type="INTEGER" />
     <column description="the name the payment module had when it was deleted, NULL while the module is still installed" name="payment_module_title" size="255" type="VARCHAR" />
     <column description="the module that shipped the order, NULL once that module is gone" name="delivery_module_id" type="INTEGER" />
@@ -1556,6 +1558,7 @@
     <column defaultValue="NULL" description="the day the invoice falls due, calculated from the invoice date and the trade terms of the customer when the order is invoiced; NULL until then, or when the customer has no terms" name="due_date" type="DATE" />
     <column defaultValue="0" description="1 when the order counts in the outstanding of its customer (a payment on account), until it is settled, cancelled or refunded" name="outstanding" required="true" type="TINYINT" />
     <column defaultValue="NULL" description="the quote the order was placed from, NULL for an ordinary order; a quote gives one order at most" name="quote_id" type="INTEGER" />
+    <column defaultValue="NULL" description="the administrator who placed the order while impersonating the customer, NULL for an order the customer placed; a plain trace with no foreign key, kept when that administrator is deleted" name="placed_by_admin_id" type="INTEGER" />
     <foreign-key foreignTable="currency" name="fk_order_currency_id" onDelete="RESTRICT" onUpdate="RESTRICT">
       <reference foreign="id" local="currency_id" />
     </foreign-key>
@@ -1646,6 +1649,9 @@
     </index>
     <index name="idx_order_placed_by_customer_id">
       <index-column name="placed_by_customer_id" />
+    </index>
+    <index name="idx_order_placed_by_admin_id">
+      <index-column name="placed_by_admin_id" />
     </index>
     <index name="idx_order_customer_id_outstanding">
       <index-column name="customer_id" />
@@ -2259,6 +2265,7 @@
     <column name="remember_me_serial" size="255" type="VARCHAR" />
     <column name="email" required="true" size="255" type="VARCHAR" />
     <column name="password_renew_token" size="255" type="VARCHAR" />
+    <column defaultValue="0" description="1 when the administrator is a sales representative: then the customers, orders, quotes and statistics they see are only those of their portfolio; 0 sees every customer" name="is_sales_rep" required="true" type="TINYINT" />
     <foreign-key foreignTable="profile" name="fk_admin_profile_id" onDelete="RESTRICT" onUpdate="RESTRICT">
       <reference foreign="id" local="profile_id" />
     </foreign-key>
@@ -2275,7 +2282,7 @@
   </table>
   <table name="admin_two_factor" namespace="Thelia\Model">
     <column name="admin_id" primaryKey="true" required="true" type="INTEGER" />
-    <column description="the shared TOTP secret, base32 encoded" name="secret" required="true" size="64" type="VARCHAR" />
+    <column description="the shared TOTP secret, base32 encoded, encrypted with THELIA_ENCRYPTION_KEY" name="secret" required="true" size="255" type="VARCHAR" />
     <column description="when the administrator proved the secret with a first code" name="enabled_at" type="TIMESTAMP" />
     <column description="the last 30-second TOTP step accepted, so that a code cannot be used twice" name="last_used_step" type="INTEGER" />
     <foreign-key foreignTable="admin" name="fk_admin_two_factor_admin_id" onDelete="CASCADE" onUpdate="RESTRICT">
@@ -2377,9 +2384,17 @@
     <column name="per_customer_usage_count" required="true" type="BOOLEAN" />
     <column defaultValue="0" description="the order in which promotions are considered, lowest first, a tie going to the oldest promotion" name="priority" required="true" type="INTEGER" />
     <column defaultValue="0" description="once this promotion applies, the promotions after it are set aside" name="stop_processing" required="true" type="BOOLEAN" />
-    <unique name="code_UNIQUE">
+    <column defaultValue="NULL" description="the sale unit this promotion belongs to, NULL for a national promotion, which every sale unit falls back to" name="sale_unit_id" type="INTEGER" />
+    <foreign-key foreignTable="sale_unit" name="fk_coupon_sale_unit_id" onDelete="RESTRICT" onUpdate="RESTRICT">
+      <reference foreign="id" local="sale_unit_id" />
+    </foreign-key>
+    <unique name="uk_coupon_code_sale_unit_id">
       <unique-column name="code" />
+      <unique-column name="sale_unit_id" />
     </unique>
+    <index name="idx_coupon_sale_unit_id">
+      <index-column name="sale_unit_id" />
+    </index>
     <index name="idx_is_enabled">
       <index-column name="is_enabled" />
     </index>
@@ -2440,6 +2455,78 @@
       <index-column name="created_at" />
     </index>
     <behavior name="timestampable" />
+  </table>
+  <!-- Sales representatives. An administrator marked admin.is_sales_rep sees only the customers of
+       their portfolio: each row assigns them one customer, every customer of one group, or every
+       buyer of one company. An administrator not marked sees every customer, whatever rows they have. -->
+  <table name="sales_rep_portfolio" namespace="Thelia\Model">
+    <column autoIncrement="true" name="id" primaryKey="true" required="true" type="INTEGER" />
+    <column name="admin_id" required="true" type="INTEGER" />
+    <column defaultValue="NULL" description="the customer assigned to the representative; exactly one of customer_id, customer_group_id and company_id is set" name="customer_id" type="INTEGER" />
+    <column defaultValue="NULL" description="the customer group whose customers are assigned to the representative; exactly one of customer_id, customer_group_id and company_id is set" name="customer_group_id" type="INTEGER" />
+    <column defaultValue="NULL" description="the company whose buyers are assigned to the representative; exactly one of customer_id, customer_group_id and company_id is set" name="company_id" type="INTEGER" />
+    <foreign-key foreignTable="admin" name="fk_sales_rep_portfolio_admin_id" onDelete="CASCADE" onUpdate="RESTRICT">
+      <reference foreign="id" local="admin_id" />
+    </foreign-key>
+    <foreign-key foreignTable="customer" name="fk_sales_rep_portfolio_customer_id" onDelete="CASCADE" onUpdate="RESTRICT">
+      <reference foreign="id" local="customer_id" />
+    </foreign-key>
+    <foreign-key foreignTable="customer_group" name="fk_sales_rep_portfolio_customer_group_id" onDelete="CASCADE" onUpdate="RESTRICT">
+      <reference foreign="id" local="customer_group_id" />
+    </foreign-key>
+    <foreign-key foreignTable="company" name="fk_sales_rep_portfolio_company_id" onDelete="CASCADE" onUpdate="RESTRICT">
+      <reference foreign="id" local="company_id" />
+    </foreign-key>
+    <unique name="sales_rep_portfolio_customer_unique">
+      <unique-column name="admin_id" />
+      <unique-column name="customer_id" />
+    </unique>
+    <unique name="sales_rep_portfolio_customer_group_unique">
+      <unique-column name="admin_id" />
+      <unique-column name="customer_group_id" />
+    </unique>
+    <unique name="sales_rep_portfolio_company_unique">
+      <unique-column name="admin_id" />
+      <unique-column name="company_id" />
+    </unique>
+    <index name="idx_sales_rep_portfolio_customer_id">
+      <index-column name="customer_id" />
+    </index>
+    <index name="idx_sales_rep_portfolio_customer_group_id">
+      <index-column name="customer_group_id" />
+    </index>
+    <index name="idx_sales_rep_portfolio_company_id">
+      <index-column name="company_id" />
+    </index>
+    <behavior name="timestampable" />
+  </table>
+  <!-- One row per impersonation of a customer by an administrator, written when it starts and
+       closed when it ends. A trace: no foreign key, a row outlives the administrator and the customer. -->
+  <table name="impersonation_log" namespace="Thelia\Model">
+    <column autoIncrement="true" name="id" primaryKey="true" required="true" type="INTEGER" />
+    <column description="the administrator who impersonated the customer" name="admin_id" required="true" type="INTEGER" />
+    <column description="the login of the administrator when the impersonation started, kept readable once the administrator is deleted" name="admin_login" required="true" size="100" type="VARCHAR" />
+    <column description="the customer impersonated" name="customer_id" required="true" type="INTEGER" />
+    <column description="SHA-256 of the entry token, in hexadecimal; the key makes a token usable once" name="token_fingerprint" required="true" size="64" type="CHAR" />
+    <column name="started_at" required="true" type="DATETIME" />
+    <column description="NULL while the impersonation runs" name="ended_at" type="DATETIME" />
+    <column description="why the impersonation ended: resumed (the administrator took their identity back), out_of_portfolio, revoked (the right was taken away), admin_logout or expired; NULL while it runs" name="end_reason" size="32" type="VARCHAR" />
+    <column description="the address the impersonation was started from" name="ip_address" size="45" type="VARCHAR" />
+    <column defaultValue="0" description="the orders placed during the impersonation" name="orders_count" required="true" type="INTEGER" />
+    <unique name="impersonation_log_token_fingerprint_unique">
+      <unique-column name="token_fingerprint" />
+    </unique>
+    <index name="idx_impersonation_log_admin_id_started_at">
+      <index-column name="admin_id" />
+      <index-column name="started_at" />
+    </index>
+    <index name="idx_impersonation_log_customer_id_started_at">
+      <index-column name="customer_id" />
+      <index-column name="started_at" />
+    </index>
+    <index name="idx_impersonation_log_started_at">
+      <index-column name="started_at" />
+    </index>
   </table>
   <table isCrossRef="true" name="content_folder" namespace="Thelia\Model">
     <column name="content_id" primaryKey="true" required="true" type="INTEGER" />
@@ -3096,6 +3183,8 @@
     <column name="description" type="CLOB" />
     <column defaultValue="0.000000" name="amount" required="true" scale="6" size="16" type="DECIMAL" />
     <column defaultValue="0.000000" name="promo_amount" scale="6" size="16" type="DECIMAL" />
+    <column description="the percentage the tax applied, NULL for a tax of a fixed amount and for an order placed before it was kept" name="tax_rate" scale="4" size="10" type="DECIMAL" />
+    <column description="the ISO alpha-2 code of the country whose rules taxed it, NULL for an order placed before it was kept" name="tax_country" size="2" type="VARCHAR" />
     <foreign-key foreignTable="order_product" name="fk_ order_product_tax_order_product_id0" onDelete="CASCADE" onUpdate="RESTRICT">
       <reference foreign="id" local="order_product_id" />
     </foreign-key>
@@ -3111,6 +3200,8 @@
     <column name="description" type="CLOB" />
     <column defaultValue="0.000000" description="the share of the untaxed postage this rule applies to" name="untaxed_amount" required="true" scale="6" size="16" type="DECIMAL" />
     <column defaultValue="0.000000" description="the tax due on that share" name="amount" required="true" scale="6" size="16" type="DECIMAL" />
+    <column description="the percentage the tax applied, NULL for a tax of a fixed amount and for an order placed before it was kept" name="tax_rate" scale="4" size="10" type="DECIMAL" />
+    <column description="the ISO alpha-2 code of the country whose rules taxed it, NULL for an order placed before it was kept" name="tax_country" size="2" type="VARCHAR" />
     <foreign-key foreignTable="order" name="fk_order_postage_tax_order_id" onDelete="CASCADE" onUpdate="RESTRICT">
       <reference foreign="id" local="order_id" />
     </foreign-key>
@@ -4502,7 +4593,7 @@
        paid without typing it again. The provider keeps the card or the mandate; the
        shop keeps only the opaque reference the provider handed back, and a label the
        payment module wrote for the customer to recognize it by ("Visa ending 4242").
-       The token is stored in clear until it is encrypted at rest, and is never
+       The token is stored encrypted with THELIA_ENCRYPTION_KEY, and is never
        logged nor serialized. A module cannot be removed while a row names it: the
        deletion asks the module to forget its methods, then drops them. -->
   <table name="customer_payment_method" namespace="Thelia\Model">
@@ -4567,7 +4658,7 @@
     <column autoIncrement="true" name="id" primaryKey="true" required="true" type="INTEGER" />
     <column description="what the administrator calls this subscription" name="title" required="true" size="255" type="VARCHAR" />
     <column description="the address that receives the signed requests" name="url" required="true" size="2048" type="VARCHAR" />
-    <column description="the shared secret that signs every request, shown once at creation" name="secret" required="true" size="128" type="VARCHAR" />
+    <column description="the shared secret that signs every request, shown once at creation, encrypted with THELIA_ENCRYPTION_KEY" name="secret" required="true" size="255" type="VARCHAR" />
     <column description="JSON list of the published event names this subscription asks for" name="events" required="true" type="LONGVARCHAR" />
     <column defaultValue="full" description="full: the object as the admin API shows it; identifiers: its identifiers only" name="payload_mode" required="true" size="16" type="VARCHAR" />
     <column defaultValue="active" description="active, inactive, or error once the retries of a delivery ran out" name="status" required="true" size="16" type="VARCHAR" />

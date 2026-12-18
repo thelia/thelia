@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Domain\Company\Checkout;
 
 use Thelia\Domain\Checkout\Service\Step\CheckoutStepProviderInterface;
+use Thelia\Domain\Checkout\Service\Step\CheckoutStepTitleProviderInterface;
 use Thelia\Domain\Checkout\Service\Step\CheckoutStepViolationCollectorInterface;
 use Thelia\Domain\Company\Checkout\Exception\CompanyOrderRefusedException;
 use Thelia\Domain\Company\Checkout\Service\CompanySpendingJudge;
@@ -34,7 +35,7 @@ use Thelia\Model\Cart;
  * A cart whose buyer belongs to no company has nothing to settle here: the step is left out of
  * its tunnel and answers nothing.
  */
-final readonly class CompanySpendingStepProvider implements CheckoutStepProviderInterface, CheckoutStepViolationCollectorInterface
+final readonly class CompanySpendingStepProvider implements CheckoutStepProviderInterface, CheckoutStepTitleProviderInterface, CheckoutStepViolationCollectorInterface
 {
     public const string CODE = 'company.spending_limit';
 
@@ -47,6 +48,17 @@ final readonly class CompanySpendingStepProvider implements CheckoutStepProvider
     public function code(): string
     {
         return self::CODE;
+    }
+
+    public function titles(): array
+    {
+        return [
+            'de_DE' => 'Ausgabenlimit',
+            'en_US' => 'Spending limit',
+            'es_ES' => 'Límite de gasto',
+            'fr_FR' => 'Plafond de dépenses',
+            'it_IT' => 'Limite di spesa',
+        ];
     }
 
     /**

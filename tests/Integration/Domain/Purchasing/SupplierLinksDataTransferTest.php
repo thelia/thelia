@@ -16,18 +16,24 @@ namespace Thelia\Tests\Integration\Domain\Purchasing;
 
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\HttpFoundation\File\File;
+use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\Translation\TranslatableMessage;
 use Thelia\Core\Event\ImportEvent;
+use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Core\Security\SecurityContext;
 use Thelia\Core\Serializer\Serializer\CSVSerializer;
+use Thelia\Core\Translation\StoredMessage;
 use Thelia\Domain\DataTransfer\Exception\JobRefusedException;
 use Thelia\Domain\DataTransfer\Export\Type\SupplierLinksExport;
 use Thelia\Domain\DataTransfer\Import\Type\SupplierLinksImport;
 use Thelia\Domain\DataTransfer\ImportHandler;
 use Thelia\Domain\Purchasing\Supplier\ImportedSupplierLinksAnnouncer;
+use Thelia\Model\ImportJob;
 use Thelia\Model\ImportQuery;
 use Thelia\Model\Lang;
+use Thelia\Model\LangQuery;
 use Thelia\Model\Map\ProductSaleElementsSupplierTableMap;
 use Thelia\Model\ProductSaleElements;
 use Thelia\Model\ProductSaleElementsSupplierQuery;
@@ -112,8 +118,8 @@ final class SupplierLinksDataTransferTest extends IntegrationTestCase
         $refusal = $import->importData(['ref' => 'NO-SUCH-REF', 'supplier_id' => $supplier->getId(), 'price' => '1']);
         $accepted = $import->importData(['ref' => $sizes[1]->getRef(), 'supplier_id' => $supplier->getId(), 'price' => '7']);
 
-        self::assertNotNull($refusal);
-        self::assertStringContainsString('NO-SUCH-REF', $refusal);
+        self::assertInstanceOf(TranslatableMessage::class, $refusal);
+        self::assertStringContainsString('NO-SUCH-REF', StoredMessage::translate($refusal));
         self::assertNull($accepted);
         self::assertSame('7.000000', $this->linkValues($supplier)[$sizes[1]->getRef()]['price']);
         self::assertSame([$sizes[1]->getId()], $import->changedSaleElementsIds());
@@ -126,8 +132,8 @@ final class SupplierLinksDataTransferTest extends IntegrationTestCase
 
         $refusal = $this->import()->importData(['ref' => $sizes[0]->getRef(), 'supplier_id' => $inactive->getId(), 'supplier_ref' => 'Z']);
 
-        self::assertNotNull($refusal);
-        self::assertStringContainsString('inactive supplier', $refusal);
+        self::assertInstanceOf(TranslatableMessage::class, $refusal);
+        self::assertStringContainsString('inactive supplier', StoredMessage::translate($refusal));
         self::assertSame(0, ProductSaleElementsSupplierQuery::create()->filterBySupplierId($inactive->getId())->count());
     }
 
@@ -137,8 +143,8 @@ final class SupplierLinksDataTransferTest extends IntegrationTestCase
 
         $refusal = $this->import()->importData(['ref' => $sizes[0]->getRef(), 'supplier_id' => $supplier->getId(), 'price' => 'cheap']);
 
-        self::assertNotNull($refusal);
-        self::assertStringContainsString('cheap', $refusal);
+        self::assertInstanceOf(TranslatableMessage::class, $refusal);
+        self::assertStringContainsString('cheap', StoredMessage::translate($refusal));
     }
 
     public function testARowForASaleElementNotYetLinkedLinksIt(): void
@@ -227,6 +233,42 @@ final class SupplierLinksDataTransferTest extends IntegrationTestCase
         self::assertSame('HANDLED', $after[$sizes[0]->getRef()]['supplier_ref']);
         self::assertSame($before[$sizes[0]->getRef()]['price'], $after[$sizes[0]->getRef()]['price']);
         self::assertCount(1, $event->getErrors());
+    }
+
+    /**
+     * The line saying the prices were left out is kept as a message with the refused rows,
+     * and read in the language of whoever reads the result, not of the run.
+     */
+    public function testTheIgnoredPricesLineIsReadInTheLanguageOfTheReader(): void
+    {
+        [$supplier, $sizes] = $this->tShirt();
+        $file = sys_get_temp_dir().'/supplier_links_'.uniqid('', false).'.csv';
+        file_put_contents($file, "ref,supplier_id,supplier_ref,price\n".$sizes[0]->getRef().','.$supplier->getId().",HANDLED,0.01\nNO-SUCH-REF,".$supplier->getId().",X,1\n");
+        $admin = $this->createFixtureFactory()->restrictedAdmin([AdminResources::SUPPLIER => [AccessManager::VIEW, AccessManager::UPDATE]]);
+        $session = $this->getService(RequestStack::class)->getMainRequest()?->getSession();
+        self::assertInstanceOf(Session::class, $session);
+        $runLanguage = $session->getLang();
+        $session->setLang(LangQuery::create()->findOneByLocale('fr_FR') ?? self::fail('The test shop has no French.'));
+
+        try {
+            /** @var ImportHandler $handler */
+            $handler = $this->getService('thelia.import.handler');
+            $event = $handler->import(ImportQuery::create()->findOneByRef('thelia.import.supplier_links') ?? throw new \LogicException('The import is not declared.'), new File($file), null, null, $admin);
+        } finally {
+            $session->setLang($runLanguage);
+            @unlink($file);
+        }
+
+        $job = (new ImportJob())->setRowErrorList(array_values($event->getErrorMessages()));
+
+        self::assertSame([
+            'The product sale element reference "NO-SUCH-REF" does not exist',
+            'The purchase prices of the file were not imported: writing them needs the right on the purchase prices. The other columns were.',
+        ], $job->getRowErrorList('en_US'));
+        self::assertSame([
+            'La référence de déclinaison « NO-SUCH-REF » n\'existe pas',
+            'Les prix d\'achat du fichier n\'ont pas été importés : les écrire demande le droit sur les prix d\'achat. Les autres colonnes l\'ont été.',
+        ], $job->getRowErrorList('fr_FR'));
     }
 
     public function testWithoutTheRightToUpdateTheSuppliersTheImportIsRefusedBeforeItsFirstRow(): void

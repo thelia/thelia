@@ -64,6 +64,13 @@ return [
     'Days of sales a replenishment order covers after its delivery (30 when invalid)' => 'Počet dní prodejů, které objednávka doplnění pokryje po dodání (30, pokud je neplatný)',
     'How the replenishment forecasts the sales: simple (the average of the last days) or seasonal (the same period a year earlier, scaled by the trend), simple when invalid' => 'Způsob prognózy prodejů pro doplnění: simple (průměr posledních dní) nebo seasonal (stejné období loni, upravené o vývoj), simple, pokud je neplatný',
     'Days of forecast sales a stock may cover before the overstock report lists it (180 when invalid)' => 'Počet dní předpokládaných prodejů, které smí zásoba pokrýt, než ji zpráva o nadměrných zásobách uvede (180, pokud je neplatný)',
+    'Lead time in days counted for an article when neither its supplier link nor its supplier has one, 0 for a delivery the same day (7 when invalid)' => 'Dodací lhůta ve dnech počítaná pro položku, když ji nemá ani její vazba na dodavatele, ani dodavatel, 0 pro dodání ve stejný den (7, pokud je neplatná)',
     'Purchase order sent to a supplier' => 'Objednávka odeslaná dodavateli',
     'Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}' => 'Objednávka {{ supplier_order_ref }} od {{ config("store_name") }}',
+    'VAT a consumer of another member state pays: per_country_rules (the tax rules of the delivery country), national (the VAT of the shop country) or one_stop_shop (the VAT of the consumer country), per_country_rules when invalid' => 'DPH, kterou platí spotřebitel z jiného členského státu: per_country_rules (daňová pravidla země doručení), national (DPH země obchodu) nebo one_stop_shop (DPH země spotřebitele), per_country_rules, pokud je neplatná',
+    'Yearly amount excluding VAT of the sales to consumers of other member states above which the one-stop shop is due (10000 when invalid)' => 'Roční částka bez DPH prodejů spotřebitelům z jiných členských států, nad kterou se uplatní jednotné kontaktní místo (10000, pokud je neplatná)',
+    'Acting on behalf of a customer' => 'Jednání jménem zákazníka',
+    'Log of the actions on behalf of customers' => 'Záznam akcí jménem zákazníků',
+    'Message sent to the customer when an administrator places an order on their behalf' => 'Zpráva odeslaná zákazníkovi, když administrátor zadá objednávku jeho jménem',
+    'Order {{ order_ref }} placed on your behalf on {{ config("store_name") }}' => 'Objednávka {{ order_ref }} zadaná vaším jménem v {{ config("store_name") }}',
 ];

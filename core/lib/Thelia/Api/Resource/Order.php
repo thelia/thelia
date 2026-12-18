@@ -14,7 +14,6 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
 use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
@@ -23,6 +22,7 @@ use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\OpenApi\Model\Operation as OpenApiOperation;
 use ApiPlatform\OpenApi\Model\Parameter as OpenApiParameter;
 use Propel\Runtime\Map\TableMap;
@@ -41,6 +41,7 @@ use Thelia\Api\Security\PurchasePriceVoter;
 use Thelia\Api\Security\SaleUnitScopeVoter;
 use Thelia\Api\State\Processor\OrderProcessor;
 use Thelia\Api\State\Provider\GuestOrderProvider;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Purchasing\Margin\MarginCalculator;
 use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\Order as OrderModel;
@@ -118,47 +119,35 @@ use Thelia\Model\OrderQuery;
     ],
     normalizationContext: ['groups' => [self::GROUP_FRONT_READ]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id',
-        'invoiceOrderAddress.firstname' => 'partial',
-        'invoiceOrderAddress.lastname' => 'partial',
-        'invoiceOrderAddress.company' => 'partial',
-        'paymentModule.code' => 'partial',
-        'title' => 'partial',
-        'totalAmount',
-        'ref' => 'partial',
-        'orderStatus.code',
-        'customer.id' => 'exact',
-    ],
-)]
-#[ApiFilter(
-    filterClass: NotInFilter::class,
-    properties: [
-        'orderStatus.code',
-    ],
-)]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'createdAt',
-        'updatedAt',
-    ],
-)]
-#[ApiFilter(
-    filterClass: RangeFilter::class,
-    properties: [
-        'discount',
-    ],
-)]
-#[ApiFilter(
-    filterClass: DateFilter::class,
-    properties: [
-        'createdAt' => DateFilter::INCLUDE_NULL_BEFORE_AND_AFTER,
-        'updatedAt' => DateFilter::INCLUDE_NULL_BEFORE_AND_AFTER,
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'invoiceOrderAddress.firstname', filter: SearchFilter::class, property: 'invoiceOrderAddress.firstname', filterContext: 'partial')]
+#[QueryParameter(key: 'invoiceOrderAddress.lastname', filter: SearchFilter::class, property: 'invoiceOrderAddress.lastname', filterContext: 'partial')]
+#[QueryParameter(key: 'invoiceOrderAddress.company', filter: SearchFilter::class, property: 'invoiceOrderAddress.company', filterContext: 'partial')]
+#[QueryParameter(key: 'paymentModule.code', filter: SearchFilter::class, property: 'paymentModule.code', filterContext: 'partial')]
+#[QueryParameter(key: 'title', filter: SearchFilter::class, property: 'title', filterContext: 'partial', openApi: false, hydra: false)]
+#[QueryParameter(key: 'totalAmount', filter: SearchFilter::class, property: 'totalAmount')]
+#[QueryParameter(key: 'totalAmount[]', filter: SearchFilter::class, property: 'totalAmount')]
+#[QueryParameter(key: 'ref', filter: SearchFilter::class, property: 'ref', filterContext: 'partial')]
+#[QueryParameter(key: 'orderStatus.code', filter: SearchFilter::class, property: 'orderStatus.code')]
+#[QueryParameter(key: 'orderStatus.code[]', filter: SearchFilter::class, property: 'orderStatus.code')]
+#[QueryParameter(key: 'customer.id', filter: SearchFilter::class, property: 'customer.id', filterContext: 'exact')]
+#[QueryParameter(key: 'customer.id[]', filter: SearchFilter::class, property: 'customer.id', filterContext: 'exact')]
+#[QueryParameter(key: 'not_in[orderStatus.code]', filter: NotInFilter::class, property: 'orderStatus.code')]
+#[QueryParameter(key: 'order[createdAt]', filter: OrderFilter::class, property: 'createdAt')]
+#[QueryParameter(key: 'order[updatedAt]', filter: OrderFilter::class, property: 'updatedAt')]
+#[QueryParameter(key: 'discount[gt]', filter: RangeFilter::class, property: 'discount')]
+#[QueryParameter(key: 'discount[gte]', filter: RangeFilter::class, property: 'discount')]
+#[QueryParameter(key: 'discount[lt]', filter: RangeFilter::class, property: 'discount')]
+#[QueryParameter(key: 'discount[lte]', filter: RangeFilter::class, property: 'discount')]
+#[QueryParameter(key: 'createdAt[before]', filter: DateFilter::class, property: 'createdAt', filterContext: 'include_null_before_and_after')]
+#[QueryParameter(key: 'createdAt[strictly_before]', filter: DateFilter::class, property: 'createdAt', filterContext: 'include_null_before_and_after')]
+#[QueryParameter(key: 'createdAt[after]', filter: DateFilter::class, property: 'createdAt', filterContext: 'include_null_before_and_after')]
+#[QueryParameter(key: 'createdAt[strictly_after]', filter: DateFilter::class, property: 'createdAt', filterContext: 'include_null_before_and_after')]
+#[QueryParameter(key: 'updatedAt[before]', filter: DateFilter::class, property: 'updatedAt', filterContext: 'include_null_before_and_after')]
+#[QueryParameter(key: 'updatedAt[strictly_before]', filter: DateFilter::class, property: 'updatedAt', filterContext: 'include_null_before_and_after')]
+#[QueryParameter(key: 'updatedAt[after]', filter: DateFilter::class, property: 'updatedAt', filterContext: 'include_null_before_and_after')]
+#[QueryParameter(key: 'updatedAt[strictly_after]', filter: DateFilter::class, property: 'updatedAt', filterContext: 'include_null_before_and_after')]
 class Order implements PropelResourceInterface
 {
     use PropelResourceTrait;
@@ -475,7 +464,7 @@ class Order implements PropelResourceInterface
         $postage = $this->getPostage();
         $discount = $this->getDiscount();
 
-        return round($totalTaxedAmount - $postage + $discount, 2);
+        return MoneyRounding::toTheCent($totalTaxedAmount - $postage + $discount);
     }
 
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_FRONT_READ])]
@@ -721,7 +710,7 @@ class Order implements PropelResourceInterface
 
     public function getPostage(): float
     {
-        return round($this->postage, 2);
+        return MoneyRounding::toTheCent($this->postage);
     }
 
     public function setPostage(float $postage): self
@@ -735,7 +724,7 @@ class Order implements PropelResourceInterface
     {
         $model = $this->getPropelModel();
 
-        return $model instanceof OrderModel ? $model->getTotalShippingTaxAmount() : round($this->postageTax, 2);
+        return $model instanceof OrderModel ? $model->getTotalShippingTaxAmount() : MoneyRounding::toTheCent($this->postageTax);
     }
 
     public function setPostageTax(float $postageTax): self

@@ -22,9 +22,12 @@ use Thelia\Api\Resource\Filter;
 use Thelia\Api\Resource\FilterValue;
 use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Domain\Pricing\Rule\RuleRepricer;
+use Thelia\Domain\Taxation\TaxEngine\TaxType\FeatureFixAmountTaxType;
 use Thelia\Model\CatalogPriceRule;
 use Thelia\Model\Category;
 use Thelia\Model\Country;
+use Thelia\Model\Currency;
+use Thelia\Model\LangQuery;
 use Thelia\Model\Product;
 use Thelia\Model\ProductPriceQuery;
 use Thelia\Model\ProductQuery;
@@ -83,6 +86,32 @@ final class PriceFacetTest extends IntegrationTestCase
         self::assertSame(['ON-SALE', 'UNTAXED'], $this->matching(['price' => ['price' => ['min' => '20', 'max' => '50']]]));
         self::assertSame(['CHEAP', 'ON-SALE', 'DEAR', 'UNTAXED'], $this->matching(['price' => ['price' => ['min' => '12', 'max' => '120']]]));
         self::assertSame(['DEAR'], $this->matching(['price' => ['price' => ['min' => '100']]]));
+    }
+
+    /**
+     * 0.6375 with 20 % VAT is 0.765 once the tax is computed, 0.7649999999999999 as a float: the price
+     * shown is the cent the cart charges, 0.77, so an interval whose bounds are that price keeps the product.
+     */
+    public function testATaxedPriceComputedFromAHalfCentIsJudgedRoundedUpToTheCent(): void
+    {
+        $taxRule = ProductQuery::create()->findPk($this->productIds['CHEAP'])->getTaxRule();
+        $product = $this->createFixtureFactory()->product($this->category, $taxRule, Currency::getDefaultCurrency(), ['ref' => 'HALF-CENT', 'basePrice' => 0.6375]);
+        $this->productIds['HALF-CENT'] = (int) $product->getId();
+
+        self::assertSame(['HALF-CENT'], $this->matching(['price' => ['price' => ['min' => '0.77', 'max' => '0.77']]]));
+    }
+
+    /**
+     * 4.020833 with 20 % VAT is 4.8249996, 0.0000004 below half a cent: the price shown is the cent the
+     * cart charges, 4.83, so an interval whose bounds are that price keeps the product.
+     */
+    public function testATaxedPriceOfSevenDecimalsJustBelowHalfACentIsJudgedRoundedUpToTheCent(): void
+    {
+        $taxRule = ProductQuery::create()->findPk($this->productIds['CHEAP'])->getTaxRule();
+        $product = $this->createFixtureFactory()->product($this->category, $taxRule, Currency::getDefaultCurrency(), ['ref' => 'BELOW-HALF-CENT', 'basePrice' => 4.020833]);
+        $this->productIds['BELOW-HALF-CENT'] = (int) $product->getId();
+
+        self::assertSame(['BELOW-HALF-CENT'], $this->matching(['price' => ['price' => ['min' => '4.83', 'max' => '4.83']]]));
     }
 
     public function testASingleHandleSliderReadsAsAMaximum(): void
@@ -150,6 +179,46 @@ final class PriceFacetTest extends IntegrationTestCase
         self::assertNotNull($facet);
         self::assertSame(['12', '60'], $this->bounds($facet));
         self::assertSame(['DEAR'], $this->matching(['price' => ['price' => ['min' => '55', 'max' => '65']]]));
+    }
+
+    public function testATaxReadingTheProductIsComputedForEachProductOfItsRule(): void
+    {
+        $factory = $this->createFixtureFactory();
+        $connection = $this->getPropelConnection();
+        $feature = $factory->feature(['title' => 'Eco-participation']);
+        $english = LangQuery::create()->findOneByLocale('en_US', $connection);
+        self::assertNotNull($english);
+
+        // VAT, then an amount read from a feature of the product: two products of the same
+        // rule and the same price are shown two prices.
+        $taxRule = $factory->taxRule(['isDefault' => false]);
+        foreach ([
+            [$factory->tax(['requirements' => ['percent' => '20']]), 1],
+            [$factory->tax(['type' => FeatureFixAmountTaxType::class, 'requirements' => ['feature' => $feature->getId(), 'lang' => $english->getId()]]), 2],
+        ] as [$tax, $position]) {
+            (new TaxRuleCountry())
+                ->setTaxRuleId($taxRule->getId())
+                ->setCountryId(Country::getDefaultCountry()->getId())
+                ->setTaxId($tax->getId())
+                ->setPosition($position)
+                ->save($connection);
+        }
+
+        $currency = $factory->currency();
+
+        foreach (['ECO-LOW' => '3', 'ECO-HIGH' => '30'] as $ref => $amount) {
+            $product = $factory->product($this->category, $taxRule, $currency, ['ref' => $ref, 'basePrice' => 125.0]);
+            $factory->featureProduct($product, $factory->featureAv($feature, ['title' => $amount]));
+            $this->productIds[$ref] = (int) $product->getId();
+        }
+
+        // 125.00 untaxed, 150.00 with VAT, then 153.00 and 180.00 with the feature amount.
+        $facet = $this->priceFacet($this->facets([]));
+
+        self::assertNotNull($facet);
+        self::assertSame(['12', '180'], $this->bounds($facet));
+        self::assertSame(['ECO-LOW'], $this->matching(['price' => ['price' => ['min' => '151', 'max' => '160']]]));
+        self::assertSame(['ECO-HIGH'], $this->matching(['price' => ['price' => ['min' => '175']]]));
     }
 
     /**

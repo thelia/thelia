@@ -22,6 +22,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Thelia\Api\Bridge\Propel\Service\ApiResourcePropelTransformerService;
 use Thelia\Api\Bridge\Propel\State\Pagination\PropelPaginator;
 use Thelia\Api\Resource\OrderHistory;
+use Thelia\Domain\Sales\Service\PortfolioResolver;
 use Thelia\Domain\SaleUnit\Access\AdminSaleUnitScope;
 use Thelia\Model\OrderHistory as OrderHistoryModel;
 use Thelia\Model\OrderHistoryQuery;
@@ -50,6 +51,7 @@ final readonly class OrderHistoryCollectionProvider implements ProviderInterface
         private Pagination $pagination,
         private ApiResourcePropelTransformerService $apiResourcePropelTransformerService,
         private ?AdminSaleUnitScope $adminSaleUnitScope = null,
+        private ?PortfolioResolver $portfolio = null,
     ) {
     }
 
@@ -79,9 +81,9 @@ final readonly class OrderHistoryCollectionProvider implements ProviderInterface
 
         $order = false === $orderId || $orderId < 1 ? null : OrderQuery::create()->findPk($orderId);
 
-        // An order of a sale unit the administrator is restricted away from is no
-        // order of theirs, the way the order itself answers 404 to them.
-        if (null === $order || false === $this->adminSaleUnitScope?->allows($order->getSaleUnitId())) {
+        // An order of a sale unit, or of a customer out of the portfolio, the administrator is
+        // restricted away from is no order of theirs, the way the order itself answers 404 to them.
+        if (null === $order || false === $this->adminSaleUnitScope?->allows($order->getSaleUnitId()) || false === $this->portfolio?->reaches((int) $order->getCustomerId())) {
             throw new NotFoundHttpException('No such order.');
         }
 

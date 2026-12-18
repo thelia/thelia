@@ -14,7 +14,6 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
 use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
@@ -23,6 +22,7 @@ use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
+use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\OpenApi\Model\Operation as OpenApiOperation;
 use ApiPlatform\OpenApi\Model\Parameter;
 use Propel\Runtime\Map\TableMap;
@@ -106,85 +106,74 @@ use Thelia\Model\Tools\UrlRewritingTrait;
     ],
     normalizationContext: ['groups' => [self::GROUP_FRONT_READ]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id',
-        'ref',
-        'productCategories.category.id',
-        'title' => 'word_start',
-        'brand.id',
-        'productAssociatedContents.content.id',
-        'productSaleElements.productPrices.currency.id',
-        'productSaleElements.eanCode' => 'exact',
-        'productSaleElements.mpn' => 'exact',
-        'taxRule.id',
-        'featureProducts.feature.id',
-        'featureProducts.featureAv.id',
-    ],
-)]
-#[ApiFilter(
-    filterClass: BooleanFilter::class,
-    properties: [
-        'visible',
-        'virtual',
-        'productCategories.defaultCategory',
-        'productSaleElements.isDefault',
-        'productSaleElements.newness',
-    ],
-)]
-#[ApiFilter(
-    filterClass: PromotionFilter::class,
-    properties: ['productSaleElements.promo'],
-)]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'ref',
-        'position',
-        'productCategories.position',
-        'productCategories.createdAt',
-        'createdAt',
-        'updatedAt',
-    ],
-)]
-#[ApiFilter(
-    filterClass: TheliaFilter::class,
-)]
-#[ApiFilter(
-    filterClass: NotInFilter::class,
-    properties: [
-        'id',
-        'ref',
-        'productCategories.category.id',
-        'taxRule.id',
-    ],
-)]
-#[ApiFilter(
-    filterClass: ProductPriceOrderFilter::class,
-)]
-#[ApiFilter(
-    filterClass: ProductTitleOrderFilter::class,
-)]
-#[ApiFilter(
-    filterClass: DepthProductFilter::class,
-)]
-#[ApiFilter(
-    filterClass: RangeFilter::class,
-    properties: [
-        'productSaleElements.productPrices.price',
-        'productSaleElements.productPrices.promoPrice',
-        'productSaleElements.weight',
-        'productSaleElements.quantity',
-    ],
-)]
-#[ApiFilter(
-    filterClass: DateFilter::class,
-    properties: [
-        'createdAt' => 'include_null_before_and_after',
-        'updatedAt' => 'include_null_before_and_after',
-    ]
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'ref', filter: SearchFilter::class, property: 'ref')]
+#[QueryParameter(key: 'ref[]', filter: SearchFilter::class, property: 'ref')]
+#[QueryParameter(key: 'productCategories.category.id', filter: SearchFilter::class, property: 'productCategories.category.id')]
+#[QueryParameter(key: 'productCategories.category.id[]', filter: SearchFilter::class, property: 'productCategories.category.id')]
+#[QueryParameter(key: 'title', filter: SearchFilter::class, property: 'title', filterContext: 'word_start')]
+#[QueryParameter(key: 'locale', filter: SearchFilter::class, property: 'title', filterContext: 'word_start')]
+#[QueryParameter(key: 'brand.id', filter: SearchFilter::class, property: 'brand.id')]
+#[QueryParameter(key: 'brand.id[]', filter: SearchFilter::class, property: 'brand.id')]
+#[QueryParameter(key: 'productAssociatedContents.content.id', filter: SearchFilter::class, property: 'productAssociatedContents.content.id')]
+#[QueryParameter(key: 'productAssociatedContents.content.id[]', filter: SearchFilter::class, property: 'productAssociatedContents.content.id')]
+#[QueryParameter(key: 'productSaleElements.productPrices.currency.id', filter: SearchFilter::class, property: 'productSaleElements.productPrices.currency.id')]
+#[QueryParameter(key: 'productSaleElements.productPrices.currency.id[]', filter: SearchFilter::class, property: 'productSaleElements.productPrices.currency.id')]
+#[QueryParameter(key: 'productSaleElements.eanCode', filter: SearchFilter::class, property: 'productSaleElements.eanCode', filterContext: 'exact')]
+#[QueryParameter(key: 'productSaleElements.eanCode[]', filter: SearchFilter::class, property: 'productSaleElements.eanCode', filterContext: 'exact')]
+#[QueryParameter(key: 'productSaleElements.mpn', filter: SearchFilter::class, property: 'productSaleElements.mpn', filterContext: 'exact')]
+#[QueryParameter(key: 'productSaleElements.mpn[]', filter: SearchFilter::class, property: 'productSaleElements.mpn', filterContext: 'exact')]
+#[QueryParameter(key: 'taxRule.id', filter: SearchFilter::class, property: 'taxRule.id')]
+#[QueryParameter(key: 'taxRule.id[]', filter: SearchFilter::class, property: 'taxRule.id')]
+#[QueryParameter(key: 'featureProducts.feature.id', filter: SearchFilter::class, property: 'featureProducts.feature.id')]
+#[QueryParameter(key: 'featureProducts.feature.id[]', filter: SearchFilter::class, property: 'featureProducts.feature.id')]
+#[QueryParameter(key: 'featureProducts.featureAv.id', filter: SearchFilter::class, property: 'featureProducts.featureAv.id')]
+#[QueryParameter(key: 'featureProducts.featureAv.id[]', filter: SearchFilter::class, property: 'featureProducts.featureAv.id')]
+#[QueryParameter(key: 'visible', filter: BooleanFilter::class, property: 'visible')]
+#[QueryParameter(key: 'virtual', filter: BooleanFilter::class, property: 'virtual')]
+#[QueryParameter(key: 'productCategories.defaultCategory', filter: BooleanFilter::class, property: 'productCategories.defaultCategory')]
+#[QueryParameter(key: 'productSaleElements.isDefault', filter: BooleanFilter::class, property: 'productSaleElements.isDefault')]
+#[QueryParameter(key: 'productSaleElements.newness', filter: BooleanFilter::class, property: 'productSaleElements.newness')]
+#[QueryParameter(key: 'productSaleElements.promo', filter: PromotionFilter::class, property: 'productSaleElements.promo')]
+#[QueryParameter(key: 'order[ref]', filter: OrderFilter::class, property: 'ref')]
+#[QueryParameter(key: 'order[position]', filter: OrderFilter::class, property: 'position')]
+#[QueryParameter(key: 'order[productCategories.position]', filter: OrderFilter::class, property: 'productCategories.position')]
+#[QueryParameter(key: 'order[productCategories.createdAt]', filter: OrderFilter::class, property: 'productCategories.createdAt')]
+#[QueryParameter(key: 'order[createdAt]', filter: OrderFilter::class, property: 'createdAt')]
+#[QueryParameter(key: 'order[updatedAt]', filter: OrderFilter::class, property: 'updatedAt')]
+#[QueryParameter(key: 'tfilters', filter: TheliaFilter::class, openApi: false, hydra: false)]
+#[QueryParameter(key: 'not_in[id]', filter: NotInFilter::class, property: 'id')]
+#[QueryParameter(key: 'not_in[ref]', filter: NotInFilter::class, property: 'ref')]
+#[QueryParameter(key: 'not_in[productCategories.category.id]', filter: NotInFilter::class, property: 'productCategories.category.id')]
+#[QueryParameter(key: 'not_in[taxRule.id]', filter: NotInFilter::class, property: 'taxRule.id')]
+#[QueryParameter(key: 'untaxed_price_order', filter: ProductPriceOrderFilter::class)]
+#[QueryParameter(key: 'order[title]', filter: ProductTitleOrderFilter::class)]
+#[QueryParameter(key: 'depth', filter: DepthProductFilter::class)]
+#[QueryParameter(key: 'productSaleElements.productPrices.price[gt]', filter: RangeFilter::class, property: 'productSaleElements.productPrices.price')]
+#[QueryParameter(key: 'productSaleElements.productPrices.price[gte]', filter: RangeFilter::class, property: 'productSaleElements.productPrices.price')]
+#[QueryParameter(key: 'productSaleElements.productPrices.price[lt]', filter: RangeFilter::class, property: 'productSaleElements.productPrices.price')]
+#[QueryParameter(key: 'productSaleElements.productPrices.price[lte]', filter: RangeFilter::class, property: 'productSaleElements.productPrices.price')]
+#[QueryParameter(key: 'productSaleElements.productPrices.promoPrice[gt]', filter: RangeFilter::class, property: 'productSaleElements.productPrices.promoPrice')]
+#[QueryParameter(key: 'productSaleElements.productPrices.promoPrice[gte]', filter: RangeFilter::class, property: 'productSaleElements.productPrices.promoPrice')]
+#[QueryParameter(key: 'productSaleElements.productPrices.promoPrice[lt]', filter: RangeFilter::class, property: 'productSaleElements.productPrices.promoPrice')]
+#[QueryParameter(key: 'productSaleElements.productPrices.promoPrice[lte]', filter: RangeFilter::class, property: 'productSaleElements.productPrices.promoPrice')]
+#[QueryParameter(key: 'productSaleElements.weight[gt]', filter: RangeFilter::class, property: 'productSaleElements.weight')]
+#[QueryParameter(key: 'productSaleElements.weight[gte]', filter: RangeFilter::class, property: 'productSaleElements.weight')]
+#[QueryParameter(key: 'productSaleElements.weight[lt]', filter: RangeFilter::class, property: 'productSaleElements.weight')]
+#[QueryParameter(key: 'productSaleElements.weight[lte]', filter: RangeFilter::class, property: 'productSaleElements.weight')]
+#[QueryParameter(key: 'productSaleElements.quantity[gt]', filter: RangeFilter::class, property: 'productSaleElements.quantity')]
+#[QueryParameter(key: 'productSaleElements.quantity[gte]', filter: RangeFilter::class, property: 'productSaleElements.quantity')]
+#[QueryParameter(key: 'productSaleElements.quantity[lt]', filter: RangeFilter::class, property: 'productSaleElements.quantity')]
+#[QueryParameter(key: 'productSaleElements.quantity[lte]', filter: RangeFilter::class, property: 'productSaleElements.quantity')]
+#[QueryParameter(key: 'createdAt[before]', filter: DateFilter::class, property: 'createdAt', filterContext: 'include_null_before_and_after')]
+#[QueryParameter(key: 'createdAt[strictly_before]', filter: DateFilter::class, property: 'createdAt', filterContext: 'include_null_before_and_after')]
+#[QueryParameter(key: 'createdAt[after]', filter: DateFilter::class, property: 'createdAt', filterContext: 'include_null_before_and_after')]
+#[QueryParameter(key: 'createdAt[strictly_after]', filter: DateFilter::class, property: 'createdAt', filterContext: 'include_null_before_and_after')]
+#[QueryParameter(key: 'updatedAt[before]', filter: DateFilter::class, property: 'updatedAt', filterContext: 'include_null_before_and_after')]
+#[QueryParameter(key: 'updatedAt[strictly_before]', filter: DateFilter::class, property: 'updatedAt', filterContext: 'include_null_before_and_after')]
+#[QueryParameter(key: 'updatedAt[after]', filter: DateFilter::class, property: 'updatedAt', filterContext: 'include_null_before_and_after')]
+#[QueryParameter(key: 'updatedAt[strictly_after]', filter: DateFilter::class, property: 'updatedAt', filterContext: 'include_null_before_and_after')]
 #[BundleSettingsConstraint(groups: [self::GROUP_ADMIN_WRITE])]
 class Product extends AbstractTranslatableResource
 {

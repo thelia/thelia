@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Model;
 
 use Propel\Runtime\Connection\ConnectionInterface;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Model\Base\GiftWrapping as BaseGiftWrapping;
 use Thelia\Model\Tools\PositionManagementTrait;
 
@@ -63,7 +64,7 @@ class GiftWrapping extends BaseGiftWrapping
      */
     public function getUntaxedPrice(): float
     {
-        return round((float) $this->getPrice(), 2);
+        return MoneyRounding::toTheCent((float) $this->getPrice());
     }
 
     public function preInsert(?ConnectionInterface $con = null): bool

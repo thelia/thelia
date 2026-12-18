@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\DataTransfer\Import\Type;
 
-use Thelia\Core\Translation\Translator;
+use Symfony\Component\Translation\TranslatableMessage;
 use Thelia\Domain\DataTransfer\Import\AbstractImport;
 use Thelia\Model\Currency;
 use Thelia\Model\CurrencyQuery;
@@ -40,12 +40,12 @@ class ProductPricesImport extends AbstractImport
         'promo',
     ];
 
-    public function importData(array $data): ?string
+    public function importData(array $data): string|TranslatableMessage|null
     {
         $pse = ProductSaleElementsQuery::create()->findPk($data['id']);
 
         if (null === $pse) {
-            return Translator::getInstance()->trans(
+            return new TranslatableMessage(
                 "The product sale element id %id doesn't exist",
                 [
                     '%id' => $data['id'],
@@ -66,20 +66,32 @@ class ProductPricesImport extends AbstractImport
                 continue;
             }
 
-            return Translator::getInstance()->trans(
+            return new TranslatableMessage(
                 'The value "%value" of the column %column is not a number (product sale element id %id)',
                 ['%value' => self::cellText($data[$column] ?? null), '%column' => $column, '%id' => self::cellText($data['id'] ?? null)],
             );
         }
 
-        $currency = null;
-
-        if (isset($data['currency'])) {
-            $currency = CurrencyQuery::create()->findOneByCode($data['currency']);
-        }
+        // The default currency is for a row that names none: a code the shop does not
+        // have refuses the row, rather than writing its price in another currency.
+        $code = \is_string($data['currency'] ?? null) ? trim($data['currency']) : '';
+        $currency = '' === $code ? Currency::getDefaultCurrency() : CurrencyQuery::create()->findOneByCode($code);
 
         if (null === $currency) {
-            $currency = Currency::getDefaultCurrency();
+            return new TranslatableMessage(
+                'The currency "%code" does not exist (product sale element id %id)',
+                ['%code' => $code, '%id' => self::cellText($data['id'] ?? null)],
+            );
+        }
+
+        // Checked before anything is written: a refused row changes nothing.
+        $promo = self::promoFlag($data['promo'] ?? null);
+
+        if (false === $promo) {
+            return new TranslatableMessage(
+                'The value "%value" of the column %column must be 0 or 1 (product sale element id %id)',
+                ['%value' => self::cellText($data['promo']), '%column' => 'promo', '%id' => self::cellText($data['id'] ?? null)],
+            );
         }
 
         $price = ProductPriceQuery::create()
@@ -100,10 +112,10 @@ class ProductPricesImport extends AbstractImport
             $price->setPromoPrice((string) $data['promo_price']);
         }
 
-        if (isset($data['promo'])) {
+        if (null !== $promo) {
             $price
                 ->getProductSaleElements()
-                ->setPromo((int) $data['promo'])
+                ->setPromo($promo)
                 ->save();
         }
 
@@ -111,5 +123,23 @@ class ProductPricesImport extends AbstractImport
         ++$this->importedRows;
 
         return null;
+    }
+
+    /**
+     * The promo flag of a cell: 0 or 1 (a spreadsheet gives text, JSON numbers or
+     * booleans), null for an empty cell, which leaves the flag alone, false for any
+     * other value, which refuses the row.
+     */
+    private static function promoFlag(mixed $cell): int|false|null
+    {
+        if (null === $cell || (\is_string($cell) && '' === trim($cell))) {
+            return null;
+        }
+
+        return match (\is_string($cell) ? strtolower(trim($cell)) : $cell) {
+            0, '0', false, 'false' => 0,
+            1, '1', true, 'true' => 1,
+            default => false,
+        };
     }
 }

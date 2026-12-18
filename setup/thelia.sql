@@ -1339,6 +1339,7 @@ CREATE TABLE `price_list`
     `starts_at` DATETIME COMMENT 'the list applies from this date on, NULL when it has no start',
     `ends_at` DATETIME COMMENT 'the list applies until this date, NULL when it has no end',
     `active` TINYINT DEFAULT 1 NOT NULL COMMENT 'a list turned off applies to nobody, and is kept with its lines and assignments',
+    `for_everyone` TINYINT DEFAULT 0 NOT NULL COMMENT '1 when the list applies to every buyer, signed in or not, whatever their customer group, on top of its assignments',
     `created_at` TIMESTAMP NULL,
     `updated_at` TIMESTAMP NULL,
     PRIMARY KEY (`id`),
@@ -1787,6 +1788,7 @@ CREATE TABLE `order`
     `postage` DECIMAL(16,6) DEFAULT 0.000000 NOT NULL,
     `postage_tax` DECIMAL(16,6) DEFAULT 0.000000 NOT NULL,
     `postage_tax_rule_title` VARCHAR(255),
+    `tax_country` VARCHAR(2) COMMENT 'the ISO alpha-2 code of the country whose rules taxed the shipped goods and the postage, NULL for an order placed before it was kept',
     `payment_module_id` INTEGER COMMENT 'the module that took the payment, NULL once that module is gone',
     `payment_module_title` VARCHAR(255) COMMENT 'the name the payment module had when it was deleted, NULL while the module is still installed',
     `delivery_module_id` INTEGER COMMENT 'the module that shipped the order, NULL once that module is gone',
@@ -1809,6 +1811,7 @@ CREATE TABLE `order`
     `due_date` DATE COMMENT 'the day the invoice falls due, calculated from the invoice date and the trade terms of the customer when the order is invoiced; NULL until then, or when the customer has no terms',
     `outstanding` TINYINT DEFAULT 0 NOT NULL COMMENT '1 when the order counts in the outstanding of its customer (a payment on account), until it is settled, cancelled or refunded',
     `quote_id` INTEGER COMMENT 'the quote the order was placed from, NULL for an ordinary order; a quote gives one order at most',
+    `placed_by_admin_id` INTEGER COMMENT 'the administrator who placed the order while impersonating the customer, NULL for an order the customer placed; a plain trace with no foreign key, kept when that administrator is deleted',
     `created_at` DATETIME,
     `updated_at` DATETIME,
     `version` INTEGER DEFAULT 0,
@@ -1831,6 +1834,7 @@ CREATE TABLE `order`
     INDEX `idx_order_delivery_slot_id` (`delivery_slot_id`),
     INDEX `idx_order_company_id` (`company_id`),
     INDEX `idx_order_placed_by_customer_id` (`placed_by_customer_id`),
+    INDEX `idx_order_placed_by_admin_id` (`placed_by_admin_id`),
     INDEX `fi_order_sale_unit_id` (`sale_unit_id`),
     INDEX `fi_order_customer_group_id` (`customer_group_id`),
     INDEX `idx_order_customer_id_outstanding` (`customer_id`, `outstanding`),
@@ -2487,6 +2491,7 @@ CREATE TABLE `admin`
     `remember_me_serial` VARCHAR(255),
     `email` VARCHAR(255) NOT NULL,
     `password_renew_token` VARCHAR(255),
+    `is_sales_rep` TINYINT DEFAULT 0 NOT NULL COMMENT '1 when the administrator is a sales representative: then the customers, orders, quotes and statistics they see are only those of their portfolio; 0 sees every customer',
     `created_at` DATETIME,
     `updated_at` DATETIME,
     PRIMARY KEY (`id`),
@@ -2509,7 +2514,7 @@ DROP TABLE IF EXISTS `admin_two_factor`;
 CREATE TABLE `admin_two_factor`
 (
     `admin_id` INTEGER NOT NULL,
-    `secret` VARCHAR(64) NOT NULL COMMENT 'the shared TOTP secret, base32 encoded',
+    `secret` VARCHAR(255) NOT NULL COMMENT 'the shared TOTP secret, base32 encoded, encrypted with THELIA_ENCRYPTION_KEY',
     `enabled_at` DATETIME COMMENT 'when the administrator proved the secret with a first code',
     `last_used_step` INTEGER COMMENT 'the last 30-second TOTP step accepted, so that a code cannot be used twice',
     `created_at` DATETIME,
@@ -2556,7 +2561,7 @@ CREATE TABLE `webhook_subscription`
     `id` INTEGER NOT NULL AUTO_INCREMENT,
     `title` VARCHAR(255) NOT NULL COMMENT 'what the administrator calls this subscription',
     `url` VARCHAR(2048) NOT NULL COMMENT 'the address that receives the signed requests',
-    `secret` VARCHAR(128) NOT NULL COMMENT 'the shared secret that signs every request, shown once at creation',
+    `secret` VARCHAR(255) NOT NULL COMMENT 'the shared secret that signs every request, shown once at creation, encrypted with THELIA_ENCRYPTION_KEY',
     `events` TEXT NOT NULL COMMENT 'JSON list of the published event names this subscription asks for',
     `payload_mode` VARCHAR(16) DEFAULT 'full' NOT NULL COMMENT 'full: the object as the admin API shows it; identifiers: its identifiers only',
     `status` VARCHAR(16) DEFAULT 'active' NOT NULL COMMENT 'active, inactive, or error once the retries of a delivery ran out',
@@ -3060,13 +3065,15 @@ CREATE TABLE `coupon`
     `per_customer_usage_count` TINYINT(1) NOT NULL,
     `priority` INTEGER DEFAULT 0 NOT NULL COMMENT 'the order in which promotions are considered, lowest first, a tie going to the oldest promotion',
     `stop_processing` TINYINT(1) DEFAULT 0 NOT NULL COMMENT 'once this promotion applies, the promotions after it are set aside',
+    `sale_unit_id` INTEGER COMMENT 'the sale unit this promotion belongs to, NULL for a national promotion, which every sale unit falls back to',
     `created_at` DATETIME,
     `updated_at` DATETIME,
     `version` INTEGER DEFAULT 0,
     `version_created_at` DATETIME,
     `version_created_by` VARCHAR(100),
     PRIMARY KEY (`id`),
-    UNIQUE INDEX `code_UNIQUE` (`code`),
+    UNIQUE INDEX `uk_coupon_code_sale_unit_id` (`code`, `sale_unit_id`),
+    INDEX `idx_coupon_sale_unit_id` (`sale_unit_id`),
     INDEX `idx_is_enabled` (`is_enabled`),
     INDEX `idx_is_used` (`is_used`),
     INDEX `idx_type` (`type`),
@@ -3077,7 +3084,12 @@ CREATE TABLE `coupon`
     INDEX `idx_is_available_on_special_offers` (`is_available_on_special_offers`),
     INDEX `idx_start_date` (`start_date`),
     INDEX `idx_trigger_mode` (`trigger_mode`),
-    INDEX `idx_coupon_priority` (`priority`)
+    INDEX `idx_coupon_priority` (`priority`),
+    CONSTRAINT `fk_coupon_sale_unit_id`
+        FOREIGN KEY (`sale_unit_id`)
+        REFERENCES `sale_unit` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE RESTRICT
 ) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
 
 -- ---------------------------------------------------------------------
@@ -3102,6 +3114,75 @@ CREATE TABLE `admin_log`
     PRIMARY KEY (`id`),
     INDEX `idx_admin_log_resource_resource_id` (`resource`, `resource_id`),
     INDEX `idx_admin_log_created_at` (`created_at`)
+) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
+
+-- ---------------------------------------------------------------------
+-- sales_rep_portfolio
+-- ---------------------------------------------------------------------
+
+DROP TABLE IF EXISTS `sales_rep_portfolio`;
+
+CREATE TABLE `sales_rep_portfolio`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `admin_id` INTEGER NOT NULL,
+    `customer_id` INTEGER COMMENT 'the customer assigned to the representative; exactly one of customer_id, customer_group_id and company_id is set',
+    `customer_group_id` INTEGER COMMENT 'the customer group whose customers are assigned to the representative; exactly one of customer_id, customer_group_id and company_id is set',
+    `company_id` INTEGER COMMENT 'the company whose buyers are assigned to the representative; exactly one of customer_id, customer_group_id and company_id is set',
+    `created_at` TIMESTAMP NULL,
+    `updated_at` TIMESTAMP NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE INDEX `sales_rep_portfolio_customer_unique` (`admin_id`, `customer_id`),
+    UNIQUE INDEX `sales_rep_portfolio_customer_group_unique` (`admin_id`, `customer_group_id`),
+    UNIQUE INDEX `sales_rep_portfolio_company_unique` (`admin_id`, `company_id`),
+    INDEX `idx_sales_rep_portfolio_customer_id` (`customer_id`),
+    INDEX `idx_sales_rep_portfolio_customer_group_id` (`customer_group_id`),
+    INDEX `idx_sales_rep_portfolio_company_id` (`company_id`),
+    CONSTRAINT `fk_sales_rep_portfolio_admin_id`
+        FOREIGN KEY (`admin_id`)
+        REFERENCES `admin` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_sales_rep_portfolio_customer_id`
+        FOREIGN KEY (`customer_id`)
+        REFERENCES `customer` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_sales_rep_portfolio_customer_group_id`
+        FOREIGN KEY (`customer_group_id`)
+        REFERENCES `customer_group` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_sales_rep_portfolio_company_id`
+        FOREIGN KEY (`company_id`)
+        REFERENCES `company` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE
+) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
+
+-- ---------------------------------------------------------------------
+-- impersonation_log
+-- ---------------------------------------------------------------------
+
+DROP TABLE IF EXISTS `impersonation_log`;
+
+CREATE TABLE `impersonation_log`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `admin_id` INTEGER NOT NULL COMMENT 'the administrator who impersonated the customer',
+    `admin_login` VARCHAR(100) NOT NULL COMMENT 'the login of the administrator when the impersonation started, kept readable once the administrator is deleted',
+    `customer_id` INTEGER NOT NULL COMMENT 'the customer impersonated',
+    `token_fingerprint` CHAR(64) NOT NULL COMMENT 'SHA-256 of the entry token, in hexadecimal; the key makes a token usable once',
+    `started_at` DATETIME NOT NULL,
+    `ended_at` DATETIME COMMENT 'NULL while the impersonation runs',
+    `end_reason` VARCHAR(32) COMMENT 'why the impersonation ended: resumed (the administrator took their identity back), out_of_portfolio, revoked (the right was taken away), admin_logout or expired; NULL while it runs',
+    `ip_address` VARCHAR(45) COMMENT 'the address the impersonation was started from',
+    `orders_count` INTEGER DEFAULT 0 NOT NULL COMMENT 'the orders placed during the impersonation',
+    PRIMARY KEY (`id`),
+    UNIQUE INDEX `impersonation_log_token_fingerprint_unique` (`token_fingerprint`),
+    INDEX `idx_impersonation_log_admin_id_started_at` (`admin_id`, `started_at`),
+    INDEX `idx_impersonation_log_customer_id_started_at` (`customer_id`, `started_at`),
+    INDEX `idx_impersonation_log_started_at` (`started_at`)
 ) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
 
 -- ---------------------------------------------------------------------
@@ -3909,6 +3990,8 @@ CREATE TABLE `order_product_tax`
     `description` LONGTEXT,
     `amount` DECIMAL(16,6) DEFAULT 0.000000 NOT NULL,
     `promo_amount` DECIMAL(16,6) DEFAULT 0.000000,
+    `tax_rate` DECIMAL(10,4) COMMENT 'the percentage the tax applied, NULL for a tax of a fixed amount and for an order placed before it was kept',
+    `tax_country` VARCHAR(2) COMMENT 'the ISO alpha-2 code of the country whose rules taxed it, NULL for an order placed before it was kept',
     `created_at` DATETIME,
     `updated_at` DATETIME,
     PRIMARY KEY (`id`),
@@ -3934,6 +4017,8 @@ CREATE TABLE `order_postage_tax`
     `description` LONGTEXT,
     `untaxed_amount` DECIMAL(16,6) DEFAULT 0.000000 NOT NULL COMMENT 'the share of the untaxed postage this rule applies to',
     `amount` DECIMAL(16,6) DEFAULT 0.000000 NOT NULL COMMENT 'the tax due on that share',
+    `tax_rate` DECIMAL(10,4) COMMENT 'the percentage the tax applied, NULL for a tax of a fixed amount and for an order placed before it was kept',
+    `tax_country` VARCHAR(2) COMMENT 'the ISO alpha-2 code of the country whose rules taxed it, NULL for an order placed before it was kept',
     `created_at` DATETIME,
     `updated_at` DATETIME,
     PRIMARY KEY (`id`),
@@ -6325,6 +6410,7 @@ CREATE TABLE `order_version`
     `postage` DECIMAL(16,6) DEFAULT 0.000000 NOT NULL,
     `postage_tax` DECIMAL(16,6) DEFAULT 0.000000 NOT NULL,
     `postage_tax_rule_title` VARCHAR(255),
+    `tax_country` VARCHAR(2) COMMENT 'the ISO alpha-2 code of the country whose rules taxed the shipped goods and the postage, NULL for an order placed before it was kept',
     `payment_module_id` INTEGER COMMENT 'the module that took the payment, NULL once that module is gone',
     `payment_module_title` VARCHAR(255) COMMENT 'the name the payment module had when it was deleted, NULL while the module is still installed',
     `delivery_module_id` INTEGER COMMENT 'the module that shipped the order, NULL once that module is gone',
@@ -6347,6 +6433,7 @@ CREATE TABLE `order_version`
     `due_date` DATE COMMENT 'the day the invoice falls due, calculated from the invoice date and the trade terms of the customer when the order is invoiced; NULL until then, or when the customer has no terms',
     `outstanding` TINYINT DEFAULT 0 NOT NULL COMMENT '1 when the order counts in the outstanding of its customer (a payment on account), until it is settled, cancelled or refunded',
     `quote_id` INTEGER COMMENT 'the quote the order was placed from, NULL for an ordinary order; a quote gives one order at most',
+    `placed_by_admin_id` INTEGER COMMENT 'the administrator who placed the order while impersonating the customer, NULL for an order the customer placed; a plain trace with no foreign key, kept when that administrator is deleted',
     `created_at` DATETIME,
     `updated_at` DATETIME,
     `version` INTEGER DEFAULT 0 NOT NULL,
@@ -6415,6 +6502,7 @@ CREATE TABLE `coupon_version`
     `per_customer_usage_count` TINYINT(1) NOT NULL,
     `priority` INTEGER DEFAULT 0 NOT NULL COMMENT 'the order in which promotions are considered, lowest first, a tie going to the oldest promotion',
     `stop_processing` TINYINT(1) DEFAULT 0 NOT NULL COMMENT 'once this promotion applies, the promotions after it are set aside',
+    `sale_unit_id` INTEGER COMMENT 'the sale unit this promotion belongs to, NULL for a national promotion, which every sale unit falls back to',
     `created_at` DATETIME,
     `updated_at` DATETIME,
     `version` INTEGER DEFAULT 0 NOT NULL,

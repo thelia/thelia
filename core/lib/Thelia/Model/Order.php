@@ -22,8 +22,10 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\Payment\ManageStockOnCreationEvent;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Domain\Order\Enum\OrderHistoryEventType;
 use Thelia\Domain\Order\Service\SequenceOrderRefGenerator;
 use Thelia\Domain\Order\Sql\OrderAmountSql;
+use Thelia\Domain\Order\Statistics\SaleTotalsCache;
 use Thelia\Domain\Payment\Enum\PaymentTransactionState;
 use Thelia\Domain\Payment\Enum\PaymentTransactionType;
 use Thelia\Domain\Payment\Service\PaymentAmount;
@@ -47,6 +49,11 @@ class Order extends BaseOrder
     use TaxCalculatorResolverTrait;
 
     private static int $writeGeneration = 0;
+
+    /**
+     * The invoice date the row held before the save under way moved it: the sales of its month change too.
+     */
+    private ?\DateTimeInterface $invoiceDateBeforeSave = null;
 
     /** @var array{untaxed: float, taxed: float}|null */
     private ?array $serviceLinesTotals = null;
@@ -198,6 +205,16 @@ class Order extends BaseOrder
                 ->setInvoiceDate(time());
         }
 
+        $this->invoiceDateBeforeSave = null;
+
+        if (!$this->isNew() && $this->isColumnModified(OrderTableMap::COL_INVOICE_DATE) && null !== SaleTotalsCache::active()) {
+            $stored = OrderQuery::create()
+                ->filterById($this->getId())
+                ->select([OrderTableMap::COL_INVOICE_DATE])
+                ->findOne($con);
+            $this->invoiceDateBeforeSave = null !== $stored && '' !== $stored ? new \DateTimeImmutable((string) $stored) : null;
+        }
+
         return parent::preSave($con);
     }
 
@@ -222,12 +239,19 @@ class Order extends BaseOrder
     {
         ++self::$writeGeneration;
 
+        // A month that is over is kept by the sales statistics: an order of it saved again counts at once.
+        SaleTotalsCache::active()?->forgetTheMonthOf($this->getInvoiceDate());
+        SaleTotalsCache::active()?->forgetTheMonthOf($this->invoiceDateBeforeSave);
+        $this->invoiceDateBeforeSave = null;
+
         parent::postSave($con);
     }
 
     public function postDelete(?ConnectionInterface $con = null): void
     {
         ++self::$writeGeneration;
+
+        SaleTotalsCache::active()?->forgetTheMonthOf($this->getInvoiceDate());
 
         parent::postDelete($con);
     }
@@ -1042,9 +1066,44 @@ class Order extends BaseOrder
         });
     }
 
+    /**
+     * Whether the stock of the order left when it was placed: what a stock action decided then,
+     * kept as the first status line of its history, or else the answer of its payment module. The
+     * decision of an action is read back rather than asked again: switched off or changed since,
+     * the action no longer says what the order did.
+     */
+    public function isStockTakenAtCreation(EventDispatcherInterface $dispatcher): bool
+    {
+        return $this->stockDecidedByAnActionAtCreation() ?? $this->isStockManagedOnOrderCreation($dispatcher);
+    }
+
     public function isStockStillGovernedByCreation(EventDispatcherInterface $dispatcher): bool
     {
-        return !$this->hasChangedStatusSinceCreation() && $this->isStockManagedOnOrderCreation($dispatcher);
+        return !$this->hasChangedStatusSinceCreation() && $this->isStockTakenAtCreation($dispatcher);
+    }
+
+    /**
+     * @return bool|null null when no stock action decided the stock of the order when it was placed
+     */
+    private function stockDecidedByAnActionAtCreation(): ?bool
+    {
+        if (null === $this->getId()) {
+            return null;
+        }
+
+        $firstStatusLine = OrderHistoryQuery::create()
+            ->filterByOrderId($this->getId())
+            ->filterByEventType(OrderHistoryEventType::STATUS_CHANGED->value)
+            ->orderById()
+            ->findOne();
+
+        $payload = $firstStatusLine?->getDecodedPayload() ?? [];
+
+        if (null !== ($payload['from'] ?? null) || !isset($payload['stock_action_id'])) {
+            return null;
+        }
+
+        return 'decrease' === ($payload['stock'] ?? null);
     }
 
     /**

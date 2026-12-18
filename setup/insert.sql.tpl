@@ -1,8 +1,8 @@
 INSERT INTO `lang`(`id`,`title`,`code`,`locale`,`url`,`date_format`,`time_format`,`datetime_format`,`decimal_separator`,`thousands_separator`,`decimals`,`active`,`visible`,`by_default`,`created_at`,`updated_at`)VALUES
 (1, 'Français', 'fr', 'fr_FR', '', 'd/m/Y', 'H:i:s', 'd/m/Y H:i:s', ',', ' ', '2', '1', '1', '0', NOW(), NOW()),
-(2, 'English', 'en', 'en_US', '', 'm-d-Y', 'h:i:s', 'm-d-Y h:i:s', '.', ' ', '2', '1', '1', '1', NOW(), NOW()),
-(3, 'Castellano', 'es', 'es_ES', '', 'm-d-Y', 'h:i:s', 'm-d-Y h:i:s', ',', '.', '2', '1', '1', '0', NOW(), NOW()),
-(4, 'Italiano', 'it', 'it_IT', '', 'd/m/Y', 'H:i:s', 'd/m/y H:i:s', ',', ' ', '2', '1', '1', '0', NOW(), NOW()),
+(2, 'English', 'en', 'en_US', '', 'm-d-Y', 'H:i:s', 'm-d-Y H:i:s', '.', ' ', '2', '1', '1', '1', NOW(), NOW()),
+(3, 'Castellano', 'es', 'es_ES', '', 'm-d-Y', 'H:i:s', 'm-d-Y H:i:s', ',', '.', '2', '1', '1', '0', NOW(), NOW()),
+(4, 'Italiano', 'it', 'it_IT', '', 'd/m/Y', 'H:i:s', 'd/m/Y H:i:s', ',', ' ', '2', '1', '1', '0', NOW(), NOW()),
 (5, 'Russian', 'ru', 'ru_RU', '', 'j.n.Y', 'H:i:s', 'j.n.Y H:i:s', ',', ' ', '2', '0', '0', '0', NOW(), NOW()),
 (6, 'Czech', 'cs', 'cs_CZ', '', 'j.n.Y', 'H:i:s', 'j.n.Y H:i:s', ',', ' ', '2', '0', '0', '0', NOW(), NOW()),
 (7, 'Deutsch', 'de', 'de_DE', '', 'd-m-Y', 'H:i:s', 'd-m-Y H:i:s', ',', '.', '2', '0', '0', '0', NOW(), NOW()),
@@ -156,7 +156,13 @@ INSERT INTO `config` (`id`, `name`, `value`, `secured`, `hidden`, `created_at`, 
 (145, 'replenishment_forecast_days', '90', 0, 0, NOW(), NOW()),
 (146, 'replenishment_coverage_days', '30', 0, 0, NOW(), NOW()),
 (147, 'sales_forecast_mode', 'simple', 0, 0, NOW(), NOW()),
-(148, 'overstock_coverage_days', '180', 0, 0, NOW(), NOW())
+(148, 'overstock_coverage_days', '180', 0, 0, NOW(), NOW()),
+(149, 'replenishment_default_lead_time_days', '7', 0, 0, NOW(), NOW()),
+(150, 'price_list_tier_policy', 'lowest', 0, 0, NOW(), NOW()),
+(151, 'vat_regime', 'per_country_rules', 0, 0, NOW(), NOW()),
+(152, 'oss_threshold', '10000', 0, 0, NOW(), NOW()),
+(153, 'impersonation_payment_mode', 'forbidden', 0, 0, NOW(), NOW()),
+(154, 'impersonation_notify_customer', '1', 0, 0, NOW(), NOW())
 
 ;
 
@@ -2319,7 +2325,9 @@ INSERT INTO resource (`id`, `code`, `created_at`, `updated_at`) VALUES
 (76, 'admin.quote', NOW(), NOW()),
 (77, 'admin.supplier', NOW(), NOW()),
 (78, 'admin.supplier-order', NOW(), NOW()),
-(79, 'admin.purchase-price', NOW(), NOW())
+(79, 'admin.purchase-price', NOW(), NOW()),
+(80, 'admin.customer.impersonation', NOW(), NOW()),
+(81, 'admin.customer.impersonation.log', NOW(), NOW())
 ;
 
 INSERT INTO `message` (`id`, `name`, `secured`, `text_layout_file_name`, `text_template_file_name`, `html_layout_file_name`, `html_template_file_name`, `created_at`, `updated_at`) VALUES
@@ -2348,7 +2356,8 @@ INSERT INTO `message` (`id`, `name`, `secured`, `text_layout_file_name`, `text_t
 (23, 'order_approval_requested', NULL, NULL, 'order_approval_requested.txt', NULL, 'order_approval_requested.html', NOW(), NOW()),
 (24, 'order_approval_decided', NULL, NULL, 'order_approval_decided.txt', NULL, 'order_approval_decided.html', NOW(), NOW()),
 (25, 'order_approval_reminder', NULL, NULL, 'order_approval_reminder.txt', NULL, 'order_approval_reminder.html', NOW(), NOW()),
-(26, 'supplier_order', NULL, NULL, 'supplier_order.txt', NULL, 'supplier_order.html', NOW(), NOW())
+(26, 'supplier_order', NULL, NULL, 'supplier_order.txt', NULL, 'supplier_order.html', NOW(), NOW()),
+(27, 'order_placed_by_sales_rep', NULL, NULL, 'order_placed_by_sales_rep.txt', NULL, 'order_placed_by_sales_rep.html', NOW(), NOW())
 ;
 
 /**
@@ -2480,7 +2489,13 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (145, '{{ locale }}', {{ intl('Days of past sales the replenishment forecast averages (90 when invalid)', locale) }}, NULL, NULL, NULL),
     (146, '{{ locale }}', {{ intl('Days of sales a replenishment order covers after its delivery (30 when invalid)', locale) }}, NULL, NULL, NULL),
     (147, '{{ locale }}', {{ intl('How the replenishment forecasts the sales: simple (the average of the last days) or seasonal (the same period a year earlier, scaled by the trend), simple when invalid', locale) }}, NULL, NULL, NULL),
-    (148, '{{ locale }}', {{ intl('Days of forecast sales a stock may cover before the overstock report lists it (180 when invalid)', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
+    (148, '{{ locale }}', {{ intl('Days of forecast sales a stock may cover before the overstock report lists it (180 when invalid)', locale) }}, NULL, NULL, NULL),
+    (149, '{{ locale }}', {{ intl('Lead time in days counted for an article when neither its supplier link nor its supplier has one, 0 for a delivery the same day (7 when invalid)', locale) }}, NULL, NULL, NULL),
+    (150, '{{ locale }}', {{ intl('How a quantity tier of a price list meets the promotion and the discounts: lowest (the lowest price wins), tier (the tier is final) or compose (the tier applies on top of them)', locale) }}, NULL, NULL, NULL),
+    (151, '{{ locale }}', {{ intl('VAT a consumer of another member state pays: per_country_rules (the tax rules of the delivery country), national (the VAT of the shop country) or one_stop_shop (the VAT of the consumer country), per_country_rules when invalid', locale) }}, NULL, NULL, NULL),
+    (152, '{{ locale }}', {{ intl('Yearly amount excluding VAT of the sales to consumers of other member states above which the one-stop shop is due (10000 when invalid)', locale) }}, NULL, NULL, NULL),
+    (153, '{{ locale }}', {{ intl('What an administrator acting on behalf of a customer may pay with: allowed (any payment module), forbidden (no payment, also when invalid) or deferred (only the payment modules that settle later)', locale) }}, NULL, NULL, NULL),
+    (154, '{{ locale }}', {{ intl('Send the customer an e-mail when an administrator acting on their behalf places an order (1) or not (0)', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
 
 {% endfor %}
 ;
@@ -4244,7 +4259,9 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (76, '{{ locale }}', {{ intl('Quotes', locale) }}, NULL, NULL, NULL),
     (77, '{{ locale }}', {{ intl('Suppliers', locale) }}, NULL, NULL, NULL),
     (78, '{{ locale }}', {{ intl('Supplier orders', locale) }}, NULL, NULL, NULL),
-    (79, '{{ locale }}', {{ intl('Purchase prices and margins', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
+    (79, '{{ locale }}', {{ intl('Purchase prices and margins', locale) }}, NULL, NULL, NULL),
+    (80, '{{ locale }}', {{ intl('Acting on behalf of a customer', locale) }}, NULL, NULL, NULL),
+    (81, '{{ locale }}', {{ intl('Log of the actions on behalf of customers', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
 
 {% endfor %}
 ;
@@ -4277,7 +4294,8 @@ INSERT INTO `message_i18n` (`id`, `locale`, `title`, `subject`, `text_message`, 
     (23, '{{ locale }}', {{ intl('Order approval request sent to the approvers of a company', locale) }}, {{ intl('Order approval requested by {{ requester_name }} on {{ config("store_name") }}', locale) }}, NULL, NULL),
     (24, '{{ locale }}', {{ intl('Decision on an order approval request, sent to the buyer who asked', locale) }}, {{ intl('{% if status == "accepted" %}Your order on {{ config("store_name") }} is approved{% elseif status == "rejected" %}Your order on {{ config("store_name") }} is declined{% else %}Your order approval request on {{ config("store_name") }} is closed{% endif %}', locale) }}, NULL, NULL),
     (25, '{{ locale }}', {{ intl('Reminder sent to the approvers of a company before an order approval request expires', locale) }}, {{ intl('An order approval request expires soon on {{ config("store_name") }}', locale) }}, NULL, NULL),
-    (26, '{{ locale }}', {{ intl('Purchase order sent to a supplier', locale) }}, {{ intl('Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}', locale) }}, NULL, NULL){% if not loop.last %},{% endif %}
+    (26, '{{ locale }}', {{ intl('Purchase order sent to a supplier', locale) }}, {{ intl('Purchase order {{ supplier_order_ref }} from {{ config("store_name") }}', locale) }}, NULL, NULL),
+    (27, '{{ locale }}', {{ intl('Message sent to the customer when an administrator places an order on their behalf', locale) }}, {{ intl('Order {{ order_ref }} placed on your behalf on {{ config("store_name") }}', locale) }}, NULL, NULL){% if not loop.last %},{% endif %}
 
 {% endfor %}
 ;

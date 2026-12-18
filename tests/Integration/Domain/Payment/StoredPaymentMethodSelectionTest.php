@@ -59,7 +59,7 @@ final class StoredPaymentMethodSelectionTest extends IntegrationTestCase
     {
         $customer = $this->customer();
         $cart = $this->factory->cart($customer);
-        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', '2030-12-31');
+        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', $this->storedMethodExpiry());
 
         $this->getService(CartFacade::class)->setPaymentModule(new CheckoutDTO(
             $cart,
@@ -74,7 +74,7 @@ final class StoredPaymentMethodSelectionTest extends IntegrationTestCase
     public function testAMethodOfAnotherCustomerIsRefusedAndNothingIsWritten(): void
     {
         $cart = $this->factory->cart($this->customer());
-        $methodOfSomebodyElse = $this->storedMethodRow($this->customer(), $this->module, 'Visa ending 4242', '2030-12-31');
+        $methodOfSomebodyElse = $this->storedMethodRow($this->customer(), $this->module, 'Visa ending 4242', $this->storedMethodExpiry());
 
         try {
             $this->select($cart, $this->module, $methodOfSomebodyElse->getId());
@@ -90,7 +90,7 @@ final class StoredPaymentMethodSelectionTest extends IntegrationTestCase
     {
         $customer = $this->customer();
         $cart = $this->factory->cart($customer);
-        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', '2030-12-31');
+        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', $this->storedMethodExpiry());
 
         $this->expectException(StoredMethodNotSelectableException::class);
 
@@ -112,7 +112,7 @@ final class StoredPaymentMethodSelectionTest extends IntegrationTestCase
     {
         $guest = $this->factory->guestCustomer($this->factory->customerTitle());
         $cart = $this->factory->cart($guest);
-        $method = $this->storedMethodRow($guest, $this->module, 'Visa ending 4242', '2030-12-31');
+        $method = $this->storedMethodRow($guest, $this->module, 'Visa ending 4242', $this->storedMethodExpiry());
 
         $this->expectException(StoredMethodNotSelectableException::class);
 
@@ -123,7 +123,7 @@ final class StoredPaymentMethodSelectionTest extends IntegrationTestCase
     {
         $customer = $this->customer();
         $cart = $this->factory->cart($customer);
-        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', '2030-12-31');
+        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', $this->storedMethodExpiry());
         $this->select($cart, $this->module, $method->getId());
 
         // What the theme posts when the buyer picks another module: no stored method.
@@ -140,7 +140,7 @@ final class StoredPaymentMethodSelectionTest extends IntegrationTestCase
     {
         $customer = $this->customer();
         $cart = $this->factory->cart($customer);
-        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', '2030-12-31');
+        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', $this->storedMethodExpiry());
         $this->select($cart, $this->module, $method->getId());
 
         $this->select($this->reread($cart), $this->module, null);
@@ -155,7 +155,7 @@ final class StoredPaymentMethodSelectionTest extends IntegrationTestCase
     {
         $customer = $this->customer();
         $cart = $this->factory->cart($customer);
-        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', '2030-12-31');
+        $method = $this->storedMethodRow($customer, $this->module, 'Visa ending 4242', $this->storedMethodExpiry());
         $this->select($cart, $this->module, $method->getId());
 
         $method->delete($this->getPropelConnection());

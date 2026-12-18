@@ -3,6 +3,7 @@ import { registerMember, signedInContext, customerIdOf } from '../helpers/custom
 import type { Customer } from '../helpers/customer';
 import { loginAdmin } from '../helpers/admin';
 import { ddevMysql } from '../helpers/db';
+import { vatPercentOf, withVat } from '../helpers/price-list-tiers';
 import {
   PL_PREFIX,
   PRODUCTS,
@@ -231,7 +232,7 @@ test.describe('Price lists: back-office', () => {
         adminPage.getByTestId('price-list-import-confirm').click(),
       ]);
       const refusedCount = Object.keys(REFUSED).length;
-      await expect(adminPage.getByRole('heading', { name: /import report/i })).toBeVisible();
+      await expect(adminPage.getByRole('heading', { name: /import report|rapport d'import/i })).toBeVisible();
       await expect(adminPage.getByTestId('price-list-import-created')).toHaveText(String(200 - refusedCount));
       await expect(adminPage.getByTestId('price-list-import-errors')).toHaveText(String(refusedCount));
       await expect(adminPage.getByTestId('price-list-import-error-table').locator('tbody tr')).toHaveCount(refusedCount);
@@ -269,34 +270,36 @@ test.describe('Price lists: back-office', () => {
     await addPriceListLine(list.id, OWEN.pseId, 270, 10);
     await assignPriceListToCustomer(list.id, await customerIdOf(panelCustomer.email));
 
-    await adminPage.goto(`/admin/products/update?product_id=${OWEN.productId}&current_tab=pse`);
+    await adminPage.goto(`/admin/products/update?product_id=${OWEN.productId}&current_tab=pse&other_prices_tab=effective`);
     const panel = adminPage.getByTestId('effective-prices-section');
     await expect(panel).toBeVisible();
 
-    // The customer is searched (3 characters at least), then picked.
+    // The customer is searched (3 characters at least); a search that finds a single customer opens it.
     await adminPage.getByTestId('effective-prices-search').fill(panelCustomer.email);
     await adminPage.getByTestId('effective-prices-search-form').locator('button[type="submit"]').click();
-    await adminPage.getByTestId('effective-prices-results').locator('a').first().click();
 
-    await expect(adminPage).toHaveURL(/effective_customer_id=\d+/);
-    await expect(adminPage.getByTestId('effective-prices-subject')).toBeVisible();
+    await expect(adminPage).toHaveURL(/effective_customer_q=/);
+    await expect(adminPage.getByTestId('effective-prices-subject')).toContainText(panelCustomer.email.slice(0, 20));
+    // The panel shows the prices with the VAT of the product.
+    const vat = await vatPercentOf(OWEN.productId);
+    const taxed = (untaxed: number): string => withVat(untaxed, vat).toFixed(2);
     const row = `effective-prices-row-${OWEN.pseId}`;
     await expect(adminPage.getByTestId(row)).toBeVisible();
-    await expect(adminPage.getByTestId(`effective-prices-catalog-${OWEN.pseId}`)).toContainText('395');
-    await expect(adminPage.getByTestId(`effective-prices-price-${OWEN.pseId}`)).toContainText('300');
+    await expect(adminPage.getByTestId(`effective-prices-catalog-${OWEN.pseId}`)).toContainText(taxed(395));
+    await expect(adminPage.getByTestId(`effective-prices-price-${OWEN.pseId}`)).toContainText(taxed(300));
     await expect(adminPage.getByTestId(`effective-prices-source-${OWEN.pseId}`)).toContainText(list.code);
     // The admin account speaks its own language ("Yes" / "Sì" / "Oui"): the cell is neither "No" nor the dash.
     const purchasable = adminPage.getByTestId(`effective-prices-purchasable-${OWEN.pseId}`);
     await expect(purchasable).not.toHaveText(/^\s*(no|-)?\s*$/i);
     const tiers = adminPage.getByTestId(`effective-prices-tiers-${OWEN.pseId}`);
-    await expect(tiers).toContainText('300');
-    await expect(tiers).toContainText('270');
+    await expect(tiers).toContainText(taxed(300));
+    await expect(tiers).toContainText(taxed(270));
 
     // A visitor, for comparison: the catalog price.
     await adminPage.getByTestId('effective-prices-visitor').click();
     await expect(adminPage).toHaveURL(/effective_visitor=1/);
     await expect(adminPage.getByTestId('effective-prices-subject')).not.toContainText(panelCustomer.email.slice(0, 20));
-    await expect(adminPage.getByTestId(`effective-prices-price-${OWEN.pseId}`)).toContainText('395');
-    await expect(adminPage.getByTestId(`effective-prices-tiers-${OWEN.pseId}`)).not.toContainText('270');
+    await expect(adminPage.getByTestId(`effective-prices-price-${OWEN.pseId}`)).toContainText(taxed(395));
+    await expect(adminPage.getByTestId(`effective-prices-tiers-${OWEN.pseId}`)).not.toContainText(taxed(270));
   });
 });

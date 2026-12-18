@@ -25,6 +25,7 @@ use Thelia\Core\Template\Loop\Argument\ArgumentCollection;
 use Thelia\Domain\Cart\Bundle\CartLineAvailability;
 use Thelia\Domain\Catalog\Stock\NoReservedQuantity;
 use Thelia\Domain\Catalog\Stock\SellableStock;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\SaleUnit\Stock\SaleUnitAvailableStock;
 use Thelia\Model\Cart as CartModel;
 use Thelia\Model\CartItem as CartItemModel;
@@ -69,7 +70,7 @@ class Cart extends BaseLoop implements ArraySearchLoopInterface
     public function buildArray(): array
     {
         /** @var CartModel|null $cart */
-        $cart = $this->findSession()?->getSessionCart($this->getDispatcher());
+        $cart = $this->findSession()?->getSessionCart($this->dispatcher);
 
         if (null === $cart) {
             return [];
@@ -135,8 +136,8 @@ class Cart extends BaseLoop implements ArraySearchLoopInterface
             $loopResultRow
                 ->set('PRICE', $cartItem->getPrice())
                 ->set('PROMO_PRICE', $cartItem->getPromoPrice())
-                ->set('TAXED_PRICE', $cartItem->getTaxedPrice($taxCountry))
-                ->set('PROMO_TAXED_PRICE', $cartItem->getTaxedPromoPrice($taxCountry))
+                ->set('TAXED_PRICE', MoneyRounding::toTheCent($cartItem->getTaxedPrice($taxCountry)))
+                ->set('PROMO_TAXED_PRICE', MoneyRounding::toTheCent($cartItem->getTaxedPromoPrice($taxCountry)))
                 ->set('IS_PROMO', 1 === $cartItem->getPromo() ? 1 : 0);
 
             $loopResultRow
@@ -147,7 +148,7 @@ class Cart extends BaseLoop implements ArraySearchLoopInterface
 
             $loopResultRow
                 ->set('REAL_PRICE', $cartItem->getRealPrice())
-                ->set('REAL_TAXED_PRICE', $cartItem->getRealTaxedPrice($taxCountry))
+                ->set('REAL_TAXED_PRICE', MoneyRounding::toTheCent($cartItem->getRealTaxedPrice($taxCountry)))
                 ->set('REAL_TOTAL_PRICE', $cartItem->getTotalRealPrice())
                 ->set('REAL_TOTAL_TAXED_PRICE', $cartItem->getTotalRealTaxedPrice($taxCountry));
 
@@ -161,7 +162,8 @@ class Cart extends BaseLoop implements ArraySearchLoopInterface
     }
 
     /**
-     * Return the event dispatcher,.
+     * @deprecated since 3.5.0, to be removed in 4.0: read $this->dispatcher, which is typed on the
+     *             interface and may be a traced dispatcher in debug mode
      */
     public function getDispatcher(): EventDispatcher
     {

@@ -14,7 +14,6 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
-use ApiPlatform\Metadata\ApiFilter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -22,6 +21,7 @@ use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
+use ApiPlatform\Metadata\QueryParameter;
 use Propel\Runtime\Map\TableMap;
 use Symfony\Component\Serializer\Annotation\Groups;
 use Symfony\Component\Validator\Constraints\Callback;
@@ -56,31 +56,16 @@ use Thelia\Model\PriceListQuery;
     normalizationContext: ['groups' => [self::GROUP_ADMIN_READ]],
     denormalizationContext: ['groups' => [self::GROUP_ADMIN_WRITE]],
 )]
-#[ApiFilter(
-    filterClass: SearchFilter::class,
-    properties: [
-        'id',
-        'code' => 'exact',
-        'currency.id' => [
-            'strategy' => 'exact',
-            'fieldPath' => 'price_list.currency_id',
-        ],
-    ],
-)]
-#[ApiFilter(
-    filterClass: BooleanFilter::class,
-    properties: [
-        'active',
-        'exclusive',
-    ],
-)]
-#[ApiFilter(
-    filterClass: OrderFilter::class,
-    properties: [
-        'priority',
-        'code',
-    ],
-)]
+#[QueryParameter(key: 'id', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id')]
+#[QueryParameter(key: 'code', filter: SearchFilter::class, property: 'code', filterContext: 'exact')]
+#[QueryParameter(key: 'code[]', filter: SearchFilter::class, property: 'code', filterContext: 'exact')]
+#[QueryParameter(key: 'currency.id', filter: SearchFilter::class, property: 'currency.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'price_list.currency_id'])]
+#[QueryParameter(key: 'active', filter: BooleanFilter::class, property: 'active')]
+#[QueryParameter(key: 'exclusive', filter: BooleanFilter::class, property: 'exclusive')]
+#[QueryParameter(key: 'forEveryone', filter: BooleanFilter::class, property: 'forEveryone')]
+#[QueryParameter(key: 'order[priority]', filter: OrderFilter::class, property: 'priority')]
+#[QueryParameter(key: 'order[code]', filter: OrderFilter::class, property: 'code')]
 class PriceList extends AbstractTranslatableResource
 {
     public const GROUP_ADMIN_READ = 'admin:price_list:read';
@@ -114,6 +99,12 @@ class PriceList extends AbstractTranslatableResource
 
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_ADMIN_WRITE])]
     public ?bool $exclusive = null;
+
+    /**
+     * Open to every buyer (visitor, guest, customer of any group), besides its assignments.
+     */
+    #[Groups([self::GROUP_ADMIN_READ, self::GROUP_ADMIN_WRITE])]
+    public ?bool $forEveryone = false;
 
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_ADMIN_WRITE])]
     public ?\DateTime $startsAt = null;
@@ -223,6 +214,18 @@ class PriceList extends AbstractTranslatableResource
     public function setExclusive(?bool $exclusive): self
     {
         $this->exclusive = $exclusive;
+
+        return $this;
+    }
+
+    public function getForEveryone(): ?bool
+    {
+        return $this->forEveryone;
+    }
+
+    public function setForEveryone(?bool $forEveryone): self
+    {
+        $this->forEveryone = $forEveryone;
 
         return $this;
     }

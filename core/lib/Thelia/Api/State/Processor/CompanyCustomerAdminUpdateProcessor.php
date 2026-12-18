@@ -21,6 +21,7 @@ use Thelia\Api\Bridge\Propel\Service\ApiResourcePropelTransformerService;
 use Thelia\Api\Resource\CompanyCustomer as CompanyCustomerResource;
 use Thelia\Api\Service\Company\CompanyBuyerChanges;
 use Thelia\Api\Service\Company\CompanyExceptionTranslator;
+use Thelia\Domain\Sales\Service\PortfolioResolver;
 use Thelia\Model\CompanyCustomerQuery;
 
 /**
@@ -32,12 +33,17 @@ final readonly class CompanyCustomerAdminUpdateProcessor implements ProcessorInt
     public function __construct(
         private CompanyBuyerChanges $changes,
         private ApiResourcePropelTransformerService $transformer,
+        private PortfolioResolver $portfolio,
     ) {
     }
 
     public function process(mixed $data, Operation $operation, array $uriVariables = [], array $context = []): CompanyCustomerResource
     {
         $buyer = CompanyCustomerQuery::create()->findPk((int) ($uriVariables['id'] ?? 0)) ?? throw new NotFoundHttpException('Buyer not found.');
+
+        if (!$this->portfolio->reaches((int) $buyer->getCustomerId())) {
+            throw new NotFoundHttpException('Buyer not found.');
+        }
 
         if (!$data instanceof CompanyCustomerResource) {
             throw new NotFoundHttpException('Buyer not found.');

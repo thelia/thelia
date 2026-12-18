@@ -18,6 +18,7 @@ use BackOfficeDefaultTwigBundle\Service\Customer\CustomerFilters;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Domain\Checkout\Enum\GuestCheckoutMode;
 use Thelia\Model\ConfigQuery;
+use Thelia\Model\CountryQuery;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\WebIntegrationTestCase;
 use Thelia\Tests\Support\BackOffice\AdminSessionInjector;
@@ -112,6 +113,7 @@ final class ConfigStoreGuestCheckoutTest extends WebIntegrationTestCase
             'thelia_configuration_store[store_address1]' => '1 Main Street',
             'thelia_configuration_store[store_zipcode]' => '75001',
             'thelia_configuration_store[store_city]' => 'Paris',
+            'thelia_configuration_store[store_country]' => (string) CountryQuery::create()->findOneByIsoalpha2('FR')?->getId(),
             'thelia_configuration_store[guest_checkout_mode]' => $target->value,
         ]);
 

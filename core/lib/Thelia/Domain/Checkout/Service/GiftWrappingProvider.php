@@ -18,6 +18,7 @@ use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Exception\PropelException;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorFactoryInterface;
 use Thelia\Model\Country;
 use Thelia\Model\GiftWrapping;
@@ -170,12 +171,11 @@ final class GiftWrappingProvider implements EventSubscriberInterface
             return $this->untaxedPrice($giftWrapping);
         }
 
-        return round(
+        return MoneyRounding::toTheCent(
             $this->taxCalculatorFactory
                 ->createTaxCalculator()
                 ->loadTaxRuleWithoutProduct($taxRule, $country, $state)
                 ->getTaxedPrice($untaxedPrice),
-            2,
         );
     }
 

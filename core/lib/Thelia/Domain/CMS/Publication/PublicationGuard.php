@@ -23,11 +23,12 @@ use Thelia\Model\LangQuery;
 /**
  * Refuses to put a content online with no body in the default language of the shop.
  *
- * The guard is asked by `Content::preSave()` whenever an existing row goes from hidden
- * to visible, so it covers every path that writes `visible`: the publication events, the
- * old update and toggle events, the facade, the admin API and the scheduled command. A
- * content created visible is not checked: it has nothing yet, and the back office creates
- * drafts. The other languages are not checked either; a back office may warn about them.
+ * The guard is asked by `Content::preSave()` whenever a new row is saved visible, or an
+ * existing row goes from hidden to visible, so it covers every path that writes `visible`:
+ * the creation and publication events, the old update and toggle events, the facade, the
+ * admin API and the scheduled command. A content created hidden (a draft) is not checked,
+ * and the back office creates drafts. The other languages are not checked either; a back
+ * office may warn about them.
  *
  * The body of the default language is read from the translation the row carries in
  * memory when it holds one, since the body being saved along with the flag is not in the

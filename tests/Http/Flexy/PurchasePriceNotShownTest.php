@@ -50,7 +50,7 @@ final class PurchasePriceNotShownTest extends WebIntegrationTestCase
 
             self::assertSame(200, $response->getStatusCode(), $label);
             self::assertStringContainsString('Costed front product', $body, $label.' does not show the product: the search proves nothing.');
-            self::assertStringNotContainsString('7777', $body, $label);
+            self::assertDoesNotMatchRegularExpression('/7[\s,.\x{00A0}\x{202F}]?777[.,]77/u', $body, $label);
             self::assertDoesNotMatchRegularExpression('/purchase[-_ ]?price/i', $body, $label);
         }
     }

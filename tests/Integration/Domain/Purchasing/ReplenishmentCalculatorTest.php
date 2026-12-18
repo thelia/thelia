@@ -23,6 +23,7 @@ use Thelia\Domain\Purchasing\Replenishment\ReplenishmentDraftCreator;
 use Thelia\Domain\Purchasing\Replenishment\ReplenishmentItem;
 use Thelia\Domain\Purchasing\Replenishment\ReplenishmentPlan;
 use Thelia\Domain\Purchasing\Replenishment\ReplenishmentPlanCache;
+use Thelia\Domain\Purchasing\Replenishment\ReplenishmentSettings;
 use Thelia\Domain\Purchasing\Supplier\OrderingSupplierResolver;
 use Thelia\Domain\Purchasing\Supplier\SupplierService;
 use Thelia\Domain\Purchasing\SupplierOrder\Exception\SupplierOrderRefusedException;
@@ -347,7 +348,7 @@ final class ReplenishmentCalculatorTest extends IntegrationTestCase
         self::assertNull($this->proposed($item), 'no sale counted, 30 in stock is above the threshold');
     }
 
-    public function testTheOwnLeadTimeOfTheLinkWinsAndAnEmptyOneIsUnknown(): void
+    public function testTheOwnLeadTimeOfTheLinkWinsAndAnEmptyOneTakesTheDefaultOfTheShop(): void
     {
         $own = $this->stocked(3.0);
         $none = $this->stocked(3.0);
@@ -361,8 +362,65 @@ final class ReplenishmentCalculatorTest extends IntegrationTestCase
         self::assertSame(4, $plan->item($own->getId())?->leadTime->days);
         self::assertTrue($plan->item($own->getId())?->leadTime->known);
         self::assertSame($this->today->modify('+4 days')->format('Y-m-d'), $plan->item($own->getId())?->arrivalOn->format('Y-m-d'));
-        self::assertSame(0, $plan->item($none->getId())?->leadTime->days);
-        self::assertFalse($plan->item($none->getId())?->leadTime->known, 'shown as an unknown lead time');
+        self::assertSame(7, $plan->item($none->getId())?->leadTime->days, 'the default of the shop');
+        self::assertFalse($plan->item($none->getId())?->leadTime->known);
+        self::assertTrue($plan->item($none->getId())?->leadTime->isEstimated(), 'shown as an estimated lead time');
+        self::assertSame($this->today->modify('+7 days')->format('Y-m-d'), $plan->item($none->getId())?->arrivalOn->format('Y-m-d'));
+    }
+
+    public function testWithNoLeadTimeAnywhereTheDefaultBringsTheForecastOfItsDaysIn(): void
+    {
+        // 180 sold over the 90 days of the forecast: 2 a day. 10 in stock, above the threshold of 5.
+        $item = $this->stocked(10.0);
+        $this->link($this->supplier(), $item, ['isMain' => 1]);
+        $this->sold($item, 180.0);
+
+        $proposed = $this->proposed($item);
+        self::assertNotNull($proposed, 'the 14 sold over the 7 days of the default exceed the stock of 10');
+        self::assertSame(7, $proposed->leadTime->days);
+        self::assertSame(64.0, $proposed->proposedQuantity, '2 a day over the 7 days to the arrival and the 30 days covered, less the stock of 10');
+
+        ConfigQuery::write(ReplenishmentSettings::DEFAULT_LEAD_TIME_DAYS, '0');
+        self::assertNull($this->proposed($item), 'a default of zero: a delivery the same day, above the threshold nothing is to order, as before');
+    }
+
+    public function testTheLeadTimeOfTheSupplierWinsOverTheDefault(): void
+    {
+        $item = $this->stocked(10.0);
+        $this->link($this->supplier(['leadTimeDays' => 3]), $item, ['isMain' => 1]);
+        $this->sold($item, 180.0);
+        ConfigQuery::write(ReplenishmentSettings::DEFAULT_LEAD_TIME_DAYS, '30');
+
+        self::assertNull($this->proposed($item), 'the 6 sold over the 3 days of the supplier stay under the stock of 10; the 60 of the default are not counted');
+    }
+
+    public function testAnItemWithoutASupplierCountsTheDefaultToo(): void
+    {
+        $item = $this->stocked(10.0);
+        $this->sold($item, 180.0);
+
+        $plan = $this->plan();
+        self::assertContains($item->getId(), $this->idsOf($plan, null), 'in the group without a supplier');
+        self::assertSame(7, $plan->item($item->getId())?->leadTime->days);
+        self::assertTrue($plan->item($item->getId())?->leadTime->isEstimated());
+        self::assertSame($this->today->modify('+7 days')->format('Y-m-d'), $plan->item($item->getId())?->arrivalOn->format('Y-m-d'), 'calendar days, no closure to skip');
+
+        ConfigQuery::write(ReplenishmentSettings::DEFAULT_LEAD_TIME_DAYS, '0');
+        self::assertNotContains($item->getId(), $this->idsOf($this->plan(), null), 'a default of zero: as before');
+    }
+
+    public function testThePlanKeptIsComputedAgainWhenTheDefaultLeadTimeChanges(): void
+    {
+        $cache = $this->getService(ReplenishmentPlanCache::class);
+        $cache->clear();
+        $item = $this->stocked(0.0);
+        $this->link($this->supplier(), $item, ['isMain' => 1]);
+
+        self::assertSame(7, $cache->plan($this->today)->item($item->getId())?->leadTime->days);
+
+        ConfigQuery::write(ReplenishmentSettings::DEFAULT_LEAD_TIME_DAYS, '12');
+        self::assertSame(12, $cache->plan($this->today)->item($item->getId())?->leadTime->days, 'kept for another default: computed again');
+        $cache->clear();
     }
 
     public function testAnInactiveMainSupplierGivesWayToTheNextOneThenToNoSupplier(): void

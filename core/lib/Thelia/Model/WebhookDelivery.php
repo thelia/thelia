@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Model;
 
+use Thelia\Core\Translation\StoredMessage;
 use Thelia\Model\Base\WebhookDelivery as BaseWebhookDelivery;
 
 /**
@@ -25,4 +26,18 @@ use Thelia\Model\Base\WebhookDelivery as BaseWebhookDelivery;
  */
 class WebhookDelivery extends BaseWebhookDelivery
 {
+    /**
+     * What the attempt got back, in the language of the reader. An answer of the
+     * receiver is shown as it came; without one (no answer, an address refused, a
+     * delivery not sent) the column holds a message ({@see StoredMessage}), or the
+     * plain text an earlier version wrote.
+     */
+    public function getResponseBodyText(?string $locale = null): ?string
+    {
+        if (null !== $this->getResponseCode()) {
+            return $this->getResponseBody();
+        }
+
+        return StoredMessage::display($this->getResponseBody(), $locale);
+    }
 }

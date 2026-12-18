@@ -33,12 +33,20 @@ class CookieTokenProvider
 
         $key = $tokenProvider->encodeKey($user);
 
-        setcookie($cookieName, $key, $this->buildCookieOptions(time() + $cookieExpires, $secure));
+        $this->sendCookie((string) $cookieName, $key, $this->buildCookieOptions(time() + $cookieExpires, $secure));
     }
 
     public function clearCookie($cookieName, ?bool $secure = null): void
     {
-        setcookie($cookieName, '', $this->buildCookieOptions(time() - 3600, $secure));
+        $this->sendCookie((string) $cookieName, '', $this->buildCookieOptions(time() - 3600, $secure));
+    }
+
+    /**
+     * @param array{expires: int, path: string, httponly: bool, samesite: string, secure: bool} $options
+     */
+    protected function sendCookie(string $cookieName, string $value, array $options): void
+    {
+        setcookie($cookieName, $value, $options);
     }
 
     /**

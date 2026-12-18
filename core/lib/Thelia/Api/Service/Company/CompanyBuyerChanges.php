@@ -20,7 +20,7 @@ use Thelia\Model\CompanyCustomer;
 use Thelia\Model\Customer;
 
 /**
- * Applies to a buyer the role and the limits a request ended up with. The rules are those of the
+ * Applies to a buyer the role, the limits and, for the merchant, the approval flag a request ended up with. The rules are those of the
  * domain ({@see CompanyAccountWriter::applyChanges()}); this only reads them from the resource.
  */
 final readonly class CompanyBuyerChanges
@@ -34,6 +34,6 @@ final readonly class CompanyBuyerChanges
      */
     public function apply(CompanyCustomer $buyer, CompanyCustomerResource $wanted, ?Customer $issuer): CompanyCustomer
     {
-        return $this->writer->applyChanges($buyer, $wanted->getRoleCode(), $wanted->getOrderLimit(), $wanted->getPeriodLimit(), $wanted->getPeriod(), $issuer);
+        return $this->writer->applyChanges($buyer, $wanted->getRoleCode(), $wanted->getOrderLimit(), $wanted->getPeriodLimit(), $wanted->getPeriod(), $issuer, $wanted->getApprovalAlways());
     }
 }
