@@ -41,9 +41,9 @@ use Thelia\Model\SupplierQuery;
 /**
  * The supplier orders a paid customer order calls for: for every combination sold in the mode
  * "order from the supplier" (lines of products and components of packs), what brings its national
- * stock and what the open supplier orders still expect of it (drafts included) back to zero, then
- * raised to the minimum of the supplier and rounded up to its pack. One order per supplier, linked
- * to the customer order.
+ * stock and what is on order (the sent orders; drafts do not count, except the drafts of this very
+ * customer order) back to zero, then raised to the minimum of the supplier and rounded up to its
+ * pack. One order per supplier, linked to the customer order.
  *
  * The stock and what is expected are read under the lock of the stock rows, in the transaction
  * that writes the draft and its lines: two orders paid at the same time never count the same
@@ -92,11 +92,12 @@ final readonly class SaleTriggeredSupplierOrders
     }
 
     /**
-     * What to order so that the stock and what is still expected come back to zero: -3 in stock
-     * and 1 expected call for 2; a stock or an expected quantity that covers the shortfall calls
+     * What to order so that the stock and what is on order come back to zero: -3 in stock
+     * and 1 on order call for 2; a stock or an ordered quantity that covers the shortfall calls
      * for nothing.
      *
-     * @param float $stock the national stock now, below zero when the sales took more than it had
+     * @param float $stock    the national stock now, below zero when the sales took more than it had
+     * @param float $expected what is on order
      */
     public static function quantityToOrder(float $stock, float $expected): float
     {
@@ -232,8 +233,7 @@ final readonly class SaleTriggeredSupplierOrders
 
         foreach ($lines as $line) {
             $id = (int) $line->getProductSaleElementsId();
-            $withoutThisLine = $expected[$id]->total - (float) $line->getQuantity();
-            $short[(int) $line->getId()] = self::quantityToOrder((float) ($stocks[$id] ?? 0.0), $withoutThisLine);
+            $short[(int) $line->getId()] = self::quantityToOrder((float) ($stocks[$id] ?? 0.0), $expected[$id]->ordered());
         }
 
         if (max($short) <= ExpectedQuantityReader::NOTHING) {
@@ -293,10 +293,13 @@ final readonly class SaleTriggeredSupplierOrders
         $lockStock = $connection->prepare('SELECT `id`, `quantity` FROM `product_sale_elements` WHERE `id` IN ('.implode(',', $ids).') ORDER BY `id` FOR UPDATE');
         $lockStock->execute();
         $expected = $this->expected->forSaleElements($ids, $connection);
+        $drafts = $this->expected->draftsOfOrder($orderId, $ids, $connection);
         $quantities = [];
 
         foreach ($lockStock->fetchAll(\PDO::FETCH_NUM) as [$id, $stock]) {
-            $quantities[(int) $id] = self::quantityToOrder((float) $stock, $expected[(int) $id]->total);
+            $id = (int) $id;
+            // The drafts of this order count: a recall must not add.
+            $quantities[$id] = self::quantityToOrder((float) $stock, $expected[$id]->ordered() + $drafts[$id]);
         }
 
         return $quantities;
