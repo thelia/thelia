@@ -4382,7 +4382,8 @@
     <column defaultValue="NULL" description="amount excluding taxes from which delivery is free, in the currency of the supplier; NULL: none" name="free_shipping_amount" scale="6" size="16" type="DECIMAL" />
     <column defaultValue="NULL" name="payment_terms" size="255" type="VARCHAR" />
     <column defaultValue="NULL" description="a note for the shop administrators, never sent to the supplier" name="note" type="LONGVARCHAR" />
-    <column defaultValue="manual" description="orders created at a sale: manual (left as drafts) or automatic (sent at once)" name="sending_mode" required="true" size="16" type="VARCHAR" />
+    <column defaultValue="manual" description="orders created at a sale: manual (left as drafts) or automatic (sent once a day at sending_time)" name="sending_mode" required="true" size="16" type="VARCHAR" />
+    <column defaultValue="17:00:00" description="the local hour the draft opened by the sales is sent at, in the automatic mode" name="sending_time" required="true" type="TIME" />
     <foreign-key foreignTable="country" name="fk_supplier_country_id" onDelete="SET NULL" onUpdate="RESTRICT">
       <reference foreign="id" local="country_id" />
     </foreign-key>
@@ -4447,7 +4448,7 @@
     <column name="supplier_id" required="true" type="INTEGER" />
     <column name="currency_id" required="true" type="INTEGER" />
     <column defaultValue="draft" description="draft, sent, partially_received, received, closed or cancelled" name="state" required="true" size="20" type="VARCHAR" />
-    <column defaultValue="NULL" description="the customer order the supplier order was created for (sale-triggered), NULL otherwise" name="order_id" type="INTEGER" />
+    <column defaultValue="0" description="1: opened by the sales, completed by the next ones while a draft; the customer orders are on its lines" name="sale_triggered" required="true" type="TINYINT" />
     <column defaultValue="NULL" name="sent_at" type="DATETIME" />
     <column defaultValue="NULL" description="the expected delivery of the order: the latest line date when sent, editable" name="expected_on" type="DATE" />
     <column defaultValue="NULL" description="date of the acknowledgement of the supplier" name="acknowledged_on" type="DATE" />
@@ -4462,11 +4463,7 @@
     <foreign-key foreignTable="currency" name="fk_supplier_order_currency_id" onDelete="RESTRICT" onUpdate="RESTRICT">
       <reference foreign="id" local="currency_id" />
     </foreign-key>
-    <foreign-key foreignTable="order" name="fk_supplier_order_order_id" onDelete="SET NULL" onUpdate="RESTRICT">
-      <reference foreign="id" local="order_id" />
-    </foreign-key>
     <unique name="uk_supplier_order_ref"><unique-column name="ref" /></unique>
-    <index name="idx_supplier_order_order_id_supplier_id"><index-column name="order_id" /><index-column name="supplier_id" /></index>
     <index name="idx_supplier_order_supplier_id_state"><index-column name="supplier_id" /><index-column name="state" /></index>
     <index name="idx_supplier_order_state"><index-column name="state" /></index>
     <index name="idx_supplier_order_currency_id"><index-column name="currency_id" /></index>
@@ -4495,6 +4492,20 @@
     <index name="idx_supplier_order_line_supplier_order_id"><index-column name="supplier_order_id" /></index>
     <index name="idx_supplier_order_line_product_sale_elements_id"><index-column name="product_sale_elements_id" /></index>
     <behavior name="timestampable" />
+  </table>
+  <table name="supplier_order_line_order" namespace="Thelia\Model">
+    <column autoIncrement="true" name="id" primaryKey="true" required="true" type="INTEGER" />
+    <column name="supplier_order_line_id" required="true" type="INTEGER" />
+    <column description="the customer order whose sale asked for the line" name="order_id" required="true" type="INTEGER" />
+    <column description="what the sale asked of the line, before the minimum and the pack of the supplier" name="quantity" required="true" type="DOUBLE" />
+    <foreign-key foreignTable="supplier_order_line" name="fk_supplier_order_line_order_supplier_order_line_id" onDelete="CASCADE" onUpdate="RESTRICT">
+      <reference foreign="id" local="supplier_order_line_id" />
+    </foreign-key>
+    <foreign-key foreignTable="order" name="fk_supplier_order_line_order_order_id" onDelete="CASCADE" onUpdate="RESTRICT">
+      <reference foreign="id" local="order_id" />
+    </foreign-key>
+    <unique name="uk_supplier_order_line_order"><unique-column name="supplier_order_line_id" /><unique-column name="order_id" /></unique>
+    <index name="idx_supplier_order_line_order_order_id"><index-column name="order_id" /></index>
   </table>
   <table name="supplier_order_reception" namespace="Thelia\Model">
     <column autoIncrement="true" name="id" primaryKey="true" required="true" type="INTEGER" />
