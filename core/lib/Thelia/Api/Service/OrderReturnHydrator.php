@@ -154,14 +154,15 @@ final readonly class OrderReturnHydrator
             $requested[] = ['order_product' => $orderProduct, 'quantity' => $line->getQuantity()];
         }
 
-        $refunds = $this->composer->priceRequestedLines($order, $customer, $requested);
-
-        $total = 0.0;
+        // Priced as a return opened by ORDER_RETURN_CREATE is: the return refunds the
+        // rounding of the sum of its lines, which the order charged, not the sum of
+        // the rounded lines.
+        $priced = $this->composer->priceRequestedReturn($order, $customer, $requested);
+        $total = $priced['total'];
 
         foreach ($resourceLines as $index => [$line, $orderProduct]) {
             $line->setProductSaleElementsId($orderProduct->getProductSaleElementsId());
-            $line->setRefundAmount($refunds[$index]);
-            $total += $refunds[$index];
+            $line->setRefundAmount($priced['lines'][$index]);
         }
 
         if (null !== $data->getOrderReturnReason()) {

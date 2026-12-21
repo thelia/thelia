@@ -14,11 +14,13 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\OrderReturn\Service;
 
+use Propel\Runtime\Connection\ConnectionInterface;
 use Thelia\Domain\OrderReturn\Exception\ReturnNotAllowedException;
 use Thelia\Model\Customer;
 use Thelia\Model\Lang;
 use Thelia\Model\Order;
 use Thelia\Model\OrderProduct;
+use Thelia\Model\OrderReturn;
 use Thelia\Model\OrderReturnReason;
 use Thelia\Model\OrderReturnReasonI18nQuery;
 use Thelia\Model\OrderReturnStatus;
@@ -71,13 +73,29 @@ final readonly class OrderReturnComposer
      */
     public function priceRequestedLines(Order $order, Customer $customer, array $lines): array
     {
+        return $this->priceRequestedReturn($order, $customer, $lines)['lines'];
+    }
+
+    /**
+     * Assert every requested line and return what each is worth, in the order
+     * they were given, and what the return refunds for them, the postage left
+     * out: the refunds of all the returns of an order product never add up to
+     * more than it cost (RefundAmountCalculator::cappedRefunds()).
+     *
+     * @param list<array{order_product: OrderProduct, quantity: float}> $lines
+     *
+     * @return array{lines: list<float>, total: float}
+     *
+     * @throws ReturnNotAllowedException
+     */
+    public function priceRequestedReturn(Order $order, Customer $customer, array $lines): array
+    {
         // Every line is locked before any is checked, in the one order every
         // path takes them in. Inside OrderReturnWriteTransaction::run(), which
         // locked them already, this costs nothing.
         $this->eligibility->lockLines($order, array_column($lines, 'order_product'));
 
         $claimedByOrderProduct = [];
-        $refunds = [];
 
         foreach ($lines as $line) {
             $orderProduct = $line['order_product'];
@@ -87,10 +105,81 @@ final readonly class OrderReturnComposer
             $this->eligibility->assertReturnable($order, $customer, $orderProduct, $claimed);
 
             $claimedByOrderProduct[$orderProductId] = $claimed;
-            $refunds[] = $this->refundCalculator->lineRefundForProduct($orderProduct, $line['quantity']);
         }
 
-        return $refunds;
+        return $this->refundCalculator->cappedRefunds($order, $lines, $this->refundHeldElsewhere($lines, null));
+    }
+
+    /**
+     * Price again the lines of a written return - on the received quantities
+     * at the reception, on the requested ones otherwise - and return what the
+     * return refunds, the postage included. The amount of each line is set on
+     * it, for the caller to save: what a line refunds is what the next return
+     * on the same order product is capped by.
+     *
+     * Meant to be called with the lines of the return locked, as every return
+     * write holds them.
+     */
+    public function repriceReturn(OrderReturn $return, bool $useReceivedQuantity, ?ConnectionInterface $connection = null): float
+    {
+        $returnLines = [];
+        $lines = [];
+
+        foreach ($return->getOrderReturnLines(null, $connection) as $returnLine) {
+            $orderProduct = $returnLine->getOrderProduct($connection);
+
+            if (!$orderProduct instanceof OrderProduct) {
+                continue;
+            }
+
+            $returnLines[] = $returnLine;
+            $lines[] = [
+                'order_product' => $orderProduct,
+                'quantity' => $useReceivedQuantity ? (float) $returnLine->getQuantityReceived() : (float) $returnLine->getQuantity(),
+            ];
+        }
+
+        $order = $return->getOrder($connection);
+        $priced = $this->refundCalculator->cappedRefunds($order, $lines, $this->refundHeldElsewhere($lines, (int) $return->getId()));
+
+        foreach ($returnLines as $index => $returnLine) {
+            $returnLine->setRefundAmount(number_format($priced['lines'][$index], 6, '.', ''));
+        }
+
+        $total = $priced['total'];
+
+        if ($return->getIncludePostage()) {
+            // Stored tax included, like the postage of a cart.
+            $total += (float) $order->getPostage();
+        }
+
+        return $total;
+    }
+
+    /**
+     * @param list<array{order_product: OrderProduct, quantity: float}> $lines
+     *
+     * @return array<int, float>
+     */
+    private function refundHeldElsewhere(array $lines, ?int $excludeReturnId): array
+    {
+        $held = [];
+
+        foreach ($lines as $line) {
+            $orderProductId = (int) $line['order_product']->getId();
+
+            if (\array_key_exists($orderProductId, $held)) {
+                continue;
+            }
+
+            $refund = $this->eligibility->refundHeldByOtherReturns($line['order_product'], $excludeReturnId);
+
+            if (null !== $refund) {
+                $held[$orderProductId] = $refund;
+            }
+        }
+
+        return $held;
     }
 
     /**
