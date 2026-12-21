@@ -217,6 +217,64 @@ final class OrderReturnCreateReceiveTest extends ActionIntegrationTestCase
     }
 
     /**
+     * Two lines of 1.25 kg at 14.82 were charged 37.05 together, the order
+     * rounding their sum. Returned one at a time, each refunds the 18.53 of
+     * its line: the second return refunds what is left of the order, 18.52.
+     */
+    public function testTheReturnsOfAnOrderRefundNoMoreThanItsLinesCost(): void
+    {
+        [$customer, $order, $first, $second] = $this->orderOfTwoLinesSoldByMeasure();
+
+        self::assertSame(18.53, (float) $this->openedReturn($customer, $order, $first, 1.25)->getRefundAmount());
+
+        $return = $this->openedReturn($customer, $order, $second, 1.25);
+
+        self::assertSame(18.52, (float) $return->getRefundAmount());
+        self::assertSame(18.53, (float) $return->getOrderReturnLines()->getFirst()->getRefundAmount(), 'The cent comes off the return, the line keeps its own amount.');
+    }
+
+    /**
+     * The postage a return carries is refunded on top of the lines, it does
+     * not use up what is left of them.
+     */
+    public function testThePostageOfAnotherReturnDoesNotCountAgainstTheLines(): void
+    {
+        [$customer, $order, $first, $second] = $this->orderOfTwoLinesSoldByMeasure();
+        $order->setPostage('5.000000')->save($this->getPropelConnection());
+
+        $withPostage = $this->pendingReturn($customer, $order, $first, quantity: 1.25);
+        $withPostage->setIncludePostage(true);
+        $this->dispatch(new OrderReturnEvent($withPostage), TheliaEvents::ORDER_RETURN_CREATE);
+
+        self::assertSame(23.53, (float) $withPostage->getRefundAmount(), 'The fixture is not the return this test needs.');
+        self::assertSame(18.52, (float) $this->openedReturn($customer, $order, $second, 1.25)->getRefundAmount());
+    }
+
+    /**
+     * A line that cannot be returned is not refunded, and leaves no room in
+     * the order ceiling for the cent it would cover.
+     */
+    public function testALineThatCannotBeReturnedLeavesNoRoomForACent(): void
+    {
+        [$customer, $order, $first, $second] = $this->orderOfTwoLinesSoldByMeasure();
+        $this->orderProduct($order, null, 1.0)->setVirtual(1)->save($this->getPropelConnection());
+
+        $this->openedReturn($customer, $order, $first, 1.25);
+
+        self::assertSame(18.52, (float) $this->openedReturn($customer, $order, $second, 1.25)->getRefundAmount());
+    }
+
+    #[DataProvider('freeingStatuses')]
+    public function testAReturnThatNoLongerHoldsItsLinesLeavesTheOrderCeilingWhole(string $statusCode): void
+    {
+        [$customer, $order, $first, $second] = $this->orderOfTwoLinesSoldByMeasure();
+
+        $this->inStatus($this->openedReturn($customer, $order, $first, 1.25), $statusCode);
+
+        self::assertSame(18.53, (float) $this->openedReturn($customer, $order, $second, 1.25)->getRefundAmount());
+    }
+
+    /**
      * A shop that does not count the returns cumulatively bounds each one by
      * the ordered quantity alone: an exchange shipped again may come back in
      * turn, and is refunded in full.
@@ -230,6 +288,12 @@ final class OrderReturnCreateReceiveTest extends ActionIntegrationTestCase
         $this->openedReturn($customer, $order, $orderProduct, 1.25);
 
         self::assertSame(18.53, (float) $this->openedReturn($customer, $order, $orderProduct, 1.25)->getRefundAmount());
+
+        [$customer, $order, $first, $second] = $this->orderOfTwoLinesSoldByMeasure();
+
+        $this->openedReturn($customer, $order, $first, 1.25);
+
+        self::assertSame(18.53, (float) $this->openedReturn($customer, $order, $second, 1.25)->getRefundAmount(), 'Nor is the order capped.');
     }
 
     public function testOpeningAReturnByDispatchGoesThroughTheEligibilityGate(): void
@@ -349,6 +413,22 @@ final class OrderReturnCreateReceiveTest extends ActionIntegrationTestCase
         $order = $this->factory->order($customer, ['statusCode' => OrderStatus::CODE_PAID]);
 
         return [$customer, $order, $this->orderProduct($order, null, 2.5, price: '14.820000')];
+    }
+
+    /**
+     * @return array{Customer, Order, OrderProductModel, OrderProductModel}
+     */
+    private function orderOfTwoLinesSoldByMeasure(): array
+    {
+        $customer = $this->factory->customer($this->factory->customerTitle());
+        $order = $this->factory->order($customer, ['statusCode' => OrderStatus::CODE_PAID]);
+
+        return [
+            $customer,
+            $order,
+            $this->orderProduct($order, null, 1.25, price: '14.820000'),
+            $this->orderProduct($order, null, 1.25, price: '14.820000'),
+        ];
     }
 
     private function openedReturn(Customer $customer, Order $order, OrderProductModel $orderProduct, float $quantity): OrderReturn
