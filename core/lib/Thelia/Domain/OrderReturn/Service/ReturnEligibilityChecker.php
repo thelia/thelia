@@ -426,6 +426,48 @@ final class ReturnEligibilityChecker
     }
 
     /**
+     * What the other open returns already refund on a line, read from the
+     * amount each of their lines carries, or null when the shop does not count
+     * the returns cumulatively: each return is then refunded on its own, as it
+     * is bounded by the ordered quantity alone.
+     *
+     * Read the way computeRemainingQuantity() reads the quantities, for the
+     * same reasons: plain values out of the instance pool, a locking read where
+     * the transaction may have read before it locked.
+     *
+     * @param int|null $excludeReturnId the return being priced, left out of the count
+     */
+    public function refundHeldByOtherReturns(OrderProduct $orderProduct, ?int $excludeReturnId = null): ?float
+    {
+        if (!$this->isQuantityCumulative()) {
+            return null;
+        }
+
+        $query = OrderReturnLineQuery::create()
+            ->filterByOrderProductId((int) $orderProduct->getId())
+            ->useOrderReturnQuery()
+                ->filterByStatusId($this->consumingStatusIds(), Criteria::IN)
+            ->endUse();
+
+        if (null !== $excludeReturnId) {
+            $query->filterByOrderReturnId($excludeReturnId, Criteria::NOT_EQUAL);
+        }
+
+        $connection = null;
+        if ($this->needsLockingReads()) {
+            $query->lockForShare();
+            $connection = Propel::getWriteConnection(DatabaseConfiguration::THELIA_CONNECTION_NAME);
+        }
+
+        $held = 0.0;
+        foreach ($query->select(['RefundAmount'])->find($connection) as $refundAmount) {
+            $held += (float) $refundAmount;
+        }
+
+        return $held;
+    }
+
+    /**
      * Assert that the given quantity of a product line may be returned by the customer.
      *
      * @param int|null $excludeReturnId a return to leave out of the cumulative count
