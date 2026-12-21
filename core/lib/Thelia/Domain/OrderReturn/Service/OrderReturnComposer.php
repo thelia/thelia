@@ -20,6 +20,7 @@ use Thelia\Model\Customer;
 use Thelia\Model\Lang;
 use Thelia\Model\Order;
 use Thelia\Model\OrderProduct;
+use Thelia\Model\OrderProductQuery;
 use Thelia\Model\OrderReturn;
 use Thelia\Model\OrderReturnReason;
 use Thelia\Model\OrderReturnReasonI18nQuery;
@@ -107,7 +108,7 @@ final readonly class OrderReturnComposer
             $claimedByOrderProduct[$orderProductId] = $claimed;
         }
 
-        return $this->refundCalculator->cappedRefunds($order, $lines, $this->refundHeldElsewhere($lines, null));
+        return $this->refundCalculator->cappedRefunds($order, $lines, $this->refundHeldElsewhere($lines, null), $this->orderRefundLeft($order, null));
     }
 
     /**
@@ -140,7 +141,12 @@ final readonly class OrderReturnComposer
         }
 
         $order = $return->getOrder($connection);
-        $priced = $this->refundCalculator->cappedRefunds($order, $lines, $this->refundHeldElsewhere($lines, (int) $return->getId()));
+        $priced = $this->refundCalculator->cappedRefunds(
+            $order,
+            $lines,
+            $this->refundHeldElsewhere($lines, (int) $return->getId()),
+            $this->orderRefundLeft($order, (int) $return->getId(), $connection),
+        );
 
         foreach ($returnLines as $index => $returnLine) {
             $returnLine->setRefundAmount(number_format($priced['lines'][$index], 6, '.', ''));
@@ -154,6 +160,32 @@ final readonly class OrderReturnComposer
         }
 
         return $total;
+    }
+
+    /**
+     * What the returnable lines of the order still refund once the other open
+     * returns are taken off, or null when the shop does not count the returns
+     * cumulatively. The lines are added up before being rounded, as the order
+     * charged them; a line that cannot be returned - a virtual product, a
+     * service - is left out, or it would leave room for a cent nobody paid.
+     */
+    private function orderRefundLeft(Order $order, ?int $excludeReturnId, ?ConnectionInterface $connection = null): ?float
+    {
+        $held = $this->eligibility->linesRefundHeldByOtherReturns($order, $excludeReturnId);
+
+        if (null === $held) {
+            return null;
+        }
+
+        $returnableLines = [];
+
+        foreach (OrderProductQuery::create()->filterByOrderId((int) $order->getId())->find($connection) as $orderProduct) {
+            if ($this->eligibility->isProductReturnable($orderProduct)) {
+                $returnableLines[] = ['order_product' => $orderProduct, 'quantity' => (float) $orderProduct->getQuantity()];
+            }
+        }
+
+        return $this->refundCalculator->linesRefund($order, $returnableLines) - $held;
     }
 
     /**

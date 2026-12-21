@@ -468,6 +468,48 @@ final class ReturnEligibilityChecker
     }
 
     /**
+     * What the other open returns of the order already refund for its lines,
+     * the postage they carry left out, or null when the shop does not count the
+     * returns cumulatively. Read from the amount of each return, which follows
+     * what it refunds: the requested quantities, then the received ones.
+     *
+     * Every return write holds the order row, so the count cannot change
+     * under the return being priced.
+     *
+     * @param int|null $excludeReturnId the return being priced, left out of the count
+     */
+    public function linesRefundHeldByOtherReturns(Order $order, ?int $excludeReturnId = null): ?float
+    {
+        if (!$this->isQuantityCumulative()) {
+            return null;
+        }
+
+        $query = OrderReturnQuery::create()
+            ->filterByOrderId((int) $order->getId())
+            ->filterByStatusId($this->consumingStatusIds(), Criteria::IN);
+
+        if (null !== $excludeReturnId) {
+            $query->filterById($excludeReturnId, Criteria::NOT_EQUAL);
+        }
+
+        $connection = null;
+        if ($this->needsLockingReads()) {
+            $query->lockForShare();
+            $connection = Propel::getWriteConnection(DatabaseConfiguration::THELIA_CONNECTION_NAME);
+        }
+
+        $postage = (float) $order->getPostage();
+        $held = 0.0;
+
+        /** @var array{RefundAmount: string|null, IncludePostage: bool|int|string|null} $return */
+        foreach ($query->select(['RefundAmount', 'IncludePostage'])->find($connection) as $return) {
+            $held += (float) $return['RefundAmount'] - ((bool) $return['IncludePostage'] ? $postage : 0.0);
+        }
+
+        return $held;
+    }
+
+    /**
      * Assert that the given quantity of a product line may be returned by the customer.
      *
      * @param int|null $excludeReturnId a return to leave out of the cumulative count

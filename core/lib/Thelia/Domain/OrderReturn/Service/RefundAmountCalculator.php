@@ -143,14 +143,22 @@ final readonly class RefundAmountCalculator
      * The return as a whole refunds linesRefund(), less what the ceiling took
      * off its lines: the rounding of the sum of the lines is kept.
      *
+     * The order has a ceiling too: two lines of 18.525 were charged 37.05
+     * together, and two returns of one line each refund 18.53 then 18.52. The
+     * return refunds no more than what is left of $orderRefundLeft; the cent
+     * comes off its total, its lines keep their own amounts.
+     *
      * @param list<array{order_product: OrderProduct, quantity: float}> $lines
      * @param array<int, float>                                         $refundHeldElsewhere what the other returns already refund,
      *                                                                                       by order product id; a line whose order
      *                                                                                       product is not in it has no ceiling
+     * @param float|null                                                $orderRefundLeft     what the returnable lines of the order
+     *                                                                                       still refund once the other returns are
+     *                                                                                       taken off, or null for no order ceiling
      *
      * @return array{lines: list<float>, total: float}
      */
-    public function cappedRefunds(?Order $order, array $lines, array $refundHeldElsewhere): array
+    public function cappedRefunds(?Order $order, array $lines, array $refundHeldElsewhere, ?float $orderRefundLeft = null): array
     {
         $held = $refundHeldElsewhere;
         $refunds = [];
@@ -178,9 +186,15 @@ final readonly class RefundAmountCalculator
             $refunds[] = $refund;
         }
 
+        $total = max(0.0, $this->linesRefund($order, $lines) - $takenOff);
+
+        if (null !== $orderRefundLeft) {
+            $total = min($total, max(0.0, MoneyRounding::toTheCent($orderRefundLeft)));
+        }
+
         return [
             'lines' => $refunds,
-            'total' => max(0.0, $this->linesRefund($order, $lines) - $takenOff),
+            'total' => $total,
         ];
     }
 
