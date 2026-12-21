@@ -227,7 +227,7 @@ final readonly class SupplierService
         }
 
         if (SupplierSendingMode::Automatic === $data->sendingMode && null === self::text($data->orderEmail, 'orderEmail')) {
-            throw new InvalidSupplierDataException('Orders can be sent at once only to a supplier with an order e-mail.', 'sendingMode');
+            throw new InvalidSupplierDataException('Orders can be sent automatically only to a supplier with an order e-mail.', 'sendingMode');
         }
 
         $supplier
@@ -247,6 +247,22 @@ final readonly class SupplierService
             ->setPaymentTerms(self::text($data->paymentTerms, 'paymentTerms'))
             ->setNote(self::text($data->note, 'note', null))
             ->setSendingMode($data->sendingMode->value);
+
+        if (null !== $data->sendingTime) {
+            $supplier->setSendingTime(self::sendingTime($data->sendingTime));
+        }
+    }
+
+    /**
+     * "17:00" or "17:00:00", as a time of the day.
+     */
+    private static function sendingTime(string $value): string
+    {
+        if (1 !== preg_match('/^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/', trim($value), $parts)) {
+            throw new InvalidSupplierDataException('A sending time is written as hours and minutes, such as 17:00.', 'sendingTime');
+        }
+
+        return $parts[1].':'.$parts[2].':00';
     }
 
     /**
