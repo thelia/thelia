@@ -25,6 +25,7 @@ use ApiPlatform\OpenApi\Model\Operation as OpenApiOperation;
 use ApiPlatform\OpenApi\Model\RequestBody as OpenApiRequestBody;
 use ApiPlatform\OpenApi\Model\Response as OpenApiResponse;
 use Propel\Runtime\Map\TableMap;
+use Propel\Runtime\Propel;
 use Symfony\Component\Serializer\Annotation\Groups;
 use Thelia\Api\Bridge\Propel\Extension\SupplierOrderSummaryExtension;
 use Thelia\Api\Bridge\Propel\Filter\OrderFilter;
@@ -207,8 +208,6 @@ use Thelia\Model\SupplierOrderLineQuery;
 #[QueryParameter(key: 'supplierId[]', filter: SearchFilter::class, property: 'supplierId')]
 #[QueryParameter(key: 'state', filter: SearchFilter::class, property: 'state')]
 #[QueryParameter(key: 'state[]', filter: SearchFilter::class, property: 'state')]
-#[QueryParameter(key: 'orderId', filter: SearchFilter::class, property: 'orderId')]
-#[QueryParameter(key: 'orderId[]', filter: SearchFilter::class, property: 'orderId')]
 #[QueryParameter(key: 'alert', filter: SearchFilter::class, property: 'alert')]
 #[QueryParameter(key: 'alert[]', filter: SearchFilter::class, property: 'alert')]
 #[QueryParameter(key: 'order[id]', filter: OrderFilter::class, property: 'id')]
@@ -252,9 +251,9 @@ class SupplierOrder implements PropelResourceInterface
     #[Groups([self::GROUP_ADMIN_READ])]
     public ?string $state = null;
 
-    #[ApiProperty(description: 'The customer order the supplier order was created for, if any.')]
+    #[ApiProperty(description: 'Opened by the sales: the next sales complete it while it is a draft, and each line gives the customer orders that asked for it.')]
     #[Groups([self::GROUP_ADMIN_READ])]
-    public ?int $orderId = null;
+    public ?bool $saleTriggered = null;
 
     #[Groups([self::GROUP_ADMIN_READ])]
     public ?\DateTimeInterface $sentAt = null;
@@ -365,14 +364,14 @@ class SupplierOrder implements PropelResourceInterface
         return $this;
     }
 
-    public function getOrderId(): ?int
+    public function getSaleTriggered(): ?bool
     {
-        return $this->orderId;
+        return $this->saleTriggered;
     }
 
-    public function setOrderId(?int $orderId): self
+    public function setSaleTriggered(int|bool|null $saleTriggered): self
     {
-        $this->orderId = $orderId;
+        $this->saleTriggered = null === $saleTriggered ? null : (bool) $saleTriggered;
 
         return $this;
     }
@@ -497,6 +496,32 @@ class SupplierOrder implements PropelResourceInterface
         return $this;
     }
 
+    /**
+     * The customer orders the sales asked each line for, with what each asked, in one query.
+     *
+     * @return array<int, list<array{orderId: int, orderRef: string, quantity: float}>> by line id
+     */
+    private static function customerOrdersOfLines(int $supplierOrderId): array
+    {
+        $statement = Propel::getServiceContainer()->getReadConnection(SupplierOrderTableMap::DATABASE_NAME)->prepare(
+            'SELECT `asked`.`supplier_order_line_id`, `order`.`id`, `order`.`ref`, `asked`.`quantity`'
+            .' FROM `supplier_order_line_order` `asked`'
+            .' INNER JOIN `supplier_order_line` `line` ON `line`.`id` = `asked`.`supplier_order_line_id`'
+            .' INNER JOIN `order` ON `order`.`id` = `asked`.`order_id`'
+            .' WHERE `line`.`supplier_order_id` = :supplierOrderId'
+            .' ORDER BY `order`.`id`',
+        );
+        $statement->bindValue(':supplierOrderId', $supplierOrderId, \PDO::PARAM_INT);
+        $statement->execute();
+        $byLine = [];
+
+        foreach ($statement->fetchAll(\PDO::FETCH_NUM) as [$lineId, $orderId, $ref, $quantity]) {
+            $byLine[(int) $lineId][] = ['orderId' => (int) $orderId, 'orderRef' => (string) $ref, 'quantity' => (float) $quantity];
+        }
+
+        return $byLine;
+    }
+
     public function afterModelToResource(array $context): void
     {
         $model = $this->getPropelModel();
@@ -507,6 +532,7 @@ class SupplierOrder implements PropelResourceInterface
 
         $this->updatesRestockDate = 1 === (int) $model->getUpdatesRestockDate();
         $this->resendNeeded = 1 === (int) $model->getResendNeeded();
+        $this->saleTriggered = 1 === (int) $model->getSaleTriggered();
         $groups = (array) ($context['groups'] ?? []);
 
         // A list read its total, its delay and its currency with the orders (SupplierOrderSummaryExtension).
@@ -526,6 +552,7 @@ class SupplierOrder implements PropelResourceInterface
         $late = false;
         $lines = [];
         $awaitingGoods = \in_array($model->getState(), ['sent', 'partially_received'], true);
+        $customerOrders = self::customerOrdersOfLines((int) $model->getId());
 
         foreach (SupplierOrderLineQuery::create()->filterBySupplierOrderId($model->getId())->orderByPosition()->orderById()->find() as $line) {
             if (null !== $line->getUnitPrice()) {
@@ -551,6 +578,7 @@ class SupplierOrder implements PropelResourceInterface
                 'expectedOn' => $line->getExpectedOn()?->format('Y-m-d'),
                 'confirmedOn' => $line->getConfirmedOn()?->format('Y-m-d'),
                 'position' => (int) $line->getPosition(),
+                'customerOrders' => $customerOrders[(int) $line->getId()] ?? [],
             ];
         }
 

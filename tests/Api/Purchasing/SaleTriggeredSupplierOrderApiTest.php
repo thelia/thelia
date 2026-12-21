@@ -26,26 +26,34 @@ final class SaleTriggeredSupplierOrderApiTest extends ApiTestCase
 {
     use PurchasingFixtures;
 
-    public function testTheOrdersOfACustomerOrderAndTheFlaggedOnesAreListed(): void
+    public function testEachLineGivesTheCustomerOrdersThatAskedForItAndTheFlaggedOnesAreListed(): void
     {
         $factory = $this->createFixtureFactory();
-        $customerOrder = $factory->order();
+        $first = $factory->order();
+        $second = $factory->order();
+        $supplier = $this->supplier();
+        $saleElements = $this->saleElements($factory)[0];
+        $this->link($supplier, $saleElements, ['isMain' => 1]);
         $service = static::getContainer()->get(SupplierOrderService::class);
-        $linked = $service->createDraft((int) $this->supplier()->getId(), (int) $customerOrder->getId());
-        $linked->setAlert(SupplierOrderAlert::SendFailed->value)->save();
+        $draft = $service->addSaleToDraft((int) $supplier->getId(), (int) $first->getId(), static fn (): array => [(int) $saleElements->getId() => 1.0], 'en_US', SupplierOrderAlert::SendFailed->value);
+        $service->addSaleToDraft((int) $supplier->getId(), (int) $second->getId(), static fn (): array => [(int) $saleElements->getId() => 2.0], 'en_US');
         $unflagged = $service->createDraft((int) $this->supplier()->getId());
         $token = $this->authenticateAsAdmin();
 
-        $byOrder = $this->jsonRequest('GET', '/api/admin/supplier_orders?orderId='.$customerOrder->getId(), token: $token, format: 'json');
+        $single = $this->jsonRequest('GET', '/api/admin/supplier_orders/'.$draft?->getId(), token: $token, format: 'json');
         $flagged = $this->jsonRequest('GET', '/api/admin/supplier_orders?alert=send_failed', token: $token, format: 'json');
 
-        self::assertSame(200, $byOrder->getStatusCode());
-        $read = json_decode((string) $byOrder->getContent(), true, flags: \JSON_THROW_ON_ERROR);
-        self::assertSame([(int) $linked->getId()], array_column($read, 'id'));
-        self::assertSame((int) $customerOrder->getId(), $read[0]['orderId']);
-        self::assertSame('send_failed', $read[0]['alert']);
+        self::assertSame(200, $single->getStatusCode());
+        $read = json_decode((string) $single->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertTrue($read['saleTriggered']);
+        self::assertArrayNotHasKey('orderId', $read);
+        self::assertSame(3.0, (float) $read['lines'][0]['quantity'], 'One line for the two sales.');
+        self::assertSame([
+            ['orderId' => (int) $first->getId(), 'orderRef' => (string) $first->getRef(), 'quantity' => 1.0],
+            ['orderId' => (int) $second->getId(), 'orderRef' => (string) $second->getRef(), 'quantity' => 2.0],
+        ], array_map(static fn (array $asked): array => array_merge($asked, ['quantity' => (float) $asked['quantity']]), $read['lines'][0]['customerOrders']));
         $flaggedIds = array_column(json_decode((string) $flagged->getContent(), true, flags: \JSON_THROW_ON_ERROR), 'id');
-        self::assertContains((int) $linked->getId(), $flaggedIds);
+        self::assertContains((int) $draft?->getId(), $flaggedIds);
         self::assertNotContains((int) $unflagged->getId(), $flaggedIds);
     }
 }

@@ -36,7 +36,18 @@ final readonly class SupplierOrderDocumentContext
     {
         $supplier = SupplierQuery::create()->findPk($order->getSupplierId());
         $country = null === $supplier?->getCountryId() ? null : CountryQuery::create()->findPk($supplier->getCountryId());
-        $sourceOrderRef = null === $order->getOrderId() ? null : OrderQuery::create()->filterById($order->getOrderId())->select(['Ref'])->findOne();
+        // The customer orders the sales asked the lines for, one reference after the other.
+        $sourceOrderRefs = array_values(array_unique(array_map(strval(...), OrderQuery::create()
+            ->useSupplierOrderLineOrderQuery()
+                ->useSupplierOrderLineQuery()
+                    ->filterBySupplierOrderId((int) $order->getId())
+                ->endUse()
+            ->endUse()
+            ->orderById()
+            ->select(['Ref'])
+            ->find()
+            ->getData())));
+        $sourceOrderRef = [] === $sourceOrderRefs ? null : implode(', ', $sourceOrderRefs);
         $lines = [];
         $totalInMillionths = 0;
 
@@ -72,7 +83,7 @@ final readonly class SupplierOrderDocumentContext
                 'sent_at' => self::date($order->getSentAt()),
                 'expected_on' => self::date($order->getExpectedOn()),
                 'acknowledgement_ref' => $order->getAcknowledgementRef(),
-                'source_order_ref' => \is_string($sourceOrderRef) ? $sourceOrderRef : null,
+                'source_order_ref' => $sourceOrderRef,
                 'payment_terms' => $supplier?->getPaymentTerms(),
             ],
             'supplier' => [

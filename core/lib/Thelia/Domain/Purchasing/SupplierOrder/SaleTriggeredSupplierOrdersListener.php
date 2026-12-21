@@ -44,7 +44,7 @@ use Thelia\Model\OrderStatusQuery;
  * Action\Order::updateStatus at 128 and the status actions at 5): the stock is taken by then,
  * whoever takes it. A paid order is handled at once when no transaction of a caller is open,
  * otherwise once it is over (the same ends as StockLevelAnnouncer), and only if the order is
- * still paid then: an e-mail never leaves for a payment that was rolled back.
+ * still paid then: nothing is ordered for a payment that was rolled back.
  */
 final class SaleTriggeredSupplierOrdersListener implements EventSubscriberInterface, ResetInterface
 {
@@ -123,7 +123,7 @@ final class SaleTriggeredSupplierOrdersListener implements EventSubscriberInterf
                 continue;
             }
 
-            $this->createAndSend($order);
+            $this->create($order);
         }
     }
 
@@ -158,14 +158,14 @@ final class SaleTriggeredSupplierOrdersListener implements EventSubscriberInterf
             return;
         }
 
-        $this->createAndSend($order);
+        $this->create($order);
     }
 
-    private function createAndSend(Order $order): void
+    /** What the order calls for is added to the drafts of its suppliers; they leave at the hour of each supplier. */
+    private function create(Order $order): void
     {
         try {
-            $created = $this->orders->createFor($order);
-            $this->orders->sendAutomatically(array_map(static fn ($supplierOrder): int => (int) $supplierOrder->getId(), $created));
+            $this->orders->createFor($order);
         } catch (\Throwable $failure) {
             Tlog::getInstance()->error(\sprintf('The supplier orders of order %s were not created: %s', (string) $order->getRef(), $failure->getMessage()));
         }
