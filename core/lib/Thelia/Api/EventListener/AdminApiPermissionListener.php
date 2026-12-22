@@ -41,8 +41,8 @@ use Thelia\Model\AdminLog;
  * check runs at priority 6, between the firewall that authenticates at 8 and the
  * API Platform read at 4, so a refused request never reads what it asked for.
  *
- * A row that belongs to a module (its settings, its images, the module itself) also asks
- * for the access of the profile on that module. The module a write names in its body is
+ * A row that belongs to a module (its settings, its images) also asks for the access of the
+ * profile on that module, and so does a write of the module itself. The module a write names in its body is
  * checked by AdminApiModuleAccess once the body is read.
  *
  * A superadministrator keeps the short circuit it already has in the back-office.
@@ -138,7 +138,7 @@ final readonly class AdminApiPermissionListener
             $this->deny($user, $request, $resource, $access);
         }
 
-        $moduleCode = $this->moduleAccess->moduleCodeOfRow($resourceClass, $request->attributes->get('id'));
+        $moduleCode = $this->moduleAccess->moduleCodeOfRow($resourceClass, $request->attributes->get('id'), $access);
 
         if (null !== $moduleCode && !$this->securityContext->isUserGranted(['ADMIN'], [], [$moduleCode], [$access], $user)) {
             $this->deny($user, $request, $resource, $access, $moduleCode);

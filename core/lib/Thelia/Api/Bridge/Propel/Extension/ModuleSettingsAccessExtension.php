@@ -26,8 +26,8 @@ use Thelia\Model\Map\SaleUnitModuleConfigTableMap;
 
 /**
  * Keeps in the lists of module settings of the admin API the settings of the modules the
- * administrator may view. The list of the modules itself stays whole, as on the module
- * screen of the back office.
+ * administrator may view. The list of the modules stays whole, as on the module screen of
+ * the back office, and so does the list of their images, which the front API publishes.
  */
 final readonly class ModuleSettingsAccessExtension implements QueryCollectionExtensionInterface
 {
