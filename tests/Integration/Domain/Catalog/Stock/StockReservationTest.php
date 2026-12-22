@@ -28,6 +28,7 @@ use Thelia\Domain\Cart\DTO\CartItemAddDTO;
 use Thelia\Domain\Cart\Exception\NotEnoughStockException;
 use Thelia\Domain\Cart\Service\CartLinePricer;
 use Thelia\Domain\Catalog\Bundle\BundleComponentReader;
+use Thelia\Domain\Catalog\Stock\DatabaseReservedQuantity;
 use Thelia\Domain\Catalog\Stock\Exception\StockReservationRefusedException;
 use Thelia\Domain\Catalog\Stock\OutOfStockPolicy;
 use Thelia\Domain\Catalog\Stock\SellableStock;
@@ -658,13 +659,13 @@ final class StockReservationTest extends ActionIntegrationTestCase
         self::assertIsInt($lock);
         $readsAfterTheLock = array_filter(
             \array_slice($statements, $lock + 1),
-            static fn (string $statement): bool => str_contains($statement, 'SUM(`cart_item`.`quantity`)'),
+            static fn (string $statement): bool => str_contains($statement, 'SUM('.DatabaseReservedQuantity::HELD_QUANTITY.')'),
         );
         self::assertCount(1, $readsAfterTheLock, 'One read of the reservations for the two lines.');
 
         $readsBeforeTheLock = array_filter(
             \array_slice($statements, 0, $lock),
-            static fn (string $statement): bool => str_contains($statement, 'SUM(`cart_item`.`quantity`)'),
+            static fn (string $statement): bool => str_contains($statement, 'SUM('.DatabaseReservedQuantity::HELD_QUANTITY.')'),
         );
         self::assertCount(1, $readsBeforeTheLock, 'The check before the transaction reads them once too, whatever the number of lines.');
     }
