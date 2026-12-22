@@ -17,6 +17,7 @@ namespace Thelia\Api\Bridge\Propel\Extension;
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\Pagination\Pagination;
 use Propel\Runtime\ActiveQuery\ModelCriteria;
+use Thelia\Core\Propel\StableOrder;
 
 class PaginationExtension implements QueryResultCollectionExtensionInterface
 {
@@ -69,6 +70,8 @@ class PaginationExtension implements QueryResultCollectionExtensionInterface
         if (0 === $limit && null !== $ceiling = $operation?->getPaginationMaximumItemsPerPage()) {
             $limit = $ceiling;
         }
+
+        StableOrder::apply($query);
 
         // ModelCriteria::paginate(), with a pager that counts a grouped collection by its key.
         $pager = new PrimaryKeyCountPager($query->isKeepQuery() ? clone $query : $query, (int) $limit);

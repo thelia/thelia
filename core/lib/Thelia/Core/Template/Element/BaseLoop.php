@@ -29,6 +29,7 @@ use Thelia\Core\Event\Loop\LoopExtendsInitializeArgsEvent;
 use Thelia\Core\Event\Loop\LoopExtendsParseResultsEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\HttpFoundation\Request;
+use Thelia\Core\Propel\StableOrder;
 use Thelia\Core\Security\SecurityContext;
 use Thelia\Core\Template\Element\Exception\LoopException;
 use Thelia\Core\Template\Loop\Argument\Argument;
@@ -356,6 +357,7 @@ abstract class BaseLoop implements LoopInterface
         }
 
         $this->setupSearchContext($search);
+        StableOrder::apply($search);
 
         if (null !== $this->getArgValue('page')) {
             return $this->searchWithPagination($search, $pagination);
