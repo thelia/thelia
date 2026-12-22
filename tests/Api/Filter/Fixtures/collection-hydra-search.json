@@ -2589,16 +2589,6 @@
                     "variable": "paymentModule.code"
                 },
                 {
-                    "property": "totalAmount",
-                    "required": false,
-                    "variable": "totalAmount"
-                },
-                {
-                    "property": "totalAmount",
-                    "required": false,
-                    "variable": "totalAmount[]"
-                },
-                {
                     "property": "ref",
                     "required": false,
                     "variable": "ref"
@@ -2700,7 +2690,7 @@
                 }
             ],
             "variableRepresentation": "BasicRepresentation",
-            "variables": "{?id,id[],invoiceOrderAddress.firstname,invoiceOrderAddress.lastname,invoiceOrderAddress.company,paymentModule.code,totalAmount,totalAmount[],ref,orderStatus.code,orderStatus.code[],customer.id,customer.id[],not_in[orderStatus.code],order[createdAt],order[updatedAt],discount[gt],discount[gte],discount[lt],discount[lte],createdAt[before],createdAt[strictly_before],createdAt[after],createdAt[strictly_after],updatedAt[before],updatedAt[strictly_before],updatedAt[after],updatedAt[strictly_after]}"
+            "variables": "{?id,id[],invoiceOrderAddress.firstname,invoiceOrderAddress.lastname,invoiceOrderAddress.company,paymentModule.code,ref,orderStatus.code,orderStatus.code[],customer.id,customer.id[],not_in[orderStatus.code],order[createdAt],order[updatedAt],discount[gt],discount[gte],discount[lt],discount[lte],createdAt[before],createdAt[strictly_before],createdAt[after],createdAt[strictly_after],updatedAt[before],updatedAt[strictly_before],updatedAt[after],updatedAt[strictly_after]}"
         },
         "status": 200
     },
@@ -5067,16 +5057,6 @@
                     "variable": "paymentModule.code"
                 },
                 {
-                    "property": "totalAmount",
-                    "required": false,
-                    "variable": "totalAmount"
-                },
-                {
-                    "property": "totalAmount",
-                    "required": false,
-                    "variable": "totalAmount[]"
-                },
-                {
                     "property": "ref",
                     "required": false,
                     "variable": "ref"
@@ -5178,7 +5158,7 @@
                 }
             ],
             "variableRepresentation": "BasicRepresentation",
-            "variables": "{?id,id[],invoiceOrderAddress.firstname,invoiceOrderAddress.lastname,invoiceOrderAddress.company,paymentModule.code,totalAmount,totalAmount[],ref,orderStatus.code,orderStatus.code[],customer.id,customer.id[],not_in[orderStatus.code],order[createdAt],order[updatedAt],discount[gt],discount[gte],discount[lt],discount[lte],createdAt[before],createdAt[strictly_before],createdAt[after],createdAt[strictly_after],updatedAt[before],updatedAt[strictly_before],updatedAt[after],updatedAt[strictly_after]}"
+            "variables": "{?id,id[],invoiceOrderAddress.firstname,invoiceOrderAddress.lastname,invoiceOrderAddress.company,paymentModule.code,ref,orderStatus.code,orderStatus.code[],customer.id,customer.id[],not_in[orderStatus.code],order[createdAt],order[updatedAt],discount[gt],discount[gte],discount[lt],discount[lte],createdAt[before],createdAt[strictly_before],createdAt[after],createdAt[strictly_after],updatedAt[before],updatedAt[strictly_before],updatedAt[after],updatedAt[strictly_after]}"
         },
         "status": 200
     },

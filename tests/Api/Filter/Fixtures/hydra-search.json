@@ -2621,16 +2621,6 @@
                     "required": false
                 },
                 {
-                    "variable": "totalAmount",
-                    "property": "totalAmount",
-                    "required": false
-                },
-                {
-                    "variable": "totalAmount[]",
-                    "property": "totalAmount",
-                    "required": false
-                },
-                {
                     "variable": "updatedAt[after]",
                     "property": "updatedAt",
                     "required": false
@@ -5051,16 +5041,6 @@
                 {
                     "variable": "ref",
                     "property": "ref",
-                    "required": false
-                },
-                {
-                    "variable": "totalAmount",
-                    "property": "totalAmount",
-                    "required": false
-                },
-                {
-                    "variable": "totalAmount[]",
-                    "property": "totalAmount",
                     "required": false
                 },
                 {

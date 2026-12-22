@@ -6576,29 +6576,6 @@
             "explode": false
         },
         {
-            "name": "totalAmount",
-            "in": "query",
-            "required": false,
-            "schema": {
-                "type": "number"
-            },
-            "style": "form",
-            "explode": false
-        },
-        {
-            "name": "totalAmount[]",
-            "in": "query",
-            "required": false,
-            "schema": {
-                "items": {
-                    "type": "number"
-                },
-                "type": "array"
-            },
-            "style": "form",
-            "explode": true
-        },
-        {
             "name": "updatedAt[after]",
             "in": "query",
             "required": false,
@@ -12652,29 +12629,6 @@
                     "company"
                 ],
                 "type": "string"
-            },
-            "style": "form",
-            "explode": true
-        },
-        {
-            "name": "totalAmount",
-            "in": "query",
-            "required": false,
-            "schema": {
-                "type": "number"
-            },
-            "style": "form",
-            "explode": false
-        },
-        {
-            "name": "totalAmount[]",
-            "in": "query",
-            "required": false,
-            "schema": {
-                "items": {
-                    "type": "number"
-                },
-                "type": "array"
             },
             "style": "form",
             "explode": true
