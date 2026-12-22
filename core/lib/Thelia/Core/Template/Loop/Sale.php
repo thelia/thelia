@@ -154,10 +154,10 @@ class Sale extends BaseI18nLoop implements PropelSearchLoopInterface, SearchLoop
         $productIdList = $this->getProduct();
 
         if (null !== $productIdList) {
+            // One row per operation, however many of the products it covers.
             $search
-                ->useSaleProductQuery()
+                ->useExistsQuery('SaleProduct')
                 ->filterByProductId($productIdList, Criteria::IN)
-                ->groupByProductId()
                 ->endUse();
         }
 
