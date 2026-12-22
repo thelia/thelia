@@ -23,6 +23,8 @@ use Thelia\Domain\Purchasing\SupplierOrder\SaleTriggeredSupplierOrders;
 #[AsCommand(name: 'supplier-order:send-due', description: 'Send the drafts the sales opened to the suppliers in the automatic mode whose sending hour has come.')]
 class SupplierOrderSendDueCommand extends ContainerAwareCommand
 {
+    private const float LOCK_TTL_SECONDS = 3600.0;
+
     public function __construct(
         protected SaleTriggeredSupplierOrders $orders,
         protected LockFactory $lockFactory,
@@ -41,7 +43,9 @@ class SupplierOrderSendDueCommand extends ContainerAwareCommand
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $lock = $this->lockFactory->createLock('thelia.supplier_order_send_due');
+        // Held for the whole run: the default life of a lock, five minutes, is the period of the
+        // schedule, and a run that sends many drafts may last longer.
+        $lock = $this->lockFactory->createLock('thelia.supplier_order_send_due', self::LOCK_TTL_SECONDS);
 
         if (!$lock->acquire()) {
             $output->writeln('<comment>Supplier orders</comment>: another run is in progress, nothing sent.');

@@ -24,6 +24,8 @@ use Thelia\Domain\Purchasing\Enum\SupplierOrderAlert;
 use Thelia\Domain\Purchasing\Enum\SupplierOrderState;
 use Thelia\Domain\Purchasing\Enum\SupplierSendingMode;
 use Thelia\Domain\Purchasing\Supplier\OrderingSupplierResolver;
+use Thelia\Domain\Purchasing\SupplierOrder\Exception\SupplierOrderRefusedException;
+use Thelia\Domain\Shared\Database\LockConflictDetector;
 use Thelia\Log\Tlog;
 use Thelia\Model\Lang;
 use Thelia\Model\Map\OrderProductTableMap;
@@ -55,6 +57,10 @@ use Thelia\Model\SupplierOrderQuery;
  */
 final readonly class SaleTriggeredSupplierOrders
 {
+    private const int ATTEMPTS = 3;
+
+    private const int ER_LOCK_WAIT_TIMEOUT = 1205;
+
     public function __construct(
         private SupplierOrderService $service,
         private SupplierOrderSender $sender,
@@ -144,13 +150,13 @@ final readonly class SaleTriggeredSupplierOrders
 
         foreach ($bySupplier as $supplierId => $saleElementsIds) {
             try {
-                $supplierOrder = $this->service->addSaleToDraft(
+                $supplierOrder = self::retried(fn (): ?SupplierOrder => $this->service->addSaleToDraft(
                     $supplierId,
                     $orderId,
                     fn (ConnectionInterface $connection): array => $this->askedUnderLock($orderId, array_intersect_key($sold, array_flip($saleElementsIds)), $connection),
                     $locale,
                     isset($flagged[$supplierId]) ? SupplierOrderAlert::SupplierInactive->value : null,
-                );
+                ));
             } catch (\Throwable $failure) {
                 // The draft and its lines are written together or not at all: the other suppliers still get theirs.
                 Tlog::getInstance()->error(\sprintf('Nothing was ordered for order %s from supplier #%d: %s', (string) $order->getRef(), $supplierId, $failure->getMessage()));
@@ -169,8 +175,9 @@ final readonly class SaleTriggeredSupplierOrders
     /**
      * Sends the drafts the sales opened at the suppliers set to the automatic mode, once the hour
      * of their supplier has come: a draft opened after that hour waits for the next day. An e-mail
-     * that fails leaves the draft, flagged; a draft flagged waits for the merchant, and a supplier
-     * inactive, or set to the manual mode, gets nothing.
+     * that fails leaves the draft, flagged; a draft sent, cancelled or emptied meanwhile is left as
+     * it is; a draft flagged waits for the merchant, and a supplier inactive, or set to the manual
+     * mode, gets nothing.
      *
      * @return list<SupplierOrder> the drafts sent
      */
@@ -202,6 +209,9 @@ final readonly class SaleTriggeredSupplierOrders
 
             try {
                 $sent[] = $this->sender->send((int) $draft->getId(), null, [], Lang::getDefaultLanguage()->getLocale(), null);
+            } catch (SupplierOrderRefusedException $refused) {
+                // Sent or cancelled meanwhile, by the merchant or another run, or left empty: nothing failed.
+                Tlog::getInstance()->info(\sprintf('Supplier order %s was not sent automatically: %s', (string) $draft->getRef(), $refused->getMessage()));
             } catch (\Throwable $failure) {
                 Tlog::getInstance()->error(\sprintf('Supplier order %s could not be sent to its supplier: %s', (string) $draft->getRef(), $failure->getMessage()));
                 $this->flag($draft, SupplierOrderAlert::SendFailed);
@@ -248,11 +258,12 @@ final readonly class SaleTriggeredSupplierOrders
         foreach ($this->supplierOrdersAskedBy($orderId) as $supplierOrder) {
             try {
                 if (SupplierOrderState::Draft === SupplierOrderState::tryFrom((string) $supplierOrder->getState())) {
-                    $supplierOrder = $this->service->withdrawSaleFromDraft(
-                        (int) $supplierOrder->getId(),
+                    $supplierOrderId = (int) $supplierOrder->getId();
+                    $supplierOrder = self::retried(fn (): SupplierOrder => $this->service->withdrawSaleFromDraft(
+                        $supplierOrderId,
                         $orderId,
-                        fn (ConnectionInterface $connection, array $saleElementsIds): array => $this->shortUnderLock((int) $supplierOrder->getId(), $saleElementsIds, $connection),
-                    );
+                        fn (ConnectionInterface $connection, array $saleElementsIds): array => $this->shortUnderLock($supplierOrderId, $saleElementsIds, $connection),
+                    ));
                 }
 
                 if (\in_array(SupplierOrderState::tryFrom((string) $supplierOrder->getState()), [SupplierOrderState::Sent, SupplierOrderState::PartiallyReceived, SupplierOrderState::Received], true)) {
@@ -294,6 +305,46 @@ final readonly class SaleTriggeredSupplierOrders
         if (null !== $supplierOrder && \in_array(SupplierOrderAlert::fromStored($supplierOrder->getAlert()), $alerts, true)) {
             $supplierOrder->setAlert(null)->save();
         }
+    }
+
+    /**
+     * A write the database gave up on (a deadlock, a lock waited for too long: the e-mail of a
+     * draft of the same article was leaving) is rolled back as a whole, and decided again from
+     * what the database holds then, up to three times in all.
+     *
+     * @template T
+     *
+     * @param \Closure(): T $write
+     *
+     * @return T
+     */
+    private static function retried(\Closure $write): mixed
+    {
+        for ($attempt = 1;; ++$attempt) {
+            try {
+                return $write();
+            } catch (\Throwable $failure) {
+                // Inside the transaction of a caller, the caller decides: only it can start again.
+                if ($attempt >= self::ATTEMPTS || !self::isLockConflict($failure) || Propel::getWriteConnection(SupplierOrderTableMap::DATABASE_NAME)->inTransaction()) {
+                    throw $failure;
+                }
+            }
+        }
+    }
+
+    private static function isLockConflict(\Throwable $failure): bool
+    {
+        if (LockConflictDetector::isLockConflict($failure)) {
+            return true;
+        }
+
+        for ($current = $failure; null !== $current; $current = $current->getPrevious()) {
+            if ($current instanceof \PDOException && self::ER_LOCK_WAIT_TIMEOUT === (int) ($current->errorInfo[1] ?? 0)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function flag(SupplierOrder $supplierOrder, SupplierOrderAlert $alert): void

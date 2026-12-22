@@ -692,6 +692,128 @@ final class SaleTriggeredSupplierOrdersTest extends ActionIntegrationTestCase
         self::assertSame([(int) $saleElements->getId() => [(int) $second->getId() => 1.0]], $this->askedOf($draft));
     }
 
+    public function testWhatTheStockGotBackBeforeACancellationIsNotAskedAgainByTheOtherSalesOfTheLine(): void
+    {
+        $supplier = $this->supplier();
+        $saleElements = $this->orderedFromSupplier($supplier, 0.0);
+        $orders = [$this->orderOf([[$saleElements, 1.0]]), $this->orderOf([[$saleElements, 1.0]]), $this->orderOf([[$saleElements, 1.0]])];
+
+        foreach ($orders as $order) {
+            $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+        }
+
+        // One unit came back to the stock meanwhile: a return, a count.
+        ProductSaleElementsQuery::create()->filterById($saleElements->getId())->update(['Quantity' => -2.0]);
+        $this->moveOrderTo($orders[1], OrderStatus::CODE_CANCELED);
+
+        $draft = $this->onlySupplierOrderOf($orders[0], $supplier);
+        self::assertSame(-1.0, $this->stockOf($saleElements));
+        self::assertSame([(int) $saleElements->getId() => 1.0], $this->linesOf($draft), 'One unit is still short.');
+        self::assertSame([(int) $saleElements->getId() => [(int) $orders[0]->getId() => 1.0]], $this->askedOf($draft), 'The other sales of the line ask no more than it holds: the last one let go.');
+
+        $next = $this->orderOf([[$saleElements, 1.0]]);
+        $this->moveOrderTo($next, OrderStatus::CODE_PAID);
+
+        self::assertSame([(int) $saleElements->getId() => 2.0], $this->linesOf($this->onlySupplierOrderOf($next, $supplier)), 'Two units short: the next sale asks for its own.');
+    }
+
+    public function testACancellationKeepsWhatTheMerchantAddedToTheLine(): void
+    {
+        $supplier = $this->supplier();
+        $saleElements = $this->orderedFromSupplier($supplier, 0.0);
+        $orders = [$this->orderOf([[$saleElements, 1.0]]), $this->orderOf([[$saleElements, 1.0]]), $this->orderOf([[$saleElements, 1.0]])];
+
+        foreach ($orders as $order) {
+            $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+        }
+
+        $this->getService(SupplierOrderService::class)->updateLine($this->lineIdOf($this->onlySupplierOrderOf($orders[0], $supplier)), 10.0, null);
+        $this->moveOrderTo($orders[1], OrderStatus::CODE_CANCELED);
+
+        $draft = $this->onlySupplierOrderOf($orders[0], $supplier);
+        self::assertSame(SupplierOrderState::Draft->value, $draft->getState());
+        self::assertSame([(int) $saleElements->getId() => 9.0], $this->linesOf($draft), 'Only the unit the cancelled sale asked for goes: the seven the merchant added stay.');
+    }
+
+    public function testACancellationNeverRaisesBackALineTheMerchantCutDown(): void
+    {
+        $supplier = $this->supplier();
+        $saleElements = $this->orderedFromSupplier($supplier, 0.0);
+        $orders = [$this->orderOf([[$saleElements, 1.0]]), $this->orderOf([[$saleElements, 1.0]]), $this->orderOf([[$saleElements, 1.0]])];
+
+        foreach ($orders as $order) {
+            $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+        }
+
+        $this->getService(SupplierOrderService::class)->updateLine($this->lineIdOf($this->onlySupplierOrderOf($orders[0], $supplier)), 1.0, null);
+        $this->moveOrderTo($orders[1], OrderStatus::CODE_CANCELED);
+
+        self::assertSame([(int) $saleElements->getId() => 1.0], $this->linesOf($this->onlySupplierOrderOf($orders[0], $supplier)));
+    }
+
+    public function testACancellationInsideTheTransactionOfACallerIsTakenOffOnceItIsCommittedAndNeverWhenRolledBack(): void
+    {
+        $supplier = $this->supplier();
+        $saleElements = $this->orderedFromSupplier($supplier, 0.0);
+        $listener = $this->getService(SaleTriggeredSupplierOrdersListener::class);
+        $connection = Propel::getConnection(SupplierOrderTableMap::DATABASE_NAME);
+        $orders = [$this->orderOf([[$saleElements, 1.0]]), $this->orderOf([[$saleElements, 1.0]]), $this->orderOf([[$saleElements, 1.0]])];
+
+        foreach ($orders as $order) {
+            $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+        }
+
+        $connection->beginTransaction();
+        $this->moveOrderTo($orders[1], OrderStatus::CODE_CANCELED);
+        $listener->flush();
+        self::assertCount(3, $this->askedOf($this->onlySupplierOrderOf($orders[0], $supplier))[(int) $saleElements->getId()], 'Nothing while the caller holds the order and its stock.');
+        // What a rollback of the caller leaves: the order is paid, its unit still sold. The test
+        // transaction cannot really roll a nested level back, so both are put back by hand.
+        OrderQuery::create()->filterById($orders[1]->getId())->update(['StatusId' => $this->orderStatus(OrderStatus::CODE_PAID)->getId()]);
+        ProductSaleElementsQuery::create()->filterById($saleElements->getId())->update(['Quantity' => -3.0]);
+        OrderTableMap::clearInstancePool();
+        $connection->commit();
+        $listener->flush();
+        self::assertCount(3, $this->askedOf($this->onlySupplierOrderOf($orders[0], $supplier))[(int) $saleElements->getId()], 'A cancellation rolled back takes nothing off.');
+
+        $connection->beginTransaction();
+        $this->moveOrderTo($orders[2], OrderStatus::CODE_CANCELED);
+        $connection->commit();
+        $listener->flush();
+        self::assertSame(
+            [(int) $saleElements->getId() => [(int) $orders[0]->getId() => 1.0, (int) $orders[1]->getId() => 1.0]],
+            $this->askedOf($this->onlySupplierOrderOf($orders[0], $supplier)),
+        );
+    }
+
+    public function testADraftLeftEmptyAtTheHourIsNeitherSentNorFlagged(): void
+    {
+        $supplier = $this->supplier();
+        $supplier->setSendingMode(SupplierSendingMode::Automatic->value)->setOrderEmail('achats@martin.example')->save();
+        $order = $this->orderOf([[$this->orderedFromSupplier($supplier, 0.0), 1.0]]);
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+        $draft = $this->onlySupplierOrderOf($order, $supplier);
+        $this->getService(SupplierOrderService::class)->removeLine($this->lineIdOf($draft));
+        $this->openedAt($draft, '2026-12-21 09:00:00');
+
+        self::assertSame([], $this->ordersAt('2026-12-21 18:00:00')->sendDue());
+
+        SupplierOrderTableMap::clearInstancePool();
+        $draft = SupplierOrderQuery::create()->findPk($draft->getId());
+        self::assertSame(SupplierOrderState::Draft->value, $draft?->getState());
+        self::assertNull($draft?->getAlert(), 'Nothing failed: there was nothing to send.');
+    }
+
+    public function testADraftIsOpenedAtTheSecond(): void
+    {
+        $supplier = $this->supplier();
+        $saleElements = $this->orderedFromSupplier($supplier, 0.0);
+
+        $draft = $this->draftFor($supplier, $this->orderOf([[$saleElements, 1.0]]), $saleElements, 1.0);
+
+        self::assertSame('000000', $draft->getCreatedAt('u'), 'MySQL rounds a fraction of a second up: a draft opened just before the hour would be stored after it.');
+    }
+
     public function testWhatAnotherSaleAskedOfTheDraftIsNotAskedAgain(): void
     {
         $supplier = $this->supplier();
@@ -906,6 +1028,11 @@ final class SaleTriggeredSupplierOrdersTest extends ActionIntegrationTestCase
         }
 
         return $lines;
+    }
+
+    private function lineIdOf(SupplierOrder $supplierOrder): int
+    {
+        return (int) SupplierOrderLineQuery::create()->filterBySupplierOrderId($supplierOrder->getId())->select('Id')->findOne();
     }
 
     private function stockOf(ProductSaleElements $saleElements): float
