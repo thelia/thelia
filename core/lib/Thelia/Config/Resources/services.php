@@ -99,7 +99,7 @@ return static function (ContainerConfigurator $configurator, ContainerBuilder $c
     }
 
     $serviceConfigurator->set(SessionStorageFactory::class)
-        ->args(['%kernel.project_dir%/var/sessions/%kernel.environment%'])
+        ->args(['%kernel.project_dir%/var/sessions/%kernel.environment%', '%session.storage.options%'])
         ->autowire()
         ->autoconfigure();
 
