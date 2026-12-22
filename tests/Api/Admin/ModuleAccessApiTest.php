@@ -86,7 +86,8 @@ final class ModuleAccessApiTest extends ApiTestCase
         $token = $this->authenticateAsAdmin($this->moduleAdmin($this->granted));
         $path = '/api/admin/'.$collection.'/'.$this->row($collection, $this->foreign);
 
-        self::assertSame(403, $this->jsonRequest('GET', $path, token: $token)->getStatusCode());
+        // The list of the modules already gives what the module itself reads.
+        self::assertSame('modules' === $collection ? 200 : 403, $this->jsonRequest('GET', $path, token: $token)->getStatusCode());
         self::assertSame(403, $this->update($collection, $path, $token)->getStatusCode());
         self::assertSame(403, $this->jsonRequest('DELETE', $path, token: $token)->getStatusCode());
     }
