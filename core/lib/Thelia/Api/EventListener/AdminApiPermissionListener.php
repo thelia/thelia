@@ -23,6 +23,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\KernelEvents;
+use Thelia\Api\Security\AdminApiModuleAccess;
 use Thelia\Api\Security\AdminApiResourcePermissions;
 use Thelia\Core\HttpFoundation\RequestPath;
 use Thelia\Core\Security\AccessManager;
@@ -38,7 +39,11 @@ use Thelia\Model\AdminLog;
  * so a token alone says nothing about what its profile is allowed to reach. The
  * profile is what decides, exactly as it does on the back-office screens. The
  * check runs at priority 6, between the firewall that authenticates at 8 and the
- * API Platform read at 4, so a refused request never touches the database.
+ * API Platform read at 4, so a refused request never reads what it asked for.
+ *
+ * A row that belongs to a module (its settings, its images, the module itself) also asks
+ * for the access of the profile on that module. The module a write names in its body is
+ * checked by AdminApiModuleAccess once the body is read.
  *
  * A superadministrator keeps the short circuit it already has in the back-office.
  *
@@ -83,6 +88,7 @@ final readonly class AdminApiPermissionListener
         private SecurityContext $securityContext,
         private AdminApiResourcePermissions $permissions,
         private ResourceMetadataCollectionFactoryInterface $resourceMetadataCollectionFactory,
+        private AdminApiModuleAccess $moduleAccess,
     ) {
     }
 
@@ -134,6 +140,12 @@ final readonly class AdminApiPermissionListener
         if (!$this->securityContext->isUserGranted(['ADMIN'], [$resource], [], [$access], $user)) {
             $this->deny($user, $request, $resource, $access);
         }
+
+        $moduleCode = $this->moduleAccess->moduleCodeOfRow($resourceClass, $request->attributes->get('id'));
+
+        if (null !== $moduleCode && !$this->securityContext->isUserGranted(['ADMIN'], [], [$moduleCode], [$access], $user)) {
+            $this->deny($user, $request, $resource, $access, $moduleCode);
+        }
     }
 
     /**
@@ -171,12 +183,12 @@ final readonly class AdminApiPermissionListener
             && str_starts_with((string) $operation->getUriTemplate(), self::ADMIN_OPERATION_PREFIX);
     }
 
-    private function deny(Admin $user, Request $request, string $resource, string $access): never
+    private function deny(Admin $user, Request $request, string $resource, string $access, ?string $moduleCode = null): never
     {
         AdminLog::append(
             $resource,
             $access,
-            \sprintf('Admin API: user is not granted for resource [%s] with access [%s]', $resource, $access),
+            \sprintf('Admin API: user is not granted for resource [%s]%s with access [%s]', $resource, null === $moduleCode ? '' : \sprintf(' and module [%s]', $moduleCode), $access),
             $request,
             $user,
         );
