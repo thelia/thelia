@@ -131,6 +131,8 @@ largest ones over several windows.
 
 ### Moving from 3.4.x to 3.5.0
 
+Read `UPGRADE-3.5.md` for the breaking changes and what to do about each of them, including the encryption key to declare before the update. `CHANGELOG.md` holds the full detail.
+
 #### Scheduled tasks
 
 One task is new: `order:unpaid-followup`, every hour. It does nothing until the merchant fills the `unpaid_order_followup_schedule` setting with the reminders and the cancellation of unpaid orders.
