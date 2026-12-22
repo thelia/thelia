@@ -64,17 +64,18 @@ final readonly class AdminApiModuleAccess
     }
 
     /**
-     * The code of the module the row belongs to, or null when the resource is not bound to
-     * a module or the row does not exist.
+     * The code of the module whose access the row asks for, or null when the resource is not
+     * bound to a module or the row does not exist. Reading the module itself asks for none:
+     * the list of the modules already gives the same fields.
      */
-    public function moduleCodeOfRow(string $resourceClass, mixed $id): ?string
+    public function moduleCodeOfRow(string $resourceClass, mixed $id, string $access): ?string
     {
         if (!\is_int($id) && !\is_string($id)) {
             return null;
         }
 
         if (Module::class === $resourceClass) {
-            return $this->moduleCode((int) $id);
+            return AccessManager::VIEW === $access ? null : $this->moduleCode((int) $id);
         }
 
         $queryClass = self::MODULE_OWNED[$resourceClass] ?? null;
