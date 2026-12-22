@@ -112,8 +112,16 @@ class KernelListener
         $session = $request->getSession();
 
         $isAdminEvent = new IsAdminEnvEvent($request);
-        TheliaRequest::$isAdminEnv = $isAdminEvent->isAdminEnv();
+        $detected = $isAdminEvent->isAdminEnv();
+
+        // Written before the event too: a listener may read the flag, or write it itself. Only an
+        // answer changed through setIsAdminEnv() replaces it afterwards.
+        TheliaRequest::$isAdminEnv = $detected;
         $this->eventDispatcher->dispatch($isAdminEvent, IsAdminEnvEvent::class);
+
+        if ($isAdminEvent->isAdminEnv() !== $detected) {
+            TheliaRequest::$isAdminEnv = $isAdminEvent->isAdminEnv();
+        }
 
         $response = $this->langService->handleLang($session, $request);
 
