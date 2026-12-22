@@ -60,6 +60,10 @@ class RangeFilter extends AbstractFilter
             $conditions[] = $conditionName;
         }
 
+        if ([] === $conditions) {
+            return;
+        }
+
         $query->combine($conditions, Criteria::LOGICAL_AND);
     }
 
