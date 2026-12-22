@@ -99,7 +99,12 @@ class ProductTaxedPricesExport extends JsonFileAbstractExport implements Purchas
                         product_sale_elements.product_id as "product_sale_elements_product_id",
                         product_i18n.title as "product_i18n_title",
                         product.id as "product_id",
-                        attribute_av_i18n.title as "attribute_av_i18n_title",
+                        (
+                            SELECT GROUP_CONCAT(attribute_av_i18n.title ORDER BY attribute_combination.position, attribute_combination.attribute_id, attribute_combination.attribute_av_id SEPARATOR \', \')
+                            FROM attribute_combination
+                            INNER JOIN attribute_av_i18n ON attribute_av_i18n.id = attribute_combination.attribute_av_id AND attribute_av_i18n.locale = :attribute_locale
+                            WHERE attribute_combination.product_sale_elements_id = product_sale_elements.id
+                        ) as "attribute_av_i18n_title",
                         product_sale_elements.ean_code as "product_sale_elements_ean_code",
                         product_sale_elements.mpn as "product_sale_elements_mpn",
                         product_price.price as "product_price_price",
@@ -112,8 +117,6 @@ class ProductTaxedPricesExport extends JsonFileAbstractExport implements Purchas
                     FROM product_sale_elements
                     LEFT JOIN product ON product.id = product_sale_elements.product_id
                     LEFT JOIN product_i18n ON product_i18n.id = product.id AND product_i18n.locale = :locale
-                    LEFT JOIN attribute_combination ON attribute_combination.product_sale_elements_id = product_sale_elements.id
-                    LEFT JOIN attribute_av_i18n ON attribute_av_i18n.id = attribute_combination.attribute_av_id AND attribute_av_i18n.locale = :locale
                     LEFT JOIN product_price ON product_price.product_sale_elements_id = product_sale_elements.id
                     LEFT JOIN currency ON currency.id = product_price.currency_id
                     LEFT JOIN tax_rule_i18n ON tax_rule_i18n.id = product.tax_rule_id AND tax_rule_i18n.locale = :locale
@@ -121,6 +124,7 @@ class ProductTaxedPricesExport extends JsonFileAbstractExport implements Purchas
 
         $stmt = $con->prepare($query);
         $stmt->bindValue('locale', $locale);
+        $stmt->bindValue('attribute_locale', $locale);
         $stmt->execute();
 
         return $this->getDataJsonCache($stmt, 'product_taxed_prices');

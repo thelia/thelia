@@ -87,7 +87,7 @@ class ContentExport extends JsonFileAbstractExport
                     LEFT JOIN content_i18n ON content_i18n.id = content.id AND content_i18n.locale = :locale
                     LEFT JOIN content_folder ON content_folder.content_id = content.id
                     LEFT JOIN folder_i18n ON folder_i18n.id = content_folder.folder_id AND folder_i18n.locale = :locale
-                    LEFT JOIN rewriting_url ON rewriting_url.view = "'.(new Content())->getRewrittenUrlViewName().'" AND rewriting_url.view_id = content.id
+                    LEFT JOIN rewriting_url ON rewriting_url.view = "'.(new Content())->getRewrittenUrlViewName().'" AND rewriting_url.view_id = content.id AND rewriting_url.view_locale = :locale AND rewriting_url.redirected IS NULL
                     GROUP BY content.id';
         $stmt = $con->prepare($query);
         $stmt->bindValue('locale', $locale);

@@ -116,7 +116,7 @@
                     <ul>
                        <li>currency: Le code de la monnaie (exemple: EUR, USD)</li>
                        <li>promo_price: Le prix promotionnel Hors-Taxes de votre déclinaison de combinaison de produit</li>
-                       <li>promo: Si cette valeur est a 0, désactive la promotion, si elle est a 1, l'active</li>
+                       <li>promo: Si cette valeur est à 0, désactive la promotion, si elle est à 1, l'active</li>
                     </ul>
                     ]]>
                 </description>
