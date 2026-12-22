@@ -50,8 +50,6 @@ readonly class PropelPersistProcessor implements ProcessorInterface
 
     public function process(mixed $data, Operation $operation, array $uriVariables = [], array $context = []): mixed
     {
-        $this->moduleAccess?->checkWrittenModule($data, $operation);
-
         if (isset($uriVariables['id'])) {
             $data->setId($uriVariables['id']);
         }
@@ -61,6 +59,8 @@ readonly class PropelPersistProcessor implements ProcessorInterface
         if (isset($uriVariables['id'])) {
             $propelModel->setId($uriVariables['id']);
         }
+
+        $this->moduleAccess?->checkWrittenModule($propelModel, $operation);
 
         $resourceAddons = [];
         $created = false;

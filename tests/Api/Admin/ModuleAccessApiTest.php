@@ -175,6 +175,23 @@ final class ModuleAccessApiTest extends ApiTestCase
         self::assertSame((int) $this->granted->getId(), (int) ModuleConfigQuery::create()->findPk($id, $this->getPropelConnection())?->getModuleId());
     }
 
+    public function testTheModuleThatWouldBeWrittenIsTheOneChecked(): void
+    {
+        $token = $this->authenticateAsAdmin($this->moduleAdmin($this->granted));
+        $body = $this->newSetting(['@id' => '/api/admin/modules/'.$this->foreign->getId(), 'id' => (int) $this->granted->getId()]);
+        $id = $this->row('module_configs', $this->granted);
+
+        $created = $this->jsonRequest('POST', '/api/admin/module_configs', $body, $token);
+        $replaced = $this->jsonRequest('PUT', '/api/admin/module_configs/'.$id, $body, $token);
+
+        ModuleConfigTableMap::clearInstancePool();
+        self::assertSame(
+            [403, 403, 0, (int) $this->granted->getId()],
+            [$created->getStatusCode(), $replaced->getStatusCode(), $this->countSettings($this->foreign), (int) ModuleConfigQuery::create()->findPk($id, $this->getPropelConnection())?->getModuleId()],
+            $created->getContent().$replaced->getContent(),
+        );
+    }
+
     public function testTheModuleNamedInTheBodyDecidesOfACreation(): void
     {
         $token = $this->authenticateAsAdmin($this->moduleAdmin($this->granted));
