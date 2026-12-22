@@ -25,8 +25,11 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
 use Thelia\Api\Bridge\Propel\Service\ApiResourcePropelTransformerService;
 use Thelia\Api\Bridge\Propel\Service\ItemFileResourceService;
 use Thelia\Api\Resource\ItemFileResourceInterface;
+use Thelia\Api\Resource\ModuleImage;
 use Thelia\Api\Resource\PropelResourceInterface;
+use Thelia\Api\Security\AdminApiModuleAccess;
 use Thelia\Core\File\Exception\ProcessFileException;
+use Thelia\Core\Security\AccessManager;
 
 #[AsController]
 class PostItemFileController
@@ -36,6 +39,7 @@ class PostItemFileController
         ItemFileResourceService $itemDocumentResourceService,
         ApiResourcePropelTransformerService $apiResourceService,
         ValidatorInterface $validator,
+        ?AdminApiModuleAccess $moduleAccess = null,
     ): PropelResourceInterface {
         /** @var ItemFileResourceInterface|PropelResourceInterface $resourceClass */
         $resourceClass = $request->attributes->get('_api_resource_class');
@@ -66,6 +70,11 @@ class PostItemFileController
         $itemType = $resourceClass::getItemType();
         $fileType = $resourceClass::getFileType();
         $itemId = self::resolveItemId($request, $itemType);
+
+        if (ModuleImage::class === $resourceClass) {
+            $moduleAccess?->checkModule($itemId, AccessManager::CREATE);
+        }
+
         $modelTableMap = $resourceClass::getPropelRelatedTableMap();
         $modelClassName = $modelTableMap->getClassName();
         $propelModel = new $modelClassName();
