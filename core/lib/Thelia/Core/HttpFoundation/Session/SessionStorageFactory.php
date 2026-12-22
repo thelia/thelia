@@ -24,8 +24,12 @@ use Thelia\Model\ConfigQuery;
 
 final readonly class SessionStorageFactory implements SessionStorageFactoryInterface
 {
+    /**
+     * @param array<string, mixed> $sessionOptions what the shop sets under framework.session
+     */
     public function __construct(
         private string $defaultSavePath,
+        private array $sessionOptions = [],
     ) {
     }
 
@@ -51,6 +55,16 @@ final readonly class SessionStorageFactory implements SessionStorageFactoryInter
         if ($customSavePath) {
             $options['save_path'] = $customSavePath;
         }
+
+        // "auto" follows the scheme of the request, and the session listener of Symfony leaves it to
+        // this factory. Over plain http the option is not set, so php.ini keeps the last word.
+        $cookieSecure = $this->sessionOptions['cookie_secure'] ?? 'auto';
+        if ('auto' !== $cookieSecure) {
+            $options['cookie_secure'] = $cookieSecure;
+        } elseif ($request?->isSecure()) {
+            $options['cookie_secure'] = true;
+        }
+
         $handler = new NativeFileSessionHandler($customSavePath ?: $this->defaultSavePath);
 
         return new NativeSessionStorage($options, $handler);
