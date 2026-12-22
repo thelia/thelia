@@ -28,7 +28,7 @@ class RangeFilter extends AbstractFilter
     protected function filterProperty(string $property, $values, ModelCriteria $query, string $resourceClass, ?Operation $operation = null, array $context = []): void
     {
         if (
-            null === $values
+            !\is_array($values)
             || !$this->isPropertyEnabled($property, $resourceClass)
         ) {
             return;

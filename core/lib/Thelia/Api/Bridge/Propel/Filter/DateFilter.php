@@ -33,7 +33,7 @@ class DateFilter extends AbstractFilter
     protected function filterProperty(string $property, $values, ModelCriteria $query, string $resourceClass, ?Operation $operation = null, array $context = []): void
     {
         if (
-            null === $values
+            !\is_array($values)
             || !$this->isPropertyEnabled($property, $resourceClass)
         ) {
             return;
@@ -86,7 +86,7 @@ class DateFilter extends AbstractFilter
      */
     private function dateBound(string $property, string $key, mixed $value): string
     {
-        if (\is_string($value)) {
+        if (\is_string($value) && '' !== trim($value)) {
             try {
                 new \DateTimeImmutable($value);
 
