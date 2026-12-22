@@ -145,35 +145,52 @@ final class ModuleAccessApiTest extends ApiTestCase
         yield 'an identifier' => [static fn (int $id): int => $id];
         yield 'an identifier in a string' => [static fn (int $id): string => (string) $id];
         yield 'an embedded resource' => [static fn (int $id): array => ['id' => $id]];
+    }
+
+    /**
+     * @return iterable<string, array{callable(int): mixed}>
+     */
+    public static function waysToNameAModuleInACreation(): iterable
+    {
+        yield from self::waysToNameAModule();
+        // A merge patch does not read the @id of an embedded resource: it moves nothing.
         yield 'an embedded IRI' => [static fn (int $id): array => ['@id' => '/api/admin/modules/'.$id]];
     }
 
     /**
      * @param callable(int): mixed $reference
      */
-    #[DataProvider('waysToNameAModule')]
-    public function testASettingIsNotCreatedForAModuleOutOfTheProfile(callable $reference): void
+    #[DataProvider('waysToNameAModuleInACreation')]
+    public function testASettingIsCreatedForAModuleOfTheProfileOnly(callable $reference): void
     {
         $token = $this->authenticateAsAdmin($this->moduleAdmin($this->granted));
 
-        $this->jsonRequest('POST', '/api/admin/module_configs', $this->newSetting($reference((int) $this->foreign->getId())), $token);
+        $refused = $this->jsonRequest('POST', '/api/admin/module_configs', $this->newSetting($reference((int) $this->foreign->getId())), $token);
+        $accepted = $this->jsonRequest('POST', '/api/admin/module_configs', $this->newSetting($reference((int) $this->granted->getId())), $token);
 
-        self::assertSame(0, $this->countSettings($this->foreign));
+        self::assertSame(403, $refused->getStatusCode(), (string) $refused->getContent());
+        self::assertSame(201, $accepted->getStatusCode(), (string) $accepted->getContent());
+        self::assertSame([0, 1], [$this->countSettings($this->foreign), $this->countSettings($this->granted)]);
     }
 
     /**
      * @param callable(int): mixed $reference
      */
     #[DataProvider('waysToNameAModule')]
-    public function testASettingIsNotMovedToAModuleOutOfTheProfile(callable $reference): void
+    public function testASettingIsMovedToAModuleOfTheProfileOnly(callable $reference): void
     {
-        $token = $this->authenticateAsAdmin($this->moduleAdmin($this->granted));
         $id = $this->row('module_configs', $this->granted);
+        $body = ['module' => $reference((int) $this->foreign->getId())];
 
-        $this->jsonRequest('PATCH', '/api/admin/module_configs/'.$id, ['module' => $reference((int) $this->foreign->getId())], $token, 'merge-patch+json');
+        $refused = $this->jsonRequest('PATCH', '/api/admin/module_configs/'.$id, $body, $this->authenticateAsAdmin($this->moduleAdmin($this->granted)), 'merge-patch+json');
+        self::assertSame(403, $refused->getStatusCode(), (string) $refused->getContent());
+        self::assertSame((int) $this->granted->getId(), $this->moduleIdOfSetting($id));
 
-        ModuleConfigTableMap::clearInstancePool();
-        self::assertSame((int) $this->granted->getId(), (int) ModuleConfigQuery::create()->findPk($id, $this->getPropelConnection())?->getModuleId());
+        $admin = $this->moduleAdmin($this->granted);
+        $this->grant($admin, $this->foreign);
+        $accepted = $this->jsonRequest('PATCH', '/api/admin/module_configs/'.$id, $body, $this->authenticateAsAdmin($admin), 'merge-patch+json');
+        self::assertSame(200, $accepted->getStatusCode(), (string) $accepted->getContent());
+        self::assertSame((int) $this->foreign->getId(), $this->moduleIdOfSetting($id));
     }
 
     public function testTheModuleThatWouldBeWrittenIsTheOneChecked(): void
@@ -185,10 +202,9 @@ final class ModuleAccessApiTest extends ApiTestCase
         $created = $this->jsonRequest('POST', '/api/admin/module_configs', $body, $token);
         $replaced = $this->jsonRequest('PUT', '/api/admin/module_configs/'.$id, $body, $token);
 
-        ModuleConfigTableMap::clearInstancePool();
         self::assertSame(
             [403, 403, 0, (int) $this->granted->getId()],
-            [$created->getStatusCode(), $replaced->getStatusCode(), $this->countSettings($this->foreign), (int) ModuleConfigQuery::create()->findPk($id, $this->getPropelConnection())?->getModuleId()],
+            [$created->getStatusCode(), $replaced->getStatusCode(), $this->countSettings($this->foreign), $this->moduleIdOfSetting($id)],
             $created->getContent().$replaced->getContent(),
         );
     }
@@ -274,17 +290,32 @@ final class ModuleAccessApiTest extends ApiTestCase
         $admin = $this->createFixtureFactory()->restrictedAdmin([AdminResources::MODULE => self::ALL_ACCESSES]);
 
         if (null !== $module) {
-            $access = new AccessManager(0);
-            $access->build($accesses);
-
-            (new ProfileModule())
-                ->setProfileId($admin->getProfileId())
-                ->setModuleId($module->getId())
-                ->setAccess($access->getAccessValue())
-                ->save($this->getPropelConnection());
+            $this->grant($admin, $module, $accesses);
         }
 
         return $admin;
+    }
+
+    /**
+     * @param list<string> $accesses
+     */
+    private function grant(Admin $admin, Module $module, array $accesses = self::ALL_ACCESSES): void
+    {
+        $access = new AccessManager(0);
+        $access->build($accesses);
+
+        (new ProfileModule())
+            ->setProfileId($admin->getProfileId())
+            ->setModuleId($module->getId())
+            ->setAccess($access->getAccessValue())
+            ->save($this->getPropelConnection());
+    }
+
+    private function moduleIdOfSetting(int $id): int
+    {
+        ModuleConfigTableMap::clearInstancePool();
+
+        return (int) ModuleConfigQuery::create()->findPk($id, $this->getPropelConnection())?->getModuleId();
     }
 
     private function module(string $code): Module
