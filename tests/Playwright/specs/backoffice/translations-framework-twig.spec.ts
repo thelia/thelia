@@ -46,6 +46,13 @@ test.describe('Back-office — theme translations (BO Twig)', () => {
       })),
     );
 
+    // The controller is loaded after the page: type until the filter answers.
+    await expect(async () => {
+      await search(page).fill('no text holds this');
+      await expect(shownCount(page)).toHaveText('0', { timeout: 500 });
+    }).toPass();
+    await search(page).fill('');
+
     // Tells whether the submit of the form was blocked, once its own listeners have run.
     await page.evaluate(() => {
       window.addEventListener('submit', (event) => {
