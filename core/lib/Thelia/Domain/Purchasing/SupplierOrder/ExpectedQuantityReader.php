@@ -82,6 +82,49 @@ final readonly class ExpectedQuantityReader
         return $expected;
     }
 
+    /**
+     * What the sales asked of the drafts they opened, per product sale element: the part asked by
+     * one customer order, and the part asked by all the others. A draft the merchant made by hand
+     * counts for nothing here.
+     *
+     * @param list<int> $ids
+     *
+     * @return array<int, array{own: float, others: float}> by product sale element id, zeros when no sale asked for it
+     */
+    public function askedOfSaleDrafts(int $orderId, array $ids, ?ConnectionInterface $connection = null): array
+    {
+        $ids = array_values(array_unique(array_map(intval(...), $ids)));
+
+        if ([] === $ids) {
+            return [];
+        }
+
+        $connection ??= Propel::getServiceContainer()->getReadConnection(SupplierOrderTableMap::DATABASE_NAME);
+        $statement = $connection->prepare(\sprintf(
+            'SELECT `line`.`product_sale_elements_id`,
+                SUM(CASE WHEN `asked`.`order_id` = %1$d THEN `asked`.`quantity` ELSE 0 END),
+                SUM(CASE WHEN `asked`.`order_id` <> %1$d THEN `asked`.`quantity` ELSE 0 END)
+            FROM `supplier_order_line_order` `asked`
+            INNER JOIN `supplier_order_line` `line` ON `line`.`id` = `asked`.`supplier_order_line_id`
+            INNER JOIN `supplier_order` ON `supplier_order`.`id` = `line`.`supplier_order_id`
+            WHERE `supplier_order`.`sale_triggered` = 1 AND `supplier_order`.`state` = \'%2$s\'
+                AND `line`.`product_sale_elements_id` IN (%3$s)
+            GROUP BY `line`.`product_sale_elements_id`',
+            $orderId,
+            SupplierOrderState::Draft->value,
+            implode(', ', $ids),
+        ));
+        $statement->execute();
+
+        $asked = array_fill_keys($ids, ['own' => 0.0, 'others' => 0.0]);
+
+        foreach ($statement->fetchAll(\PDO::FETCH_NUM) as [$id, $own, $others]) {
+            $asked[(int) $id] = ['own' => (float) $own, 'others' => (float) $others];
+        }
+
+        return $asked;
+    }
+
     public function forSaleElement(int $id): ExpectedQuantity
     {
         return $this->forSaleElements([$id])[$id];

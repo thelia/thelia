@@ -26,6 +26,20 @@ A combination (`product_sale_elements`) carries its unit cost in `purchase_price
   - Cancelling the last reception puts back the purchase price it found, unless the price changed since (a later reception, a price entered by hand).
   - The orders already placed keep the cost frozen on their lines (`order_product.unit_cost`): their margins do not move.
 
+## Expected quantity: "On order" and "In draft"
+
+`Thelia\Domain\Purchasing\SupplierOrder\ExpectedQuantity` says what the open supplier orders of a combination must still deliver. One rule: only an order that was sent counts as ordered.
+
+| Figure | Label | Rule |
+|---|---|---|
+| `expectedQuantity` | On order | What the sent and the partially received orders still bring. Drafts are excluded. `ExpectedQuantity::ordered()` is the only definition of "ordered". |
+| `expectedInDraft` | In draft | What the drafts bring, shown apart. |
+
+- Ordered covers: a draft never covers an article in "To order", in overstock, or for the order triggered by a sale. The restock date ignores drafts and counts partially received orders.
+- Exception, the proposal: the quantity proposed by the replenishment deducts the drafts as well as the ordered quantity, so an article is not proposed twice.
+- Exception, the sales: an order triggered by a sale deducts what the other sales already asked of the drafts they opened (`ExpectedQuantityReader::askedOfSaleDrafts()`), never a draft the merchant made by hand. The sales of a supplier gather in one draft, each line keeping the customer orders that asked for it.
+- `expectedQuantity` is exposed by `/api/admin/replenishment_lines` and the overstock export; `expectedInDraft` comes next to it.
+
 ## Exports
 
 `ProductPricesExport` and `ProductTaxedPricesExport` carry a `purchase_price` column, empty when not entered. The exports stay under the `admin.export` right; the column is left out of the file of an administrator without `admin.purchase-price`, and of a report sent by e-mail (the exports implement `PurchasePriceScopedExportInterface`, told by the `$purchasePrices` argument of `ExportHandler::export()`; an export nobody told leaves the column out). From the console, the column is there.

@@ -29,6 +29,7 @@ use Symfony\Component\Validator\Constraints\Email;
 use Symfony\Component\Validator\Constraints\Length;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\PositiveOrZero;
+use Symfony\Component\Validator\Constraints\Regex;
 use Thelia\Api\Bridge\Propel\Filter\BooleanFilter;
 use Thelia\Api\Bridge\Propel\Filter\OrderFilter;
 use Thelia\Api\Bridge\Propel\Filter\SearchFilter;
@@ -150,6 +151,11 @@ class Supplier implements PropelResourceInterface
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_ADMIN_WRITE])]
     #[Choice(callback: [self::class, 'sendingModes'], groups: [self::GROUP_ADMIN_WRITE])]
     public ?string $sendingMode = null;
+
+    #[Groups([self::GROUP_ADMIN_READ_SINGLE, self::GROUP_ADMIN_WRITE])]
+    #[Regex(pattern: '/^([01]\d|2[0-3]):[0-5]\d$/', message: 'A sending time is written as hours and minutes, such as 17:00.', groups: [self::GROUP_ADMIN_WRITE])]
+    #[ApiProperty(description: 'In the automatic sending mode, the hour the draft of the sales leaves, once a day (17:00 by default).')]
+    public ?string $sendingTime = null;
 
     #[Groups([self::GROUP_ADMIN_READ])]
     public ?\DateTime $createdAt = null;
@@ -365,6 +371,21 @@ class Supplier implements PropelResourceInterface
     public function setSendingMode(?string $sendingMode): self
     {
         $this->sendingMode = $sendingMode;
+
+        return $this;
+    }
+
+    public function getSendingTime(): ?string
+    {
+        return $this->sendingTime;
+    }
+
+    /**
+     * The model gives a time of the day; the resource keeps its hours and minutes.
+     */
+    public function setSendingTime(\DateTimeInterface|string|null $sendingTime): self
+    {
+        $this->sendingTime = $sendingTime instanceof \DateTimeInterface ? $sendingTime->format('H:i') : $sendingTime;
 
         return $this;
     }

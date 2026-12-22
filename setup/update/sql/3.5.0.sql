@@ -1774,7 +1774,8 @@ SET @statement := IF(@create_table, 'CREATE TABLE `supplier`
     `free_shipping_amount` DECIMAL(16,6) COMMENT \'amount excluding taxes from which delivery is free, in the currency of the supplier; NULL: none\',
     `payment_terms` VARCHAR(255),
     `note` TEXT COMMENT \'a note for the shop administrators, never sent to the supplier\',
-    `sending_mode` VARCHAR(16) DEFAULT \'manual\' NOT NULL COMMENT \'orders created at a sale: manual (left as drafts) or automatic (sent at once)\',
+    `sending_mode` VARCHAR(16) DEFAULT \'manual\' NOT NULL COMMENT \'orders created at a sale: manual (left as drafts) or automatic (sent once a day at sending_time)\',
+    `sending_time` TIME DEFAULT \'17:00:00\' NOT NULL COMMENT \'the local hour the draft opened by the sales is sent at, in the automatic mode\',
     `created_at` TIMESTAMP NULL,
     `updated_at` TIMESTAMP NULL,
     PRIMARY KEY (`id`),
@@ -1951,7 +1952,7 @@ SET @statement := IF(@create_table, 'CREATE TABLE `supplier_order`
     `supplier_id` INTEGER NOT NULL,
     `currency_id` INTEGER NOT NULL,
     `state` VARCHAR(20) DEFAULT \'draft\' NOT NULL COMMENT \'draft, sent, partially_received, received, closed or cancelled\',
-    `order_id` INTEGER COMMENT \'the customer order the supplier order was created for (sale-triggered), NULL otherwise\',
+    `sale_triggered` TINYINT DEFAULT 0 NOT NULL COMMENT \'1: opened by the sales, completed by the next ones while a draft; the customer orders are on its lines\',
     `sent_at` DATETIME,
     `expected_on` DATE COMMENT \'the expected delivery of the order: the latest line date when sent, editable\',
     `acknowledged_on` DATE COMMENT \'date of the acknowledgement of the supplier\',
@@ -1964,7 +1965,6 @@ SET @statement := IF(@create_table, 'CREATE TABLE `supplier_order`
     `updated_at` TIMESTAMP NULL,
     PRIMARY KEY (`id`),
     UNIQUE INDEX `uk_supplier_order_ref` (`ref`),
-    INDEX `idx_supplier_order_order_id_supplier_id` (`order_id`, `supplier_id`),
     INDEX `idx_supplier_order_supplier_id_state` (`supplier_id`, `state`),
     INDEX `idx_supplier_order_state` (`state`),
     INDEX `idx_supplier_order_currency_id` (`currency_id`),
@@ -1977,30 +1977,11 @@ SET @statement := IF(@create_table, 'CREATE TABLE `supplier_order`
         FOREIGN KEY (`currency_id`)
         REFERENCES `currency` (`id`)
         ON UPDATE RESTRICT
-        ON DELETE RESTRICT,
-    CONSTRAINT `fk_supplier_order_order_id`
-        FOREIGN KEY (`order_id`)
-        REFERENCES `order` (`id`)
-        ON UPDATE RESTRICT
-        ON DELETE SET NULL
+        ON DELETE RESTRICT
 ) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC;', 'DO 0');
 PREPARE create_table_statement FROM @statement;
 EXECUTE create_table_statement;
 DEALLOCATE PREPARE create_table_statement;
-
--- A customer order paid again after a cancellation, or edited once its order was sent, orders again
--- from the same supplier: one order per customer order and supplier is no longer a unique key.
--- A plain index keeps the lookups.
-SET @drop_unique := (SELECT COUNT(*) > 0 FROM `information_schema`.`STATISTICS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'supplier_order' AND `INDEX_NAME` = 'uk_supplier_order_order_id_supplier_id');
-SET @add_index := (SELECT COUNT(*) = 0 FROM `information_schema`.`STATISTICS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'supplier_order' AND `INDEX_NAME` = 'idx_supplier_order_order_id_supplier_id');
-SET @statement := IF(@add_index, 'ALTER TABLE `supplier_order` ADD INDEX `idx_supplier_order_order_id_supplier_id` (`order_id`, `supplier_id`)', 'DO 0');
-PREPARE supplier_order_index_statement FROM @statement;
-EXECUTE supplier_order_index_statement;
-DEALLOCATE PREPARE supplier_order_index_statement;
-SET @statement := IF(@drop_unique, 'ALTER TABLE `supplier_order` DROP INDEX `uk_supplier_order_order_id_supplier_id`', 'DO 0');
-PREPARE supplier_order_index_statement FROM @statement;
-EXECUTE supplier_order_index_statement;
-DEALLOCATE PREPARE supplier_order_index_statement;
 
 SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'supplier_order_line');
 SET @statement := IF(@create_table, 'CREATE TABLE `supplier_order_line`
@@ -2150,6 +2131,95 @@ INSERT IGNORE INTO `message_i18n` (`id`, `locale`, `title`, `subject`) VALUES
     (@supplier_order_message_id, 'it_IT', 'Ordine d''acquisto inviato a un fornitore', 'Ordine d''acquisto {{ supplier_order_ref }} da {{ config("store_name") }}'),
     (@supplier_order_message_id, 'nl_NL', 'Inkooporder verstuurd naar een leverancier', 'Inkooporder {{ supplier_order_ref }} van {{ config("store_name") }}'),
     (@supplier_order_message_id, 'ru_RU', 'Заказ, отправленный поставщику', 'Заказ {{ supplier_order_ref }} от {{ config("store_name") }}');
+
+-- ---------------------------------------------------------------------
+-- Supplier orders opened by the sales, one draft per supplier
+--
+-- The sales fill one draft per supplier (`supplier_order.sale_triggered`), sent
+-- once a day at the hour of the supplier (`supplier.sending_time`) in the
+-- automatic mode. Each line keeps the customer orders that asked for it and
+-- what each asked (`supplier_order_line_order`). A shop that ran a build where
+-- a supplier order kept a single customer order (`supplier_order.order_id`)
+-- gets each line of such an order linked to it for its whole quantity, the
+-- order marked as opened by a sale, then the column dropped.
+-- Replaying the script changes nothing.
+-- ---------------------------------------------------------------------
+ALTER TABLE `supplier` MODIFY `sending_mode` VARCHAR(16) DEFAULT 'manual' NOT NULL COMMENT 'orders created at a sale: manual (left as drafts) or automatic (sent once a day at sending_time)';
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'supplier' AND `COLUMN_NAME` = 'sending_time');
+SET @statement := IF(@add_column, 'ALTER TABLE `supplier` ADD COLUMN `sending_time` TIME DEFAULT \'17:00:00\' NOT NULL COMMENT \'the local hour the draft opened by the sales is sent at, in the automatic mode\' AFTER `sending_mode`', 'DO 0');
+PREPARE sale_draft_statement FROM @statement;
+EXECUTE sale_draft_statement;
+DEALLOCATE PREPARE sale_draft_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'supplier_order' AND `COLUMN_NAME` = 'sale_triggered');
+SET @statement := IF(@add_column, 'ALTER TABLE `supplier_order` ADD COLUMN `sale_triggered` TINYINT DEFAULT 0 NOT NULL COMMENT \'1: opened by the sales, completed by the next ones while a draft; the customer orders are on its lines\' AFTER `state`', 'DO 0');
+PREPARE sale_draft_statement FROM @statement;
+EXECUTE sale_draft_statement;
+DEALLOCATE PREPARE sale_draft_statement;
+
+SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'supplier_order_line_order');
+SET @statement := IF(@create_table, 'CREATE TABLE `supplier_order_line_order`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `supplier_order_line_id` INTEGER NOT NULL,
+    `order_id` INTEGER NOT NULL COMMENT \'the customer order whose sale asked for the line\',
+    `quantity` DOUBLE NOT NULL COMMENT \'what the sale asked of the line, before the minimum and the pack of the supplier\',
+    PRIMARY KEY (`id`),
+    UNIQUE INDEX `uk_supplier_order_line_order` (`supplier_order_line_id`, `order_id`),
+    INDEX `idx_supplier_order_line_order_order_id` (`order_id`),
+    CONSTRAINT `fk_supplier_order_line_order_supplier_order_line_id`
+        FOREIGN KEY (`supplier_order_line_id`)
+        REFERENCES `supplier_order_line` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_supplier_order_line_order_order_id`
+        FOREIGN KEY (`order_id`)
+        REFERENCES `order` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE
+) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC;', 'DO 0');
+PREPARE sale_draft_statement FROM @statement;
+EXECUTE sale_draft_statement;
+DEALLOCATE PREPARE sale_draft_statement;
+
+SET @has_order_id := (SELECT COUNT(*) > 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'supplier_order' AND `COLUMN_NAME` = 'order_id');
+SET @statement := IF(@has_order_id, 'INSERT IGNORE INTO `supplier_order_line_order` (`supplier_order_line_id`, `order_id`, `quantity`)
+    SELECT `line`.`id`, `supplier_order`.`order_id`, `line`.`quantity`
+    FROM `supplier_order_line` `line`
+    INNER JOIN `supplier_order` ON `supplier_order`.`id` = `line`.`supplier_order_id`
+    INNER JOIN `order` ON `order`.`id` = `supplier_order`.`order_id`', 'DO 0');
+PREPARE sale_draft_statement FROM @statement;
+EXECUTE sale_draft_statement;
+DEALLOCATE PREPARE sale_draft_statement;
+
+SET @statement := IF(@has_order_id, 'UPDATE `supplier_order` SET `sale_triggered` = 1 WHERE `order_id` IS NOT NULL', 'DO 0');
+PREPARE sale_draft_statement FROM @statement;
+EXECUTE sale_draft_statement;
+DEALLOCATE PREPARE sale_draft_statement;
+
+SET @drop_foreign_key := (SELECT COUNT(*) > 0 FROM `information_schema`.`TABLE_CONSTRAINTS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'supplier_order' AND `CONSTRAINT_NAME` = 'fk_supplier_order_order_id');
+SET @statement := IF(@drop_foreign_key, 'ALTER TABLE `supplier_order` DROP FOREIGN KEY `fk_supplier_order_order_id`', 'DO 0');
+PREPARE sale_draft_statement FROM @statement;
+EXECUTE sale_draft_statement;
+DEALLOCATE PREPARE sale_draft_statement;
+
+SET @drop_index := (SELECT COUNT(*) > 0 FROM `information_schema`.`STATISTICS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'supplier_order' AND `INDEX_NAME` = 'idx_supplier_order_order_id_supplier_id');
+SET @statement := IF(@drop_index, 'ALTER TABLE `supplier_order` DROP INDEX `idx_supplier_order_order_id_supplier_id`', 'DO 0');
+PREPARE sale_draft_statement FROM @statement;
+EXECUTE sale_draft_statement;
+DEALLOCATE PREPARE sale_draft_statement;
+
+SET @drop_index := (SELECT COUNT(*) > 0 FROM `information_schema`.`STATISTICS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'supplier_order' AND `INDEX_NAME` = 'uk_supplier_order_order_id_supplier_id');
+SET @statement := IF(@drop_index, 'ALTER TABLE `supplier_order` DROP INDEX `uk_supplier_order_order_id_supplier_id`', 'DO 0');
+PREPARE sale_draft_statement FROM @statement;
+EXECUTE sale_draft_statement;
+DEALLOCATE PREPARE sale_draft_statement;
+
+SET @statement := IF(@has_order_id, 'ALTER TABLE `supplier_order` DROP COLUMN `order_id`', 'DO 0');
+PREPARE sale_draft_statement FROM @statement;
+EXECUTE sale_draft_statement;
+DEALLOCATE PREPARE sale_draft_statement;
 
 -- ---------------------------------------------------------------------
 -- Margins: the cost of each order line, frozen when the order is placed.

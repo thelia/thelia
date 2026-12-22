@@ -32,6 +32,8 @@ use Thelia\Model\ConfigQuery;
 use Thelia\Model\CountryQuery;
 use Thelia\Model\Supplier;
 use Thelia\Model\SupplierOrder;
+use Thelia\Model\SupplierOrderLineOrder;
+use Thelia\Model\SupplierOrderLineQuery;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\IntegrationTestCase;
 use Thelia\Test\RecordingMailerFactory;
@@ -78,7 +80,10 @@ final class SupplierOrderSenderTest extends IntegrationTestCase
         [$order, $supplier] = $this->draftOf(3, ['price' => '4.5', 'leadTimeDays' => 4]);
         $customer = $this->factory->customer($this->factory->customerTitle());
         $customerOrder = $this->factory->order($customer);
-        $order->setOrderId($customerOrder->getId())->save($this->getPropelConnection());
+        // Opened by a sale: its line keeps the customer order that asked for it.
+        foreach (SupplierOrderLineQuery::create()->filterBySupplierOrderId($order->getId())->find($this->getPropelConnection()) as $line) {
+            (new SupplierOrderLineOrder())->setSupplierOrderLineId($line->getId())->setOrderId($customerOrder->getId())->setQuantity($line->getQuantity())->save($this->getPropelConnection());
+        }
         $today = new \DateTimeImmutable('today');
 
         // The draft is sent as it is: what the e-mail and its document are written from is read

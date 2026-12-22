@@ -73,6 +73,13 @@ final class TheliaScheduleTest extends TestCase
         self::assertSame(['order-return:expire-unanswered' => '45 3 * * *'], self::commands($schedule->getRecurringMessages()));
     }
 
+    public function testTheDraftsOfTheSalesAreSentWhenTheirExpressionSays(): void
+    {
+        $schedule = $this->schedule(saleCheck: '', maintenancePurge: '', failedJobsPurge: '', currencyRates: '', contentPublication: '', supplierOrderSending: '*/5 * * * *');
+
+        self::assertSame(['supplier-order:send-due' => '*/5 * * * *'], self::commands($schedule->getRecurringMessages()));
+    }
+
     public function testAnEmptyExpressionLeavesTheTaskOut(): void
     {
         $schedule = $this->schedule(saleCheck: '  ', maintenancePurge: '', failedJobsPurge: '', currencyRates: '', contentPublication: '');
@@ -109,9 +116,9 @@ final class TheliaScheduleTest extends TestCase
         self::assertTrue($schedule->shouldProcessOnlyLastMissedRun());
     }
 
-    private function schedule(string $saleCheck, string $maintenancePurge, string $failedJobsPurge, string $currencyRates, string $contentPublication, string $stockReservationPurge = '', string $reportMails = '', string $subscriptionBilling = '', string $orderUnpaidFollowup = '', string $orderReturnExpiry = ''): \Symfony\Component\Scheduler\Schedule
+    private function schedule(string $saleCheck, string $maintenancePurge, string $failedJobsPurge, string $currencyRates, string $contentPublication, string $stockReservationPurge = '', string $reportMails = '', string $subscriptionBilling = '', string $orderUnpaidFollowup = '', string $orderReturnExpiry = '', string $supplierOrderSending = ''): \Symfony\Component\Scheduler\Schedule
     {
-        return (new TheliaSchedule(new ArrayAdapter(), new LockFactory(new InMemoryStore()), $saleCheck, $maintenancePurge, $failedJobsPurge, $currencyRates, $contentPublication, $stockReservationPurge, $reportMails, $subscriptionBilling, $orderUnpaidFollowup, $orderReturnExpiry))->getSchedule();
+        return (new TheliaSchedule(new ArrayAdapter(), new LockFactory(new InMemoryStore()), $saleCheck, $maintenancePurge, $failedJobsPurge, $currencyRates, $contentPublication, $stockReservationPurge, $reportMails, $subscriptionBilling, $orderUnpaidFollowup, $orderReturnExpiry, $supplierOrderSending))->getSchedule();
     }
 
     /**

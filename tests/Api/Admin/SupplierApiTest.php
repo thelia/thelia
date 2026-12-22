@@ -46,6 +46,19 @@ final class SupplierApiTest extends ApiTestCase
         self::assertSame((int) Currency::getDefaultCurrency()->getId(), (int) $supplier?->getCurrencyId());
     }
 
+    public function testTheSendingHourIsReadAndWrittenAsHoursAndMinutes(): void
+    {
+        $token = $this->authenticateAsAdmin();
+        $created = json_decode((string) $this->jsonRequest('POST', '/api/admin/suppliers', ['name' => 'Sent at nine', 'orderEmail' => 'achats@nine.example', 'sendingMode' => 'automatic', 'sendingTime' => '09:30'], $token)->getContent(), true);
+
+        $read = json_decode((string) $this->jsonRequest('GET', '/api/admin/suppliers/'.$created['id'], token: $token, format: 'json')->getContent(), true);
+        $refused = $this->jsonRequest('PATCH', '/api/admin/suppliers/'.$created['id'], ['sendingTime' => '9h30'], $token, 'merge-patch+json');
+
+        self::assertSame('09:30', $read['sendingTime'] ?? null, json_encode($read).json_encode($created));
+        self::assertSame('09:30:00', SupplierQuery::create()->findPk($created['id'])?->getSendingTime('H:i:s'));
+        self::assertSame(422, $refused->getStatusCode());
+    }
+
     public function testAnAmountTheColumnCannotHoldIsAValidationError(): void
     {
         $response = $this->jsonRequest('POST', '/api/admin/suppliers', ['name' => 'Too rich', 'minimumOrderAmount' => '10000000000'], $this->authenticateAsAdmin());

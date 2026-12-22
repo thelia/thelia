@@ -25,10 +25,11 @@ use Thelia\Model\SupplierOrderLineQuery;
 use Thelia\Model\SupplierOrderQuery;
 
 /**
- * Holds a supplier order (SELECT … FOR UPDATE) for the transaction of the caller, then reads it
- * and its lines from the database. Propel hands back the object it already has in memory for a
- * row, as it was when first read: a write held behind the lock would decide on what another
- * request changed meanwhile. What is read here replaces what the memory had.
+ * Holds a supplier order (SELECT … FOR UPDATE) for the transaction of the caller, and reads it and
+ * its lines as the database last committed them. Every read here is a locking read: a plain read
+ * gives back the snapshot the first plain read of the transaction fixed (InnoDB, REPEATABLE READ),
+ * and a write held behind the lock would decide on what another request has changed meanwhile.
+ * Propel hands back the object it already has in memory for a row: what is read here replaces it.
  */
 final class SupplierOrderLock
 {
@@ -37,17 +38,10 @@ final class SupplierOrderLock
      */
     public static function order(int $id, ConnectionInterface $connection): SupplierOrder
     {
-        $statement = $connection->prepare('SELECT `id` FROM `supplier_order` WHERE `id` = :id FOR UPDATE');
-        $statement->bindValue(':id', $id, \PDO::PARAM_INT);
-        $statement->execute();
-
-        if (false === $statement->fetchColumn()) {
-            throw SupplierOrderRefusedException::notFound($id);
-        }
-
         SupplierOrderTableMap::removeInstanceFromPool($id);
 
-        return SupplierOrderQuery::create()->findPk($id, $connection) ?? throw SupplierOrderRefusedException::notFound($id);
+        return SupplierOrderQuery::create()->filterById($id)->lockForUpdate()->findOne($connection)
+            ?? throw SupplierOrderRefusedException::notFound($id);
     }
 
     /**
@@ -64,6 +58,7 @@ final class SupplierOrderLock
                 ->filterBySupplierOrderId($supplierOrderId)
                 ->orderByPosition()
                 ->orderById()
+                ->lockForUpdate()
                 ->find($connection);
         } finally {
             if ($pooling) {
@@ -88,6 +83,6 @@ final class SupplierOrderLock
     {
         SupplierOrderLineTableMap::removeInstanceFromPool($lineId);
 
-        return SupplierOrderLineQuery::create()->findPk($lineId, $connection);
+        return SupplierOrderLineQuery::create()->filterById($lineId)->lockForUpdate()->findOne($connection);
     }
 }

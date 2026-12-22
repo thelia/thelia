@@ -57,5 +57,6 @@ return static function (ContainerConfigurator $container): void {
         ->set('env(THELIA_SCHEDULE_REPORT_MAILS)', '*/15 * * * *')
         ->set('env(THELIA_SCHEDULE_SUBSCRIPTION_BILLING)', '*/15 * * * *')
         ->set('env(THELIA_SCHEDULE_ORDER_UNPAID_FOLLOWUP)', '20 * * * *')
-        ->set('env(THELIA_SCHEDULE_ORDER_RETURN_EXPIRY)', '45 3 * * *');
+        ->set('env(THELIA_SCHEDULE_ORDER_RETURN_EXPIRY)', '45 3 * * *')
+        ->set('env(THELIA_SCHEDULE_SUPPLIER_ORDER_SENDING)', '*/5 * * * *');
 };
