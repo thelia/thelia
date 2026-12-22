@@ -374,7 +374,18 @@ class Cart extends BaseAction implements EventSubscriberInterface
         }
 
         if ($appends) {
-            $cartItem->addQuantity($quantity, $saleUnitQuantity)->save();
+            $cartItem->addQuantity($quantity, $saleUnitQuantity);
+        }
+
+        // A gift a promotion adds is not a change of the customer, nor is an addition the stock caps
+        // to nothing. Written before the line: the insertion of a line shares the lock of the row of
+        // its cart, and two additions at once would each wait for the other to write that row.
+        if (!$event->isOfferedByAPromotion() && (!$appends || $cartItem->isModified())) {
+            $this->markAsChangedByTheCustomer($cart);
+        }
+
+        if ($appends) {
+            $cartItem->save();
         } else {
             // The signature of doAddItem() is the one the classes extending this one override: a
             // line bought on a plan is written beside it.
@@ -420,6 +431,8 @@ class Cart extends BaseAction implements EventSubscriberInterface
 
             $held = $this->stockReservation?->heldLinesOf((int) $cart->getId(), (int) $cartItem->getId()) ?? [];
 
+            // Before the line, as an addition does: see lockTheRowOf().
+            $this->markAsChangedByTheCustomer($cart);
             $cartItem->delete();
 
             $this->stockReservation?->announceReleased((int) $cart->getId(), $held);
@@ -494,14 +507,48 @@ class Cart extends BaseAction implements EventSubscriberInterface
                     $this->assertTheRulesAccept($quantity, $productSaleElements);
                 }
 
+                $quantityBefore = (float) $cartItem->getQuantity();
+                $this->lockTheRowOf($cart);
+
                 $event->setCartItem(
                     $this->updateQuantity($dispatcher, $cartItem, $quantity),
                 );
+
+                if ((float) $event->getCartItem()?->getQuantity() !== $quantityBefore) {
+                    $this->markAsChangedByTheCustomer($cart);
+                }
 
                 $cart->clearCartItems();
                 $this->settlePrices($cart);
             }
         }
+    }
+
+    /**
+     * Takes the row of the cart before the row of its line, in the order of an addition and of the
+     * order placement: in a transaction (the front API), a change and an addition at once would
+     * otherwise hold one row each and wait for the other.
+     */
+    private function lockTheRowOf(CartModel $cart): void
+    {
+        CartQuery::create()->filterById($cart->getId())->select('Id')->lockForUpdate()->findOne();
+    }
+
+    /**
+     * Moves the date of the cart: whoever looks for abandoned carts reads it, and writing a line
+     * does not touch the row of its cart. The prices the shop refreshes and the gifts it reconciles
+     * do not come through here.
+     *
+     * Only the date is written: saving the cart would write whatever else the request holds of it.
+     */
+    private function markAsChangedByTheCustomer(CartModel $cart): void
+    {
+        $now = new \DateTime();
+
+        CartQuery::create()->filterById($cart->getId())->update(['UpdatedAt' => $now]);
+
+        $cart->setUpdatedAt($now);
+        $cart->resetModified(CartTableMap::COL_UPDATED_AT);
     }
 
     public function updateCart(CurrencyChangeEvent $event, $eventName, EventDispatcherInterface $dispatcher): void
