@@ -1,3 +1,11 @@
+# 3.3.5
+
+Not released yet.
+
+## Behaviour changes
+
+- The right on the modules (`admin.module`) no longer covers every module by itself: an administrator whose profile holds it also needs the access on the module concerned (Configuration > Administration profiles, Modules tab of the profile). Through the admin API, writing a module, its images or its settings (`/api/admin/modules`, `module_images`, `module_configs`, `sale_unit_module_configs`) answers 403 without it, and so does reading one of its settings; the lists of settings hold the modules the profile may view. In the back office with the matching default-twig release, the same goes for switching, deleting, moving and editing a module and for its images. Reading the modules and their images is unchanged, and a superadministrator keeps every right. After the update, give the profiles that manage modules the access on each of them: `VIEW` to read its settings, `CREATE` to add settings or images through the API, `UPDATE` to change them, switch the module or manage its images in the back office, `DELETE` to delete.
+
 # 3.3.4
 
 Patch release of the 3.3 line. It brings to 3.3 the two administrator password reset fixes of 3.4.1 and 3.4.3, and lets `bin/install` write the address of the shop. It ships `setup/update/sql/3.3.4.sql`, which sets an empty administrator password renewal token to NULL and records the version. Each statement can be replayed. Update the back-office theme to default-twig 1.3.5 with it: the page that sets a new administrator password is served by the theme.
