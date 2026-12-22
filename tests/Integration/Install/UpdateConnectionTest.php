@@ -44,6 +44,15 @@ final class UpdateConnectionTest extends IntegrationTestCase
         self::assertIsString($version);
     }
 
+    public function testADatabaseBuiltWithoutAConnectionTakesTheOneOfTheShop(): void
+    {
+        $version = (new Database())
+            ->execute("SELECT `value` FROM `config` WHERE `name` = 'thelia_version'")
+            ->fetchColumn();
+
+        self::assertIsString($version);
+    }
+
     public function testAnUpdateScriptCanWriteThroughAPreparedStatement(): void
     {
         $connection = $this->database()->getConnection();

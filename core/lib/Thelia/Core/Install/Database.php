@@ -17,7 +17,6 @@ namespace Thelia\Core\Install;
 use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Connection\ConnectionWrapper;
 use Propel\Runtime\Propel;
-use Propel\Runtime\ServiceContainer\ServiceContainerInterface;
 use Thelia\Log\Tlog;
 
 /**
@@ -50,7 +49,7 @@ class Database
     {
         // Get a connection from Propel if we don't have one
         if (null === $connection) {
-            $connection = Propel::getConnection(ServiceContainerInterface::CONNECTION_WRITE);
+            $connection = Propel::getConnection();
         }
 
         // Get the PDO connection from an
