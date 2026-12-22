@@ -41,8 +41,8 @@ use Thelia\Model\AdminLog;
  * check runs at priority 6, between the firewall that authenticates at 8 and the
  * API Platform read at 4, so a refused request never reads what it asked for.
  *
- * A row that belongs to a module (its settings, its images) also asks for the access of the
- * profile on that module, and so does a write of the module itself. The module a write names in its body is
+ * The settings of a module also ask for the access of the profile on that module, and so
+ * does a write of the module itself or of its images. The module a write names in its body is
  * checked by AdminApiModuleAccess once the body is read.
  *
  * A superadministrator keeps the short circuit it already has in the back-office.

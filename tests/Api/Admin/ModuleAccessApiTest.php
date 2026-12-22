@@ -86,8 +86,8 @@ final class ModuleAccessApiTest extends ApiTestCase
         $token = $this->authenticateAsAdmin($this->moduleAdmin($this->granted));
         $path = '/api/admin/'.$collection.'/'.$this->row($collection, $this->foreign);
 
-        // The list of the modules already gives what the module itself reads.
-        self::assertSame('modules' === $collection ? 200 : 403, $this->jsonRequest('GET', $path, token: $token)->getStatusCode());
+        // The lists of the modules and of their images already give what one of them reads.
+        self::assertSame(\in_array($collection, ['modules', 'module_images'], true) ? 200 : 403, $this->jsonRequest('GET', $path, token: $token)->getStatusCode());
         self::assertSame(403, $this->update($collection, $path, $token)->getStatusCode());
         self::assertSame(403, $this->jsonRequest('DELETE', $path, token: $token)->getStatusCode());
     }
@@ -259,6 +259,19 @@ final class ModuleAccessApiTest extends ApiTestCase
         $this->trackFileForCleanup(THELIA_LOCAL_DIR.'media/images/module/'.$this->decode($accepted)['file']);
     }
 
+    public function testTheFileOfAnImageIsReadByEveryModuleRightAndReplacedWithTheAccessOnTheModule(): void
+    {
+        $created = $this->decode($this->upload($this->foreign, $this->authenticateAsAdmin()));
+        $this->trackFileForCleanup(THELIA_LOCAL_DIR.'media/images/module/'.$created['file']);
+        $token = $this->authenticateAsAdmin($this->moduleAdmin($this->granted));
+        $path = '/api/admin/module_images/'.$created['id'].'/file';
+
+        self::assertSame(200, $this->jsonRequest('GET', $path, token: $token)->getStatusCode());
+        self::assertSame(403, $this->upload($this->foreign, $token, $path)->getStatusCode());
+        ModuleImageTableMap::clearInstancePool();
+        self::assertSame($created['file'], ModuleImageQuery::create()->findPk($created['id'], $this->getPropelConnection())?->getFile());
+    }
+
     public function testTheSettingsListsHoldTheModulesOfTheProfile(): void
     {
         foreach (['module_configs', 'sale_unit_module_configs'] as $collection) {
@@ -376,11 +389,11 @@ final class ModuleAccessApiTest extends ApiTestCase
         return ModuleConfigQuery::create()->findPk($id, $this->getPropelConnection())?->setLocale('en_US')->getValue();
     }
 
-    private function upload(Module $module, string $token): Response
+    private function upload(Module $module, string $token, string $path = '/api/admin/module_images'): Response
     {
         $this->client->request(
             'POST',
-            '/api/admin/module_images',
+            $path,
             parameters: ['module' => (string) $module->getId()],
             files: ['fileToUpload' => $this->createUploadedFile($this->createTestPng(), 'access.png', 'image/png')],
             server: [
