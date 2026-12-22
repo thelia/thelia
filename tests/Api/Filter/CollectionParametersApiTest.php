@@ -120,6 +120,8 @@ final class CollectionParametersApiTest extends ApiTestCase
     #[TestWith(['order[ref][]=asc'])]
     #[TestWith(['createdAt=2020-01-01'])]
     #[TestWith(['productSaleElements.productPrices.price=10'])]
+    #[TestWith(['productSaleElements.productPrices.price[]=10'])]
+    #[TestWith(['productSaleElements.productPrices.price[foo]=10'])]
     public function testAParameterTheFiltersCannotReadIsIgnored(string $parameter): void
     {
         self::assertCount(3, $this->references($parameter));

@@ -61,6 +61,10 @@ class DateFilter extends AbstractFilter
             $conditions[] = $conditionName;
         }
 
+        if ([] === $conditions) {
+            return;
+        }
+
         $query->combine($conditions);
 
         switch ($strategy) {

@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Tests\Api\Quote;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Model\Admin;
@@ -43,6 +44,20 @@ final class QuoteAdminApiTest extends QuoteApiTestCase
         self::assertArrayNotHasKey('revisions', $member);
         self::assertArrayHasKey('customerId', $member);
         self::assertArrayHasKey('remindedAt', $this->withReminder($first['quote']));
+    }
+
+    #[TestWith(['validUntil=2026-01-01'])]
+    #[TestWith(['validUntil[]=2026-01-01'])]
+    #[TestWith(['validUntil[foo]=x'])]
+    public function testADateFilterWithoutABoundKeepsTheQuotesWithoutADate(string $parameter): void
+    {
+        $quote = $this->requestedQuote()['quote'];
+        self::assertNull($quote->getValidUntil());
+
+        $response = $this->jsonRequest('GET', '/api/admin/quotes?'.$parameter, token: $this->adminToken());
+
+        self::assertJsonResponseSuccessful($response);
+        self::assertSame([(int) $quote->getId()], $this->memberIds($response));
     }
 
     public function testAQuoteIsReadWithItsDraftAndTheAdministratorWhoWroteIt(): void
