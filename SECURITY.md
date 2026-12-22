@@ -101,5 +101,8 @@ release carries all three. The 3.3.1 release fixes GHSA-g445-rq89-gwjx, which th
 release carries too. The 3.4.1 release fixes GHSA-2gqc-8grg-8ff4, which the 3.5.0
 release carries too. The 3.4.3 release and the back-office theme 1.4.1 fix
 GHSA-vjxm-v4jr-64wj, which the 3.5.0 release carries too. The 3.4.5 release and the
-back-office theme 1.4.2 fix GHSA-h4hm-25x4-rwp9, which the 3.5.0 release carries too. On the 3.3 line, the 3.3.4 release fixes GHSA-2gqc-8grg-8ff4 and,
-together with the back-office theme 1.3.5, GHSA-vjxm-v4jr-64wj.
+back-office theme 1.4.2 fix GHSA-h4hm-25x4-rwp9, which the 3.5.0 release carries too. The 3.4.6 release and the
+back-office theme 1.4.3 fix GHSA-hh5c-qxjf-7p67, which the 3.5.0 release carries too.
+On the 3.3 line, the 3.3.4 release fixes GHSA-2gqc-8grg-8ff4 and, together with the
+back-office theme 1.3.5, GHSA-vjxm-v4jr-64wj; the 3.3.5 release and the back-office theme
+1.3.6 fix GHSA-h4hm-25x4-rwp9 and GHSA-hh5c-qxjf-7p67.
