@@ -69,7 +69,7 @@ final readonly class ReservationDetailReader
 
     public function query(int $idCount): string
     {
-        return 'SELECT `cart_item`.`product_sale_elements_id`, SUM(`cart_item`.`quantity`), COUNT(DISTINCT `cart_item`.`cart_id`), MIN(`cart_item`.`reserved_until`) FROM `cart_item` '
+        return 'SELECT `cart_item`.`product_sale_elements_id`, SUM('.DatabaseReservedQuantity::HELD_QUANTITY.'), COUNT(DISTINCT `cart_item`.`cart_id`), MIN(`cart_item`.`reserved_until`) FROM `cart_item` '
             .'INNER JOIN `cart` ON `cart`.`id` = `cart_item`.`cart_id` '
             .DatabaseReservedQuantity::OWN_STOCK_JOIN
             .'WHERE `cart_item`.`product_sale_elements_id` IN ('.implode(',', array_fill(0, $idCount, '?')).') '

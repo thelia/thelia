@@ -19,7 +19,7 @@ use Propel\Runtime\Propel;
 use Thelia\Model\Map\CartItemTableMap;
 
 /**
- * What the carts hold, read from the lines they reserved: the sum of the quantities of the
+ * What the carts hold, read from the lines they reserved: the sum of what is held by the
  * lines whose `reserved_until` is still ahead, on the same stock as the cart asking.
  *
  * The stock is the own stock of the sale unit of the cart when that unit keeps a row for the
@@ -33,6 +33,13 @@ final readonly class DatabaseReservedQuantity implements ReservedQuantityProvide
 {
     /** A line counts while its reservation is still ahead; an expired one is never counted, whatever the purge did. */
     public const ACTIVE_RESERVATION = '`cart_item`.`reserved_until` > NOW()';
+
+    /**
+     * What a line holds: the quantity its hold wrote, less than the line asks when the unpaid order of
+     * its cart already took a part of it from the stock (StockReservationService), and never more than
+     * the line asks now. The quantity of the line when the hold wrote none.
+     */
+    public const HELD_QUANTITY = 'LEAST(COALESCE(`cart_item`.`reserved_quantity`, `cart_item`.`quantity`), `cart_item`.`quantity`)';
 
     /** Joins the own stock row of the sale unit of the cart, when that unit keeps one for the sale element. */
     public const OWN_STOCK_JOIN = 'LEFT JOIN `sale_unit_product_sale_elements` `own` ON `own`.`sale_unit_id` = `cart`.`sale_unit_id` AND `own`.`product_sale_elements_id` = `cart_item`.`product_sale_elements_id` ';
@@ -75,7 +82,7 @@ final readonly class DatabaseReservedQuantity implements ReservedQuantityProvide
             : 'LEFT JOIN `sale_unit_product_sale_elements` `asker` ON `asker`.`sale_unit_id` = :askerSaleUnitId AND `asker`.`product_sale_elements_id` = `cart_item`.`product_sale_elements_id` ';
 
         $statement = ($connection ?? Propel::getConnection(CartItemTableMap::DATABASE_NAME))->prepare(
-            'SELECT `cart_item`.`product_sale_elements_id`, SUM(`cart_item`.`quantity`) FROM `cart_item` '
+            'SELECT `cart_item`.`product_sale_elements_id`, SUM('.self::HELD_QUANTITY.') FROM `cart_item` '
             .'INNER JOIN `cart` ON `cart`.`id` = `cart_item`.`cart_id` '
             .self::OWN_STOCK_JOIN
             .$askerJoin
