@@ -205,6 +205,12 @@
             "symfony/runtime": true,
             "composer/installers": true,
             "infection/extension-installer": false
+        },
+        "audit": {
+            "ignore": {
+                "PKSA-4x64-ms9r-hsp7": {"apply": "block", "reason": "Fixed on this branch by the backport; the advisory range still lists 3.3.x until 3.3.5 is published"},
+                "PKSA-wnwn-hrx4-xdj9": {"apply": "block", "reason": "Fixed on default-twig 1.3 by the backport; the advisory range still lists 1.3.x until 3.3.5 is published"}
+            }
         }
     }
 }
