@@ -9298,31 +9298,6 @@
             "description": "",
             "explode": false,
             "in": "query",
-            "name": "totalAmount",
-            "required": false,
-            "schema": {
-                "type": "number"
-            },
-            "style": "form"
-        },
-        {
-            "description": "",
-            "explode": true,
-            "in": "query",
-            "name": "totalAmount[]",
-            "required": false,
-            "schema": {
-                "items": {
-                    "type": "number"
-                },
-                "type": "array"
-            },
-            "style": "form"
-        },
-        {
-            "description": "",
-            "explode": false,
-            "in": "query",
             "name": "ref",
             "required": false,
             "schema": {
@@ -16750,31 +16725,6 @@
             "required": false,
             "schema": {
                 "type": "string"
-            },
-            "style": "form"
-        },
-        {
-            "description": "",
-            "explode": false,
-            "in": "query",
-            "name": "totalAmount",
-            "required": false,
-            "schema": {
-                "type": "number"
-            },
-            "style": "form"
-        },
-        {
-            "description": "",
-            "explode": true,
-            "in": "query",
-            "name": "totalAmount[]",
-            "required": false,
-            "schema": {
-                "items": {
-                    "type": "number"
-                },
-                "type": "array"
             },
             "style": "form"
         },

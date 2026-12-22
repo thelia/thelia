@@ -126,8 +126,6 @@ use Thelia\Model\OrderQuery;
 #[QueryParameter(key: 'invoiceOrderAddress.company', filter: SearchFilter::class, property: 'invoiceOrderAddress.company', filterContext: 'partial')]
 #[QueryParameter(key: 'paymentModule.code', filter: SearchFilter::class, property: 'paymentModule.code', filterContext: 'partial')]
 #[QueryParameter(key: 'title', filter: SearchFilter::class, property: 'title', filterContext: 'partial', openApi: false, hydra: false)]
-#[QueryParameter(key: 'totalAmount', filter: SearchFilter::class, property: 'totalAmount')]
-#[QueryParameter(key: 'totalAmount[]', filter: SearchFilter::class, property: 'totalAmount')]
 #[QueryParameter(key: 'ref', filter: SearchFilter::class, property: 'ref', filterContext: 'partial')]
 #[QueryParameter(key: 'orderStatus.code', filter: SearchFilter::class, property: 'orderStatus.code')]
 #[QueryParameter(key: 'orderStatus.code[]', filter: SearchFilter::class, property: 'orderStatus.code')]

@@ -479,8 +479,6 @@
             "order[updatedAt]": 200,
             "paymentModule.code": 200,
             "ref": 200,
-            "totalAmount": 500,
-            "totalAmount[]": 500,
             "updatedAt[after]": 400,
             "updatedAt[before]": 400,
             "updatedAt[strictly_after]": 400,
@@ -895,8 +893,6 @@
             "paymentModule.code": 200,
             "ref": 200,
             "scope": 200,
-            "totalAmount": 500,
-            "totalAmount[]": 500,
             "updatedAt[after]": 400,
             "updatedAt[before]": 400,
             "updatedAt[strictly_after]": 400,
@@ -1343,7 +1339,7 @@
         "status": 200
     },
     "/api/header-highlights": {
-        "all_parameters": 500,
+        "all_parameters": 400,
         "parameters": {
             "createdAt": 500,
             "createdAt[]": 500,
