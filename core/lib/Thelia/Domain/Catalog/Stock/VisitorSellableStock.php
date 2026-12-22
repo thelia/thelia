@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Domain\Catalog\Stock;
 
 use Thelia\Domain\SaleUnit\SaleUnitContext;
+use Thelia\Domain\SaleUnit\Stock\SaleUnitAvailableStock;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Product;
 use Thelia\Model\ProductSaleElements;
@@ -34,6 +35,7 @@ final readonly class VisitorSellableStock
         private SellableStock $sellableStock,
         private VisitorCart $visitorCart,
         private SaleUnitContext $saleUnitContext,
+        private ?SaleUnitAvailableStock $saleUnitAvailableStock = null,
     ) {
     }
 
@@ -44,6 +46,26 @@ final readonly class VisitorSellableStock
     public function forPse(ProductSaleElements $productSaleElements): ?float
     {
         return $this->answers([$productSaleElements], false)[(int) $productSaleElements->getId()]['available'] ?? null;
+    }
+
+    /**
+     * {@see forPse()} for a quantity the visitor asks to add: when the stock does not cover it, the units
+     * the unpaid order of their own cart took are added ({@see SellableStock::forPseAskedBy()}).
+     */
+    public function forPseAsked(ProductSaleElements $productSaleElements, float $askedQuantity): ?float
+    {
+        $available = $this->forPse($productSaleElements);
+
+        if (null === $available || round($askedQuantity, 6) <= $available || null === $cart = $this->visitorCart->find()) {
+            return $available;
+        }
+
+        return $this->sellableStock->forPseAskedBy(
+            $cart,
+            $productSaleElements,
+            $askedQuantity,
+            $this->saleUnitAvailableStock?->availableQuantity($productSaleElements),
+        );
     }
 
     /**

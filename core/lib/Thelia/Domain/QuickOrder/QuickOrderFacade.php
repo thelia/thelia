@@ -175,7 +175,7 @@ final readonly class QuickOrderFacade
                 // 0.3 - 0.1 is not 0.2 in floats.
                 $tableLines[] = QuantityScale::micro($inCart[(int) $item->getId()] - $before) >= QuantityScale::micro($line->quantity)
                     ? $line->markAdded()
-                    : $line->refusedByTheCart($this->sellableFor($item->getProductSaleElements(), $cart) - $before);
+                    : $line->refusedByTheCart($this->sellableFor($item->getProductSaleElements(), $cart, $before + $line->quantity) - $before);
             }
 
             $connection->commit();
@@ -276,17 +276,11 @@ final readonly class QuickOrderFacade
 
     /**
      * What the cart may still hold of a sale element, below zero stock included when its sale mode
-     * allows it, less what the other carts hold of it, never below zero (SellableStock); 0.0 when it
-     * sells without limit, as before.
+     * allows it and the units its unpaid order took, less what the other carts hold of it, never below
+     * zero (SellableStock); 0.0 when it sells without limit, as before.
      */
-    private function sellableFor(ProductSaleElements $productSaleElements, Cart $cart): float
+    private function sellableFor(ProductSaleElements $productSaleElements, Cart $cart, float $askedQuantity): float
     {
-        $cartId = (int) $cart->getId();
-
-        return ($this->sellableStock ?? SellableStock::withoutReservations())->forPse(
-            $productSaleElements,
-            saleUnitId: $cart->getSaleUnitId(),
-            excludedCartId: $cartId > 0 ? $cartId : null,
-        ) ?? 0.0;
+        return ($this->sellableStock ?? SellableStock::withoutReservations())->forPseAskedBy($cart, $productSaleElements, $askedQuantity) ?? 0.0;
     }
 }

@@ -17,6 +17,7 @@ namespace Thelia\Domain\Cart\Bundle;
 use Thelia\Domain\Catalog\Bundle\BundleAvailability;
 use Thelia\Domain\Catalog\Bundle\BundleComposition;
 use Thelia\Domain\Catalog\Stock\SellableStock;
+use Thelia\Domain\Order\Service\UnpaidOrderStock;
 use Thelia\Domain\SaleUnit\Stock\SaleUnitAvailableStock;
 use Thelia\Model\Cart;
 use Thelia\Model\ConfigQuery;
@@ -45,6 +46,7 @@ final readonly class CartLineAvailability
         private BundleAvailability $bundleAvailability,
         private ?SaleUnitAvailableStock $saleUnitAvailableStock = null,
         private ?SellableStock $sellableStock = null,
+        private ?UnpaidOrderStock $unpaidOrderStock = null,
     ) {
     }
 
@@ -78,6 +80,37 @@ final readonly class CartLineAvailability
             $cart?->getSaleUnitId(),
             $cartId > 0 ? $cartId : null,
         ) ?? (float) self::UNLIMITED;
+    }
+
+    /**
+     * {@see forLine()} for a cart that asks for a quantity: when the stock does not cover it, the units
+     * the unpaid order of this very cart took are added ({@see SellableStock::forPseAskedBy()}), those
+     * of its components for a bundle.
+     */
+    public function forLineAskedBy(Cart $cart, ProductSaleElements $productSaleElements, float $askedQuantity, ?BundleComposition $composition = null): float
+    {
+        if (!ConfigQuery::checkAvailableStock()) {
+            return (float) self::UNLIMITED;
+        }
+
+        if (null === $composition) {
+            return 0 !== (int) $productSaleElements->getProduct()->getVirtual()
+                ? (float) self::UNLIMITED
+                : ($this->sellableStock ?? SellableStock::withoutReservations())->forPseAskedBy(
+                    $cart,
+                    $productSaleElements,
+                    $askedQuantity,
+                    $this->saleUnitAvailableStock?->availableQuantity($productSaleElements),
+                ) ?? (float) self::UNLIMITED;
+        }
+
+        $available = $this->forLine($productSaleElements, $composition);
+
+        if ($askedQuantity <= $available || [] === $taken = $this->unpaidOrderStock?->takenFor($cart) ?? []) {
+            return $available;
+        }
+
+        return (float) $this->bundleAvailability->forCompositionOf($cart, (int) $productSaleElements->getProductId(), $composition, $taken);
     }
 
     /**

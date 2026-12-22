@@ -162,7 +162,7 @@ class CartAdd extends BaseForm
             // sale element allows below zero, less what the other carts hold (the cart of the visitor
             // excluded, every cart without one). Null: it sells without limit.
             $availableQuantity = null !== $this->visitorSellableStock
-                ? $this->visitorSellableStock->forPse($productSaleElements)
+                ? $this->visitorSellableStock->forPseAsked($productSaleElements, (float) $value)
                 : SellableStock::ceilingOfPse(
                     $productSaleElements,
                     $this->saleUnitAvailableStock?->availableQuantity($productSaleElements),

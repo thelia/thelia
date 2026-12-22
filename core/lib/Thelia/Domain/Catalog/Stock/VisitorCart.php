@@ -36,7 +36,9 @@ use Thelia\Model\CartQuery;
  *  - the latest cart of the customer the API token authenticates (the cart the checkout of the
  *    API works on: the rule that scopes the cart resources of the front API, {@see CartOwnership}).
  *
- * Nothing is looked up when the shop does not reserve stock: the cart changes nothing to an answer.
+ * current() looks nothing up when the shop does not reserve stock: the cart changes nothing to its
+ * readers. find() does, for the one question that depends on the cart either way: what its unpaid
+ * order took.
  */
 final class VisitorCart implements ResetInterface
 {
@@ -59,6 +61,12 @@ final class VisitorCart implements ResetInterface
             return null;
         }
 
+        return $this->find();
+    }
+
+    /** The cart of the visitor, whether the shop reserves its stock or not. */
+    public function find(): ?Cart
+    {
         // Once per request: what a request reads of the cart does not change under it, and a long-lived
         // process (a worker) never carries the cart of one request over to the next.
         $request = $this->requestStack->getCurrentRequest() ?? $this->requestStack->getMainRequest();

@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Domain\Catalog\Stock;
 
 use Propel\Runtime\ActiveQuery\Criteria;
+use Thelia\Domain\Order\Service\UnpaidOrderStock;
 use Thelia\Domain\SaleUnit\Stock\SaleUnitAvailableStock;
 use Thelia\Model\Cart;
 use Thelia\Model\CartItem;
@@ -38,6 +39,7 @@ final readonly class SellableStock
     public function __construct(
         private ReservedQuantityProvider $reservedQuantityProvider,
         private ?SaleUnitAvailableStock $saleUnitAvailableStock = null,
+        private ?UnpaidOrderStock $unpaidOrderStock = null,
     ) {
     }
 
@@ -118,6 +120,35 @@ final readonly class SellableStock
     }
 
     /**
+     * {@see forPse()} for a cart that asks for a quantity: when the stock does not cover it, the units
+     * the unpaid order of this very cart took are added, as they are not missing to it. That order is
+     * read only then: a cart the stock covers costs what forPse() does.
+     *
+     * @param float|null $physicalQuantity the stock the cart sells from when it is not the national counter
+     *
+     * @return float|null the units the cart may hold, never below zero; null when there is no limit
+     */
+    public function forPseAskedBy(Cart $cart, ProductSaleElements $productSaleElements, float $askedQuantity, ?float $physicalQuantity = null): ?float
+    {
+        $cartId = (int) $cart->getId() > 0 ? (int) $cart->getId() : null;
+        $physicalQuantity ??= (float) $productSaleElements->getQuantity();
+        $available = $this->forPse($productSaleElements, $physicalQuantity, $cart->getSaleUnitId(), $cartId);
+
+        if (null === $available
+            || self::onTheMillionth($askedQuantity) <= $available
+            || !ConfigQuery::checkAvailableStock()
+            || 1 === (int) $productSaleElements->getProduct()->getVirtual()) {
+            return $available;
+        }
+
+        $taken = $this->unpaidOrderStock?->takenFor($cart)[(int) $productSaleElements->getId()] ?? 0.0;
+
+        return $taken > 0
+            ? $this->forPse($productSaleElements, $physicalQuantity + $taken, $cart->getSaleUnitId(), $cartId)
+            : $available;
+    }
+
+    /**
      * {@see forPse()} for a batch of sale elements: one read of the reservations whatever their number
      * (none for an empty batch).
      *
@@ -189,7 +220,8 @@ final readonly class SellableStock
      * reservations, one of the stock of the sale unit, one of the sale elements.
      *
      * A line is judged against the other carts only: what the cart holds itself is never held against
-     * it. `preorder` is the verdict of {@see PreorderRule::isPreorder()} on the quantity of the line.
+     * it, and when a line is short, the units the unpaid order of the cart took are added
+     * ({@see forPseAskedBy()}). `preorder` is the verdict of {@see PreorderRule::isPreorder()} on the quantity of the line.
      * Left out of the answer: the lines of a bundle (supplied by their components, see
      * CartLineAvailability), and every line when the shop does not check the stock. A virtual product
      * has no limit and no preorder.
@@ -247,6 +279,7 @@ final readonly class SellableStock
             $cart->getSaleUnitId(),
             $cartId > 0 ? $cartId : null,
         );
+        $answers = $this->withTheUnitsOfTheUnpaidOrder($cart, $lines, $saleElements, $answers);
         $result = [];
 
         foreach ($lines as $lineId => $line) {
@@ -264,6 +297,39 @@ final readonly class SellableStock
         }
 
         return $result;
+    }
+
+    /**
+     * @param array<int, CartItem>            $lines
+     * @param array<int, ProductSaleElements> $saleElements by id
+     * @param array<int, SellableQuantity>    $answers      by sale element id
+     *
+     * @return array<int, SellableQuantity> by sale element id
+     */
+    private function withTheUnitsOfTheUnpaidOrder(Cart $cart, array $lines, array $saleElements, array $answers): array
+    {
+        foreach ($lines as $line) {
+            $available = ($answers[(int) $line->getProductSaleElementsId()] ?? null)?->available;
+
+            if (null === $available || self::onTheMillionth((float) $line->getQuantity()) <= $available) {
+                continue;
+            }
+
+            foreach ($this->unpaidOrderStock?->takenFor($cart) ?? [] as $takenId => $taken) {
+                if (!isset($answers[$takenId])) {
+                    continue;
+                }
+
+                $physical = $answers[$takenId]->physicalQuantity + $taken;
+                $reserved = $answers[$takenId]->reservedByOtherCarts;
+                $ceiling = self::ceilingOfPse($saleElements[$takenId], $physical);
+                $answers[$takenId] = new SellableQuantity(null === $ceiling ? null : self::leftOf($ceiling, $reserved), $physical, $reserved, $answers[$takenId]->policy);
+            }
+
+            return $answers;
+        }
+
+        return $answers;
     }
 
     /**

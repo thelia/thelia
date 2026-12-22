@@ -228,7 +228,7 @@ final readonly class FrontCartItemProcessor implements ProcessorInterface
             return;
         }
 
-        if ($this->cartLineAvailability->forLine($saleElements, null, $cart) < $quantity) {
+        if ($this->cartLineAvailability->forLineAskedBy($cart, $saleElements, $quantity) < $quantity) {
             throw self::notEnoughStockFor($saleElements);
         }
     }

@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Catalog\Bundle;
 
+use Thelia\Model\Cart;
 use Thelia\Model\ProductBundleItem;
 
 /**
@@ -86,6 +87,31 @@ final readonly class BundleAvailability
      */
     public function forCompositions(array $compositions): array
     {
+        return $this->availabilities($compositions, fn (array $saleElementsIds): array => $this->bundleComponentReader->read($saleElementsIds));
+    }
+
+    /**
+     * {@see forComposition()} for a cart whose unpaid order took units of the components: they are not
+     * missing to it.
+     *
+     * @param array<int, float> $unitsOfItsOrder by sale element id
+     */
+    public function forCompositionOf(Cart $cart, int $bundleProductId, BundleComposition $composition, array $unitsOfItsOrder): int
+    {
+        return $this->availabilities(
+            [[$bundleProductId, $composition]],
+            fn (array $saleElementsIds): array => $this->bundleComponentReader->readFor($cart, $saleElementsIds, $unitsOfItsOrder),
+        )[0];
+    }
+
+    /**
+     * @param array<int|string, array{0: int, 1: BundleComposition}> $compositions
+     * @param \Closure(list<int|null>): array<int, BundleComponent>  $readComponents
+     *
+     * @return array<int|string, int> by the keys of the compositions
+     */
+    private function availabilities(array $compositions, \Closure $readComponents): array
+    {
         if ([] === $compositions) {
             return [];
         }
@@ -102,7 +128,7 @@ final readonly class BundleAvailability
             }
         }
 
-        $components = $this->bundleComponentReader->read($saleElementsIds);
+        $components = $readComponents($saleElementsIds);
         $availability = [];
 
         foreach ($compositions as $key => [$bundleProductId, $composition]) {
