@@ -25,6 +25,7 @@ use Thelia\Domain\Pricing\Rule\Storage\PublicPriceSegmentWriter;
 use Thelia\Model\Currency;
 use Thelia\Model\Map\ProductPriceTableMap;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
+use Thelia\Model\Map\ProductTableMap;
 use Thelia\Model\ProductQuery;
 
 /**
@@ -92,7 +93,13 @@ class ProductPublicPriceOrder
         $otherOrders = $query->getOrderByColumns();
         $query->clearOrderByColumns();
 
-        $query->withColumn($this->joinPrices($query, $this->currencyResolver->currentCurrency(), $publicPrice), self::PRICE_SORT_KEY);
+        // The default combination is one row, but the joins do not say so: the aggregate keeps the
+        // key valid on the grouped query, for a session keeping ONLY_FULL_GROUP_BY.
+        $query->withColumn('MIN('.$this->joinPrices($query, $this->currencyResolver->currentCurrency(), $publicPrice).')', self::PRICE_SORT_KEY);
+
+        if ([] === $query->getGroupByColumns()) {
+            $query->groupBy(ProductTableMap::COL_ID);
+        }
 
         // Priceless products keep a NULL sort key: send them last in both directions.
         $query->addAscendingOrderByColumn('ISNULL('.self::PRICE_SORT_KEY.')');
