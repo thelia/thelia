@@ -231,7 +231,7 @@ final readonly class AvailabilityFilter implements TheliaFilterInterface, Thelia
     {
         $ownCartId = $this->visitorCart?->currentId();
         $reserved = \sprintf(
-            '(SELECT COALESCE(SUM(`reserving_line`.`quantity`), 0) FROM `cart_item` `reserving_line` WHERE `reserving_line`.`product_sale_elements_id` = %s.id AND `reserving_line`.`reserved_until` > NOW()%s)',
+            '(SELECT COALESCE(SUM(LEAST(COALESCE(`reserving_line`.`reserved_quantity`, `reserving_line`.`quantity`), `reserving_line`.`quantity`)), 0) FROM `cart_item` `reserving_line` WHERE `reserving_line`.`product_sale_elements_id` = %s.id AND `reserving_line`.`reserved_until` > NOW()%s)',
             $alias,
             null === $ownCartId ? '' : \sprintf(' AND `reserving_line`.`cart_id` <> %d', $ownCartId),
         );
