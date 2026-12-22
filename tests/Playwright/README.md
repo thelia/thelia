@@ -109,7 +109,8 @@ npx playwright test specs/accessibility.spec.ts
 ```
 
 The `accessibility` workflow runs it on every pull request against a demo shop
-served by `php -S` and a router that sends rewritten URLs to Symfony. Outside DDEV, point the SQL helpers at the shop database:
+served by `php -S` and a router that sends rewritten URLs to Symfony. The same job then runs
+`translations-framework-twig`, the spec of the theme translations screen. Outside DDEV, point the SQL helpers at the shop database:
 
 ```bash
 BASE_URL=http://127.0.0.1:8000 MYSQL_COMMAND="mysql -h127.0.0.1 -uroot -proot thelia" CONSOLE_COMMAND="php bin/console" \

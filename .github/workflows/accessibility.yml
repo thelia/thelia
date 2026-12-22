@@ -117,6 +117,13 @@ jobs:
         working-directory: tests/Playwright
         run: npx playwright test specs/accessibility.spec.ts
 
+      # The same shop then runs the spec of the theme translations screen. The theme is read from its
+      # development branch, so a change merged there is tested by the next run here.
+      - name: Run the theme translations spec
+        working-directory: tests/Playwright
+        timeout-minutes: 6
+        run: npx playwright test --project=chromium specs/backoffice/translations-framework-twig.spec.ts
+
       - name: Show the server log
         if: failure()
         run: tail -n 50 "$RUNNER_TEMP/server.log"; sudo dmesg | grep -iE 'php|segfault|protection fault|oom' | tail -n 10 || true
