@@ -14249,31 +14249,6 @@
             "description": "",
             "explode": false,
             "in": "query",
-            "name": "orderId",
-            "required": false,
-            "schema": {
-                "type": "integer"
-            },
-            "style": "form"
-        },
-        {
-            "description": "",
-            "explode": true,
-            "in": "query",
-            "name": "orderId[]",
-            "required": false,
-            "schema": {
-                "items": {
-                    "type": "integer"
-                },
-                "type": "array"
-            },
-            "style": "form"
-        },
-        {
-            "description": "",
-            "explode": false,
-            "in": "query",
             "name": "alert",
             "required": false,
             "schema": {

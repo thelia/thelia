@@ -10351,29 +10351,6 @@
             "explode": true
         },
         {
-            "name": "orderId",
-            "in": "query",
-            "required": false,
-            "schema": {
-                "type": "integer"
-            },
-            "style": "form",
-            "explode": false
-        },
-        {
-            "name": "orderId[]",
-            "in": "query",
-            "required": false,
-            "schema": {
-                "items": {
-                    "type": "integer"
-                },
-                "type": "array"
-            },
-            "style": "form",
-            "explode": true
-        },
-        {
             "name": "order[createdAt]",
             "in": "query",
             "required": false,

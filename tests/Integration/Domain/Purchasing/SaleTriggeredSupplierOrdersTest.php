@@ -186,17 +186,26 @@ final class SaleTriggeredSupplierOrdersTest extends ActionIntegrationTestCase
         self::assertSame([(int) $saleElements->getId() => 2.0], $this->linesOf($next));
     }
 
-    public function testADraftTheMerchantMadeIsLeftToHim(): void
+    public function testADraftTheMerchantMadeIsLeftToHimAndNeverSentByTheSchedule(): void
     {
         $supplier = $this->supplier();
         $saleElements = $this->orderedFromSupplier($supplier, 0.0);
+        $supplier->setSendingMode(SupplierSendingMode::Automatic->value)->setOrderEmail('achats@martin.example')->save();
         $handMade = $this->getService(SupplierOrderService::class)->createDraft((int) $supplier->getId());
+        $this->getService(SupplierOrderService::class)->addLine((int) $handMade->getId(), (int) $saleElements->getId(), 2.0, 'en_US');
         $order = $this->orderOf([[$saleElements, 1.0]]);
 
         $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+        $saleDraft = $this->onlySupplierOrderOf($order, $supplier);
+        $this->openedAt($handMade, '2026-12-21 09:00:00');
+        $this->openedAt($saleDraft, '2026-12-21 09:00:00');
+        $sent = $this->ordersAt('2026-12-21 18:00:00')->sendDue();
 
-        self::assertNotSame((int) $handMade->getId(), (int) $this->onlySupplierOrderOf($order, $supplier)->getId());
-        self::assertSame([], $this->linesOf($handMade));
+        self::assertNotSame((int) $handMade->getId(), (int) $saleDraft->getId());
+        self::assertSame([(int) $saleElements->getId() => 2.0], $this->linesOf($handMade), 'The sale adds nothing to the draft of the merchant.');
+        self::assertSame([(int) $saleDraft->getId()], array_map(static fn ($order): int => (int) $order->getId(), $sent), 'Only the draft of the sales leaves at the hour.');
+        $handMade->reload();
+        self::assertSame(SupplierOrderState::Draft->value, $handMade->getState());
     }
 
     public function testAnUnpaidOrderCreatesNothingAndASecondPaymentNoDuplicate(): void

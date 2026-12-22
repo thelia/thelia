@@ -4219,16 +4219,6 @@
                     "variable": "state[]"
                 },
                 {
-                    "property": "orderId",
-                    "required": false,
-                    "variable": "orderId"
-                },
-                {
-                    "property": "orderId",
-                    "required": false,
-                    "variable": "orderId[]"
-                },
-                {
                     "property": "alert",
                     "required": false,
                     "variable": "alert"
@@ -4255,7 +4245,7 @@
                 }
             ],
             "variableRepresentation": "BasicRepresentation",
-            "variables": "{?id,id[],ref,ref[],supplierId,supplierId[],state,state[],orderId,orderId[],alert,alert[],order[id],order[createdAt],order[expectedOn]}"
+            "variables": "{?id,id[],ref,ref[],supplierId,supplierId[],state,state[],alert,alert[],order[id],order[createdAt],order[expectedOn]}"
         },
         "status": 200
     },
