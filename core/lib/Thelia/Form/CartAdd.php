@@ -150,6 +150,10 @@ class CartAdd extends BaseForm
             $bundleStock = $this->bundleDisplayedStock?->forProducts([(int) $product->getId()])[(int) $product->getId()] ?? null;
 
             if (null !== $bundleStock) {
+                if (ConfigQuery::checkAvailableStock()) {
+                    $bundleStock = $this->visitorSellableStock?->forPackAsked((int) $product->getId(), (float) $value, $bundleStock) ?? $bundleStock;
+                }
+
                 if (ConfigQuery::checkAvailableStock() && $bundleStock < $value) {
                     $context->addViolation(Translator::getInstance()->trans('quantity value is not valid'));
                 }

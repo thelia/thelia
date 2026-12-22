@@ -174,7 +174,7 @@ final readonly class FrontCartItemProcessor implements ProcessorInterface
         // The stock of a bundle is judged once, by the guard of the addition, from the composition
         // handed over below.
         if (null === $composition) {
-            $this->assertStockFor($saleElements, $inLine + $quantity, $cart);
+            $this->assertStockFor($saleElements, $inLine + $quantity, $cart, $joined);
         }
 
         $before = $this->quantitiesOfTheLines((int) $cart->getId());
@@ -222,13 +222,13 @@ final readonly class FrontCartItemProcessor implements ProcessorInterface
      * decided in one place (CartLineAvailability); the lines of a bundle are judged by the guard
      * of the addition, which holds the composition.
      */
-    private function assertStockFor(ProductSaleElements $saleElements, float $quantity, Cart $cart): void
+    private function assertStockFor(ProductSaleElements $saleElements, float $quantity, Cart $cart, ?CartItem $joined): void
     {
         if (!ConfigQuery::checkAvailableStock()) {
             return;
         }
 
-        if ($this->cartLineAvailability->forLineAskedBy($cart, $saleElements, $quantity) < $quantity) {
+        if ($this->cartLineAvailability->forLineAskedBy($cart, $saleElements, $quantity, lineId: (int) $joined?->getId()) < $quantity) {
             throw self::notEnoughStockFor($saleElements);
         }
     }

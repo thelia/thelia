@@ -17,6 +17,7 @@ namespace Thelia\Domain\Catalog\Stock;
 use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Propel;
 use Thelia\Core\Event\ProductSaleElement\StockReservationLine;
+use Thelia\Domain\Cart\Service\UnpaidOrderUnitSharer;
 use Thelia\Domain\Catalog\Stock\Exception\StockReservationConflictException;
 use Thelia\Domain\Catalog\Stock\Exception\StockReservationRateLimitedException;
 use Thelia\Domain\Catalog\Stock\Exception\StockReservationRefusedException;
@@ -88,6 +89,7 @@ final readonly class StockReservationService
         private StockReservationAnnouncer $announcer,
         private HeldCartLineReader $heldLines,
         private ?UnpaidOrderStock $unpaidOrderStock = null,
+        private ?UnpaidOrderUnitSharer $unpaidOrderUnitSharer = null,
     ) {
     }
 
@@ -383,7 +385,8 @@ final readonly class StockReservationService
     }
 
     /**
-     * The units the unpaid order of this very cart took from the stock: a buyer back at the payment
+     * The units the unpaid order of this very cart took from the stock, less those the packs of the
+     * cart use (below zero when they use more): a buyer back at the payment
      * of the last unit is not refused what their own order holds. In the transaction of a hold, read
      * in the same view as the stock: an order cancelled meanwhile is never counted with the units it
      * gave back.
@@ -392,7 +395,9 @@ final readonly class StockReservationService
      */
     private function takenByTheUnpaidOrderOf(Cart $cart): array
     {
-        return $this->unpaidOrderStock?->takenFor($cart) ?? [];
+        $taken = $this->unpaidOrderStock?->takenFor($cart) ?? [];
+
+        return $this->unpaidOrderUnitSharer?->leftByThePacks($cart, $taken) ?? $taken;
     }
 
     /**
@@ -425,7 +430,7 @@ final readonly class StockReservationService
         $quantities = [];
 
         foreach ($lines as $line) {
-            $covered = min($line['quantity'], $taken[$line['productSaleElementsId']] ?? 0.0);
+            $covered = min($line['quantity'], max(0.0, $taken[$line['productSaleElementsId']] ?? 0.0));
             $taken[$line['productSaleElementsId']] = ($taken[$line['productSaleElementsId']] ?? 0.0) - $covered;
             $quantities[$line['id']] = round($line['quantity'] - $covered, 6);
         }

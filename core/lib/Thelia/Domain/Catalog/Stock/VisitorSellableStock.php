@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Catalog\Stock;
 
+use Thelia\Domain\Cart\Bundle\CartLineAvailability;
 use Thelia\Domain\SaleUnit\SaleUnitContext;
 use Thelia\Domain\SaleUnit\Stock\SaleUnitAvailableStock;
 use Thelia\Model\ConfigQuery;
@@ -36,6 +37,7 @@ final readonly class VisitorSellableStock
         private VisitorCart $visitorCart,
         private SaleUnitContext $saleUnitContext,
         private ?SaleUnitAvailableStock $saleUnitAvailableStock = null,
+        private ?CartLineAvailability $cartLineAvailability = null,
     ) {
     }
 
@@ -66,6 +68,20 @@ final readonly class VisitorSellableStock
             $askedQuantity,
             $this->saleUnitAvailableStock?->availableQuantity($productSaleElements),
         );
+    }
+
+    /**
+     * {@see forPseAsked()} for a pack in its default composition.
+     *
+     * @param int $available the packs the components supply, as the caller read them
+     */
+    public function forPackAsked(int $bundleProductId, float $askedQuantity, int $available): int
+    {
+        if ($askedQuantity <= $available || null === $cart = $this->visitorCart->find()) {
+            return $available;
+        }
+
+        return $this->cartLineAvailability?->forDefaultPackAskedBy($cart, $bundleProductId, $askedQuantity, $available) ?? $available;
     }
 
     /**

@@ -63,6 +63,7 @@ use Thelia\Model\OrderStatus;
 use Thelia\Model\OrderStatusQuery;
 use Thelia\Model\Product;
 use Thelia\Model\ProductQuery;
+use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Module\BaseModule;
 use Thelia\Test\ActionIntegrationTestCase;
 use Thelia\Tests\Integration\Domain\Catalog\Bundle\BuildsBundles;
@@ -444,6 +445,55 @@ final class PayingAnUnpaidOrderAgainWithReservedStockTest extends ActionIntegrat
 
         $line->setQuantity(3.0)->save($this->connection());
         $this->assertRefused($cart, $product);
+    }
+
+    /** The pack stays in the cart and uses the unit the order took: the product alone has none. */
+    public function testTheUnitAPackUsesIsNotLentToTheProductAlone(): void
+    {
+        $this->takeTheStockAtCreation(true);
+        $service = $this->getService(BundleCompositionService::class);
+        $product = $this->product(1);
+        $bundle = $this->bundleProduct($this->factory, $service);
+        $item = $service->addItem((int) $bundle->getId(), $this->saleElementsIdOf($product), '1');
+        [$customer, $currency, $lang] = $this->aBuyer();
+        $cart = $this->aCart($customer, $currency);
+        $this->addBundleLine($cart, $bundle, [(int) $item->getId() => '1']);
+        $this->placeOrder($cart, $customer, $currency, $lang);
+        $line = $this->addSimpleLine($cart, $product);
+
+        $this->assertRefused($cart, $product);
+        self::assertFalse($this->isHeld($line));
+
+        // One unit back in stock: the product alone takes it, and holds it against the other carts.
+        ProductSaleElementsQuery::create()->findPk($this->saleElementsIdOf($product))?->setQuantity(1)->save($this->connection());
+        $this->hold($cart);
+        self::assertTrue($this->isHeld($line));
+        [$otherCart] = $this->cartOf($product, 1.0);
+        $this->assertRefused($otherCart, $product);
+    }
+
+    /** Refused at the hold, before the payment replaces the unpaid order: the buyer keeps it. */
+    public function testACartThatAsksMoreThanItsOrderTookLeavesTheOrderStanding(): void
+    {
+        $this->takeTheStockAtCreation(true);
+        [$cart, $product] = $this->cartReadyToPay('Cheque');
+        $this->pay($cart);
+        $service = $this->getService(BundleCompositionService::class);
+        $bundle = $this->bundleProduct($this->factory, $service);
+        $item = $service->addItem((int) $bundle->getId(), $this->saleElementsIdOf($product), '1');
+        $this->addBundleLine($cart, $bundle, [(int) $item->getId() => '1']);
+        $cart->clearCartItems();
+
+        try {
+            $this->pay($cart);
+            self::fail('Two units asked, one to sell.');
+        } catch (StockReservationRefusedException) {
+        }
+
+        $orders = $this->ordersOf($cart);
+        self::assertCount(1, $orders);
+        self::assertFalse($orders[0]->isCancelled());
+        self::assertSame(0.0, $this->stockOf($product));
     }
 
     private function hold(Cart $cart): void

@@ -15,7 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Domain\Catalog\Stock;
 
 use Propel\Runtime\ActiveQuery\Criteria;
-use Thelia\Domain\Order\Service\UnpaidOrderStock;
+use Thelia\Domain\Cart\Service\UnpaidOrderUnitSharer;
 use Thelia\Domain\SaleUnit\Stock\SaleUnitAvailableStock;
 use Thelia\Model\Cart;
 use Thelia\Model\CartItem;
@@ -39,7 +39,7 @@ final readonly class SellableStock
     public function __construct(
         private ReservedQuantityProvider $reservedQuantityProvider,
         private ?SaleUnitAvailableStock $saleUnitAvailableStock = null,
-        private ?UnpaidOrderStock $unpaidOrderStock = null,
+        private ?UnpaidOrderUnitSharer $unpaidOrderUnitSharer = null,
     ) {
     }
 
@@ -121,31 +121,37 @@ final readonly class SellableStock
 
     /**
      * {@see forPse()} for a cart that asks for a quantity: when the stock does not cover it, the units
-     * the unpaid order of this very cart took are added, as they are not missing to it. That order is
-     * read only then: a cart the stock covers costs what forPse() does.
+     * the unpaid order of this very cart took are added, as they are not missing to it, less those its
+     * other lines use ({@see UnpaidOrderUnitSharer}). That order is read only then, or when a pack of
+     * the cart draws on the same stock.
      *
      * @param float|null $physicalQuantity the stock the cart sells from when it is not the national counter
+     * @param int|null   $lineId           the line the quantity is asked for (UnpaidOrderUnitSharer::NEW_LINE when it is not
+     *                                     written yet), null when the quantity counts every line of the sale element
      *
      * @return float|null the units the cart may hold, never below zero; null when there is no limit
      */
-    public function forPseAskedBy(Cart $cart, ProductSaleElements $productSaleElements, float $askedQuantity, ?float $physicalQuantity = null): ?float
+    public function forPseAskedBy(Cart $cart, ProductSaleElements $productSaleElements, float $askedQuantity, ?float $physicalQuantity = null, ?int $lineId = null): ?float
     {
         $cartId = (int) $cart->getId() > 0 ? (int) $cart->getId() : null;
         $physicalQuantity ??= (float) $productSaleElements->getQuantity();
         $available = $this->forPse($productSaleElements, $physicalQuantity, $cart->getSaleUnitId(), $cartId);
 
-        if (null === $available
-            || self::onTheMillionth($askedQuantity) <= $available
-            || !ConfigQuery::checkAvailableStock()
-            || 1 === (int) $productSaleElements->getProduct()->getVirtual()) {
+        if (null === $available || !ConfigQuery::checkAvailableStock()) {
             return $available;
         }
 
-        $taken = $this->unpaidOrderStock?->takenFor($cart)[(int) $productSaleElements->getId()] ?? 0.0;
+        $isCovered = self::onTheMillionth($askedQuantity) <= $available;
 
-        return $taken > 0
-            ? $this->forPse($productSaleElements, $physicalQuantity + $taken, $cart->getSaleUnitId(), $cartId)
-            : $available;
+        if (!$isCovered && 1 === (int) $productSaleElements->getProduct()->getVirtual()) {
+            return $available;
+        }
+
+        $units = $this->unpaidOrderUnitSharer?->unitsFor($cart, $isCovered, $lineId)[(int) $productSaleElements->getId()] ?? 0.0;
+
+        return 0.0 === $units
+            ? $available
+            : $this->forPse($productSaleElements, $physicalQuantity + $units, $cart->getSaleUnitId(), $cartId);
     }
 
     /**
@@ -279,7 +285,6 @@ final readonly class SellableStock
             $cart->getSaleUnitId(),
             $cartId > 0 ? $cartId : null,
         );
-        $answers = $this->withTheUnitsOfTheUnpaidOrder($cart, $lines, $saleElements, $answers);
         $result = [];
 
         foreach ($lines as $lineId => $line) {
@@ -289,7 +294,7 @@ final readonly class SellableStock
                 continue;
             }
 
-            $answer = $answers[(int) $saleElement->getId()] ?? null;
+            $answer = $this->withTheUnitsOfTheUnpaidOrder($cart, $line, $saleElement, $answers[(int) $saleElement->getId()] ?? null);
 
             $result[$lineId] = null === $answer
                 ? ['available' => null, 'preorder' => false]
@@ -299,37 +304,22 @@ final readonly class SellableStock
         return $result;
     }
 
-    /**
-     * @param array<int, CartItem>            $lines
-     * @param array<int, ProductSaleElements> $saleElements by id
-     * @param array<int, SellableQuantity>    $answers      by sale element id
-     *
-     * @return array<int, SellableQuantity> by sale element id
-     */
-    private function withTheUnitsOfTheUnpaidOrder(Cart $cart, array $lines, array $saleElements, array $answers): array
+    private function withTheUnitsOfTheUnpaidOrder(Cart $cart, CartItem $line, ProductSaleElements $saleElement, ?SellableQuantity $answer): ?SellableQuantity
     {
-        foreach ($lines as $line) {
-            $available = ($answers[(int) $line->getProductSaleElementsId()] ?? null)?->available;
-
-            if (null === $available || self::onTheMillionth((float) $line->getQuantity()) <= $available) {
-                continue;
-            }
-
-            foreach ($this->unpaidOrderStock?->takenFor($cart) ?? [] as $takenId => $taken) {
-                if (!isset($answers[$takenId])) {
-                    continue;
-                }
-
-                $physical = $answers[$takenId]->physicalQuantity + $taken;
-                $reserved = $answers[$takenId]->reservedByOtherCarts;
-                $ceiling = self::ceilingOfPse($saleElements[$takenId], $physical);
-                $answers[$takenId] = new SellableQuantity(null === $ceiling ? null : self::leftOf($ceiling, $reserved), $physical, $reserved, $answers[$takenId]->policy);
-            }
-
-            return $answers;
+        if (null === $answer?->available || self::onTheMillionth((float) $line->getQuantity()) <= $answer->available) {
+            return $answer;
         }
 
-        return $answers;
+        $units = $this->unpaidOrderUnitSharer?->unitsFor($cart, false, (int) $line->getId())[(int) $saleElement->getId()] ?? 0.0;
+
+        if (0.0 === $units) {
+            return $answer;
+        }
+
+        $physical = $answer->physicalQuantity + $units;
+        $ceiling = self::ceilingOfPse($saleElement, $physical);
+
+        return new SellableQuantity(null === $ceiling ? null : self::leftOf($ceiling, $answer->reservedByOtherCarts), $physical, $answer->reservedByOtherCarts, $answer->policy);
     }
 
     /**

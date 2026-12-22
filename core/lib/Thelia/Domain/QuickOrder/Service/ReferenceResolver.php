@@ -15,6 +15,8 @@ declare(strict_types=1);
 namespace Thelia\Domain\QuickOrder\Service;
 
 use Propel\Runtime\ActiveQuery\Criteria;
+use Thelia\Domain\Cart\Bundle\CartLineAvailability;
+use Thelia\Domain\Cart\Service\UnpaidOrderUnitSharer;
 use Thelia\Domain\Catalog\Bundle\BundleDisplayedStock;
 use Thelia\Domain\Catalog\DTO\ReferenceQuantity;
 use Thelia\Domain\Catalog\DTO\ReferenceQuantityLines;
@@ -27,7 +29,6 @@ use Thelia\Domain\Catalog\Quantity\QuantityScale;
 use Thelia\Domain\Catalog\Quantity\UnreadableQuantityException;
 use Thelia\Domain\Catalog\Stock\SellableStock;
 use Thelia\Domain\Localization\Service\LangService;
-use Thelia\Domain\Order\Service\UnpaidOrderStock;
 use Thelia\Domain\Pricing\CustomerPrice\CustomerPriceContextInterface;
 use Thelia\Domain\Pricing\CustomerPrice\ResolvedPrice;
 use Thelia\Domain\Pricing\MoneyRounding;
@@ -91,7 +92,8 @@ final readonly class ReferenceResolver
         private BundleDisplayedStock $bundleDisplayedStock,
         private PriceVisibilityResolver $priceVisibilityResolver,
         private QuantityPolicy $quantityPolicy = new QuantityPolicy(),
-        private ?UnpaidOrderStock $unpaidOrderStock = null,
+        private ?UnpaidOrderUnitSharer $unpaidOrderUnitSharer = null,
+        private ?CartLineAvailability $cartLineAvailability = null,
     ) {
     }
 
@@ -142,6 +144,7 @@ final readonly class ReferenceResolver
         $attributes = $this->attributesOf(array_keys($ambiguous), $locales);
         $prices = $this->untaxedUnitPricesOf($chosen, $customer, $currency, $this->quantitiesOf($decisions, $cart));
         $bundleStocks = $this->bundleDisplayedStock->forModels($chosen);
+        $bundleStocks = $this->withThePacksOfTheUnpaidOrder($decisions, $bundleStocks, $cart);
         $unitsOfTheUnpaidOrder = $this->unitsOfTheUnpaidOrder($decisions, $cart);
         $this->warmTaxRulesOf($chosen);
         // Read once: it goes through the session cart and, for a signed-in customer
@@ -240,8 +243,35 @@ final readonly class ReferenceResolver
     }
 
     /**
-     * What the unpaid order of the cart that would receive the lines took from the stock: not missing
-     * to that cart. Read once, and only when the stock does not cover one of the lines.
+     * What the packs, by product id, may still be for the cart that would receive them: the components
+     * its unpaid order took are not missing to it.
+     *
+     * @param list<array{line: ReferenceQuantity, chosen: ?ProductSaleElements, candidates: list<ProductSaleElements>}> $decisions
+     * @param array<int, int>                                                                                           $bundleStocks
+     *
+     * @return array<int, int>
+     */
+    private function withThePacksOfTheUnpaidOrder(array $decisions, array $bundleStocks, ?Cart $cart): array
+    {
+        if (null === $cart || null === $this->cartLineAvailability) {
+            return $bundleStocks;
+        }
+
+        foreach ($decisions as ['line' => $line, 'chosen' => $chosen]) {
+            $productId = (int) $chosen?->getProductId();
+
+            if (isset($bundleStocks[$productId])) {
+                $bundleStocks[$productId] = $this->cartLineAvailability->forDefaultPackAskedBy($cart, $productId, $line->quantity, $bundleStocks[$productId]);
+            }
+        }
+
+        return $bundleStocks;
+    }
+
+    /**
+     * What the unpaid order of the cart that would receive the lines took from the stock, less what
+     * the packs of the cart use: not missing to that cart. Read once, when the stock does not cover
+     * one of the lines or when the cart holds a pack.
      *
      * @param list<array{line: ReferenceQuantity, chosen: ?ProductSaleElements, candidates: list<ProductSaleElements>}> $decisions
      *
@@ -253,6 +283,8 @@ final readonly class ReferenceResolver
             return [];
         }
 
+        $isCovered = null;
+
         foreach ($decisions as ['line' => $line, 'chosen' => $chosen]) {
             if (null === $chosen || 1 === (int) $chosen->getProduct()->getVirtual() || 1 === (int) $chosen->getProduct()->getIsBundle()) {
                 continue;
@@ -261,11 +293,15 @@ final readonly class ReferenceResolver
             $ceiling = SellableStock::ceilingOfPse($chosen);
 
             if (null !== $ceiling && QuantityScale::micro($line->quantity) > QuantityScale::micro($ceiling)) {
-                return $this->unpaidOrderStock?->takenFor($cart) ?? [];
+                $isCovered = false;
+
+                break;
             }
+
+            $isCovered = true;
         }
 
-        return [];
+        return null === $isCovered ? [] : $this->unpaidOrderUnitSharer?->unitsFor($cart, $isCovered, null) ?? [];
     }
 
     /**

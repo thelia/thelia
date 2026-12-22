@@ -18,7 +18,9 @@ use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Contracts\Service\ResetInterface;
 use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Core\Translation\Translator;
+use Thelia\Domain\Cart\Bundle\CartLineAvailability;
 use Thelia\Domain\Cart\Service\CartLinePricer;
+use Thelia\Domain\Cart\Service\UnpaidOrderUnitSharer;
 use Thelia\Domain\Catalog\Bundle\BundleAvailability;
 use Thelia\Domain\Catalog\Stock\NoReservedQuantity;
 use Thelia\Domain\Catalog\Stock\ReservedQuantityProvider;
@@ -82,6 +84,7 @@ class OfferedCartLineService implements ResetInterface
         private readonly ?ReservedQuantityProvider $reservedQuantityProvider = null,
         private readonly ?StockReservationService $stockReservation = null,
         private readonly ?SellableStock $sellableStock = null,
+        private readonly ?CartLineAvailability $cartLineAvailability = null,
     ) {
     }
 
@@ -248,7 +251,7 @@ class OfferedCartLineService implements ResetInterface
     private function updateOfferedLine(CartItem $line, OfferedLineRequest $request, string $label, Cart $cart): bool
     {
         $productSaleElements = $line->getProductSaleElements();
-        $grantable = $this->grantableQuantity($line->getProduct(), $productSaleElements, $request->quantity, $cart);
+        $grantable = $this->grantableQuantity($line->getProduct(), $productSaleElements, $request->quantity, $cart, (int) $line->getId());
 
         if (0 === $grantable) {
             $this->unavailablePromotions[$request->couponId] = $label;
@@ -317,7 +320,7 @@ class OfferedCartLineService implements ResetInterface
             return false;
         }
 
-        $grantable = $this->grantableQuantity($product, $productSaleElements, $request->quantity, $cart);
+        $grantable = $this->grantableQuantity($product, $productSaleElements, $request->quantity, $cart, UnpaidOrderUnitSharer::NEW_LINE);
 
         if (0 === $grantable) {
             $this->unavailablePromotions[$request->couponId] = $label;
@@ -377,7 +380,7 @@ class OfferedCartLineService implements ResetInterface
      * is not checked (config, virtual product), what is left when it is, for a bundle
      * what its components supply. Zero means the promotion cannot be granted at all.
      */
-    private function grantableQuantity(Product $product, ProductSaleElements $productSaleElements, int $requestedQuantity, Cart $cart): int
+    private function grantableQuantity(Product $product, ProductSaleElements $productSaleElements, int $requestedQuantity, Cart $cart, int $lineId): int
     {
         if (!ConfigQuery::checkAvailableStock()) {
             return $requestedQuantity;
@@ -387,7 +390,10 @@ class OfferedCartLineService implements ResetInterface
         // how many bundles its components supply (the default composition, the one an
         // offered line is ordered with), asked where that is decided.
         if (1 === (int) $product->getIsBundle() && null !== $this->bundleAvailability) {
-            return max(0, min($requestedQuantity, $this->bundleAvailability->forBundles([(int) $product->getId()])[(int) $product->getId()] ?? 0));
+            $supplied = $this->bundleAvailability->forBundles([(int) $product->getId()])[(int) $product->getId()] ?? 0;
+            $supplied = $this->cartLineAvailability?->forDefaultPackAskedBy($cart, (int) $product->getId(), (float) $requestedQuantity, $supplied, $lineId) ?? $supplied;
+
+            return max(0, min($requestedQuantity, $supplied));
         }
 
         if (1 === (int) $product->getVirtual()) {
@@ -397,7 +403,7 @@ class OfferedCartLineService implements ResetInterface
         // What the sale element may still sell, below zero stock included when its sale mode allows it,
         // less what the other carts hold of it, and the units the unpaid order of the cart took.
         $available = ($this->sellableStock ?? new SellableStock($this->reservedQuantityProvider ?? new NoReservedQuantity()))
-            ->forPseAskedBy($cart, $productSaleElements, (float) $requestedQuantity);
+            ->forPseAskedBy($cart, $productSaleElements, (float) $requestedQuantity, lineId: $lineId);
 
         return null === $available ? $requestedQuantity : max(0, min($requestedQuantity, (int) $available));
     }
