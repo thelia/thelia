@@ -14,6 +14,8 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Cart\Service;
 
+use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
+use Thelia\Domain\Cart\DTO\PricedCartLine;
 use Thelia\Domain\Catalog\Bundle\Exception\InvalidBundleCompositionException;
 use Thelia\Domain\Pricing\BundleEffectivePriceSource;
 use Thelia\Domain\Pricing\CustomerPrice\CustomerPriceContextInterface;
@@ -51,13 +53,21 @@ use Thelia\Model\SubscriptionPlanQuery;
  *
  * A line of a quote (it names the line of the quote it holds the price of) is priced by nobody
  * but the quote: it is neither written, nor compared, nor counted as a price that moved.
+ *
+ * What a module adds to a line ({@see CartLineSupplementProviderInterface}) is part of its price,
+ * whatever settles the rest: it is added last, after the discounts.
  */
 final readonly class CartLinePricer
 {
+    /**
+     * @param iterable<CartLineSupplementProviderInterface> $supplementProviders
+     */
     public function __construct(
         private CustomerPriceContextInterface $customerPriceContext,
         private ?BundleEffectivePriceSource $bundleEffectivePriceSource = null,
         private ?SubscriptionPlanPricing $subscriptionPlanPricing = null,
+        #[AutowireIterator(CartLineSupplementProviderInterface::TAG)]
+        private iterable $supplementProviders = [],
     ) {
     }
 
@@ -208,6 +218,38 @@ final readonly class CartLinePricer
             if (null !== $price) {
                 $resolved[] = [$line, $price];
             }
+        }
+
+        return $this->withSupplements($resolved, $currency, $customer);
+    }
+
+    /**
+     * @param list<array{CartItem, ResolvedPrice}> $resolved
+     *
+     * @return list<array{CartItem, ResolvedPrice}>
+     */
+    private function withSupplements(array $resolved, Currency $currency, ?Customer $customer): array
+    {
+        if ([] === $resolved) {
+            return [];
+        }
+
+        $lines = null;
+        $supplements = [];
+
+        foreach ($this->supplementProviders as $provider) {
+            $lines ??= array_map(
+                static fn (array $entry): PricedCartLine => new PricedCartLine($entry[0], $entry[1]->untaxedPrice, $entry[1]->untaxedPromoPrice, $entry[1]->isPromo),
+                $resolved,
+            );
+
+            foreach ($provider->supplementsOf($lines, $currency, $customer) as $index => $supplement) {
+                $supplements[$index] = ($supplements[$index] ?? 0.0) + $supplement;
+            }
+        }
+
+        foreach (array_intersect_key($supplements, $resolved) as $index => $supplement) {
+            $resolved[$index][1] = $resolved[$index][1]->withSupplement($supplement);
         }
 
         return $resolved;

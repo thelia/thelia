@@ -229,6 +229,29 @@ $customer)` gives the prices, `customerGroupOf($customer)` the group (the defaul
 `displaysTaxedPrices($customer)` the display. A module that builds a merchant feed or an export prices through it and
 reads neither `customer.discount` nor the catalog price on its own.
 
+### Add an amount to a cart line
+
+A module that sells something with the product, a paid option or an engraving, adds its price to the line. It declares
+the amount with `Thelia\Domain\Cart\Service\CartLineSupplementProviderInterface`:
+
+```php
+final readonly class EngravingSupplement implements CartLineSupplementProviderInterface
+{
+    public function supplementsOf(array $lines, Currency $currency, ?Customer $customer): array
+    {
+        // Untaxed amount for one unit, by the key of the line.
+        return array_map(fn (PricedCartLine $line): float => $this->amountFor($line->line), $lines);
+    }
+}
+```
+
+`CartLinePricer` reads it each time it prices or compares a line: at sign-in, when the currency or the quantity changes,
+and before the payment. Without it, the payment finds the line out of date, puts it back at the price of the product
+alone and the amount is lost. `PricedCartLine` gives the price settled for the product, for an amount worked out as a
+percentage. The provider only reads: it is also called for a comparison. It has nothing to say about a line that is not
+saved yet, so the module still writes the price when it attaches its data to a new line. The amount is added after the
+discounts, and applies to the lines of a bundle and of a subscription plan too. No tag is needed.
+
 ### Know the group of a customer
 
 `Thelia\Domain\Customer\Service\CustomerGroupResolver::groupIdOf()` and `groupOf()`. A

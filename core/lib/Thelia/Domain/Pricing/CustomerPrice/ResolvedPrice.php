@@ -86,6 +86,26 @@ final readonly class ResolvedPrice
     }
 
     /**
+     * The same price with an untaxed amount added to one unit, on promotion or not.
+     */
+    public function withSupplement(float $untaxedSupplement): self
+    {
+        return new self(
+            $this->untaxedPrice + $untaxedSupplement,
+            $this->untaxedPromoPrice + $untaxedSupplement,
+            $this->isPromo,
+            $this->displayInitialPrice,
+            $this->source,
+            $this->customerGroupId,
+            $this->customerGroupDiscountRate,
+            $this->customerDiscountRate,
+            $this->purchasable,
+            $this->priceListId,
+            $this->tiers,
+        );
+    }
+
+    /**
      * The price list whose line gave this price, null when the catalog chain priced it (the
      * exclusive list that only closes a sale element does not price it).
      */
