@@ -65,8 +65,9 @@ final readonly class AdminApiModuleAccess
 
     /**
      * The code of the module whose access the row asks for, or null when the resource is not
-     * bound to a module or the row does not exist. Reading the module itself asks for none:
-     * the list of the modules already gives the same fields.
+     * bound to a module or the row does not exist. Reading a module or one of its images
+     * asks for none: their lists already give the same fields, and the front API publishes
+     * the images.
      */
     public function moduleCodeOfRow(string $resourceClass, mixed $id, string $access): ?string
     {
@@ -74,8 +75,12 @@ final readonly class AdminApiModuleAccess
             return null;
         }
 
+        if (AccessManager::VIEW === $access && \in_array($resourceClass, [Module::class, ModuleImage::class], true)) {
+            return null;
+        }
+
         if (Module::class === $resourceClass) {
-            return AccessManager::VIEW === $access ? null : $this->moduleCode((int) $id);
+            return $this->moduleCode((int) $id);
         }
 
         $queryClass = self::MODULE_OWNED[$resourceClass] ?? null;
