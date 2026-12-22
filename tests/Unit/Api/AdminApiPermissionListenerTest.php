@@ -18,11 +18,13 @@ use ApiPlatform\Metadata\Resource\Factory\ResourceMetadataCollectionFactoryInter
 use PHPUnit\Framework\TestCase;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
 use Thelia\Api\EventListener\AdminApiPermissionListener;
+use Thelia\Api\Security\AdminApiModuleAccess;
 use Thelia\Api\Security\AdminApiResourcePermissions;
 use Thelia\Core\Security\SecurityContext;
 use Thelia\Model\Customer;
@@ -67,11 +69,14 @@ final class AdminApiPermissionListenerTest extends TestCase
         $security = $this->createMock(Security::class);
         $security->method('getUser')->willReturn($user);
 
+        $securityContext = $this->createMock(SecurityContext::class);
+
         return new AdminApiPermissionListener(
             $security,
-            $this->createMock(SecurityContext::class),
+            $securityContext,
             new AdminApiResourcePermissions(),
             $this->createMock(ResourceMetadataCollectionFactoryInterface::class),
+            new AdminApiModuleAccess($security, $securityContext, new RequestStack()),
         );
     }
 

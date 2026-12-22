@@ -302,7 +302,7 @@ final class NotificationController
 | Resource | Holds | Filters | Right |
 |---|---|---|---|
 | `/api/admin/sale_unit_configs` | one value per unit and store setting, of the names above only | `saleUnit.id`, `name` | `admin.sale-unit` |
-| `/api/admin/sale_unit_module_configs` | one value per unit, module and setting | `saleUnit.id`, `module.id`, `name` | `admin.module`, like the national module settings |
+| `/api/admin/sale_unit_module_configs` | one value per unit, module and setting | `saleUnit.id`, `module.id`, `name` | `admin.module` and the access of the profile on the module, like the national module settings |
 
 A module value written with `"secret": true` (a key, a password) is never read back:
 the API leaves its `value` out, a write that sends no value keeps the stored one, and
