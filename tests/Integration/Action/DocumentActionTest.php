@@ -21,6 +21,7 @@ use Thelia\Core\Event\File\FileDeleteEvent;
 use Thelia\Core\Event\File\FileToggleVisibilityEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\File\Exception\FileException;
+use Thelia\Exception\DocumentException;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Product;
 use Thelia\Model\ProductDocument;
@@ -72,6 +73,19 @@ final class DocumentActionTest extends ActionIntegrationTestCase
         $this->publishADocumentInAFreshCache(reuseTheCurrentCache: true);
 
         self::assertSame('# the shop rules', file_get_contents($cacheDirectory.DS.'.htaccess'));
+    }
+
+    public function testProcessDocumentRefusesASourceFileThatIsMissing(): void
+    {
+        $this->useAFreshDocumentCache();
+
+        $event = new DocumentEvent();
+        $event->setSourceFilepath(sys_get_temp_dir().DS.uniqid('missing-document-').'.pdf');
+        $event->setCacheSubdirectory('product');
+
+        $this->expectException(DocumentException::class);
+
+        $this->dispatch($event, TheliaEvents::DOCUMENT_PROCESS);
     }
 
     public function testSaveDocumentPersistsModelAndMovesFile(): void

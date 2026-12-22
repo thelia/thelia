@@ -23,6 +23,7 @@ use Thelia\Core\Event\Document\DocumentEvent;
 use Thelia\Core\Event\Image\ImageEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\File\LocalizedFileModelInterface;
+use Thelia\Exception\DocumentException;
 use Thelia\Exception\ImageException;
 use Thelia\Log\Tlog;
 use Thelia\Model\ConfigQuery;
@@ -95,6 +96,11 @@ class FileUrlModelToResourceListener implements EventSubscriberInterface
             $this->eventDispatcher->dispatch($event, $eventName);
         } catch (ImageException $exception) {
             Tlog::getInstance()->addError(\sprintf('Failed to publish a %s image: %s', $resource::getItemType(), $exception->getMessage()));
+            $resource->setFileUrl(null);
+
+            return;
+        } catch (DocumentException $exception) {
+            Tlog::getInstance()->addError(\sprintf('Failed to publish a %s %s: %s', $resource::getItemType(), $documentType, $exception->getMessage()));
             $resource->setFileUrl(null);
 
             return;
