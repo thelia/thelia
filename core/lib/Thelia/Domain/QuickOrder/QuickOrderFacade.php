@@ -19,6 +19,7 @@ use Thelia\Core\Translation\Translator;
 use Thelia\Domain\Cart\CartFacade;
 use Thelia\Domain\Cart\DTO\CartItemAddDTO;
 use Thelia\Domain\Cart\Exception\NotEnoughStockException;
+use Thelia\Domain\Cart\Service\UnpaidOrderUnitSharer;
 use Thelia\Domain\Catalog\Bundle\BundleDisplayedStock;
 use Thelia\Domain\Catalog\DTO\ReferenceQuantityLines;
 use Thelia\Domain\Catalog\Quantity\QuantityScale;
@@ -43,6 +44,7 @@ use Thelia\Model\Lang;
 use Thelia\Model\Map\CartTableMap;
 use Thelia\Model\ProductQuery;
 use Thelia\Model\ProductSaleElements;
+use Thelia\Model\ProductSaleElementsQuery;
 
 /**
  * Ordering by reference: the one entry point the API and the theme call.
@@ -75,6 +77,7 @@ final readonly class QuickOrderFacade
         private ?BundleDisplayedStock $bundleDisplayedStock = null,
         private ?SellableStock $sellableStock = null,
         private ?StockReservationService $stockReservation = null,
+        private ?UnpaidOrderUnitSharer $unpaidOrderUnitSharer = null,
     ) {
     }
 
@@ -160,7 +163,19 @@ final readonly class QuickOrderFacade
                     // control table tells what is left of the components. Any other line is
                     // judged by the resolver before, and its refusal stays an error.
                     if (1 !== (int) ProductQuery::create()->findPk((int) $line->productId)?->getIsBundle()) {
-                        throw $refusal;
+                        // Unless the lines before it, a pack for one, used what its unpaid order had taken.
+                        if ([] === ($this->unpaidOrderUnitSharer?->unitsFor($cart, false, null) ?? [])) {
+                            throw $refusal;
+                        }
+
+                        $tableLines[] = $line->refusedByTheCart($this->sellableFor(
+                            ProductSaleElementsQuery::create()->findPk((int) $line->productSaleElementsId) ?? throw $refusal,
+                            $cart,
+                            $line->quantity,
+                            UnpaidOrderUnitSharer::NEW_LINE,
+                        ));
+
+                        continue;
                     }
 
                     $tableLines[] = $line->refusedByTheCart($this->bundleStockLeftFor($cart, $line));
@@ -175,7 +190,7 @@ final readonly class QuickOrderFacade
                 // 0.3 - 0.1 is not 0.2 in floats.
                 $tableLines[] = QuantityScale::micro($inCart[(int) $item->getId()] - $before) >= QuantityScale::micro($line->quantity)
                     ? $line->markAdded()
-                    : $line->refusedByTheCart($this->sellableFor($item->getProductSaleElements(), $cart, $before + $line->quantity) - $before);
+                    : $line->refusedByTheCart($this->sellableFor($item->getProductSaleElements(), $cart, $before + $line->quantity, (int) $item->getId()) - $before);
             }
 
             $connection->commit();
@@ -210,7 +225,7 @@ final readonly class QuickOrderFacade
             $held += (float) $item->getQuantity();
         }
 
-        return (float) ($this->bundleDisplayedStock->forProducts([(int) $line->productId])[(int) $line->productId] ?? 0) - $held;
+        return max(0.0, (float) ($this->bundleDisplayedStock->forProducts([(int) $line->productId])[(int) $line->productId] ?? 0) - $held);
     }
 
     /**
@@ -279,8 +294,8 @@ final readonly class QuickOrderFacade
      * allows it and the units its unpaid order took, less what the other carts hold of it, never below
      * zero (SellableStock); 0.0 when it sells without limit, as before.
      */
-    private function sellableFor(ProductSaleElements $productSaleElements, Cart $cart, float $askedQuantity): float
+    private function sellableFor(ProductSaleElements $productSaleElements, Cart $cart, float $askedQuantity, int $lineId): float
     {
-        return ($this->sellableStock ?? SellableStock::withoutReservations())->forPseAskedBy($cart, $productSaleElements, $askedQuantity) ?? 0.0;
+        return ($this->sellableStock ?? SellableStock::withoutReservations())->forPseAskedBy($cart, $productSaleElements, $askedQuantity, lineId: $lineId) ?? 0.0;
     }
 }

@@ -33,6 +33,7 @@ use Thelia\Domain\Catalog\Stock\SellableStock;
 use Thelia\Domain\Catalog\Stock\StockSettings;
 use Thelia\Domain\Catalog\Stock\VisitorCart;
 use Thelia\Domain\Checkout\CheckoutFacade;
+use Thelia\Domain\Order\OrderFacade;
 use Thelia\Domain\Promotion\Coupon\OfferedLine\OfferedLineProviderInterface;
 use Thelia\Domain\Promotion\Coupon\OfferedLine\OfferedLineRequest;
 use Thelia\Domain\Promotion\Coupon\Service\OfferedCartLineService;
@@ -46,6 +47,7 @@ use Thelia\Model\Cart;
 use Thelia\Model\CartItem;
 use Thelia\Model\CartItemQuery;
 use Thelia\Model\ConfigQuery;
+use Thelia\Model\Coupon;
 use Thelia\Model\Customer;
 use Thelia\Model\Order;
 use Thelia\Model\Product;
@@ -205,6 +207,161 @@ final class CartOfAnUnpaidOrderTest extends ActionIntegrationTestCase
         $this->assertChangeRefused($cart, $line, 3.0);
     }
 
+    /** The order took the last unit inside a pack that is still in the cart: the unit is not lent to a second line. */
+    public function testTheUnitOfAPackKeptInTheCartIsNotLentToTheProductAlone(): void
+    {
+        [$cart, $pack, , $component, $order] = $this->orderedCartOfPacks(1, 1.0);
+
+        try {
+            $this->add($cart, $component, 1.0);
+            self::fail('The pack uses the unit the order took.');
+        } catch (NotEnoughStockException) {
+        }
+
+        self::assertSame(1, CartItemQuery::create()->filterByCartId($cart->getId())->count());
+        $this->assertTheOrderStands($cart, $order, $component);
+
+        // The pack given up, the unit is free for the product alone.
+        $pack->delete();
+        $cart->clearCartItems();
+        self::assertSame(1.0, $this->quantityOf($this->add($cart, $component, 1.0)));
+    }
+
+    public function testTheUnitOfALineKeptInTheCartIsNotLentToAPack(): void
+    {
+        [$bundle, $component] = $this->packOfOne(1);
+        [$cart, , $order] = $this->orderedCart($component, 1.0);
+
+        try {
+            $this->add($cart, $bundle, 1.0);
+            self::fail('The line uses the unit the order took.');
+        } catch (NotEnoughStockException) {
+        }
+
+        $this->assertTheOrderStands($cart, $order, $component);
+    }
+
+    /** The unit left covers the product alone, but the pack raised since the order uses it. */
+    public function testAUnitLeftThatAPackUsesIsNotSoldTwice(): void
+    {
+        [$cart, $pack, , $component, $order] = $this->orderedCartOfPacks(2, 1.0);
+        $this->change($cart, $pack, 2.0);
+        self::assertSame(2.0, $this->quantityOf($pack), 'The unit of the order and the one left.');
+
+        try {
+            $this->add($cart, $component, 1.0);
+            self::fail('Three units asked, two to sell.');
+        } catch (NotEnoughStockException) {
+        }
+
+        self::assertFalse($order->isCancelled());
+        self::assertSame(1.0, $this->stockOfProduct($component));
+    }
+
+    public function testThePackAndTheProductAloneShareTheUnitsOfTheOrder(): void
+    {
+        [$cart, , , $component] = $this->orderedCartOfPacks(3, 1.0);
+        $line = $this->add($cart, $component, 1.0);
+        $this->change($cart, $line, 2.0);
+        self::assertSame(2.0, $this->quantityOf($line), 'One unit in the pack, two alone: the three of the shop.');
+
+        $this->assertChangeRefused($cart, $line, 3.0);
+    }
+
+    public function testACartWithoutAnUnpaidOrderKeepsItsLineByLineCheck(): void
+    {
+        [$bundle, $component] = $this->packOfOne(1);
+        $cart = $this->factory->cart(null, ['currency' => $this->factory->currency()]);
+
+        $this->add($cart, $bundle, 1.0);
+        $this->add($cart, $component, 1.0);
+
+        self::assertSame(2, CartItemQuery::create()->filterByCartId($cart->getId())->count(), 'The checkout judges the total.');
+    }
+
+    #[DataProvider('packsOfTheForm')]
+    public function testTheAdditionFormAcceptsThePackTheOrderHolds(float $quantity, bool $valid): void
+    {
+        [$cart, $line, $bundle] = $this->orderedCartOfPacks();
+        $this->change($cart, $line, 1.0);
+        $this->session()->set(Session::SESSION_CART_ID_NAME, $cart->getId());
+
+        self::assertSame($valid, $this->isAcceptedByTheForm($bundle, $quantity));
+    }
+
+    /**
+     * @return iterable<string, array{float, bool}>
+     */
+    public static function packsOfTheForm(): iterable
+    {
+        yield 'the pack given up' => [1.0, true];
+        yield 'one more' => [2.0, false];
+    }
+
+    public function testTheAdditionFormRefusesThePackToAnotherVisitor(): void
+    {
+        [, , $bundle] = $this->orderedCartOfPacks();
+        $this->session()->set(Session::SESSION_CART_ID_NAME, $this->factory->cart(null, ['currency' => $this->factory->currency()])->getId());
+
+        self::assertFalse($this->isAcceptedByTheForm($bundle, 1.0));
+    }
+
+    public function testTheQuickOrderAddsThePackTheOrderHolds(): void
+    {
+        [$cart, $line, $bundle] = $this->orderedCartOfPacks();
+        $this->change($cart, $line, 1.0);
+
+        $added = $this->quickOrder($cart, $bundle, 1.0);
+        self::assertTrue($added->added, 'Status: '.$added->status->name);
+        self::assertSame(2.0, $this->quantityOf($line));
+
+        self::assertFalse($this->quickOrder($cart, $bundle, 1.0)->added);
+        self::assertSame(2.0, $this->quantityOf($line));
+    }
+
+    public function testTheQuickOrderRefusesTheUnitAPackOfTheCartUses(): void
+    {
+        [$cart, , , $component, $order] = $this->orderedCartOfPacks(1, 1.0);
+
+        self::assertFalse($this->quickOrder($cart, $component, 1.0)->added);
+        $this->assertTheOrderStands($cart, $order, $component);
+    }
+
+    /** Each line is covered alone: the second one is refused by the cart, and the first one stays. */
+    public function testAQuickOrderOfThePackAndItsComponentSellsTheUnitOnce(): void
+    {
+        [$cart, $line, $bundle, $component] = $this->orderedCartOfPacks(1, 1.0);
+        $line->delete();
+        $cart->clearCartItems();
+
+        $table = $this->getService(QuickOrderFacade::class)->addToCart($this->customer, $cart, new ReferenceQuantityLines([
+            new ReferenceQuantity((string) $bundle->getDefaultSaleElements()->getRef(), 1.0),
+            new ReferenceQuantity((string) $component->getDefaultSaleElements()->getRef(), 1.0),
+        ]));
+
+        self::assertTrue($table->lines[0]->added);
+        self::assertFalse($table->lines[1]->added);
+        self::assertSame(0.0, $table->lines[1]->availableQuantity);
+        self::assertSame(1, CartItemQuery::create()->filterByCartId($cart->getId())->count());
+    }
+
+    public function testAGiftThatIsAPackTheOrderHoldsStaysInTheCart(): void
+    {
+        $promotion = $this->factory->coupon();
+        [$cart, $line, $bundle] = $this->orderedCartOfPacks(1, 1.0);
+        $line->setIsOffered(1)->setOfferedByCouponId($promotion->getId())->save();
+        $service = $this->getService(OfferedCartLineService::class);
+
+        try {
+            self::assertFalse($service->reconcile([$this->offer($promotion, $bundle)], $cart));
+            self::assertSame([], $service->getUnavailablePromotions());
+        } finally {
+            $service->reset();
+        }
+
+        self::assertSame(1.0, $this->quantityOf($line));
+    }
+
     #[DataProvider('quantitiesOfTheForm')]
     public function testTheAdditionFormAcceptsWhatTheOrderHolds(float $quantity, bool $valid): void
     {
@@ -268,14 +425,10 @@ final class CartOfAnUnpaidOrderTest extends ActionIntegrationTestCase
         $this->placeOrder($cart, $this->customer, $currency, $lang);
         self::assertSame(0.0, $this->stockOfProduct($gift));
 
-        $offer = $this->createStubForIntersectionOfInterfaces([CouponInterface::class, OfferedLineProviderInterface::class]);
-        $offer->method('getOfferedLineRequests')->willReturn([new OfferedLineRequest((int) $gift->getId(), 1, (int) $promotion->getId())]);
-        $offer->method('getTitle')->willReturn('Offer');
-        $offer->method('getCode')->willReturn('OFFER');
         $service = $this->getService(OfferedCartLineService::class);
 
         try {
-            self::assertFalse($service->reconcile([$offer], $cart));
+            self::assertFalse($service->reconcile([$this->offer($promotion, $gift)], $cart));
             self::assertSame([], $service->getUnavailablePromotions());
         } finally {
             $service->reset();
@@ -413,22 +566,46 @@ final class CartOfAnUnpaidOrderTest extends ActionIntegrationTestCase
     }
 
     /**
-     * Two packs ordered, of one component each: the last two.
+     * Packs of one component each, ordered.
      *
-     * @return array{0: Cart, 1: CartItem, 2: Product, 3: Product} the cart, its line, the pack and its component
+     * @return array{0: Cart, 1: CartItem, 2: Product, 3: Product, 4: Order} the cart, its line, the pack, its component and the order
      */
-    private function orderedCartOfPacks(): array
+    private function orderedCartOfPacks(int $stock = 2, float $quantity = 2.0): array
     {
-        $service = $this->getService(BundleCompositionService::class);
-        $component = $this->product(2);
-        $bundle = $this->bundleProduct($this->factory, $service);
-        $item = $service->addItem((int) $bundle->getId(), $this->saleElementsIdOf($component), '1');
+        [$bundle, $component, $itemId] = $this->packOfOne($stock);
         [$this->customer, $currency, $lang] = $this->aBuyer();
         $cart = $this->aCart($this->customer, $currency);
-        $line = $this->addBundleLine($cart, $bundle, [(int) $item->getId() => '1'], 2.0);
-        $this->placeOrder($cart, $this->customer, $currency, $lang);
+        $line = $this->addBundleLine($cart, $bundle, [$itemId => '1'], $quantity);
 
-        return [$cart, $line, $bundle, $component];
+        return [$cart, $line, $bundle, $component, $this->placeOrder($cart, $this->customer, $currency, $lang)];
+    }
+
+    /**
+     * @return array{0: Product, 1: Product, 2: int} the pack, its component and the item that holds it
+     */
+    private function packOfOne(int $stock): array
+    {
+        $service = $this->getService(BundleCompositionService::class);
+        $component = $this->product($stock);
+        $bundle = $this->bundleProduct($this->factory, $service);
+
+        return [$bundle, $component, (int) $service->addItem((int) $bundle->getId(), $this->saleElementsIdOf($component), '1')->getId()];
+    }
+
+    private function assertTheOrderStands(Cart $cart, Order $order, Product $product): void
+    {
+        self::assertSame($order->getId(), $this->getService(OrderFacade::class)->findUnpaidOrderOf($cart)?->getId());
+        self::assertSame(0.0, $this->stockOfProduct($product), 'The order still holds its unit.');
+    }
+
+    private function offer(Coupon $promotion, Product $gift): CouponInterface&OfferedLineProviderInterface
+    {
+        $offer = $this->createStubForIntersectionOfInterfaces([CouponInterface::class, OfferedLineProviderInterface::class]);
+        $offer->method('getOfferedLineRequests')->willReturn([new OfferedLineRequest((int) $gift->getId(), 1, (int) $promotion->getId())]);
+        $offer->method('getTitle')->willReturn('Offer');
+        $offer->method('getCode')->willReturn('OFFER');
+
+        return $offer;
     }
 
     private function quantityOf(CartItem $line): float

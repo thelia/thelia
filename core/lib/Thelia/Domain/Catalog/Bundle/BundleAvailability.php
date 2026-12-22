@@ -105,6 +105,23 @@ final readonly class BundleAvailability
     }
 
     /**
+     * {@see forCompositionOf()} for the default composition of a bundle, chosen on the same components.
+     *
+     * @param array<int, float> $unitsOfItsOrder by sale element id
+     */
+    public function forDefaultCompositionOf(Cart $cart, int $bundleProductId, array $unitsOfItsOrder): int
+    {
+        $items = $this->bundleItemRepository->forBundles($this->bundleItemRepository->bundleProductIds([$bundleProductId]))[$bundleProductId] ?? [];
+        $components = $this->bundleComponentReader->readFor(
+            $cart,
+            array_map(static fn (ProductBundleItem $item): ?int => $item->getProductSaleElementsId(), $items),
+            $unitsOfItsOrder,
+        );
+
+        return self::availabilityOf($items, BundleCompositionResolver::defaultComposition($items, $components), $components);
+    }
+
+    /**
      * @param array<int|string, array{0: int, 1: BundleComposition}> $compositions
      * @param \Closure(list<int|null>): array<int, BundleComponent>  $readComponents
      *

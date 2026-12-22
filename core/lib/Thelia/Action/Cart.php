@@ -349,7 +349,7 @@ class Cart extends BaseAction implements EventSubscriberInterface
         if (null !== $bundleComposition) {
             // Taken from the event when the guard asked; the line checks nothing when the shop does not.
             $saleUnitQuantity = ConfigQuery::checkAvailableStock()
-                ? ($event->getBundleAvailability() ?? $this->cartLineAvailability?->forLineAskedBy($cart, $productSaleElements, $askedQuantity, $bundleComposition))
+                ? ($event->getBundleAvailability() ?? $this->cartLineAvailability?->forLineAskedBy($cart, $productSaleElements, $askedQuantity, $bundleComposition, $appends ? (int) $cartItem->getId() : null))
                 : null;
         } else {
             // A new line is checked here, whoever adds it (the cart form, the API, a
@@ -365,7 +365,7 @@ class Cart extends BaseAction implements EventSubscriberInterface
             // What the cart may hold of the sale element, from the one place that decides it:
             // its stock, what its sale mode allows below zero, less what other carts reserve.
             // Null when nothing limits it.
-            $sellableQuantity = $this->sellableQuantityFrom($productSaleElements, $cart, $ownStockQuantity ?? (float) $productSaleElements->getQuantity(), $askedQuantity);
+            $sellableQuantity = $this->sellableQuantityFrom($productSaleElements, $cart, $ownStockQuantity ?? (float) $productSaleElements->getQuantity(), $askedQuantity, $checkedHere ? null : (int) $cartItem->getId());
             $saleUnitQuantity = $sellableQuantity ?? \INF;
 
             if ($checkedHere) {
@@ -724,14 +724,14 @@ class Cart extends BaseAction implements EventSubscriberInterface
         $composition = $cartItem->getBundleCompositionValue();
 
         if (null !== $composition) {
-            return $this->cartLineAvailability?->forLineAskedBy($cartItem->getCart(), $cartItem->getProductSaleElements(), $askedQuantity, $composition);
+            return $this->cartLineAvailability?->forLineAskedBy($cartItem->getCart(), $cartItem->getProductSaleElements(), $askedQuantity, $composition, (int) $cartItem->getId());
         }
 
         // The ceiling of a line is the sellable quantity of its sale element; a sale element that
         // sells without limit has none (INF), and a virtual product is never checked.
         $productSaleElements = $cartItem->getProductSaleElements();
 
-        return $this->sellableQuantityOf($productSaleElements, $cartItem->getCart(), $askedQuantity) ?? \INF;
+        return $this->sellableQuantityOf($productSaleElements, $cartItem->getCart(), $askedQuantity, (int) $cartItem->getId()) ?? \INF;
     }
 
     /**
@@ -742,20 +742,21 @@ class Cart extends BaseAction implements EventSubscriberInterface
      * limits it. Whether the shop checks the stock, and whether the product is virtual, is
      * the caller's to judge.
      */
-    private function sellableQuantityOf(ProductSaleElements $productSaleElements, CartModel $cart, float $askedQuantity): ?float
+    private function sellableQuantityOf(ProductSaleElements $productSaleElements, CartModel $cart, float $askedQuantity, int $lineId): ?float
     {
         return $this->sellableQuantityFrom(
             $productSaleElements,
             $cart,
             $this->saleUnitAvailableStock?->availableQuantity($productSaleElements) ?? (float) $productSaleElements->getQuantity(),
             $askedQuantity,
+            $lineId,
         );
     }
 
     /** {@see sellableQuantityOf()}, the stock the cart sells from read already. */
-    private function sellableQuantityFrom(ProductSaleElements $productSaleElements, CartModel $cart, float $physicalQuantity, float $askedQuantity): ?float
+    private function sellableQuantityFrom(ProductSaleElements $productSaleElements, CartModel $cart, float $physicalQuantity, float $askedQuantity, ?int $lineId): ?float
     {
-        return ($this->sellableStock ?? SellableStock::withoutReservations())->forPseAskedBy($cart, $productSaleElements, $askedQuantity, $physicalQuantity);
+        return ($this->sellableStock ?? SellableStock::withoutReservations())->forPseAskedBy($cart, $productSaleElements, $askedQuantity, $physicalQuantity, $lineId);
     }
 
     /**
@@ -1108,7 +1109,7 @@ class Cart extends BaseAction implements EventSubscriberInterface
 
             if ($checkStock && (null !== $composition || 0 === (int) $productSaleElements->getProduct()->getVirtual())) {
                 $available = null !== $composition && null !== $this->cartLineAvailability
-                    ? $this->cartLineAvailability->forLineAskedBy($cart, $productSaleElements, $quantity, $composition)
+                    ? $this->cartLineAvailability->forLineAskedBy($cart, $productSaleElements, $quantity, $composition, (int) $cartItem->getId())
                     : (($this->sellableStock ?? SellableStock::withoutReservations())->forPseAskedBy(
                         $cart,
                         $productSaleElements,
@@ -1118,6 +1119,7 @@ class Cart extends BaseAction implements EventSubscriberInterface
                             (int) $productSaleElements->getId(),
                             (float) $productSaleElements->getQuantity(),
                         ),
+                        (int) $cartItem->getId(),
                     ) ?? \INF);
 
                 if ($available <= 0) {
