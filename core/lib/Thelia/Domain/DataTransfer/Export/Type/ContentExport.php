@@ -68,6 +68,7 @@ class ContentExport extends JsonFileAbstractExport
     {
         $locale = $this->language->getLocale();
 
+        // One row per content: its folder with the lowest id, and the oldest of its current URLs.
         $con = Propel::getConnection();
         $query = 'SELECT
                         content.id as "content_id",
@@ -85,10 +86,10 @@ class ContentExport extends JsonFileAbstractExport
                         folder_i18n.title as "folder_i18n_title"
                     FROM content
                     LEFT JOIN content_i18n ON content_i18n.id = content.id AND content_i18n.locale = :locale
-                    LEFT JOIN content_folder ON content_folder.content_id = content.id
+                    LEFT JOIN content_folder ON content_folder.content_id = content.id AND content_folder.folder_id = (SELECT MIN(folder_pick.folder_id) FROM content_folder folder_pick WHERE folder_pick.content_id = content.id)
                     LEFT JOIN folder_i18n ON folder_i18n.id = content_folder.folder_id AND folder_i18n.locale = :locale
-                    LEFT JOIN rewriting_url ON rewriting_url.view = "'.(new Content())->getRewrittenUrlViewName().'" AND rewriting_url.view_id = content.id AND rewriting_url.view_locale = :locale AND rewriting_url.redirected IS NULL
-                    GROUP BY content.id';
+                    LEFT JOIN rewriting_url ON rewriting_url.id = (SELECT MIN(url_pick.id) FROM rewriting_url url_pick WHERE url_pick.view = "'.(new Content())->getRewrittenUrlViewName().'" AND url_pick.view_id = content.id AND url_pick.view_locale = :locale AND url_pick.redirected IS NULL)
+                    ORDER BY content.id';
         $stmt = $con->prepare($query);
         $stmt->bindValue('locale', $locale);
         $stmt->execute();
