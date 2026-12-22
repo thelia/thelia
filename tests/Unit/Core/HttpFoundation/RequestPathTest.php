@@ -44,4 +44,45 @@ final class RequestPathTest extends TestCase
     {
         self::assertSame($expected, RequestPath::decoded(Request::create($requested)));
     }
+
+    /**
+     * @return iterable<string, array{0: string, 1: bool}>
+     */
+    public static function backOfficePaths(): iterable
+    {
+        yield 'the home of the back office' => ['/admin', true];
+        yield 'its home with a slash' => ['/admin/', true];
+        yield 'its home with a query' => ['/admin?lang=fr', true];
+        yield 'a page' => ['/admin/catalog/products', true];
+        yield 'an encoded letter' => ['/%61dmin/catalog', true];
+        yield 'an encoded separator' => ['/admin%2Fcatalog', true];
+        yield 'the home of the shop' => ['/', false];
+        yield 'a page whose name starts with admin' => ['/administrative-fees.html', false];
+        yield 'a page further down whose name starts with admin' => ['/services/administrative-fees.html', false];
+        yield 'a folder named admin past the first segment' => ['/news/admin/tips.html', false];
+        yield 'admin in the query only' => ['/contact?back=/admin/home', false];
+        yield 'the admin api, which is not a page' => ['/api/admin/products', false];
+    }
+
+    #[DataProvider('backOfficePaths')]
+    public function testOnlyThePagesUnderAdminAreTheBackOffice(string $requested, bool $expected): void
+    {
+        self::assertSame($expected, RequestPath::isBackOffice(Request::create($requested)));
+    }
+
+    public function testTheBackOfficeOfAShopInstalledInASubFolderIsRecognised(): void
+    {
+        self::assertTrue(RequestPath::isBackOffice($this->requestInSubFolder('/admin-shop/admin/home')));
+        self::assertTrue(RequestPath::isBackOffice($this->requestInSubFolder('/admin-shop/index.php/admin/home')));
+        self::assertFalse(RequestPath::isBackOffice($this->requestInSubFolder('/admin-shop/contact')));
+    }
+
+    private function requestInSubFolder(string $uri): Request
+    {
+        return Request::create($uri, server: [
+            'SCRIPT_FILENAME' => '/var/www/html/admin-shop/index.php',
+            'SCRIPT_NAME' => '/admin-shop/index.php',
+            'PHP_SELF' => '/admin-shop/index.php',
+        ]);
+    }
 }

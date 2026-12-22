@@ -23,9 +23,7 @@ class IsAdminEnvEvent extends ActionEvent
 
     public function __construct(protected Request $request)
     {
-        if (preg_match('#/admin/?.*#', RequestPath::decoded($this->request))) {
-            $this->isAdminEnv = true;
-        }
+        $this->isAdminEnv = RequestPath::isBackOffice($this->request);
     }
 
     public function setIsAdminEnv(bool $isAdminEnv): void

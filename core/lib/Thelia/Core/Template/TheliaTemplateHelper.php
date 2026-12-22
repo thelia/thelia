@@ -251,8 +251,8 @@ class TheliaTemplateHelper implements TemplateHelperInterface, EventSubscriberIn
         if (null === $request) {
             return false;
         }
-        $match = preg_match('#/admin/?.*#', RequestPath::decoded($request));
 
-        return false !== $match && 0 !== $match;
+        return RequestPath::isBackOffice($request)
+            || str_starts_with(RequestPath::decoded($request), '/api/admin/');
     }
 }

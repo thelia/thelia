@@ -157,10 +157,7 @@ class SessionManager
             }
 
             if ($user instanceof Admin && $this->twoFactorManager->isEnabledFor($user)) {
-                $path = RequestPath::decoded($request);
-                $isBackOfficeRequest = '/admin' === $path || str_starts_with($path, '/admin/');
-
-                if ($isBackOfficeRequest && !$this->twoFactorChallenge->pendingAdmin($session) instanceof Admin) {
+                if (RequestPath::isBackOffice($request) && !$this->twoFactorChallenge->pendingAdmin($session) instanceof Admin) {
                     $this->twoFactorChallenge->start($session, $user, false, null, true);
                     AdminLog::append('admin', 'LOGIN', 'Remember-me cookie accepted, second factor required', $request, $user, false);
                 }

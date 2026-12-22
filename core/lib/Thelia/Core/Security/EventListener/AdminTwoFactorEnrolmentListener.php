@@ -17,6 +17,7 @@ namespace Thelia\Core\Security\EventListener;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\ControllerEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
@@ -59,9 +60,7 @@ final readonly class AdminTwoFactorEnrolmentListener
             return;
         }
 
-        $path = RequestPath::decoded($request);
-
-        if (str_starts_with($path, '/api/admin/')) {
+        if (str_starts_with(RequestPath::decoded($request), '/api/admin/')) {
             $admin = $this->tokenStorage->getToken()?->getUser();
 
             if ($admin instanceof Admin && $this->twoFactorManager->mustEnrol($admin)) {
@@ -74,7 +73,7 @@ final readonly class AdminTwoFactorEnrolmentListener
             return;
         }
 
-        if (!$this->isBackOfficeRequest($path, $event->getController())) {
+        if (!$this->isBackOfficeRequest($request, $event->getController())) {
             return;
         }
 
@@ -88,9 +87,9 @@ final readonly class AdminTwoFactorEnrolmentListener
         $event->setController(static fn (): Response => new RedirectResponse($setupUrl));
     }
 
-    private function isBackOfficeRequest(string $path, callable $controller): bool
+    private function isBackOfficeRequest(Request $request, callable $controller): bool
     {
-        if ('/admin' === $path || str_starts_with($path, '/admin/')) {
+        if (RequestPath::isBackOffice($request)) {
             return true;
         }
 
