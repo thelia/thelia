@@ -34,6 +34,7 @@ use Thelia\Api\Resource\ItemFileResourceInterface;
 use Thelia\Api\Resource\PropelResourceInterface;
 use Thelia\Api\Resource\ResourceAddonInterface;
 use Thelia\Api\Resource\TranslatableResourceInterface;
+use Thelia\Api\Security\AdminApiModuleAccess;
 use Thelia\Config\DatabaseConfiguration;
 
 readonly class PropelPersistProcessor implements ProcessorInterface
@@ -43,11 +44,14 @@ readonly class PropelPersistProcessor implements ProcessorInterface
         private RequestStack $requestStack,
         private ?EventDispatcherInterface $eventDispatcher = null,
         private ?ClassMetadataFactoryInterface $classMetadataFactory = null,
+        private ?AdminApiModuleAccess $moduleAccess = null,
     ) {
     }
 
     public function process(mixed $data, Operation $operation, array $uriVariables = [], array $context = []): mixed
     {
+        $this->moduleAccess?->checkWrittenModule($data, $operation);
+
         if (isset($uriVariables['id'])) {
             $data->setId($uriVariables['id']);
         }
