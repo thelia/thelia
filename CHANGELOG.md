@@ -1,10 +1,16 @@
 # 3.3.5
 
-Not released yet.
+Patch release of the 3.3 line. A profile needs the access on a module to change it, on top of the right on the modules in general. It also brings to 3.3 the sign-in and lost-password fixes of 3.4.5. It ships `setup/update/sql/3.3.5.sql`, which only records the version. Install it together with the default-twig back office 1.3.6, and read the behaviour change below before the update: some profiles need a new access.
+
+## Fixed
+
+- [GHSA-h4hm-25x4-rwp9](https://github.com/thelia/thelia/security/advisories/GHSA-h4hm-25x4-rwp9): the administrator lost-password form answers every login name or e-mail address the same way: it always leads to the confirmation page, and the reset link is only created and mailed when an administrator with an e-mail address matches and the per-administrator limit (`limiter.admin_lost_password`) allows it. An unknown name, an administrator without an e-mail address, a reached limit and a mail that could not leave are written to the administration log only. This covers the core route `/admin/password-create-request` and the default-twig back office (1.3.6).
+- The sign-in form of the back office shows the same message for an unknown login name and a wrong password; the cause goes to the log.
 
 ## Behaviour changes
 
-- The right on the modules (`admin.module`) no longer covers every module by itself: an administrator whose profile holds it also needs the access on the module concerned (Configuration > Administration profiles, Modules tab of the profile). Through the admin API, writing a module, its images or its settings (`/api/admin/modules`, `module_images`, `module_configs`, `sale_unit_module_configs`) answers 403 without it, and so does reading one of its settings; the lists of settings hold the modules the profile may view. In the back office with the matching default-twig release, the same goes for switching, deleting, moving and editing a module and for its images. Reading the modules and their images is unchanged, and a superadministrator keeps every right. After the update, give the profiles that manage modules the access on each of them: `VIEW` to read its settings, `CREATE` to add settings or images through the API, `UPDATE` to change them, switch the module or manage its images in the back office, `DELETE` to delete.
+- The right on the modules (`admin.module`) no longer covers every module by itself: an administrator whose profile holds it also needs the access on the module concerned (Configuration > Administration profiles, Modules tab of the profile). Through the admin API, writing a module, its images or its settings (`/api/admin/modules`, `module_images`, `module_configs`, `sale_unit_module_configs`) answers 403 without it, and so does reading one of its settings; the lists of settings hold the modules the profile may view. In the back office with default-twig 1.3.6, the same goes for switching, deleting, moving and editing a module and for its images. Reading the modules and their images is unchanged, and a superadministrator keeps every right. After the update, give the profiles that manage modules the access on each of them: `VIEW` to read its settings, `CREATE` to add settings or images through the API, `UPDATE` to change them, switch the module or manage its images in the back office, `DELETE` to delete.
+- `Thelia\Controller\Admin\SessionController` takes the `limiter.admin_lost_password` rate limiter as an optional last constructor argument. A class that extends it keeps working.
 
 # 3.3.4
 
