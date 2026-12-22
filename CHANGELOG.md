@@ -118,6 +118,10 @@ Not released yet.
 - `impersonation_log` keeps each impersonation (administrator, customer, start, end and its reason, IP address, orders placed), readable with `admin.customer.impersonation.log` and exported by `thelia.export.impersonation_log`. A sales representative reads their own lines only.
 - Events `ImpersonationStartedEvent` and `ImpersonationEndedEvent`, dispatched by class name. Schema in `thelia.sql` and `3.5.0.sql`, safe to replay.
 
+## Cart
+
+- A module declares what it adds to the price of a cart line, such as a paid option, by implementing `Thelia\Domain\Cart\Service\CartLineSupplementProviderInterface`. `CartLinePricer` counts it wherever it prices or compares a line. Until now, on a shop where a customer group has prices or a discount, the sign-in and the payment put such a line back at the price of the product alone, and the order was placed without that amount. See `docs/customer-groups.md`.
+
 ## Catalog
 
 - Decimal quantities in the quick order and the purchase lists (#521). A sale element sold by measure is ordered there with its decimals, 1.25 kg as on its product page, and its minimum, step and decimals apply through `QuantityPolicy`: 1.255 on a sale element sold with two decimals is refused with the number of decimals it takes, a decimal on a sale element sold by the piece with "The quantity must be a whole number.". The quick order no longer sends a sale element sold by measure to its product page. A cart or an order saved as a list keeps its decimals (they were rounded to the unit). `customer_list_item.quantity` moves from `INTEGER` to `DOUBLE`, a saved whole quantity is kept as it is. The quick order and purchase list endpoints of the front API take a decimal `quantity` and the purchase list reads return it as a number (`2.0`).
