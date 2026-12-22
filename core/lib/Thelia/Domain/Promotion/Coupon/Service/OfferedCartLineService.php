@@ -20,6 +20,7 @@ use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Core\Translation\Translator;
 use Thelia\Domain\Cart\Service\CartLinePricer;
 use Thelia\Domain\Catalog\Bundle\BundleAvailability;
+use Thelia\Domain\Catalog\Stock\NoReservedQuantity;
 use Thelia\Domain\Catalog\Stock\ReservedQuantityProvider;
 use Thelia\Domain\Catalog\Stock\SellableStock;
 use Thelia\Domain\Catalog\Stock\StockReservationService;
@@ -80,6 +81,7 @@ class OfferedCartLineService implements ResetInterface
         private readonly ?BundleAvailability $bundleAvailability = null,
         private readonly ?ReservedQuantityProvider $reservedQuantityProvider = null,
         private readonly ?StockReservationService $stockReservation = null,
+        private readonly ?SellableStock $sellableStock = null,
     ) {
     }
 
@@ -393,15 +395,11 @@ class OfferedCartLineService implements ResetInterface
         }
 
         // What the sale element may still sell, below zero stock included when its sale mode allows it,
-        // less what the other carts hold of it.
-        $ceiling = SellableStock::ceilingOfPse($productSaleElements);
-        $cartId = (int) $cart->getId();
+        // less what the other carts hold of it, and the units the unpaid order of the cart took.
+        $available = ($this->sellableStock ?? new SellableStock($this->reservedQuantityProvider ?? new NoReservedQuantity()))
+            ->forPseAskedBy($cart, $productSaleElements, (float) $requestedQuantity);
 
-        if (null !== $ceiling && null !== $this->reservedQuantityProvider) {
-            $ceiling = SellableStock::leftOf($ceiling, $this->reservedQuantityProvider->reservedByOtherCarts((int) $productSaleElements->getId(), $cart->getSaleUnitId(), $cartId > 0 ? $cartId : null));
-        }
-
-        return null === $ceiling ? $requestedQuantity : max(0, min($requestedQuantity, (int) $ceiling));
+        return null === $available ? $requestedQuantity : max(0, min($requestedQuantity, (int) $available));
     }
 
     /**

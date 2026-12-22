@@ -20,6 +20,7 @@ use Thelia\Domain\Catalog\Stock\DatabaseReservedQuantity;
 use Thelia\Domain\Catalog\Stock\OutOfStockPolicy;
 use Thelia\Domain\Catalog\Stock\SellableStock;
 use Thelia\Domain\SaleUnit\Stock\SaleUnitAvailableStock;
+use Thelia\Model\Cart;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
 use Thelia\Model\Map\ProductTableMap;
 use Thelia\Model\ProductSaleElementsQuery;
@@ -90,6 +91,31 @@ final readonly class BundleComponentReader
      */
     public function read(array $productSaleElementsIds, ?int $excludedCartId = null, ?int $saleUnitId = null): array
     {
+        return $this->components($productSaleElementsIds, $excludedCartId, $saleUnitId, []);
+    }
+
+    /**
+     * {@see read()} for a cart whose unpaid order took units of the components: they are added to the
+     * stock, and what the cart holds itself is not held against it.
+     *
+     * @param list<int|null>    $productSaleElementsIds
+     * @param array<int, float> $unitsOfItsOrder        by sale element id
+     *
+     * @return array<int, BundleComponent> keyed by sale element id
+     */
+    public function readFor(Cart $cart, array $productSaleElementsIds, array $unitsOfItsOrder): array
+    {
+        return $this->components($productSaleElementsIds, (int) $cart->getId() > 0 ? (int) $cart->getId() : null, $cart->getSaleUnitId(), $unitsOfItsOrder);
+    }
+
+    /**
+     * @param list<int|null>    $productSaleElementsIds
+     * @param array<int, float> $addedUnits             by sale element id
+     *
+     * @return array<int, BundleComponent>
+     */
+    private function components(array $productSaleElementsIds, ?int $excludedCartId, ?int $saleUnitId, array $addedUnits): array
+    {
         $productSaleElementsIds = array_values(array_unique(array_map('intval', array_filter($productSaleElementsIds, static fn (?int $id): bool => null !== $id))));
 
         if ([] === $productSaleElementsIds) {
@@ -114,7 +140,7 @@ final readonly class BundleComponentReader
 
             // The one rule of what may be sold (SellableStock): the stock the cart reads, and
             // what the sale mode of the component allows below zero, less what the carts hold.
-            $physical = $ownQuantities[$id] ?? (float) $row['Quantity'];
+            $physical = ($ownQuantities[$id] ?? (float) $row['Quantity']) + ($addedUnits[$id] ?? 0.0);
             $ceiling = SellableStock::ceilingOf(
                 $physical,
                 OutOfStockPolicy::fromStored(null === $row['OutOfStockPolicy'] ? null : (int) $row['OutOfStockPolicy']),

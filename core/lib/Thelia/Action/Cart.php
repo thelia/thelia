@@ -341,6 +341,7 @@ class Cart extends BaseAction implements EventSubscriberInterface
         // national counter may well cover a quantity the unit itself cannot sell.
         $ownStockQuantity = $this->saleUnitAvailableStock?->ownQuantity((int) $productSaleElements->getId());
         $saleUnitQuantity = $ownStockQuantity;
+        $askedQuantity = ($appends ? (float) $cartItem->getQuantity() : 0.0) + $quantity;
 
         // The line of a bundle is supplied by its components, whose stock the guard of
         // CART_ADDITEM has already judged out loud (BundleCartAdditionGuard): the stock of the
@@ -348,26 +349,27 @@ class Cart extends BaseAction implements EventSubscriberInterface
         if (null !== $bundleComposition) {
             // Taken from the event when the guard asked; the line checks nothing when the shop does not.
             $saleUnitQuantity = ConfigQuery::checkAvailableStock()
-                ? ($event->getBundleAvailability() ?? $this->cartLineAvailability?->forLine($productSaleElements, $bundleComposition))
+                ? ($event->getBundleAvailability() ?? $this->cartLineAvailability?->forLineAskedBy($cart, $productSaleElements, $askedQuantity, $bundleComposition))
                 : null;
         } else {
+            // A new line is checked here, whoever adds it (the cart form, the API, a
+            // module through CartFacade): nothing else stands between it and the cart.
+            // An addition to a line on the national counter keeps the cap of
+            // CartItem::addQuantity(), at the sellable quantity.
+            $checkedHere = null !== $ownStockQuantity || !$appends;
+
+            if ($checkedHere) {
+                $askedQuantity += $this->quantityInOtherLines($cart, $productSaleElements, $appends ? $cartItem : null);
+            }
+
             // What the cart may hold of the sale element, from the one place that decides it:
             // its stock, what its sale mode allows below zero, less what other carts reserve.
             // Null when nothing limits it.
-            $sellableQuantity = $this->sellableQuantityFrom($productSaleElements, $cart, $ownStockQuantity ?? (float) $productSaleElements->getQuantity());
+            $sellableQuantity = $this->sellableQuantityFrom($productSaleElements, $cart, $ownStockQuantity ?? (float) $productSaleElements->getQuantity(), $askedQuantity);
             $saleUnitQuantity = $sellableQuantity ?? \INF;
 
-            if (null !== $ownStockQuantity || !$appends) {
-                // A new line is checked here, whoever adds it (the cart form, the API, a
-                // module through CartFacade): nothing else stands between it and the cart.
-                // An addition to a line on the national counter keeps the cap of
-                // CartItem::addQuantity(), at the sellable quantity.
-                $this->assertStock(
-                    $productSaleElements,
-                    ($appends ? (float) $cartItem->getQuantity() : 0.0) + $quantity
-                        + $this->quantityInOtherLines($cart, $productSaleElements, $appends ? $cartItem : null),
-                    $sellableQuantity,
-                );
+            if ($checkedHere) {
+                $this->assertStock($productSaleElements, $askedQuantity, $sellableQuantity);
             }
         }
 
@@ -658,7 +660,9 @@ class Cart extends BaseAction implements EventSubscriberInterface
     protected function updateQuantity(EventDispatcherInterface $dispatcher, CartItem $cartItem, float $quantity): CartItem
     {
         $cartItem->setDispatcher($dispatcher);
-        $cartItem->updateQuantity($quantity, $this->availableQuantityOfLine($cartItem))->save();
+        // Zero or less leaves the line at its quantity, which is then the one checked (CartItem::updateQuantity()).
+        $askedQuantity = $quantity > 0 ? $quantity : (float) $cartItem->getQuantity();
+        $cartItem->updateQuantity($quantity, $this->availableQuantityOfLine($cartItem, $askedQuantity))->save();
 
         return $cartItem;
     }
@@ -668,48 +672,43 @@ class Cart extends BaseAction implements EventSubscriberInterface
      * element: the stock of the sale unit the visitor buys from, or what the components of a
      * bundle can supply (the stock of the sale element standing for the bundle is never read).
      */
-    private function availableQuantityOfLine(CartItem $cartItem): ?float
+    private function availableQuantityOfLine(CartItem $cartItem, float $askedQuantity): ?float
     {
         $composition = $cartItem->getBundleCompositionValue();
 
         if (null !== $composition) {
-            return $this->cartLineAvailability?->forLine($cartItem->getProductSaleElements(), $composition);
+            return $this->cartLineAvailability?->forLineAskedBy($cartItem->getCart(), $cartItem->getProductSaleElements(), $askedQuantity, $composition);
         }
 
         // The ceiling of a line is the sellable quantity of its sale element; a sale element that
         // sells without limit has none (INF), and a virtual product is never checked.
         $productSaleElements = $cartItem->getProductSaleElements();
 
-        return $this->sellableQuantityOf($productSaleElements, $cartItem->getCart()) ?? \INF;
+        return $this->sellableQuantityOf($productSaleElements, $cartItem->getCart(), $askedQuantity) ?? \INF;
     }
 
     /**
      * What a cart may hold of a sale element: the stock it sells from (the own stock of the
      * sale unit when it keeps one, the national counter otherwise), what the sale mode of the
-     * sale element allows below zero, less what other carts keep reserved. Null when nothing
+     * sale element allows below zero, less what other carts keep reserved, and, when that does
+     * not cover the quantity asked, what the unpaid order of the cart took. Null when nothing
      * limits it. Whether the shop checks the stock, and whether the product is virtual, is
      * the caller's to judge.
      */
-    private function sellableQuantityOf(ProductSaleElements $productSaleElements, CartModel $cart): ?float
+    private function sellableQuantityOf(ProductSaleElements $productSaleElements, CartModel $cart, float $askedQuantity): ?float
     {
         return $this->sellableQuantityFrom(
             $productSaleElements,
             $cart,
             $this->saleUnitAvailableStock?->availableQuantity($productSaleElements) ?? (float) $productSaleElements->getQuantity(),
+            $askedQuantity,
         );
     }
 
     /** {@see sellableQuantityOf()}, the stock the cart sells from read already. */
-    private function sellableQuantityFrom(ProductSaleElements $productSaleElements, CartModel $cart, float $physicalQuantity): ?float
+    private function sellableQuantityFrom(ProductSaleElements $productSaleElements, CartModel $cart, float $physicalQuantity, float $askedQuantity): ?float
     {
-        $cartId = (int) $cart->getId();
-
-        return ($this->sellableStock ?? SellableStock::withoutReservations())->forPse(
-            $productSaleElements,
-            $physicalQuantity,
-            $cart->getSaleUnitId(),
-            $cartId > 0 ? $cartId : null,
-        );
+        return ($this->sellableStock ?? SellableStock::withoutReservations())->forPseAskedBy($cart, $productSaleElements, $askedQuantity, $physicalQuantity);
     }
 
     /**
@@ -1062,16 +1061,16 @@ class Cart extends BaseAction implements EventSubscriberInterface
 
             if ($checkStock && (null !== $composition || 0 === (int) $productSaleElements->getProduct()->getVirtual())) {
                 $available = null !== $composition && null !== $this->cartLineAvailability
-                    ? $this->cartLineAvailability->forLine($productSaleElements, $composition)
-                    : (($this->sellableStock ?? SellableStock::withoutReservations())->forPse(
+                    ? $this->cartLineAvailability->forLineAskedBy($cart, $productSaleElements, $quantity, $composition)
+                    : (($this->sellableStock ?? SellableStock::withoutReservations())->forPseAskedBy(
+                        $cart,
                         $productSaleElements,
+                        $quantity,
                         $this->saleUnitStockResolver?->availableQuantity(
                             $saleUnitId,
                             (int) $productSaleElements->getId(),
                             (float) $productSaleElements->getQuantity(),
                         ),
-                        $saleUnitId,
-                        (int) $cart->getId() > 0 ? (int) $cart->getId() : null,
                     ) ?? \INF);
 
                 if ($available <= 0) {

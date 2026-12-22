@@ -87,10 +87,11 @@ final readonly class BundleCartAdditionGuard implements EventSubscriberInterface
         }
 
         // Asked once: the cart takes the answer from the event.
-        $available = $this->cartLineAvailability->forLine($saleElements, $composition);
+        $asked = $quantity + $this->quantityOfTheLineJoined($event, $productId, $dispatcher);
+        $available = $this->cartLineAvailability->forLineAskedBy($event->getCart(), $saleElements, $asked, $composition);
         $event->setBundleAvailability($available);
 
-        if ($quantity + $this->quantityOfTheLineJoined($event, $productId, $dispatcher) > $available) {
+        if ($asked > $available) {
             throw new NotEnoughStockException(\sprintf('Not enough stock for product %s', $saleElements->getProduct()->getRef()));
         }
     }
