@@ -1,10 +1,10 @@
 # 3.4.6
 
-Not released yet.
+Patch release of the 3.4 line. A profile needs the access on a module to change it, on top of the right on the modules in general. It ships `setup/update/sql/3.4.6.sql`, which only records the version. Install it together with the default-twig back office 1.4.3, and read the behaviour change below before the update: some profiles need a new access.
 
 ## Behaviour changes
 
-- The right on the modules (`admin.module`) no longer covers every module by itself: an administrator whose profile holds it also needs the access on the module concerned (Configuration > Administration profiles, Modules tab of the profile). Through the admin API, writing a module, its images or its settings (`/api/admin/modules`, `module_images`, `module_configs`, `sale_unit_module_configs`) answers 403 without it, and so does reading one of its settings; the lists of settings hold the modules the profile may view. In the back office with the matching default-twig release, the same goes for switching, deleting, moving and editing a module and for its images. Reading the modules and their images is unchanged, and a superadministrator keeps every right. After the update, give the profiles that manage modules the access on each of them: `VIEW` to read its settings, `CREATE` to add settings or images through the API, `UPDATE` to change them, switch the module or manage its images in the back office, `DELETE` to delete.
+- The right on the modules (`admin.module`) no longer covers every module by itself: an administrator whose profile holds it also needs the access on the module concerned (Configuration > Administration profiles, Modules tab of the profile). Through the admin API, writing a module, its images or its settings (`/api/admin/modules`, `module_images`, `module_configs`, `sale_unit_module_configs`) answers 403 without it, and so does reading one of its settings; the lists of settings hold the modules the profile may view. In the back office with default-twig 1.4.3, the same goes for switching, deleting, moving and editing a module and for its images. Reading the modules and their images is unchanged, and a superadministrator keeps every right. After the update, give the profiles that manage modules the access on each of them: `VIEW` to read its settings, `CREATE` to add settings or images through the API, `UPDATE` to change them, switch the module or manage its images in the back office, `DELETE` to delete.
 
 # 3.4.5
 
