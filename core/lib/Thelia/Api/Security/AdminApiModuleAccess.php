@@ -18,6 +18,7 @@ use ApiPlatform\Metadata\HttpOperation;
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\Metadata\Post;
 use Propel\Runtime\ActiveQuery\ModelCriteria;
+use Propel\Runtime\ActiveRecord\ActiveRecordInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
@@ -30,10 +31,13 @@ use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Core\Security\SecurityContext;
 use Thelia\Model\Admin;
 use Thelia\Model\AdminLog;
+use Thelia\Model\ModuleConfig as ModuleConfigModel;
 use Thelia\Model\ModuleConfigQuery;
+use Thelia\Model\ModuleImage as ModuleImageModel;
 use Thelia\Model\ModuleImageQuery;
 use Thelia\Model\ModuleQuery;
 use Thelia\Model\ProfileModuleQuery;
+use Thelia\Model\SaleUnitModuleConfig as SaleUnitModuleConfigModel;
 use Thelia\Model\SaleUnitModuleConfigQuery;
 
 /**
@@ -85,12 +89,12 @@ final readonly class AdminApiModuleAccess
     /**
      * Refuses the write of a row given to a module the administrator has no access to.
      *
-     * Read from the resource once it is deserialized, so every way the body can name the
-     * module is covered. A write that comes from elsewhere than the admin API is left alone.
+     * Read from the key about to be saved, not from the resource: a body may name one module
+     * and carry the identifier of another. A write that comes from elsewhere than the admin API is left alone.
      */
-    public function checkWrittenModule(object $data, Operation $operation): void
+    public function checkWrittenModule(ActiveRecordInterface $model, Operation $operation): void
     {
-        if (!$data instanceof ModuleConfig && !$data instanceof ModuleImage && !$data instanceof SaleUnitModuleConfig) {
+        if (!$model instanceof ModuleConfigModel && !$model instanceof ModuleImageModel && !$model instanceof SaleUnitModuleConfigModel) {
             return;
         }
 
@@ -98,11 +102,7 @@ final readonly class AdminApiModuleAccess
             return;
         }
 
-        if (!isset($data->module)) {
-            return;
-        }
-
-        $this->checkModule($data->module->getId(), $operation instanceof Post ? AccessManager::CREATE : AccessManager::UPDATE);
+        $this->checkModule($model->getModuleId(), $operation instanceof Post ? AccessManager::CREATE : AccessManager::UPDATE);
     }
 
     /**
