@@ -139,13 +139,7 @@ final readonly class OrderHistoryActorResolver
     {
         $request = $this->requestStack?->getMainRequest();
 
-        if (null === $request) {
-            return true;
-        }
-
-        $path = RequestPath::decoded($request);
-
-        return '/admin' === $path || str_starts_with($path, '/admin/');
+        return null === $request || RequestPath::isBackOffice($request);
     }
 
     /**

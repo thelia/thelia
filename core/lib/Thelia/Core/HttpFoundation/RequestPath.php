@@ -32,4 +32,15 @@ final class RequestPath
     {
         return rawurldecode($request->getPathInfo());
     }
+
+    /**
+     * Whether the request is for a page of the back office: "/admin" or anything below it. A
+     * front-office page such as "/administrative-fees.html" or "/news/admin/tips.html" is not.
+     */
+    public static function isBackOffice(SymfonyRequest $request): bool
+    {
+        $path = self::decoded($request);
+
+        return '/admin' === $path || str_starts_with($path, '/admin/');
+    }
 }
