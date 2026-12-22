@@ -1319,6 +1319,7 @@ return [
     'Unknown product' => 'Unknown product',
     'Margin excl. tax' => 'Margin excl. tax',
     'On order' => 'On order',
+    'In draft' => 'In draft',
     'Forecast sales per day' => 'Forecast sales per day',
     'Days of coverage' => 'Days of coverage',
     'Surplus quantity' => 'Surplus quantity',

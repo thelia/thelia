@@ -1380,6 +1380,7 @@ return [
     'Unknown product' => 'Produit inconnu',
     'Margin excl. tax' => 'Marge HT',
     'On order' => 'En commande',
+    'In draft' => 'En brouillon',
     'Forecast sales per day' => 'Ventes prévues par jour',
     'Days of coverage' => 'Jours de couverture',
     'Surplus quantity' => 'Quantité en trop',
