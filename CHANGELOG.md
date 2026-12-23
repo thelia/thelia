@@ -316,6 +316,7 @@ Not released yet.
 
 ## Fixed
 
+- Updating an active module rebuilds the Propel models when its schema changed. `module:refresh`, and the module check of the back office, ran the SQL of a version that adds a table or a column and left the generated models as they were: the module answered "class not found" until `var/propel/<env>` was emptied by hand. The models are ready when `postUpdate()` runs, as they already were for `postActivation()`. Clearing the cache is still needed after an update.
 - Symfony Flex reads the index of the Thelia recipes from `raw.githubusercontent.com/thelia/thelia-recipes/main/index.json` instead of the GitHub contents API (`extra.symfony.endpoint` of `composer.json` and `core/composer.json`). Every recipe of a `composer update` was one more API call: with the `GITHUB_TOKEN` of GitHub Actions (1,000 calls an hour per repository) a busy CI ran out and every job stopped on "Could not authenticate against github.com".
 - `TheliaTemplateHelper::getList()` leaves out a theme whose `template.xml` is invalid, and only that theme: the themes of the same type read after it are listed again (they used to drop out with it, from the translations screen and from the translation folders registered for a module).
 - A theme whose `<parent>` names a theme with an invalid descriptor is refused with "The parent template … could not be found", as intended, instead of an error that stopped the listing of every theme of its type.
