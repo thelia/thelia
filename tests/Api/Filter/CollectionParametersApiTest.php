@@ -14,8 +14,11 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Api\Filter;
 
+use ApiPlatform\Metadata\Exception\InvalidArgumentException;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpFoundation\Response;
+use Thelia\Api\Bridge\Propel\Filter\SearchFilter;
+use Thelia\Api\Resource\ProductCategory;
 use Thelia\Model\Category;
 use Thelia\Model\Currency;
 use Thelia\Model\Product;
@@ -113,6 +116,26 @@ final class CollectionParametersApiTest extends ApiTestCase
     public function testAnEmptyDateIsAClientError(): void
     {
         self::assertSame(400, $this->jsonRequest('GET', '/api/front/products?createdAt[after]=')->getStatusCode());
+    }
+
+    /**
+     * No resource of the core searches a date exactly, a module may.
+     */
+    public function testADateSearchedExactlyExpectsADate(): void
+    {
+        $filter = new SearchFilter(properties: ['createdAt' => null]);
+        $search = function (string $date) use ($filter): int {
+            $query = ProductCategoryQuery::create()->filterByProductId($this->products['PARAM-A']->getId());
+            $filter->apply($query, ProductCategory::class, null, ['filters' => ['createdAt' => $date], 'resource_class' => ProductCategory::class]);
+
+            return $query->count($this->getPropelConnection());
+        };
+
+        self::assertSame(1, $search('2024-01-03 10:00:00'));
+        self::assertSame(0, $search('2024-01-04 10:00:00'));
+
+        $this->expectException(InvalidArgumentException::class);
+        $search('text');
     }
 
     #[TestWith(['0=a'])]

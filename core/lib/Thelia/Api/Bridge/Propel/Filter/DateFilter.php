@@ -14,7 +14,6 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Bridge\Propel\Filter;
 
-use ApiPlatform\Metadata\Exception\InvalidArgumentException;
 use ApiPlatform\Metadata\Operation;
 use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\ActiveQuery\ModelCriteria;
@@ -57,7 +56,7 @@ class DateFilter extends AbstractFilter
             }
 
             $conditionName = 'cond_'.$key;
-            $query->addCond($conditionName, $fieldPath, $this->dateBound($property, $key, $value), $operators[$key]);
+            $query->addCond($conditionName, $fieldPath, $this->dateValue($property.'['.$key.']', $value), $operators[$key]);
             $conditions[] = $conditionName;
         }
 
@@ -82,24 +81,6 @@ class DateFilter extends AbstractFilter
                 $query->addOr($fieldPath, null, Criteria::EQUAL);
                 $query->orderBy($fieldPath);
         }
-    }
-
-    /**
-     * A bound the database cannot read as a date is the client's mistake: API Platform's
-     * own exception makes it a 400, where Propel's would surface as a server error.
-     */
-    private function dateBound(string $property, string $key, mixed $value): string
-    {
-        if (\is_string($value) && '' !== trim($value)) {
-            try {
-                new \DateTimeImmutable($value);
-
-                return $value;
-            } catch (\Exception) {
-            }
-        }
-
-        throw new InvalidArgumentException(\sprintf('The "%s[%s]" filter expects a date.', $property, $key));
     }
 
     public function getDescription(string $resourceClass): array
