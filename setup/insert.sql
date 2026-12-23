@@ -165,7 +165,8 @@ INSERT INTO `config` (`id`, `name`, `value`, `secured`, `hidden`, `created_at`, 
 (154, 'impersonation_notify_customer', '1', 0, 0, NOW(), NOW()),
 (155, 'unpaid_order_followup_schedule', '', 0, 0, NOW(), NOW()),
 (156, 'unpaid_order_followup_excluded_payment_modules', '', 0, 0, NOW(), NOW()),
-(157, 'order_return_unanswered_request_days', '30', 0, 0, NOW(), NOW())
+(157, 'order_return_unanswered_request_days', '30', 0, 0, NOW(), NOW()),
+(158, 'password.length', '12', 0, 0, NOW(), NOW())
 
 ;
 
@@ -2502,6 +2503,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (155, 'cs_CZ', NULL, NULL, NULL, NULL),
     (156, 'cs_CZ', NULL, NULL, NULL, NULL),
     (157, 'cs_CZ', NULL, NULL, NULL, NULL),
+    (158, 'cs_CZ', NULL, NULL, NULL, NULL),
     (1, 'de_DE', 'Verfügbaren Lagerbestand prüfen (1) oder ignorieren (0) beim Anzeigen und Änderung der bestellte Menge', NULL, NULL, NULL),
     (2, 'de_DE', 'Name der aktiven Front Office Template', NULL, NULL, NULL),
     (3, 'de_DE', 'Name der aktiven Back Office Template', NULL, NULL, NULL),
@@ -2635,6 +2637,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (155, 'de_DE', 'Nachverfolgung unbezahlter Bestellungen: ihre Schritte als JSON, in Stunden ab Anlage der Bestellung (leer = weder Erinnerung noch Stornierung)', NULL, NULL, NULL),
     (156, 'de_DE', 'Zahlungsmodule, deren unbezahlte Bestellungen nie nachverfolgt werden, als kommagetrennte Codes (Überweisung, Scheck)', NULL, NULL, NULL),
     (157, 'de_DE', 'Tage, die eine Rücksendeanfrage auf die Antwort des Händlers wartet, bevor sie von selbst abläuft, gezählt ab ihrer letzten Änderung (0 = nie)', NULL, NULL, NULL),
+    (158, 'de_DE', NULL, NULL, NULL, NULL),
     (1, 'en_US', 'Check available product stock (1) or ignore it (0) when displaying and changing ordered quantity', NULL, NULL, NULL),
     (2, 'en_US', 'Name of the active front-office template', NULL, NULL, NULL),
     (3, 'en_US', 'Name of the active back-office template', NULL, NULL, NULL),
@@ -2768,6 +2771,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (155, 'en_US', 'Unpaid order follow-up: its steps as JSON, in hours from the creation of the order (empty = no reminder and no cancellation)', NULL, NULL, NULL),
     (156, 'en_US', 'Payment modules whose unpaid orders are never followed up, as codes separated by commas (bank transfer, cheque)', NULL, NULL, NULL),
     (157, 'en_US', 'Days a return request waits for an answer of the merchant before it expires by itself, counted from its last change (0 = never)', NULL, NULL, NULL),
+    (158, 'en_US', 'Minimum number of characters of a customer password', NULL, NULL, NULL),
     (1, 'es_ES', 'Comprobar disponibilidad de stock de producto (1) o ignorar (0) cuando se muestra o cambia cantidad en pedido', NULL, NULL, NULL),
     (2, 'es_ES', 'Nombre de la plantilla activa de recepción', NULL, NULL, NULL),
     (3, 'es_ES', 'Nombe de la plantilla del administrador activo', NULL, NULL, NULL),
@@ -2901,6 +2905,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (155, 'es_ES', 'Seguimiento de los pedidos impagados: sus pasos en JSON, en horas desde la creación del pedido (vacío = ni recordatorio ni cancelación)', NULL, NULL, NULL),
     (156, 'es_ES', 'Módulos de pago cuyos pedidos impagados nunca se reclaman, como códigos separados por comas (transferencia, cheque)', NULL, NULL, NULL),
     (157, 'es_ES', 'Días que una solicitud de devolución espera la respuesta del comerciante antes de caducar por sí sola, contados desde su último cambio (0 = nunca)', NULL, NULL, NULL),
+    (158, 'es_ES', NULL, NULL, NULL, NULL),
     (1, 'fr_FR', 'Vérifier la présence de produits en stock (1) ou l\'ignorer (0) lors de l\'affichage et la modification des quantités commandées', NULL, NULL, NULL),
     (2, 'fr_FR', 'Nom du modèle de front-office actif', NULL, NULL, NULL),
     (3, 'fr_FR', 'Nom du modèle de back-office actif', NULL, NULL, NULL),
@@ -3034,6 +3039,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (155, 'fr_FR', 'Relance des commandes impayées : ses étapes en JSON, en heures depuis la création de la commande (vide = ni relance ni annulation)', NULL, NULL, NULL),
     (156, 'fr_FR', 'Modules de paiement dont les commandes impayées ne sont jamais relancées, codes séparés par des virgules (virement, chèque)', NULL, NULL, NULL),
     (157, 'fr_FR', 'Jours pendant lesquels une demande de retour attend la réponse du marchand avant d\'expirer d\'elle-même, comptés depuis sa dernière modification (0 = jamais)', NULL, NULL, NULL),
+    (158, 'fr_FR', 'Nombre minimal de caractères d\'un mot de passe client', NULL, NULL, NULL),
     (1, 'it_IT', NULL, NULL, NULL, NULL),
     (2, 'it_IT', NULL, NULL, NULL, NULL),
     (3, 'it_IT', NULL, NULL, NULL, NULL),
@@ -3167,6 +3173,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (155, 'it_IT', 'Sollecito degli ordini non pagati: i suoi passaggi in JSON, in ore dalla creazione dell\'ordine (vuoto = né sollecito né annullamento)', NULL, NULL, NULL),
     (156, 'it_IT', 'Moduli di pagamento i cui ordini non pagati non vengono mai sollecitati, come codici separati da virgole (bonifico, assegno)', NULL, NULL, NULL),
     (157, 'it_IT', 'Giorni in cui una richiesta di reso attende la risposta del commerciante prima di scadere da sola, contati dalla sua ultima modifica (0 = mai)', NULL, NULL, NULL),
+    (158, 'it_IT', NULL, NULL, NULL, NULL),
     (1, 'nl_NL', NULL, NULL, NULL, NULL),
     (2, 'nl_NL', NULL, NULL, NULL, NULL),
     (3, 'nl_NL', NULL, NULL, NULL, NULL),
@@ -3300,6 +3307,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (155, 'nl_NL', 'Opvolging van onbetaalde bestellingen: de stappen als JSON, in uren vanaf het aanmaken van de bestelling (leeg = geen herinnering en geen annulering)', NULL, NULL, NULL),
     (156, 'nl_NL', 'Betaalmodules waarvan onbetaalde bestellingen nooit worden opgevolgd, als codes gescheiden door komma\'s (overschrijving, cheque)', NULL, NULL, NULL),
     (157, 'nl_NL', 'Dagen dat een retourverzoek op het antwoord van de handelaar wacht voordat het vanzelf verloopt, geteld vanaf de laatste wijziging (0 = nooit)', NULL, NULL, NULL),
+    (158, 'nl_NL', NULL, NULL, NULL, NULL),
     (1, 'ru_RU', 'Проверять доступный запас товара (1) или игнорировать его (0) при отображении и изменении количества в заказе', NULL, NULL, NULL),
     (2, 'ru_RU', 'Имя активного шаблона магазина', NULL, NULL, NULL),
     (3, 'ru_RU', 'Имя активного шаблона админки', NULL, NULL, NULL),
@@ -3432,7 +3440,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (154, 'ru_RU', NULL, NULL, NULL, NULL),
     (155, 'ru_RU', 'Напоминания о неоплаченных заказах: шаги в формате JSON, в часах с момента создания заказа (пусто = ни напоминаний, ни отмены)', NULL, NULL, NULL),
     (156, 'ru_RU', 'Платёжные модули, по неоплаченным заказам которых напоминания не отправляются, коды через запятую (банковский перевод, чек)', NULL, NULL, NULL),
-    (157, 'ru_RU', 'Сколько дней запрос на возврат ждёт ответа продавца, прежде чем истечь сам, считая с последнего изменения (0 = никогда)', NULL, NULL, NULL)
+    (157, 'ru_RU', 'Сколько дней запрос на возврат ждёт ответа продавца, прежде чем истечь сам, считая с последнего изменения (0 = никогда)', NULL, NULL, NULL),
+    (158, 'ru_RU', NULL, NULL, NULL, NULL)
 ;
 
 -- Insert I18n front hooks
