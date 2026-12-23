@@ -163,6 +163,29 @@ final class QuantityPolicyTest extends TestCase
         }
     }
 
+    public function testAStockLeftAsItIsStoredIsNotJudged(): void
+    {
+        self::assertSame(37.75, $this->policy->assertStockWriteFits(37.75, 37.75, new QuantityRule()));
+        self::assertSame(12.0, $this->policy->assertStockWriteFits(12.0, 37.75, new QuantityRule()));
+    }
+
+    public function testAStockThatChangesIsJudgedOnTheDecimalsOfTheRule(): void
+    {
+        $this->expectException(QuantityRefusedException::class);
+
+        $this->policy->assertStockWriteFits(12.5, 37.75, new QuantityRule());
+    }
+
+    /**
+     * Compared in millionths, not a number reads as zero.
+     */
+    public function testAStockThatIsNotANumberIsRefusedOverAnEmptyStock(): void
+    {
+        $this->expectException(UnreadableQuantityException::class);
+
+        $this->policy->assertStockWriteFits(\NAN, 0.0, new QuantityRule());
+    }
+
     public function testTheRulesAreReadFromTheCombination(): void
     {
         $combination = (new ProductSaleElements())->setMinQuantity('2.000000')->setQuantityStep('6.000000')->setQuantityDecimals(0);
