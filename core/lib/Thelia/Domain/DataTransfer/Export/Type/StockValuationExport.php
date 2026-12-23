@@ -18,9 +18,9 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 
 /**
  * The stock in hand, a combination per row, biggest value first: the quantity, the cost (empty when
- * unknown), the selling price excl. tax, the value of the stock at the cost when it is known and at
- * the selling price otherwise (the figure of the screen), and the value at the selling price. A
- * combination with no stock is not listed. Not a period report.
+ * unknown), the selling price excl. tax, the value of the stock at the cost (empty when the cost is
+ * unknown), and the value at the selling price. A combination with no stock is not listed. Not a
+ * period report.
  */
 class StockValuationExport extends AbstractStockReportExport
 {
@@ -33,7 +33,7 @@ class StockValuationExport extends AbstractStockReportExport
         'quantity' => 'Quantity',
         'cost' => 'Cost',
         'selling_price' => 'Selling price excl. tax',
-        'value' => 'Value, cost else selling price',
+        'value' => 'Value at cost',
         'selling_value' => 'Value at the selling price excl. tax',
     ];
 
@@ -48,6 +48,6 @@ class StockValuationExport extends AbstractStockReportExport
     private function sql(): string
     {
         // Sorted by the value at cost, the order alone would tell the costs: without the right, by the value at the selling price.
-        return self::valuedCombinationsSql('p.virtual = 0 AND p.is_bundle = 0 AND pse.quantity > 0').' ORDER BY '.($this->purchasePrices ? 'value' : 'selling_value').' DESC, t.reference';
+        return self::valuedCombinationsSql('p.virtual = 0 AND p.is_bundle = 0 AND pse.quantity > 0', false).' ORDER BY '.($this->purchasePrices ? 'value' : 'selling_value').' DESC, t.reference';
     }
 }
