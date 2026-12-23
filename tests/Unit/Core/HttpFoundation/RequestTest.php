@@ -49,6 +49,13 @@ final class RequestTest extends TestCase
         self::assertSame('/catalog/', Request::create('/catalog//')->getPathInfo());
     }
 
+    public function testAListOfProductsIsNotTheProductOfTheRequest(): void
+    {
+        self::assertSame('12', Request::create('/?product_id=12')->getProductId());
+        self::assertNull(Request::create('/api/front/product_associations?product.id[]=12')->getProductId());
+        self::assertNull(Request::create('/')->getProductId());
+    }
+
     public function testTheRootPathIsKeptWhenTheShopAllowsSlashEndedUris(): void
     {
         ConfigQuery::initCache(['allow_slash_ended_uri' => '1']);
