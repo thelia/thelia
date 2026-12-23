@@ -17,11 +17,13 @@ namespace Thelia\Domain\DataTransfer\Export\Type;
 use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Propel\Runtime\Connection\StatementInterface;
 use Propel\Runtime\Propel;
+use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Core\Translation\Translator;
 use Thelia\Domain\DataTransfer\Export\CustomerPortfolioScopedExportInterface;
 use Thelia\Domain\DataTransfer\Export\JsonFileAbstractExport;
 use Thelia\Domain\DataTransfer\Export\MailableReportInterface;
 use Thelia\Domain\DataTransfer\Export\ReportSummaryLine;
+use Thelia\Domain\DataTransfer\Export\ResourceRestrictedExportInterface;
 use Thelia\Domain\DataTransfer\Export\SaleUnitScopedExportInterface;
 use Thelia\Domain\Order\Sql\OrderAmountSql;
 use Thelia\Domain\Report\ReportQuery;
@@ -33,7 +35,7 @@ use Thelia\Model\OrderStatusQuery;
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
  * @author Florian Bernard <fbernard@openstudio.fr>
  */
-class OrderExport extends JsonFileAbstractExport implements MailableReportInterface, SaleUnitScopedExportInterface, CustomerPortfolioScopedExportInterface
+class OrderExport extends JsonFileAbstractExport implements MailableReportInterface, SaleUnitScopedExportInterface, CustomerPortfolioScopedExportInterface, ResourceRestrictedExportInterface
 {
     public const FILE_NAME = 'order';
     public const USE_RANGE_DATE = true;
@@ -84,6 +86,11 @@ class OrderExport extends JsonFileAbstractExport implements MailableReportInterf
 
     /** @var list<int>|null */
     private ?array $saleUnitIds = null;
+
+    public function requiredResource(): string
+    {
+        return AdminResources::ORDER;
+    }
 
     public function restrictToSaleUnits(?array $saleUnitIds): void
     {

@@ -16,8 +16,10 @@ namespace Thelia\Domain\DataTransfer\Export\Type;
 
 use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Propel\Runtime\Propel;
+use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Domain\DataTransfer\Export\CustomerPortfolioScopedExportInterface;
 use Thelia\Domain\DataTransfer\Export\JsonFileAbstractExport;
+use Thelia\Domain\DataTransfer\Export\ResourceRestrictedExportInterface;
 use Thelia\Domain\DataTransfer\Export\SpreadsheetFormulaGuard;
 use Thelia\Domain\Report\ReportQuery;
 use Thelia\Model\OrderReturn;
@@ -35,7 +37,7 @@ use Thelia\Model\OrderReturnStatus;
  * wished exchange is only given under an exchange, and "settled" is 1 once the
  * effective status of the return is settled.
  */
-class OrderReturnExport extends JsonFileAbstractExport implements CustomerPortfolioScopedExportInterface
+class OrderReturnExport extends JsonFileAbstractExport implements CustomerPortfolioScopedExportInterface, ResourceRestrictedExportInterface
 {
     public const FILE_NAME = 'order_return';
     public const USE_RANGE_DATE = true;
@@ -52,6 +54,11 @@ class OrderReturnExport extends JsonFileAbstractExport implements CustomerPortfo
         'settled' => 'Settled',
         'comment' => 'Comment',
     ];
+
+    public function requiredResource(): string
+    {
+        return AdminResources::ORDER_RETURN;
+    }
 
     public function beforeSerialize(array $data): array
     {
