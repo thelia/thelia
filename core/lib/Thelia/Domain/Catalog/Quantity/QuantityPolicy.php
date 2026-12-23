@@ -114,6 +114,23 @@ final readonly class QuantityPolicy
     }
 
     /**
+     * A stock written over the one stored: left as it is stored it is not judged, or a
+     * combination holding 37.75 could never have it written back once sold by the piece.
+     *
+     * @throws QuantityRefusedException    when the stock changes and carries more decimals than the rule
+     * @throws UnreadableQuantityException when the stock is not a number or is beyond any stock
+     */
+    public function assertStockWriteFits(float $stock, float $storedStock, ProductSaleElements|QuantityRule $rule): float
+    {
+        // Not a number would compare as zero.
+        if (is_finite($stock) && QuantityScale::isTheSameQuantity($stock, $storedStock)) {
+            return $stock;
+        }
+
+        return $this->assertStockFits($stock, $rule);
+    }
+
+    /**
      * Reads a typed quantity, "1,25" as well as "1.25". A separator followed by three
      * digits after one to three others ("1.250", "1,250") reads as a thousand two hundred
      * and fifty in one language and as one and a quarter in another: it is refused unless

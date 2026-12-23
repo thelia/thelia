@@ -120,6 +120,19 @@ final class CombinationStockDecimalsTest extends ActionIntegrationTestCase
         $facade->updateStock($combination->getId(), 12.25);
     }
 
+    public function testAStockTheFacadeLeavesAsItIsIsNotJudged(): void
+    {
+        [, $combination] = $this->combination(new QuantityRule());
+        $combination->setQuantity(37.75)->save();
+        $facade = $this->getService(PSEFacade::class);
+
+        $facade->updateStock($combination->getId(), 37.75);
+        self::assertSame(37.75, $this->stockOf($combination));
+
+        $this->expectException(QuantityRefusedException::class);
+        $facade->updateStock($combination->getId(), 37.5);
+    }
+
     public function testAProductCreatedWithItsCombinationIsSoldByThePiece(): void
     {
         $product = $this->getService(ProductFacade::class)->createWithPSE(new ProductWithPSECreateDTO(
