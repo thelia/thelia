@@ -61,7 +61,7 @@ final class ReportExportRightTest extends IntegrationTestCase
     public static function theReports(): iterable
     {
         foreach ([
-            'conversion_funnel', 'sales_by_category', 'sales_by_category_paid', 'sales_by_product',
+            'orders', 'order_lines', 'conversion_funnel', 'sales_by_category', 'sales_by_category_paid', 'sales_by_product',
             'sales_by_product_paid', 'sales_journal', 'tax_summary', 'vat_by_country',
         ] as $report) {
             yield $report => ['thelia.export.'.$report, AdminResources::ORDER];
@@ -75,6 +75,8 @@ final class ReportExportRightTest extends IntegrationTestCase
         ] as $report) {
             yield $report => ['thelia.export.'.$report, AdminResources::CUSTOMER];
         }
+
+        yield 'order_returns' => ['thelia.export.order_returns', AdminResources::ORDER_RETURN];
     }
 
     #[DataProvider('theReports')]

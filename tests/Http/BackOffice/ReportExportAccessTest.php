@@ -63,6 +63,9 @@ final class ReportExportAccessTest extends WebIntegrationTestCase
      */
     public static function theReports(): iterable
     {
+        yield 'orders' => ['thelia.export.orders', AdminResources::ORDER];
+        yield 'order lines' => ['thelia.export.order_lines', AdminResources::ORDER];
+        yield 'order returns' => ['thelia.export.order_returns', AdminResources::ORDER_RETURN];
         yield 'sales by product' => ['thelia.export.sales_by_product', AdminResources::ORDER];
         yield 'sales journal' => ['thelia.export.sales_journal', AdminResources::ORDER];
         yield 'sales by customer' => ['thelia.export.sales_by_customer', AdminResources::CUSTOMER];
