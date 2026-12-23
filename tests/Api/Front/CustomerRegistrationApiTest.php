@@ -74,8 +74,8 @@ final class CustomerRegistrationApiTest extends ApiTestCase
 
         $stored = $this->storedCustomer('plain@test.com');
         self::assertSame(CustomerGroupQuery::findDefault()->getId(), $stored->getCustomerGroupId());
-        self::assertTrue($stored->checkPassword('secret123'), 'The password is stored hashed and verifies.');
-        self::assertNotSame('secret123', $stored->getPassword());
+        self::assertTrue($stored->checkPassword('Secret-password-123'), 'The password is stored hashed and verifies.');
+        self::assertNotSame('Secret-password-123', $stored->getPassword());
     }
 
     public function testAnAddressOverItsBudgetIsRefusedWithTheDelayToWait(): void
@@ -225,6 +225,24 @@ final class CustomerRegistrationApiTest extends ApiTestCase
         self::assertNull($this->findCustomer('invalid@test.com'));
     }
 
+    public function testAFourCharacterPasswordIsRefusedWithOneMessagePerUnmetCriterion(): void
+    {
+        $response = $this->register(['email' => 'short@test.com', 'password' => 'abcd']);
+
+        self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $response->getStatusCode(), (string) $response->getContent());
+        $violations = $this->decode($response)['violations'];
+        self::assertSame(['password', 'password', 'password', 'password'], array_column($violations, 'propertyPath'), 'Length, uppercase, digit and special character.');
+        self::assertNull($this->findCustomer('short@test.com'));
+    }
+
+    public function testAPasswordMeetingEveryCriterionWithAccentedLettersIsAccepted(): void
+    {
+        $response = $this->register(['email' => 'accented@test.com', 'password' => 'Sécurisé-2026']);
+
+        self::assertSame(Response::HTTP_CREATED, $response->getStatusCode(), (string) $response->getContent());
+        self::assertTrue($this->storedCustomer('accented@test.com')->checkPassword('Sécurisé-2026'));
+    }
+
     public function testTheConfirmationTokenOfTheAddressIsNotInTheAnswer(): void
     {
         ConfigQuery::write('customer_email_confirmation', '1');
@@ -297,7 +315,7 @@ final class CustomerRegistrationApiTest extends ApiTestCase
             'firstname' => 'Reg',
             'lastname' => 'Istrant',
             'email' => 'registrant@test.com',
-            'password' => 'secret123',
+            'password' => 'Secret-password-123',
         ]);
     }
 

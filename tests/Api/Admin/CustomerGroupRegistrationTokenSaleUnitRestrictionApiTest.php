@@ -80,7 +80,7 @@ final class CustomerGroupRegistrationTokenSaleUnitRestrictionApiTest extends Api
                 'firstname' => 'Side',
                 'lastname' => 'Door',
                 'email' => 'v3-side-door@test.com',
-                'password' => 'secret123',
+                'password' => 'Secret-password-123',
                 'registrationToken' => $leaked,
             ]);
             self::assertSame(Response::HTTP_CREATED, $registered->getStatusCode(), (string) $registered->getContent());

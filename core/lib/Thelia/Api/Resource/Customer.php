@@ -41,7 +41,7 @@ use Thelia\Api\State\Processor\CustomerDeleteProcessor;
 use Thelia\Api\State\Processor\CustomerRegistrationProcessor;
 use Thelia\Api\State\Processor\CustomerUpdateProcessor;
 use Thelia\Core\Translation\Translator;
-use Thelia\Model\ConfigQuery;
+use Thelia\Domain\Customer\Validator\CustomerPassword;
 use Thelia\Model\CustomerQuery;
 use Thelia\Model\Map\CustomerTableMap;
 
@@ -232,6 +232,7 @@ class Customer implements PropelResourceInterface
 
     #[Groups([self::GROUP_ADMIN_WRITE])]
     #[NotBlank(groups: [self::GROUP_ADMIN_WRITE])]
+    #[CustomerPassword(groups: [self::GROUP_ADMIN_WRITE])]
     public ?string $password = null;
 
     public ?string $algo = null;
@@ -545,16 +546,6 @@ class Customer implements PropelResourceInterface
     public static function getPropelRelatedTableMap(): ?TableMap
     {
         return new CustomerTableMap();
-    }
-
-    #[Callback(groups: [self::GROUP_ADMIN_WRITE])]
-    public function verifyPasswordLength(ExecutionContextInterface $context): void
-    {
-        $resource = $context->getRoot();
-
-        if (isset($resource->password) && \strlen($resource->password) < ConfigQuery::read('password.length', 4)) {
-            $context->addViolation(Translator::getInstance()->trans('The password size is too small.', [], null, 'en_US'));
-        }
     }
 
     #[Callback(groups: [self::GROUP_ADMIN_WRITE])]

@@ -106,8 +106,8 @@ final class CustomerEmailUniquenessTest extends IntegrationTestCase
             'country' => (string) $country->getId(),
             'state' => '',
             'email' => $email,
-            'password' => 'a-chosen-password',
-            'password_confirm' => 'a-chosen-password',
+            'password' => 'A-chosen-password-1',
+            'password_confirm' => 'A-chosen-password-1',
             'auto_login' => '0',
         ]);
 

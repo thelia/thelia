@@ -151,7 +151,7 @@ final class CustomerRegistrationRateLimitTest extends ApiTestCase
                 'firstname' => 'Reg',
                 'lastname' => 'Istrant',
                 'email' => $email,
-                'password' => 'secret123',
+                'password' => 'Secret-password-123',
             ], \JSON_THROW_ON_ERROR),
         );
 

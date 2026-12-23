@@ -35,7 +35,7 @@ final class ResourcePersistedEventApiTest extends ApiTestCase
                 'firstname' => 'Jane',
                 'lastname' => 'Doe',
                 'email' => 'persisted-create@example.com',
-                'password' => 'Password1!',
+                'password' => 'Admin-password-1!',
             ], $this->authenticateAsAdmin());
 
             self::assertSame(201, $response->getStatusCode(), (string) $response->getContent());

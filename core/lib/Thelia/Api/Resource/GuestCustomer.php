@@ -19,10 +19,10 @@ use ApiPlatform\Metadata\Post;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Serializer\Annotation\Groups;
 use Symfony\Component\Validator\Constraints\Email;
-use Symfony\Component\Validator\Constraints\Length;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Thelia\Api\State\Processor\GuestCustomerConversionProcessor;
 use Thelia\Api\State\Processor\GuestCustomerRegistrationProcessor;
+use Thelia\Domain\Customer\Validator\CustomerPassword;
 
 /**
  * Ordering without an account, and coming back from it.
@@ -103,7 +103,7 @@ final class GuestCustomer
      */
     #[Groups([self::GROUP_FRONT_CONVERT])]
     #[NotBlank(groups: [self::GROUP_FRONT_CONVERT])]
-    #[Length(min: 4, groups: [self::GROUP_FRONT_CONVERT])]
+    #[CustomerPassword(groups: [self::GROUP_FRONT_CONVERT])]
     public ?string $password = null;
 
     /**

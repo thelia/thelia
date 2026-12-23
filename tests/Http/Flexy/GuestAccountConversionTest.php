@@ -33,7 +33,7 @@ use Thelia\Model\OrderStatus;
  */
 final class GuestAccountConversionTest extends GuestCheckoutTestCase
 {
-    private const CHOSEN_PASSWORD = 'a-brand-new-password-42';
+    private const CHOSEN_PASSWORD = 'A-brand-new-password-42';
 
     public function testTheTrackingPageOffersTheAccountToAGuestOrder(): void
     {
