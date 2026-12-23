@@ -350,7 +350,7 @@ final class StockReportExportsTest extends TestCase
         $valuedAt = $sellingPriceFallback ? 'COALESCE(t.cost, t.selling_price)' : 't.cost';
 
         return 'SELECT t.reference, t.title, t.quantity, t.cost, ROUND(t.selling_price, 2) AS selling_price,
-                ROUND(t.quantity * $valuedAt, 2) AS value,
+                ROUND(t.quantity * '.$valuedAt.', 2) AS value,
                 ROUND(t.quantity * t.selling_price, 2) AS selling_value
             FROM (
                 SELECT pse.ref AS reference, pi.title AS title, pse.quantity AS quantity,
