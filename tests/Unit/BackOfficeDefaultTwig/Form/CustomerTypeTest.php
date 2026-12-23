@@ -25,6 +25,7 @@ use Symfony\Component\Form\Forms;
 use Symfony\Component\Translation\IdentityTranslator;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Validation;
+use Thelia\Domain\Customer\Service\CustomerPasswordRule;
 
 final class CustomerTypeTest extends TestCase
 {
@@ -146,7 +147,7 @@ final class CustomerTypeTest extends TestCase
     {
         return Forms::createFormFactoryBuilder()
             ->addExtension(new ValidatorExtension(Validation::createValidator()))
-            ->addType(new CustomerType(new IdentityTranslator()))
+            ->addType(new CustomerType(new IdentityTranslator(), new CustomerPasswordRule()))
             ->getFormFactory();
     }
 
