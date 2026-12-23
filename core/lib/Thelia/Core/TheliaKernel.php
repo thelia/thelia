@@ -136,14 +136,7 @@ class TheliaKernel extends Kernel
             TestToken::useOwnDatabase();
         }
 
-        $loader = new ClassLoader();
-
-        // Same directory as PropelInitService::getPropelCacheDir().
-        $propelDirectory = $environment.TestToken::suffix();
-        $loader->addPsr4('', THELIA_ROOT.\sprintf('var/propel/%s/model', $propelDirectory));
-
-        $loader->addPsr4('TheliaMain\\', THELIA_ROOT.\sprintf('var/propel/%s/database/TheliaMain', $propelDirectory));
-        $loader->register();
+        self::registerModelLoader($environment);
 
         parent::__construct($environment, $debug);
 
@@ -513,6 +506,36 @@ class TheliaKernel extends Kernel
     public function initializePropelService(bool $forcePropelCacheGeneration): bool
     {
         return $this->propelInitService->init($forcePropelCacheGeneration);
+    }
+
+    /**
+     * @return bool whether the Propel models were rebuilt
+     *
+     * @throws \Throwable
+     */
+    public function rebuildPropelModelsWhenSchemasChanged(): bool
+    {
+        if (!$this->propelInitService->rebuildWhenSchemasChanged()) {
+            return false;
+        }
+
+        // A loader remembers the classes it did not find, and compiling the container may have
+        // looked for the new models before they were written: a new one finds them.
+        self::registerModelLoader($this->getEnvironment());
+
+        return true;
+    }
+
+    private static function registerModelLoader(string $environment): void
+    {
+        $loader = new ClassLoader();
+
+        // Same directory as PropelInitService::getPropelCacheDir().
+        $propelDirectory = $environment.TestToken::suffix();
+        $loader->addPsr4('', THELIA_ROOT.\sprintf('var/propel/%s/model', $propelDirectory));
+
+        $loader->addPsr4('TheliaMain\\', THELIA_ROOT.\sprintf('var/propel/%s/database/TheliaMain', $propelDirectory));
+        $loader->register();
     }
 
     public function getCacheDir(): string
