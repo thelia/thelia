@@ -1341,8 +1341,8 @@
     "/api/header-highlights": {
         "all_parameters": 400,
         "parameters": {
-            "createdAt": 500,
-            "createdAt[]": 500,
+            "createdAt": 400,
+            "createdAt[]": 400,
             "format": 200,
             "headerHighlights.displayType": 200,
             "height": 200,
@@ -1353,8 +1353,8 @@
             "resize_mode": 200,
             "title": 200,
             "title[]": 200,
-            "updatedAt": 500,
-            "updatedAt[]": 500,
+            "updatedAt": 400,
+            "updatedAt[]": 400,
             "use_thelia_library": 200,
             "visible": 200,
             "width": 200
