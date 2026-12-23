@@ -503,18 +503,7 @@
         "status": 200
     },
     "/api/admin/product_associations": {
-        "all_parameters": 400,
-        "parameters": {
-            "associatedProduct.id": 200,
-            "associatedProduct.id[]": 200,
-            "id": 200,
-            "id[]": 200,
-            "order[position]": 200,
-            "product.id": 200,
-            "product.id[]": 400,
-            "type.code": 200,
-            "type.code[]": 200
-        },
+        "all_parameters": 200,
         "status": 200
     },
     "/api/admin/product_bundle_items": {
@@ -522,13 +511,7 @@
         "status": 200
     },
     "/api/admin/product_destination_restrictions": {
-        "all_parameters": 400,
-        "parameters": {
-            "destinationRestriction.id": 200,
-            "destinationRestriction.id[]": 200,
-            "product.id": 200,
-            "product.id[]": 400
-        },
+        "all_parameters": 200,
         "status": 200
     },
     "/api/admin/product_documents": {
@@ -536,13 +519,7 @@
         "status": 200
     },
     "/api/admin/product_excluded_delivery_modules": {
-        "all_parameters": 400,
-        "parameters": {
-            "module.id": 200,
-            "module.id[]": 200,
-            "product.id": 200,
-            "product.id[]": 400
-        },
+        "all_parameters": 200,
         "status": 200
     },
     "/api/admin/product_images": {
@@ -720,16 +697,7 @@
         "status": 200
     },
     "/api/admin/subscription_plans": {
-        "all_parameters": 400,
-        "parameters": {
-            "id": 200,
-            "id[]": 200,
-            "order[position]": 200,
-            "pausable": 200,
-            "product.id": 200,
-            "product.id[]": 400,
-            "visible": 200
-        },
+        "all_parameters": 200,
         "status": 200
     },
     "/api/admin/subscriptions": {
@@ -1175,18 +1143,7 @@
         "status": 200
     },
     "/api/front/product_associations": {
-        "all_parameters": 400,
-        "parameters": {
-            "associatedProduct.id": 200,
-            "associatedProduct.id[]": 200,
-            "id": 200,
-            "id[]": 200,
-            "order[position]": 200,
-            "product.id": 200,
-            "product.id[]": 400,
-            "type.code": 200,
-            "type.code[]": 200
-        },
+        "all_parameters": 200,
         "status": 200
     },
     "/api/front/product_bundle_items": {
@@ -1318,16 +1275,7 @@
         "status": 200
     },
     "/api/front/subscription_plans": {
-        "all_parameters": 400,
-        "parameters": {
-            "id": 200,
-            "id[]": 200,
-            "order[position]": 200,
-            "pausable": 200,
-            "product.id": 200,
-            "product.id[]": 400,
-            "visible": 200
-        },
+        "all_parameters": 200,
         "status": 200
     },
     "/api/front/tax_rules": {
