@@ -10,6 +10,13 @@ Not released yet.
 - `FeatureFlags::set()` writes the store setting of a flag the merchant may switch, hidden from the system variables. It applies from the next request, without a restart.
 - The back-office theme lists the flags under Configuration > Feature flags (`admin.configuration.feature-flags.default`, view right on `admin.configuration`): description, state, where the value comes from and removal version, with a switch for the flags the merchant may switch, when no environment variable decides (update right on `admin.configuration`).
 
+## Customer passwords
+
+- **Behaviour change.** A password chosen by or for a customer now meets one rule everywhere it is set: at least `password.length` characters, a lowercase letter, an uppercase letter, a digit and a special character (any character that is neither a cased letter nor a digit, a space included). Classes are Unicode ones and the length is counted in characters. It applies to registration, guest account creation, password change, password reset and the API (`POST /api/front/customers`, `POST /api/front/guest-customers/{id}/convert`, `POST`/`PUT`/`PATCH` of `/api/admin/customers`), which answers one violation per unmet criterion. Passwords already stored keep working: nothing is checked at sign-in.
+- `password.length` is now a store setting, 12 by default. The update adds it where it is missing and leaves a value a shop already wrote. It was read as 4 until now.
+- The rule is `Thelia\Domain\Customer\Service\CustomerPasswordRule`, the constraint `Thelia\Domain\Customer\Validator\CustomerPassword`. A form of a module or a theme that takes a customer password should use it. `Customer::verifyPasswordLength()` and `CustomerRegistrationInput::validatePasswordLength()` are removed.
+- The back-office customer form is unchanged, as are administrator passwords.
+
 ## Install
 
 - `bin/install` and `thelia:install` leave `.env.local` (database password, `APP_SECRET`), and `bin/install` also the private key that signs the API tokens, readable by their owner only (mode 600). Run the install as the account the shop runs as, or give that account read access to these files.
