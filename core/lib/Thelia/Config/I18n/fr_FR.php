@@ -1393,6 +1393,7 @@ return [
     'Purchase price' => 'Prix d\'achat',
     'Selling price excl. tax' => 'Prix de vente HT',
     'Value, cost else selling price' => 'Valeur, coût sinon prix de vente',
+    'Value at cost' => 'Valeur au coût',
     'Value at the selling price excl. tax' => 'Valeur au prix de vente HT',
     'Quantity sold' => 'Quantité vendue',
     'Rotation' => 'Rotation',

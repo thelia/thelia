@@ -1332,6 +1332,7 @@ return [
     'Purchase price' => 'Purchase price',
     'Selling price excl. tax' => 'Selling price excl. tax',
     'Value, cost else selling price' => 'Value, cost else selling price',
+    'Value at cost' => 'Value at cost',
     'Value at the selling price excl. tax' => 'Value at the selling price excl. tax',
     'Quantity sold' => 'Quantity sold',
     'Rotation' => 'Rotation',

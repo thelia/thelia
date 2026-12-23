@@ -33,8 +33,9 @@ use Thelia\Model\OrderStatus;
  *
  * The cost of a unit is its reference cost, the one of the margins: the purchase price of the
  * combination, else the price of its main supplier. It stays empty when unknown, which is not a cost
- * of zero, and a value that has neither a cost nor a selling price stays empty too. The files are for
- * an administrator allowed to export: nothing here reaches the front, and the cost and the value at
+ * of zero. A value is the quantity times the cost, or times the selling price where the export falls
+ * back on it for want of a cost; it stays empty when the amounts it may use are unknown. The files are
+ * for an administrator allowed to export: nothing here reaches the front, and the cost and the value at
  * cost are left out for whoever may not see the purchase prices.
  */
 abstract class AbstractStockReportExport extends ArrayAbstractExport implements PurchasePriceScopedExportInterface
@@ -121,12 +122,15 @@ abstract class AbstractStockReportExport extends ArrayAbstractExport implements 
 
     /**
      * The combinations of the WHERE given, each with its stock, its cost, its selling price and
-     * the two values; the alias of product_sale_elements is pse, of the product p.
+     * the two values; the alias of product_sale_elements is pse, of the product p. Without the selling
+     * price fallback, the value of a unit of unknown cost is unknown.
      */
-    protected static function valuedCombinationsSql(string $where): string
+    protected static function valuedCombinationsSql(string $where, bool $sellingPriceFallback = true): string
     {
+        $unitValue = $sellingPriceFallback ? 'COALESCE(t.cost, t.selling_price)' : 't.cost';
+
         return 'SELECT t.reference, t.title, t.quantity, t.cost, ROUND(t.selling_price, 2) AS selling_price,
-                ROUND(t.quantity * COALESCE(t.cost, t.selling_price), 2) AS value,
+                ROUND(t.quantity * '.$unitValue.', 2) AS value,
                 ROUND(t.quantity * t.selling_price, 2) AS selling_value
             FROM (
                 SELECT pse.ref AS reference, pi.title AS title, pse.quantity AS quantity,

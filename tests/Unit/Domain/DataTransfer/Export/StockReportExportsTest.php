@@ -98,7 +98,7 @@ final class StockReportExportsTest extends TestCase
     {
         $this->read(StockValuationExport::class, null, true);
 
-        $this->assertSql(self::valuedCombinations('p.virtual = 0 AND p.is_bundle = 0 AND pse.quantity > 0').' ORDER BY value DESC, t.reference');
+        $this->assertSql(self::valuedCombinations('p.virtual = 0 AND p.is_bundle = 0 AND pse.quantity > 0', false).' ORDER BY value DESC, t.reference');
     }
 
     public function testTheRotationReadsTheSalesOfEveryCombination(): void
@@ -124,7 +124,7 @@ final class StockReportExportsTest extends TestCase
     {
         $this->read(StockValuationExport::class);
 
-        $this->assertSql(self::valuedCombinations('p.virtual = 0 AND p.is_bundle = 0 AND pse.quantity > 0').' ORDER BY selling_value DESC, t.reference', 'told nothing, the order does not follow the costs');
+        $this->assertSql(self::valuedCombinations('p.virtual = 0 AND p.is_bundle = 0 AND pse.quantity > 0', false).' ORDER BY selling_value DESC, t.reference', 'told nothing, the order does not follow the costs');
         self::assertSame([[':locale', 'fr_FR']], $this->bound, 'A period is bound only for a period report.');
     }
 
@@ -342,13 +342,15 @@ final class StockReportExportsTest extends TestCase
 
     /**
      * The valuation and the dormant stock share their columns: the cost is the reference cost of the margins.
+     * The valuation alone leaves the value empty when the cost is unknown.
      */
-    private static function valuedCombinations(string $where): string
+    private static function valuedCombinations(string $where, bool $sellingPriceFallback = true): string
     {
         $price = self::PRICE;
+        $valuedAt = $sellingPriceFallback ? 'COALESCE(t.cost, t.selling_price)' : 't.cost';
 
         return 'SELECT t.reference, t.title, t.quantity, t.cost, ROUND(t.selling_price, 2) AS selling_price,
-                ROUND(t.quantity * COALESCE(t.cost, t.selling_price), 2) AS value,
+                ROUND(t.quantity * $valuedAt, 2) AS value,
                 ROUND(t.quantity * t.selling_price, 2) AS selling_value
             FROM (
                 SELECT pse.ref AS reference, pi.title AS title, pse.quantity AS quantity,
