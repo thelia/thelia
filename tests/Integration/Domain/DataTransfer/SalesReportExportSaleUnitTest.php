@@ -265,7 +265,7 @@ final class SalesReportExportSaleUnitTest extends IntegrationTestCase
      */
     private function restrictedAdmin(array $units): Admin
     {
-        $admin = $this->factory->restrictedAdmin([AdminResources::ORDER => [AccessManager::VIEW]]);
+        $admin = $this->factory->restrictedAdmin([AdminResources::ORDER => [AccessManager::VIEW], AdminResources::CUSTOMER => [AccessManager::VIEW]]);
 
         foreach ($units as $unit) {
             $this->factory->adminSaleUnit($admin, $unit);

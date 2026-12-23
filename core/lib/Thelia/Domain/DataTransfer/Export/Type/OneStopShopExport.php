@@ -15,11 +15,13 @@ declare(strict_types=1);
 namespace Thelia\Domain\DataTransfer\Export\Type;
 
 use Propel\Runtime\ActiveQuery\ModelCriteria;
+use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Core\Translation\Translator;
 use Thelia\Domain\Accounting\SalesJournal;
 use Thelia\Domain\DataTransfer\Export\ArrayAbstractExport;
 use Thelia\Domain\DataTransfer\Export\ExportReport;
 use Thelia\Domain\DataTransfer\Export\ReportingExportInterface;
+use Thelia\Domain\DataTransfer\Export\ResourceRestrictedExportInterface;
 use Thelia\Domain\Taxation\OneStopShop\CountryRateTotal;
 use Thelia\Domain\Taxation\OneStopShop\OneStopShopLedger;
 use Thelia\Model\Lang;
@@ -31,7 +33,7 @@ use Thelia\Model\Lang;
  * was kept on the order. The rows of the other member states are what the one-stop shop
  * return declares; all rows together are the sales journal to the cent.
  */
-class OneStopShopExport extends ArrayAbstractExport implements ReportingExportInterface
+class OneStopShopExport extends ArrayAbstractExport implements ReportingExportInterface, ResourceRestrictedExportInterface
 {
     public const FILE_NAME = 'vat_by_country';
     public const USE_RANGE_DATE = true;
@@ -53,6 +55,11 @@ class OneStopShopExport extends ArrayAbstractExport implements ReportingExportIn
     public function __construct()
     {
         $this->report = new ExportReport();
+    }
+
+    public function requiredResource(): string
+    {
+        return AdminResources::ORDER;
     }
 
     public function report(): ExportReport

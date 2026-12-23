@@ -15,14 +15,16 @@ declare(strict_types=1);
 namespace Thelia\Domain\DataTransfer\Export\Type;
 
 use Propel\Runtime\ActiveQuery\ModelCriteria;
+use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Domain\DataTransfer\Export\ReportSummaryLine;
+use Thelia\Domain\DataTransfer\Export\ResourceRestrictedExportInterface;
 use Thelia\Domain\Report\Sales\CustomerSort;
 
 /**
  * The sales of the period by customer, the biggest total first: every customer who
  * ordered, the pages of the back-office screen put end to end.
  */
-class SalesByCustomerExport extends AbstractSalesReportExport
+class SalesByCustomerExport extends AbstractSalesReportExport implements ResourceRestrictedExportInterface
 {
     public const FILE_NAME = 'sales_by_customer';
 
@@ -41,6 +43,11 @@ class SalesByCustomerExport extends AbstractSalesReportExport
         'previous_total' => 'Previous period total incl. tax',
         'variation' => 'Change from the previous period (%)',
     ];
+
+    public function requiredResource(): string
+    {
+        return AdminResources::CUSTOMER;
+    }
 
     /**
      * @return list<array<string, string|int|float|null>>
