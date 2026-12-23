@@ -68,6 +68,8 @@ final class ReportExportAccessTest extends WebIntegrationTestCase
         yield 'order returns' => ['thelia.export.order_returns', AdminResources::ORDER_RETURN];
         yield 'sales by product' => ['thelia.export.sales_by_product', AdminResources::ORDER];
         yield 'sales journal' => ['thelia.export.sales_journal', AdminResources::ORDER];
+        yield 'customers' => ['thelia.export.complete', AdminResources::CUSTOMER];
+        yield 'newsletter subscribers' => ['thelia.export.mailing', AdminResources::CUSTOMER];
         yield 'sales by customer' => ['thelia.export.sales_by_customer', AdminResources::CUSTOMER];
     }
 

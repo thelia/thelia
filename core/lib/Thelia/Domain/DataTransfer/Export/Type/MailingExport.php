@@ -16,8 +16,10 @@ namespace Thelia\Domain\DataTransfer\Export\Type;
 
 use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Propel\Runtime\Propel;
+use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Domain\DataTransfer\Export\CustomerPortfolioScopedExportInterface;
 use Thelia\Domain\DataTransfer\Export\JsonFileAbstractExport;
+use Thelia\Domain\DataTransfer\Export\ResourceRestrictedExportInterface;
 use Thelia\Domain\Sales\Service\PortfolioResolver;
 
 /**
@@ -26,7 +28,7 @@ use Thelia\Domain\Sales\Service\PortfolioResolver;
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
  * @author Florian Bernard <fbernard@openstudio.fr>
  */
-class MailingExport extends JsonFileAbstractExport implements CustomerPortfolioScopedExportInterface
+class MailingExport extends JsonFileAbstractExport implements CustomerPortfolioScopedExportInterface, ResourceRestrictedExportInterface
 {
     public const FILE_NAME = 'mailing';
 
@@ -44,6 +46,11 @@ class MailingExport extends JsonFileAbstractExport implements CustomerPortfolioS
     public function restrictToPortfolioOf(?int $adminId): void
     {
         $this->portfolioOfAdminId = $adminId;
+    }
+
+    public function requiredResource(): string
+    {
+        return AdminResources::CUSTOMER;
     }
 
     protected function getData(): array|string|ModelCriteria

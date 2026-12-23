@@ -76,6 +76,8 @@ final class ReportExportRightTest extends IntegrationTestCase
             yield $report => ['thelia.export.'.$report, AdminResources::CUSTOMER];
         }
 
+        yield 'customers' => ['thelia.export.complete', AdminResources::CUSTOMER];
+        yield 'newsletter subscribers' => ['thelia.export.mailing', AdminResources::CUSTOMER];
         yield 'order_returns' => ['thelia.export.order_returns', AdminResources::ORDER_RETURN];
     }
 
