@@ -1694,4 +1694,5 @@ return [
     'Payment modules whose unpaid orders are never followed up, as codes separated by commas (bank transfer, cheque)' => 'Modules de paiement dont les commandes impayées ne sont jamais relancées, codes séparés par des virgules (virement, chèque)',
     'Reminder sent to the customer of an unpaid order' => 'Relance envoyée au client d\'une commande impayée',
     'Your order {{ order_ref }} on {{ config("store_name") }} is waiting for its payment' => 'Votre commande {{ order_ref }} sur {{ config("store_name") }} attend son paiement',
+    'Minimum number of characters of a customer password' => 'Nombre minimal de caractères d\'un mot de passe client',
 ];

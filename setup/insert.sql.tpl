@@ -165,7 +165,8 @@ INSERT INTO `config` (`id`, `name`, `value`, `secured`, `hidden`, `created_at`, 
 (154, 'impersonation_notify_customer', '1', 0, 0, NOW(), NOW()),
 (155, 'unpaid_order_followup_schedule', '', 0, 0, NOW(), NOW()),
 (156, 'unpaid_order_followup_excluded_payment_modules', '', 0, 0, NOW(), NOW()),
-(157, 'order_return_unanswered_request_days', '30', 0, 0, NOW(), NOW())
+(157, 'order_return_unanswered_request_days', '30', 0, 0, NOW(), NOW()),
+(158, 'password.length', '12', 0, 0, NOW(), NOW())
 
 ;
 
@@ -2502,7 +2503,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (154, '{{ locale }}', {{ intl('Send the customer an e-mail when an administrator acting on their behalf places an order (1) or not (0)', locale) }}, NULL, NULL, NULL),
     (155, '{{ locale }}', {{ intl('Unpaid order follow-up: its steps as JSON, in hours from the creation of the order (empty = no reminder and no cancellation)', locale) }}, NULL, NULL, NULL),
     (156, '{{ locale }}', {{ intl('Payment modules whose unpaid orders are never followed up, as codes separated by commas (bank transfer, cheque)', locale) }}, NULL, NULL, NULL),
-    (157, '{{ locale }}', {{ intl('Days a return request waits for an answer of the merchant before it expires by itself, counted from its last change (0 = never)', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
+    (157, '{{ locale }}', {{ intl('Days a return request waits for an answer of the merchant before it expires by itself, counted from its last change (0 = never)', locale) }}, NULL, NULL, NULL),
+    (158, '{{ locale }}', {{ intl('Minimum number of characters of a customer password', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
 
 {% endfor %}
 ;

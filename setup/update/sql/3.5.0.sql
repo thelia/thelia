@@ -2793,3 +2793,21 @@ INSERT IGNORE INTO `message_i18n` (`id`, `locale`, `title`, `subject`, `text_mes
     (@unpaid_reminder_message_id, 'it_IT', 'Sollecito inviato al cliente di un ordine non pagato', 'Il suo ordine {{ order_ref }} su {{ config("store_name") }} è in attesa di pagamento', 'Hello,<br><br>Your order {{ order_ref }} on {{ config("store_name") }} has not been paid yet.<br><br>{% if payment_url %}Complete its payment: {{ payment_url|raw }}{% else %}You can complete its payment from your customer account.{% endif %}<br><br>If you have paid it in the meantime, please ignore this message.', '<p>Hello,</p><p>Your order <strong>{{ order_ref }}</strong> on {{ config("store_name") }} has not been paid yet.</p>{% if payment_url %}<p><a href="{{ payment_url }}">Complete its payment</a></p>{% else %}<p>You can complete its payment from your customer account.</p>{% endif %}<p>If you have paid it in the meantime, please ignore this message.</p>'),
     (@unpaid_reminder_message_id, 'nl_NL', 'Herinnering aan de klant van een onbetaalde bestelling', 'Uw bestelling {{ order_ref }} bij {{ config("store_name") }} wacht op betaling', 'Hello,<br><br>Your order {{ order_ref }} on {{ config("store_name") }} has not been paid yet.<br><br>{% if payment_url %}Complete its payment: {{ payment_url|raw }}{% else %}You can complete its payment from your customer account.{% endif %}<br><br>If you have paid it in the meantime, please ignore this message.', '<p>Hello,</p><p>Your order <strong>{{ order_ref }}</strong> on {{ config("store_name") }} has not been paid yet.</p>{% if payment_url %}<p><a href="{{ payment_url }}">Complete its payment</a></p>{% else %}<p>You can complete its payment from your customer account.</p>{% endif %}<p>If you have paid it in the meantime, please ignore this message.</p>'),
     (@unpaid_reminder_message_id, 'ru_RU', 'Напоминание покупателю о неоплаченном заказе', 'Ваш заказ {{ order_ref }} в {{ config("store_name") }} ожидает оплаты', 'Hello,<br><br>Your order {{ order_ref }} on {{ config("store_name") }} has not been paid yet.<br><br>{% if payment_url %}Complete its payment: {{ payment_url|raw }}{% else %}You can complete its payment from your customer account.{% endif %}<br><br>If you have paid it in the meantime, please ignore this message.', '<p>Hello,</p><p>Your order <strong>{{ order_ref }}</strong> on {{ config("store_name") }} has not been paid yet.</p>{% if payment_url %}<p><a href="{{ payment_url }}">Complete its payment</a></p>{% else %}<p>You can complete its payment from your customer account.</p>{% endif %}<p>If you have paid it in the meantime, please ignore this message.</p>');
+
+-- ---------------------------------------------------------------------
+-- Minimum length of a customer password
+-- ---------------------------------------------------------------------
+-- `password.length` is the minimum number of characters of a password chosen by or for a
+-- customer. INSERT IGNORE leaves a value a shop already wrote. Replaying the script
+-- changes nothing.
+-- ---------------------------------------------------------------------
+
+INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`, `updated_at`) VALUES
+    ('password.length', '12', 0, 0, NOW(), NOW());
+
+INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`)
+SELECT `config`.`id`, 'en_US', 'Minimum number of characters of a customer password', NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'password.length'
+UNION ALL
+SELECT `config`.`id`, 'fr_FR', 'Nombre minimal de caractères d''un mot de passe client', NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'password.length';

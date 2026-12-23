@@ -1823,4 +1823,5 @@ return [
     'Payment modules whose unpaid orders are never followed up, as codes separated by commas (bank transfer, cheque)' => 'Payment modules whose unpaid orders are never followed up, as codes separated by commas (bank transfer, cheque)',
     'Reminder sent to the customer of an unpaid order' => 'Reminder sent to the customer of an unpaid order',
     'Your order {{ order_ref }} on {{ config("store_name") }} is waiting for its payment' => 'Your order {{ order_ref }} on {{ config("store_name") }} is waiting for its payment',
+    'Minimum number of characters of a customer password' => 'Minimum number of characters of a customer password',
 ];
