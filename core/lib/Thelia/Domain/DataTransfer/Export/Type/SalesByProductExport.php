@@ -15,13 +15,15 @@ declare(strict_types=1);
 namespace Thelia\Domain\DataTransfer\Export\Type;
 
 use Propel\Runtime\ActiveQuery\ModelCriteria;
+use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Domain\DataTransfer\Export\ReportSummaryLine;
+use Thelia\Domain\DataTransfer\Export\ResourceRestrictedExportInterface;
 
 /**
  * The sales of the period by product, best seller first: every product sold, the pages
  * of the back-office screen put end to end.
  */
-class SalesByProductExport extends AbstractSalesReportExport
+class SalesByProductExport extends AbstractSalesReportExport implements ResourceRestrictedExportInterface
 {
     public const FILE_NAME = 'sales_by_product';
 
@@ -37,6 +39,11 @@ class SalesByProductExport extends AbstractSalesReportExport
         'quantity' => 'Quantity',
         'share' => 'Share of the revenue (%)',
     ];
+
+    public function requiredResource(): string
+    {
+        return AdminResources::ORDER;
+    }
 
     /**
      * @return list<array<string, string|int|float|null>>

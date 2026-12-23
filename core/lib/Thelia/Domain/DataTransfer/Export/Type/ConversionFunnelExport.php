@@ -15,12 +15,14 @@ declare(strict_types=1);
 namespace Thelia\Domain\DataTransfer\Export\Type;
 
 use Propel\Runtime\ActiveQuery\ModelCriteria;
+use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Core\Translation\Translator;
 use Thelia\Domain\Cart\Service\CartPurgeHorizon;
 use Thelia\Domain\DataTransfer\Exception\DataTransferNoDataFoundException;
 use Thelia\Domain\DataTransfer\Export\ArrayAbstractExport;
 use Thelia\Domain\DataTransfer\Export\MailableReportInterface;
 use Thelia\Domain\DataTransfer\Export\ReportSummaryLine;
+use Thelia\Domain\DataTransfer\Export\ResourceRestrictedExportInterface;
 use Thelia\Domain\DataTransfer\Export\ShopWideExportInterface;
 use Thelia\Domain\Report\ConversionFunnel\ConversionFunnelCalculator;
 use Thelia\Domain\Report\ConversionFunnel\FunnelStep;
@@ -32,7 +34,7 @@ use Thelia\Domain\Report\ConversionFunnel\FunnelStep;
  * The period starts on the cart purge horizon at the earliest, as on the back-office
  * report: before it, the orders would be set against carts that no longer exist.
  */
-class ConversionFunnelExport extends ArrayAbstractExport implements MailableReportInterface, ShopWideExportInterface
+class ConversionFunnelExport extends ArrayAbstractExport implements MailableReportInterface, ShopWideExportInterface, ResourceRestrictedExportInterface
 {
     public const FILE_NAME = 'conversion_funnel';
     public const USE_RANGE_DATE = true;
@@ -47,6 +49,11 @@ class ConversionFunnelExport extends ArrayAbstractExport implements MailableRepo
         FunnelStep::ORDERS_CREATED => 'orders_created',
         FunnelStep::ORDERS_PAID => 'orders_paid',
     ];
+
+    public function requiredResource(): string
+    {
+        return AdminResources::ORDER;
+    }
 
     /**
      * @return list<array<string, string|int|float|null>>

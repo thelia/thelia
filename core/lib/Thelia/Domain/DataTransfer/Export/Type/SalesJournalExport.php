@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Domain\DataTransfer\Export\Type;
 
 use Propel\Runtime\ActiveQuery\ModelCriteria;
+use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Core\Translation\Translator;
 use Thelia\Domain\Accounting\AccountingChart;
 use Thelia\Domain\Accounting\AccountingEntry;
@@ -25,6 +26,7 @@ use Thelia\Domain\DataTransfer\Export\ExportReport;
 use Thelia\Domain\DataTransfer\Export\MailableReportInterface;
 use Thelia\Domain\DataTransfer\Export\ReportingExportInterface;
 use Thelia\Domain\DataTransfer\Export\ReportSummaryLine;
+use Thelia\Domain\DataTransfer\Export\ResourceRestrictedExportInterface;
 use Thelia\Model\Lang;
 
 /**
@@ -36,7 +38,7 @@ use Thelia\Model\Lang;
  * dates them.
  * The rows are written as the pieces are read: a year of invoices is never held at once.
  */
-class SalesJournalExport extends AbstractExport implements ReportingExportInterface, MailableReportInterface, CustomerPortfolioScopedExportInterface
+class SalesJournalExport extends AbstractExport implements ReportingExportInterface, MailableReportInterface, CustomerPortfolioScopedExportInterface, ResourceRestrictedExportInterface
 {
     public const FILE_NAME = 'sales_journal';
     public const USE_RANGE_DATE = true;
@@ -53,6 +55,11 @@ class SalesJournalExport extends AbstractExport implements ReportingExportInterf
 
     /** The administrator whose customer portfolio bounds the pieces (none: every piece). */
     private ?int $portfolioOfAdminId = null;
+
+    public function requiredResource(): string
+    {
+        return AdminResources::ORDER;
+    }
 
     public function restrictToPortfolioOf(?int $adminId): void
     {

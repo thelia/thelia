@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Domain\DataTransfer\Export\Type;
 
 use Propel\Runtime\ActiveQuery\ModelCriteria;
+use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Core\Translation\Translator;
 use Thelia\Domain\Accounting\AccountingChart;
 use Thelia\Domain\Accounting\AccountingEntry;
@@ -25,6 +26,7 @@ use Thelia\Domain\DataTransfer\Export\ExportReport;
 use Thelia\Domain\DataTransfer\Export\MailableReportInterface;
 use Thelia\Domain\DataTransfer\Export\ReportingExportInterface;
 use Thelia\Domain\DataTransfer\Export\ReportSummaryLine;
+use Thelia\Domain\DataTransfer\Export\ResourceRestrictedExportInterface;
 use Thelia\Model\Lang;
 
 /**
@@ -32,7 +34,7 @@ use Thelia\Model\Lang;
  * invoice and per rate: the amount taxed, the tax and the number of pieces. Read from the pieces of the sales
  * journal, so that both say the same thing to the cent.
  */
-class TaxSummaryExport extends ArrayAbstractExport implements ReportingExportInterface, MailableReportInterface, CustomerPortfolioScopedExportInterface
+class TaxSummaryExport extends ArrayAbstractExport implements ReportingExportInterface, MailableReportInterface, CustomerPortfolioScopedExportInterface, ResourceRestrictedExportInterface
 {
     public const FILE_NAME = 'tax_summary';
     public const USE_RANGE_DATE = true;
@@ -55,6 +57,11 @@ class TaxSummaryExport extends ArrayAbstractExport implements ReportingExportInt
 
     /** The administrator whose customer portfolio bounds the pieces (none: every piece). */
     private ?int $portfolioOfAdminId = null;
+
+    public function requiredResource(): string
+    {
+        return AdminResources::ORDER;
+    }
 
     public function restrictToPortfolioOf(?int $adminId): void
     {
