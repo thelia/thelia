@@ -1360,4 +1360,9 @@ return [
     'IP address' => 'IP address',
     'Orders placed' => 'Orders placed',
     'The export "%ref" counts the whole shop: a sales representative cannot run it.' => 'The export "%ref" counts the whole shop: a sales representative cannot run it.',
+    'Your password must be at least %length characters long.' => 'Your password must be at least %length characters long.',
+    'Your password must contain a lowercase letter.' => 'Your password must contain a lowercase letter.',
+    'Your password must contain an uppercase letter.' => 'Your password must contain an uppercase letter.',
+    'Your password must contain a digit.' => 'Your password must contain a digit.',
+    'Your password must contain a special character.' => 'Your password must contain a special character.',
 ];

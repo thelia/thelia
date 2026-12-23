@@ -16,11 +16,11 @@ namespace Thelia\Form;
 
 use Symfony\Component\Form\Extension\Core\Type\PasswordType;
 use Symfony\Component\Validator\Constraints\Callback;
-use Symfony\Component\Validator\Constraints\Length;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 use Thelia\Core\Translation\Translator;
-use Thelia\Model\ConfigQuery;
+use Thelia\Domain\Customer\Service\CustomerPasswordRule;
+use Thelia\Domain\Customer\Validator\CustomerPassword;
 use Thelia\Model\CustomerQuery;
 
 /**
@@ -48,7 +48,7 @@ class CustomerPasswordUpdateForm extends BaseForm
             ->add('password', PasswordType::class, [
                 'constraints' => [
                     new NotBlank(),
-                    new Length(min: (int) ConfigQuery::read('password.length', 4)),
+                    new CustomerPassword(),
                 ],
                 'label' => Translator::getInstance()->trans('New Password'),
                 'label_attr' => [
@@ -56,12 +56,12 @@ class CustomerPasswordUpdateForm extends BaseForm
                 ],
                 'attr' => [
                     'password_control' => true,
+                    'password_minimum_length' => (new CustomerPasswordRule())->minimumLength(),
                 ],
             ])
             ->add('password_confirm', PasswordType::class, [
                 'constraints' => [
                     new NotBlank(),
-                    new Length(min: (int) ConfigQuery::read('password.length', 4)),
                     new Callback($this->verifyPasswordField(...)),
                 ],
                 'label' => Translator::getInstance()->trans('Password confirmation'),

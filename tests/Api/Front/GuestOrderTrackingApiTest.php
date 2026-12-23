@@ -122,7 +122,7 @@ final class GuestOrderTrackingApiTest extends ApiTestCase
         $this->jsonRequest(
             'POST',
             '/api/front/guest-customers/'.$guest->getId().'/convert',
-            ['password' => 'a-chosen-password', 'orderToken' => $token],
+            ['password' => 'A-chosen-password-1', 'orderToken' => $token],
         );
 
         self::assertJsonResponseSuccessful(
@@ -140,7 +140,7 @@ final class GuestOrderTrackingApiTest extends ApiTestCase
 
         self::assertJsonResponseSuccessful($this->jsonRequest('GET', '/api/front/guest-orders/'.$token));
 
-        $guest->setPassword('a-chosen-password')->setIsGuest(0)->setEnable(1)->save();
+        $guest->setPassword('A-chosen-password-1')->setIsGuest(0)->setEnable(1)->save();
 
         $response = $this->jsonRequest('GET', '/api/front/guest-orders/'.$token);
 

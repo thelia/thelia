@@ -38,7 +38,7 @@ final class GuestCustomerConversionApiTest extends ApiTestCase
 
         [, $guest] = $this->registerGuest();
 
-        $response = $this->convert($guest['id'], ['password' => 'a-chosen-password'], $guest['token']);
+        $response = $this->convert($guest['id'], ['password' => 'A-chosen-password-1'], $guest['token']);
 
         self::assertJsonResponseSuccessful($response);
 
@@ -57,16 +57,27 @@ final class GuestCustomerConversionApiTest extends ApiTestCase
      * password on it must not be enough to reach the orders already there: the account
      * opens on the activation code, which only the mailbox it names receives.
      */
+    public function testAPasswordThatMeetsNotEveryCriterionCompletesNothing(): void
+    {
+        $this->enableGuestCheckout();
+        [, $guest] = $this->registerGuest();
+
+        $response = $this->convert($guest['id'], ['password' => 'abcd'], $guest['token']);
+
+        self::assertSame(422, $response->getStatusCode(), (string) $response->getContent());
+        self::assertEmpty(CustomerQuery::create()->findPk($guest['id'])?->getPassword());
+    }
+
     public function testTheCompletedAccountOnlyOpensOnceItsCodeIsAnswered(): void
     {
         $this->enableGuestCheckout();
 
         [, $guest] = $this->registerGuest();
-        $this->convert($guest['id'], ['password' => 'a-chosen-password'], $guest['token']);
+        $this->convert($guest['id'], ['password' => 'A-chosen-password-1'], $guest['token']);
 
         self::assertSame(
             401,
-            $this->login($guest['email'], 'a-chosen-password')->getStatusCode(),
+            $this->login($guest['email'], 'A-chosen-password-1')->getStatusCode(),
             'The chosen password alone must not open an account still waiting for its code.',
         );
 
@@ -74,7 +85,7 @@ final class GuestCustomerConversionApiTest extends ApiTestCase
 
         self::assertSame(
             200,
-            $this->login($guest['email'], 'a-chosen-password')->getStatusCode(),
+            $this->login($guest['email'], 'A-chosen-password-1')->getStatusCode(),
             'Answering the code is what turns it into an account somebody can sign into.',
         );
     }
@@ -90,7 +101,7 @@ final class GuestCustomerConversionApiTest extends ApiTestCase
         $this->enableGuestCheckout();
 
         [, $guest] = $this->registerGuest();
-        $response = $this->convert($guest['id'], ['password' => 'a-chosen-password'], $guest['token']);
+        $response = $this->convert($guest['id'], ['password' => 'A-chosen-password-1'], $guest['token']);
 
         self::assertSame(
             202,
@@ -150,7 +161,7 @@ final class GuestCustomerConversionApiTest extends ApiTestCase
 
         [, $guest] = $this->registerGuest();
 
-        $response = $this->convert($guest['id'], ['password' => 'a-chosen-password']);
+        $response = $this->convert($guest['id'], ['password' => 'A-chosen-password-1']);
 
         self::assertSame(403, $response->getStatusCode(), 'Knowing the customer id must not be enough to set a password.');
 
@@ -168,7 +179,7 @@ final class GuestCustomerConversionApiTest extends ApiTestCase
         [, $victim] = $this->registerGuestInAFreshSession();
         [, $attacker] = $this->registerGuestInAFreshSession();
 
-        $response = $this->convert($victim['id'], ['password' => 'taken-over'], $attacker['token']);
+        $response = $this->convert($victim['id'], ['password' => 'Taken-over-pass-1'], $attacker['token']);
 
         self::assertSame(403, $response->getStatusCode());
 
@@ -189,15 +200,15 @@ final class GuestCustomerConversionApiTest extends ApiTestCase
     {
         $this->enableGuestCheckout();
         [, $guest] = $this->registerGuest();
-        $this->convert($guest['id'], ['password' => 'a-chosen-password'], $guest['token']);
+        $this->convert($guest['id'], ['password' => 'A-chosen-password-1'], $guest['token']);
 
-        $again = $this->convert($guest['id'], ['password' => 'a-second-password'], $guest['token']);
+        $again = $this->convert($guest['id'], ['password' => 'A-second-password-2'], $guest['token']);
 
         self::assertSame(409, $again->getStatusCode());
         CustomerTableMap::clearInstancePool();
         $stored = CustomerQuery::create()->findPk($guest['id'], $this->getPropelConnection());
         self::assertNotNull($stored);
-        self::assertTrue($stored->checkPassword('a-chosen-password'), 'The password a code was mailed for is the one kept.');
+        self::assertTrue($stored->checkPassword('A-chosen-password-1'), 'The password a code was mailed for is the one kept.');
         self::assertTrue($stored->isGuest(), 'Still waiting for a code, so still a guest row.');
     }
 
@@ -209,19 +220,19 @@ final class GuestCustomerConversionApiTest extends ApiTestCase
     {
         $this->enableGuestCheckout();
         [, $guest] = $this->registerGuest();
-        $this->convert($guest['id'], ['password' => 'put-there-first'], $guest['token']);
+        $this->convert($guest['id'], ['password' => 'Put-there-first-1'], $guest['token']);
         $customer = CustomerQuery::create()->findPk($guest['id'], $this->getPropelConnection());
         self::assertNotNull($customer);
         $order = $this->createFixtureFactory()->order($customer);
         $orderToken = $this->getService(GuestOrderAccessService::class)->createToken($order);
 
-        $response = $this->convert($guest['id'], ['password' => 'from-the-mailbox', 'orderToken' => $orderToken]);
+        $response = $this->convert($guest['id'], ['password' => 'From-the-mailbox-2', 'orderToken' => $orderToken]);
 
         self::assertJsonResponseSuccessful($response);
         CustomerTableMap::clearInstancePool();
         $stored = CustomerQuery::create()->findPk($guest['id'], $this->getPropelConnection());
         self::assertNotNull($stored);
-        self::assertTrue($stored->checkPassword('from-the-mailbox'), 'The mailbox decides which password stays.');
+        self::assertTrue($stored->checkPassword('From-the-mailbox-2'), 'The mailbox decides which password stays.');
     }
 
     /**
@@ -237,7 +248,7 @@ final class GuestCustomerConversionApiTest extends ApiTestCase
         self::assertSame(201, $registration->getStatusCode());
         self::assertSame($victim['id'], $attacker['id'], 'Same address, same guest row.');
 
-        $response = $this->convert($victim['id'], ['password' => 'taken-over'], $attacker['token']);
+        $response = $this->convert($victim['id'], ['password' => 'Taken-over-pass-1'], $attacker['token']);
 
         self::assertSame(403, $response->getStatusCode());
         $untouched = CustomerQuery::create()->findPk($victim['id'], $this->getPropelConnection());
@@ -255,16 +266,16 @@ final class GuestCustomerConversionApiTest extends ApiTestCase
     {
         $this->enableGuestCheckout();
         [, $victim] = $this->registerGuestInAFreshSession();
-        $this->convert($victim['id'], ['password' => 'the-owners-choice'], $victim['token']);
+        $this->convert($victim['id'], ['password' => 'The-owners-choice-1'], $victim['token']);
         [, $attacker] = $this->registerGuestInAFreshSession(['email' => $victim['email']]);
 
-        $response = $this->convert($victim['id'], ['password' => 'taken-over'], $attacker['token']);
+        $response = $this->convert($victim['id'], ['password' => 'Taken-over-pass-1'], $attacker['token']);
 
         self::assertSame(403, $response->getStatusCode());
         CustomerTableMap::clearInstancePool();
         $stored = CustomerQuery::create()->findPk($victim['id'], $this->getPropelConnection());
         self::assertNotNull($stored);
-        self::assertTrue($stored->checkPassword('the-owners-choice'), 'The pending password must stay the owner\'s.');
+        self::assertTrue($stored->checkPassword('The-owners-choice-1'), 'The pending password must stay the owner\'s.');
     }
 
     /**
@@ -278,10 +289,10 @@ final class GuestCustomerConversionApiTest extends ApiTestCase
 
         [, $guest] = $this->registerGuest();
 
-        $this->convert($guest['id'], ['password' => 'a-chosen-password'], $guest['token']);
+        $this->convert($guest['id'], ['password' => 'A-chosen-password-1'], $guest['token']);
         $this->answerTheActivationCode($guest['id']);
 
-        $again = $this->convert($guest['id'], ['password' => 'a-second-password'], $guest['token']);
+        $again = $this->convert($guest['id'], ['password' => 'A-second-password-2'], $guest['token']);
 
         self::assertSame(
             409,
@@ -297,8 +308,8 @@ final class GuestCustomerConversionApiTest extends ApiTestCase
         $stored = CustomerQuery::create()->findPk($guest['id'], $this->getPropelConnection());
 
         self::assertNotNull($stored);
-        self::assertTrue($stored->checkPassword('a-chosen-password'), 'The password of the opened account must stand.');
-        self::assertFalse($stored->checkPassword('a-second-password'), 'The refused attempt must have written nothing.');
+        self::assertTrue($stored->checkPassword('A-chosen-password-1'), 'The password of the opened account must stand.');
+        self::assertFalse($stored->checkPassword('A-second-password-2'), 'The refused attempt must have written nothing.');
     }
 
     public function testAPasswordIsRequired(): void
@@ -326,7 +337,7 @@ final class GuestCustomerConversionApiTest extends ApiTestCase
         $orderToken = $this->getService(GuestOrderAccessService::class)->createToken($order);
 
         $response = $this->convert($guest->getId(), [
-            'password' => 'from-the-tracking-link',
+            'password' => 'From-the-tracking-link-1',
             'orderToken' => $orderToken,
         ]);
 
@@ -349,7 +360,7 @@ final class GuestCustomerConversionApiTest extends ApiTestCase
         $attackerToken = $this->getService(GuestOrderAccessService::class)->createToken($attackerOrder);
 
         $response = $this->convert($victim->getId(), [
-            'password' => 'taken-over',
+            'password' => 'Taken-over-pass-1',
             'orderToken' => $attackerToken,
         ]);
 
@@ -369,7 +380,7 @@ final class GuestCustomerConversionApiTest extends ApiTestCase
         $order = $factory->order($guest);
 
         $response = $this->convert($guest->getId(), [
-            'password' => 'taken-over',
+            'password' => 'Taken-over-pass-1',
             'orderToken' => $order->getId().'.'.(time() + 3600).'.'.str_repeat('a', 64),
         ]);
 
@@ -390,7 +401,7 @@ final class GuestCustomerConversionApiTest extends ApiTestCase
         $factory = $this->createFixtureFactory();
         $factory->customer($factory->customerTitle(), ['email' => $guest['email']]);
 
-        $response = $this->convert($guest['id'], ['password' => 'a-chosen-password'], $guest['token']);
+        $response = $this->convert($guest['id'], ['password' => 'A-chosen-password-1'], $guest['token']);
 
         self::assertSame(
             409,

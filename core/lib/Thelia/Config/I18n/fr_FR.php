@@ -1421,4 +1421,9 @@ return [
     'IP address' => 'Adresse IP',
     'Orders placed' => 'Commandes passées',
     'The export "%ref" counts the whole shop: a sales representative cannot run it.' => 'L\'export « %ref » porte sur toute la boutique : un représentant commercial ne peut pas le lancer.',
+    'Your password must be at least %length characters long.' => 'Votre mot de passe doit contenir au moins %length caractères.',
+    'Your password must contain a lowercase letter.' => 'Votre mot de passe doit contenir une lettre minuscule.',
+    'Your password must contain an uppercase letter.' => 'Votre mot de passe doit contenir une lettre majuscule.',
+    'Your password must contain a digit.' => 'Votre mot de passe doit contenir un chiffre.',
+    'Your password must contain a special character.' => 'Votre mot de passe doit contenir un caractère spécial.',
 ];

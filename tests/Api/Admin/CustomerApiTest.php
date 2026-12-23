@@ -57,7 +57,7 @@ final class CustomerApiTest extends ApiTestCase
         $response = $this->jsonRequest('POST', '/api/admin/customers', [
             'customerTitle' => '/api/admin/customer_titles/'.$title->getId(),
             'email' => 'no-name@example.com',
-            'password' => 'Password1!',
+            'password' => 'Admin-password-1!',
         ], $token);
 
         self::assertSame(422, $response->getStatusCode(), $response->getContent());
@@ -79,7 +79,7 @@ final class CustomerApiTest extends ApiTestCase
             'customerTitle' => '/api/admin/customer_titles/'.$title->getId(),
             'firstname' => 'Jane',
             'lastname' => 'Doe',
-            'password' => 'Password1!',
+            'password' => 'Admin-password-1!',
         ];
 
         foreach ([140.0, -5.0] as $refused) {
@@ -129,7 +129,7 @@ final class CustomerApiTest extends ApiTestCase
             'firstname' => 'Jane',
             'lastname' => 'Doe',
             'email' => 'nested-address@example.com',
-            'password' => 'Password1!',
+            'password' => 'Admin-password-1!',
             'addresses' => [$address, ['label' => ''] + $address],
         ], $token);
 
@@ -138,6 +138,21 @@ final class CustomerApiTest extends ApiTestCase
         self::assertSame(['addresses[1].label'], array_column($error['violations'], 'propertyPath'));
         self::assertSame('addresses[1].label: This value should not be blank.', $error['detail']);
         self::assertNull(CustomerQuery::create()->findOneByEmail('nested-address@example.com'));
+    }
+
+    public function testAWriteAppliesTheCustomerPasswordRule(): void
+    {
+        $token = $this->authenticateAsAdmin();
+
+        $refused = $this->jsonRequest('POST', '/api/admin/customers', ['password' => 'abcd'] + $this->customerPayload('weak-password@example.com'), $token);
+
+        self::assertSame(422, $refused->getStatusCode(), (string) $refused->getContent());
+        self::assertContains('password', array_column(json_decode((string) $refused->getContent(), true, flags: \JSON_THROW_ON_ERROR)['violations'], 'propertyPath'));
+        self::assertNull(CustomerQuery::create()->findOneByEmail('weak-password@example.com'));
+
+        $accepted = $this->jsonRequest('POST', '/api/admin/customers', ['password' => 'Sécurisé-2026'] + $this->customerPayload('strong-password@example.com'), $token);
+
+        self::assertSame(201, $accepted->getStatusCode(), (string) $accepted->getContent());
     }
 
     public function testGetCustomerReturnsResource(): void
@@ -415,7 +430,7 @@ final class CustomerApiTest extends ApiTestCase
             'firstname' => 'Jane',
             'lastname' => 'Doe',
             'email' => $email,
-            'password' => 'Password1!',
+            'password' => 'Admin-password-1!',
         ];
     }
 
