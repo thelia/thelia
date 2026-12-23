@@ -17,6 +17,7 @@ namespace Thelia\Domain\DataTransfer\Export;
 use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Propel\Runtime\Map\TableMap;
 use Propel\Runtime\Util\PropelModelPager;
+use Thelia\Core\Propel\StableOrder;
 use Thelia\Core\Translation\Translator;
 use Thelia\Model\Lang;
 
@@ -179,6 +180,7 @@ abstract class AbstractExport implements \Iterator
             }
 
             if ($data instanceof ModelCriteria) {
+                StableOrder::apply($data);
                 $this->data = $data->setFormatter(ModelCriteria::FORMAT_ON_DEMAND)->keepQuery(false)->paginate(1, 1000);
                 $this->data->getIterator()->rewind();
 
