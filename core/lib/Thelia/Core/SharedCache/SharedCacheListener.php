@@ -25,7 +25,7 @@ use Thelia\Model\ConfigQuery;
 
 final readonly class SharedCacheListener
 {
-    private const FORWARDED_HEADERS = ['X-Forwarded-Proto', 'X-Forwarded-Port', 'X-Forwarded-Host'];
+    private const array FORWARDED_HEADERS = ['X-Forwarded-Proto', 'X-Forwarded-Port', 'X-Forwarded-Host'];
 
     public function __construct(
         private SharedCachePolicy $policy,

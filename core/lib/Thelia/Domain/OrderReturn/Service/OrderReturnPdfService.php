@@ -31,7 +31,7 @@ use Thelia\Model\OrderReturn;
  */
 final readonly class OrderReturnPdfService
 {
-    private const TEMPLATE_NAME = 'order_return';
+    private const string TEMPLATE_NAME = 'order_return';
 
     public function __construct(
         private ParserResolver $parserResolver,

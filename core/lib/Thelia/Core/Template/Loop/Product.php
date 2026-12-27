@@ -107,9 +107,9 @@ class Product extends BaseI18nLoop implements PropelSearchLoopInterface, SearchL
     protected $versionable = true;
 
     /** What a visitor who is not shown a price reads empty in the rows of the loop. */
-    private const PRICE_OUTPUT_FIELDS = ['BEST_PRICE', 'BEST_PRICE_TAX', 'BEST_TAXED_PRICE', 'PRICE', 'PRICE_TAX', 'TAXED_PRICE', 'PROMO_PRICE', 'PROMO_PRICE_TAX', 'TAXED_PROMO_PRICE'];
+    private const array PRICE_OUTPUT_FIELDS = ['BEST_PRICE', 'BEST_PRICE_TAX', 'BEST_TAXED_PRICE', 'PRICE', 'PRICE_TAX', 'TAXED_PRICE', 'PROMO_PRICE', 'PROMO_PRICE_TAX', 'TAXED_PROMO_PRICE'];
 
-    private const COMPLEX_PRICE_OUTPUT_FIELDS = ['BEST_PRICE', 'BEST_PRICE_TAX', 'BEST_TAXED_PRICE'];
+    private const array COMPLEX_PRICE_OUTPUT_FIELDS = ['BEST_PRICE', 'BEST_PRICE_TAX', 'BEST_TAXED_PRICE'];
 
     private ?CurrencyModel $currency = null;
 

@@ -78,27 +78,27 @@ use Thelia\Model\Customer;
  */
 readonly class ResourceCache
 {
-    private const CATEGORY_PREFIX = '/api/front/categories';
+    private const string CATEGORY_PREFIX = '/api/front/categories';
 
     /** The brands a restriction closes are out of their collection and 404 on their item, per customer. */
-    private const BRAND_PREFIX = '/api/front/brands';
+    private const string BRAND_PREFIX = '/api/front/brands';
 
     /**
      * The paths that carry no price but hang on a product: what the visitor may see of them
      * is what ProductVisibility lets through for the product they belong to.
      */
-    private const PRODUCT_ATTACHMENT_PREFIXES = [
+    private const array PRODUCT_ATTACHMENT_PREFIXES = [
         '/api/front/product_images',
         '/api/front/product_sale_elements_product_image',
     ];
 
     /** Prefix of the group id a price path holds in its key. */
-    private const GROUP_SCOPE = '_group';
+    private const string GROUP_SCOPE = '_group';
 
     /** What a price path holds in its key, where a price may be shown to identified customers only. */
-    private const ANONYMOUS_SCOPE = '_anonymous';
+    private const string ANONYMOUS_SCOPE = '_anonymous';
 
-    private const IDENTIFIED_SCOPE = '_identified';
+    private const string IDENTIFIED_SCOPE = '_identified';
 
     /**
      * @param string[] $allowedPrefixes

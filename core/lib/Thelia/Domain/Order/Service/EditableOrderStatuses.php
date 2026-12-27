@@ -20,9 +20,9 @@ use Thelia\Model\OrderStatus;
 
 final readonly class EditableOrderStatuses
 {
-    public const CONFIG_NAME = 'order_editable_status_codes';
+    public const string CONFIG_NAME = 'order_editable_status_codes';
 
-    private const DEFAULT_CODES = [
+    private const array DEFAULT_CODES = [
         OrderStatus::CODE_NOT_PAID,
         OrderStatus::CODE_PAID,
         OrderStatus::CODE_PROCESSING,

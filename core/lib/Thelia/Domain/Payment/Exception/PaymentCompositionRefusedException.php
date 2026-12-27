@@ -22,8 +22,8 @@ use Thelia\Domain\Checkout\Exception\InvalidPaymentException;
  */
 final class PaymentCompositionRefusedException extends InvalidPaymentException
 {
-    public const REMAINDER_WITHOUT_PROVIDER = 'remainder-without-provider';
-    public const PROVIDER_CANNOT_CHARGE_BALANCE = 'provider-cannot-charge-balance';
+    public const string REMAINDER_WITHOUT_PROVIDER = 'remainder-without-provider';
+    public const string PROVIDER_CANNOT_CHARGE_BALANCE = 'provider-cannot-charge-balance';
 
     private function __construct(private readonly string $reason, string $message)
     {

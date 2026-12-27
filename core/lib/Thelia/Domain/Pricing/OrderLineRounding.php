@@ -36,7 +36,7 @@ use Thelia\Model\ConfigQuery;
  */
 final readonly class OrderLineRounding
 {
-    private const STORED_DECIMALS = 6;
+    private const int STORED_DECIMALS = 6;
 
     private function __construct(
         private bool $legacy,

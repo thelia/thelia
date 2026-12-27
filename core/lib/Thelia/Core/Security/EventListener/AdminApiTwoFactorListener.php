@@ -24,7 +24,7 @@ use Thelia\Model\Admin;
 #[AsEventListener(event: CheckPassportEvent::class, priority: -64, dispatcher: 'security.event_dispatcher.adminLogin')]
 final readonly class AdminApiTwoFactorListener
 {
-    public const CODE_FIELD = 'code';
+    public const string CODE_FIELD = 'code';
 
     public function __construct(
         private AdminTwoFactorManager $twoFactorManager,

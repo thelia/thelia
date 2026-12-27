@@ -32,7 +32,7 @@ use Thelia\Model\ProductSaleElements;
 final readonly class QuantityPolicy
 {
     /** Beyond this, a quantity no longer fits the integer arithmetic of the rules. */
-    private const LARGEST_QUANTITY = 1_000_000_000;
+    private const int LARGEST_QUANTITY = 1_000_000_000;
 
     /**
      * The quantity accepted, as the rules write it.

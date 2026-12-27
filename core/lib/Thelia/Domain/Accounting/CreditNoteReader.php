@@ -32,11 +32,11 @@ use Thelia\Model\ModuleQuery;
  */
 final class CreditNoteReader
 {
-    public const MODULE_CODE = 'CreditNote';
+    public const string MODULE_CODE = 'CreditNote';
 
-    private const TABLES = ['credit_note', 'credit_note_detail', 'credit_note_status', 'credit_note_type', 'credit_note_address'];
+    private const array TABLES = ['credit_note', 'credit_note_detail', 'credit_note_status', 'credit_note_type', 'credit_note_address'];
 
-    private const BATCH_SIZE = 200;
+    private const int BATCH_SIZE = 200;
 
     public function isModuleActive(): bool
     {

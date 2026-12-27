@@ -39,8 +39,8 @@ class FECSerializer extends AbstractSerializer implements ExportOnlySerializerIn
      */
     public const FIELDS = ['JournalCode', 'JournalLib', 'EcritureNum', 'EcritureDate', 'CompteNum', 'CompteLib', 'CompAuxNum', 'CompAuxLib', 'PieceRef', 'PieceDate', 'EcritureLib', 'Debit', 'Credit', 'EcritureLet', 'DateLet', 'ValidDate', 'Montantdevise', 'Idevise'];
 
-    private const DATE_FIELDS = ['EcritureDate', 'PieceDate', 'DateLet', 'ValidDate'];
-    private const AMOUNT_FIELDS = ['Debit', 'Credit', 'Montantdevise'];
+    private const array DATE_FIELDS = ['EcritureDate', 'PieceDate', 'DateLet', 'ValidDate'];
+    private const array AMOUNT_FIELDS = ['Debit', 'Credit', 'Montantdevise'];
 
     public function supportsExport(AbstractExport $export): bool
     {

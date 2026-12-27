@@ -27,7 +27,7 @@ use Thelia\Log\Tlog;
 class Database
 {
     /** The statement backupDb() closes a dump with, and restoreDb() looks for to tell a whole file from a truncated one. */
-    private const DUMP_TERMINATOR = 'SET foreign_key_checks=1;';
+    private const string DUMP_TERMINATOR = 'SET foreign_key_checks=1;';
 
     /**
      * The most a single INSERT of the dump carries (a row longer than that gets one of

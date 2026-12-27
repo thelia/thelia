@@ -31,7 +31,7 @@ use Thelia\Model\Lang;
  */
 final readonly class ImportJobLauncher
 {
-    private const MAX_NAME_LENGTH = 100;
+    private const int MAX_NAME_LENGTH = 100;
 
     public function __construct(
         private ImportHandler $importHandler,

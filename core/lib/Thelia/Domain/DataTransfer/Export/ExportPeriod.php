@@ -22,7 +22,7 @@ use Thelia\Domain\DataTransfer\Exception\JobRefusedException;
 final class ExportPeriod
 {
     /** The text of the refusal, translated where it is shown. */
-    public const INVALID_DATES = 'The dates of the export are not valid.';
+    public const string INVALID_DATES = 'The dates of the export are not valid.';
 
     private function __construct()
     {

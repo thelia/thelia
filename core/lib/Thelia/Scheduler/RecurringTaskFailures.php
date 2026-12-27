@@ -34,7 +34,7 @@ use Symfony\Component\Scheduler\Messenger\ServiceCallMessage;
  */
 final readonly class RecurringTaskFailures
 {
-    private const CACHE_KEY = 'thelia_schedule_failures';
+    private const string CACHE_KEY = 'thelia_schedule_failures';
 
     private const KEPT_FOR_SECONDS = 30 * 86400;
 

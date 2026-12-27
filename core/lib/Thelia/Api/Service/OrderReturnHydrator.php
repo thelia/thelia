@@ -44,7 +44,7 @@ final readonly class OrderReturnHydrator
      * a line that got past it (or never went through it, on the administration),
      * so no request that works as intended can tell the two apart.
      */
-    public const EXISTING_LINE_MESSAGE = 'A return line must be a new line: this one already exists.';
+    public const string EXISTING_LINE_MESSAGE = 'A return line must be a new line: this one already exists.';
 
     public function __construct(
         private ReturnEligibilityChecker $eligibility,

@@ -128,7 +128,7 @@ class FileConfiguration
      * is rejected. A mime type absent from this table is matched on the mime
      * type alone, which lets a shop add a new one without a core change.
      */
-    private const MIME_TYPE_EXTENSIONS = [
+    private const array MIME_TYPE_EXTENSIONS = [
         'image/jpeg' => ['jpg', 'jpeg'],
         'image/png' => ['png'],
         'image/gif' => ['gif'],

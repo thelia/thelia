@@ -24,28 +24,28 @@ namespace Thelia\Domain\Company;
 final class CompanyPermission
 {
     /** Place an order for the company. */
-    public const ORDER_PLACE = 'order.place';
+    public const string ORDER_PLACE = 'order.place';
 
     /** See the orders the buyer placed. */
-    public const ORDER_VIEW_OWN = 'order.view_own';
+    public const string ORDER_VIEW_OWN = 'order.view_own';
 
     /** See the orders any buyer of the company placed. */
-    public const ORDER_VIEW_COMPANY = 'order.view_company';
+    public const string ORDER_VIEW_COMPANY = 'order.view_company';
 
     /** Approve the orders other buyers placed. */
-    public const ORDER_APPROVE = 'order.approve';
+    public const string ORDER_APPROVE = 'order.approve';
 
     /** Change and delete the addresses shared with the company, whoever created them. */
-    public const ADDRESS_MANAGE_SHARED = 'address.manage_shared';
+    public const string ADDRESS_MANAGE_SHARED = 'address.manage_shared';
 
     /** Invite, detach and change the buyers of the company. */
-    public const BUYER_MANAGE = 'buyer.manage';
+    public const string BUYER_MANAGE = 'buyer.manage';
 
     /** Edit the details of the company. */
-    public const COMPANY_EDIT = 'company.edit';
+    public const string COMPANY_EDIT = 'company.edit';
 
     /** Ask for a quote, answer one with a counter-proposal and turn one down. */
-    public const QUOTE_REQUEST = 'quote.request';
+    public const string QUOTE_REQUEST = 'quote.request';
 
     /**
      * What a customer who belongs to no company may do: an ordinary account places orders and

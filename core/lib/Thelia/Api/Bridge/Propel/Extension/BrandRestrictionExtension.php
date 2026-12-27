@@ -46,7 +46,7 @@ final readonly class BrandRestrictionExtension implements QueryCollectionExtensi
     /**
      * @var array<class-string, array{0: class-string<ModelCriteria>, 1: string}>
      */
-    private const BRAND_COLUMN_BY_RESOURCE = [
+    private const array BRAND_COLUMN_BY_RESOURCE = [
         Brand::class => [BrandQuery::class, BrandTableMap::COL_ID],
         BrandImage::class => [BrandImageQuery::class, BrandImageTableMap::COL_BRAND_ID],
         BrandDocument::class => [BrandDocumentQuery::class, BrandDocumentTableMap::COL_BRAND_ID],

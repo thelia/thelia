@@ -19,9 +19,9 @@ namespace Thelia\Domain\Company;
  */
 final class CompanyRoleCode
 {
-    public const ADMINISTRATOR = 'company_admin';
+    public const string ADMINISTRATOR = 'company_admin';
 
-    public const BUYER = 'buyer';
+    public const string BUYER = 'buyer';
 
-    public const APPROVER = 'approver';
+    public const string APPROVER = 'approver';
 }

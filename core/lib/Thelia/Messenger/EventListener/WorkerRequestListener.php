@@ -32,7 +32,7 @@ use Thelia\Messenger\ShopRequestFactory;
  */
 final readonly class WorkerRequestListener
 {
-    private const WORKER_REQUEST = '_thelia_worker_request';
+    private const string WORKER_REQUEST = '_thelia_worker_request';
 
     public function __construct(
         private RequestStack $requestStack,

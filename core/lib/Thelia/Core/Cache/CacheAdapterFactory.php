@@ -44,9 +44,9 @@ final class CacheAdapterFactory
     /**
      * Named in the error messages so an operator knows what to fix.
      */
-    public const DSN_VARIABLE = 'THELIA_CACHE_DSN';
+    public const string DSN_VARIABLE = 'THELIA_CACHE_DSN';
 
-    private const REMOTE_SCHEMES = ['redis', 'rediss', 'valkey', 'valkeys', 'memcached'];
+    private const array REMOTE_SCHEMES = ['redis', 'rediss', 'valkey', 'valkeys', 'memcached'];
 
     /**
      * The first two arguments are replaced by Symfony for each pool built on

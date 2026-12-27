@@ -40,9 +40,9 @@ use Thelia\Model\OrderStatus;
  */
 abstract class AbstractStockReportExport extends ArrayAbstractExport implements PurchasePriceScopedExportInterface
 {
-    private const PURCHASE_PRICE_COLUMNS = ['cost', 'value'];
+    private const array PURCHASE_PRICE_COLUMNS = ['cost', 'value'];
 
-    private const SALE_STATUS_CODES = [OrderStatus::CODE_PAID, OrderStatus::CODE_PROCESSING, OrderStatus::CODE_SENT];
+    private const array SALE_STATUS_CODES = [OrderStatus::CODE_PAID, OrderStatus::CODE_PROCESSING, OrderStatus::CODE_SENT];
 
     protected bool $purchasePrices = false;
 

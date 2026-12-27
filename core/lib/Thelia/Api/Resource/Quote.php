@@ -362,7 +362,7 @@ class Quote implements PropelResourceInterface
      */
     public const FRONT_SECURITY = 'is_granted("ROLE_CUSTOMER")';
 
-    private const CREATE_SCHEMA = [
+    private const array CREATE_SCHEMA = [
         'type' => 'object',
         'required' => ['customerId'],
         'properties' => [
@@ -370,7 +370,7 @@ class Quote implements PropelResourceInterface
         ],
     ];
 
-    private const REQUEST_SCHEMA = [
+    private const array REQUEST_SCHEMA = [
         'type' => 'object',
         'required' => ['cartId'],
         'properties' => [
@@ -382,7 +382,7 @@ class Quote implements PropelResourceInterface
         ],
     ];
 
-    private const COUNTER_OFFER_SCHEMA = [
+    private const array COUNTER_OFFER_SCHEMA = [
         'type' => 'object',
         'required' => ['revision', 'lines'],
         'properties' => [
@@ -403,7 +403,7 @@ class Quote implements PropelResourceInterface
         ],
     ];
 
-    private const ANSWER_SCHEMA = [
+    private const array ANSWER_SCHEMA = [
         'type' => 'object',
         'required' => ['revision'],
         'properties' => [
@@ -411,7 +411,7 @@ class Quote implements PropelResourceInterface
         ],
     ];
 
-    private const DRAFT_SCHEMA = [
+    private const array DRAFT_SCHEMA = [
         'type' => 'object',
         'required' => ['lines'],
         'properties' => [
@@ -436,7 +436,7 @@ class Quote implements PropelResourceInterface
         ],
     ];
 
-    private const EXTEND_SCHEMA = [
+    private const array EXTEND_SCHEMA = [
         'type' => 'object',
         'required' => ['validUntil'],
         'properties' => [

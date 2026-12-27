@@ -36,14 +36,14 @@ use Thelia\Model\ImportJobQuery;
  */
 final readonly class DataTransferJobPurger
 {
-    public const JOB_RETENTION_DAYS = 7;
+    public const int JOB_RETENTION_DAYS = 7;
 
     /**
      * A failed job ages from the day it was set aside, its row and its file from the
      * day it was asked for: set aside late (twelve hours of looking again, a long
      * import), it would be replayable a little longer than its row and file exist.
      */
-    public const REPLAY_MARGIN_DAYS = 1;
+    public const int REPLAY_MARGIN_DAYS = 1;
 
     public function __construct(
         private ImportStorage $storage,

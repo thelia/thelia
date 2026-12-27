@@ -45,10 +45,10 @@ use Thelia\Tools\URL;
 #[AsTaggedItem(priority: -100)]
 final readonly class NativeContentSlotResolver implements ContentSlotResolverInterface
 {
-    public const HEADER_MENU_ITEMS_CONFIG = 'header_menu_items';
-    public const INFORMATION_FOLDER_CONFIG = 'information_folder_id';
+    public const string HEADER_MENU_ITEMS_CONFIG = 'header_menu_items';
+    public const string INFORMATION_FOLDER_CONFIG = 'information_folder_id';
 
-    private const REFERENCE_PATTERN = '/^\s*(folder|content):(\d+)\s*$/';
+    private const string REFERENCE_PATTERN = '/^\s*(folder|content):(\d+)\s*$/';
 
     public function __construct(
         private URL $url,

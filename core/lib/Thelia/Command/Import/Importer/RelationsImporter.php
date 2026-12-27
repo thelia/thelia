@@ -33,7 +33,7 @@ final class RelationsImporter extends AbstractDemoImporter
      *
      * @var array<string, list<string>>
      */
-    private const CATEGORY_CONTENTS = [
+    private const array CATEGORY_CONTENTS = [
         'Cleaning Tissue' => ['Chairs', 'Armchairs', 'Sofas'],
         'Maintenance of wood' => ['Chairs', 'Stools'],
         'Maintenance of leather' => ['Armchairs', 'Sofas'],

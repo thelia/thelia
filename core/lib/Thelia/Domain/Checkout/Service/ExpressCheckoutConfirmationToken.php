@@ -32,9 +32,9 @@ use Thelia\Model\Cart;
  */
 final readonly class ExpressCheckoutConfirmationToken
 {
-    private const SIGNATURE_ALGORITHM = 'sha256';
+    private const string SIGNATURE_ALGORITHM = 'sha256';
 
-    private const SIGNATURE_DOMAIN = 'thelia.express_checkout.confirmation';
+    private const string SIGNATURE_DOMAIN = 'thelia.express_checkout.confirmation';
 
     public function __construct(
         #[Autowire(param: 'kernel.secret')]

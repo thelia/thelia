@@ -32,7 +32,7 @@ use Thelia\Model\Map\CustomerGroupTableMap;
  */
 final readonly class CustomerGroupRegistration
 {
-    public const TOKEN_LENGTH = 64;
+    public const int TOKEN_LENGTH = 64;
 
     /**
      * Opens the link of the group, and leaves it as it is when it is open already.

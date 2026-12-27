@@ -32,9 +32,9 @@ use Thelia\Tools\TerminalText;
  */
 final class JobFailureMessage
 {
-    public const SERVER_ERROR = 'The job failed because of a server error. The details are in the server log.';
+    public const string SERVER_ERROR = 'The job failed because of a server error. The details are in the server log.';
 
-    public const MAX_LENGTH = 2000;
+    public const int MAX_LENGTH = 2000;
 
     public static function forAdministrator(\Throwable $exception): string
     {

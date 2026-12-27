@@ -41,7 +41,7 @@ use Thelia\Model\Order;
  */
 final readonly class OrderFingerprint
 {
-    private const AMOUNT_DECIMALS = 6;
+    private const int AMOUNT_DECIMALS = 6;
 
     /**
      * The fingerprint to freeze on an order being placed, and to compare a later attempt against.

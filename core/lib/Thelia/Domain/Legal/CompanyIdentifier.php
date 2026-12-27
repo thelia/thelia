@@ -23,12 +23,12 @@ namespace Thelia\Domain\Legal;
  */
 final class CompanyIdentifier
 {
-    private const FRENCH_VAT_PREFIX = 'FR';
+    private const string FRENCH_VAT_PREFIX = 'FR';
 
     /**
      * La Poste establishments are numbered outside the Luhn scheme, only their length holds.
      */
-    private const LA_POSTE_SIREN = '356000000';
+    private const string LA_POSTE_SIREN = '356000000';
 
     /**
      * The identifiers belong to the company name: with no company name there is no company

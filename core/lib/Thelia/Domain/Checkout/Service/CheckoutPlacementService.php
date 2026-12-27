@@ -96,7 +96,7 @@ final readonly class CheckoutPlacementService
      * released by the operating system when that process dies, which covers the same
      * accident by another route. A shared store — Redis, Memcached, PDO — honours it.
      */
-    private const PLACEMENT_LOCK_TTL_SECONDS = 120.0;
+    private const float PLACEMENT_LOCK_TTL_SECONDS = 120.0;
 
     public function __construct(
         private CheckoutFacade $checkoutFacade,

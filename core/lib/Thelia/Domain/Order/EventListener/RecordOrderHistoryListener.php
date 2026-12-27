@@ -54,8 +54,8 @@ use Thelia\Model\OrderStatusQuery;
  */
 readonly class RecordOrderHistoryListener
 {
-    private const ADDRESS_TYPE_DELIVERY = 'delivery';
-    private const ADDRESS_TYPE_INVOICE = 'invoice';
+    private const string ADDRESS_TYPE_DELIVERY = 'delivery';
+    private const string ADDRESS_TYPE_INVOICE = 'invoice';
 
     /**
      * The columns each in-flight address correction started from.

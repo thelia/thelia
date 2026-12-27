@@ -24,17 +24,17 @@ use Thelia\Model\MetaDataQuery;
  */
 final class VolumeDatasetManifest
 {
-    public const META_KEY = 'volume_dataset';
+    public const string META_KEY = 'volume_dataset';
 
-    public const ELEMENT_KEY = 'manifest';
+    public const string ELEMENT_KEY = 'manifest';
 
-    public const ELEMENT_ID = 1;
+    public const int ELEMENT_ID = 1;
 
     /**
      * Prefix of the reference of every generated product, combination, customer and order: the
      * purge adds it to the identifier range of those tables, a second lock on the rows it deletes.
      */
-    public const REF_PREFIX = 'VOL-';
+    public const string REF_PREFIX = 'VOL-';
 
     /** @var array<string, int> */
     private array $nextIds = [];

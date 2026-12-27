@@ -28,7 +28,7 @@ use Thelia\Messenger\JobFailureMessage;
  */
 final readonly class RemovedJobRowListener
 {
-    public const DELETED = 'Deleted from the failed jobs before it ran.';
+    public const string DELETED = 'Deleted from the failed jobs before it ran.';
 
     public function __construct(
         private JobClaim $jobClaim,

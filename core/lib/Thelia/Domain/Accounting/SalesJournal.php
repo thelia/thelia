@@ -41,7 +41,7 @@ use Thelia\Model\OrderQuery;
  */
 final class SalesJournal
 {
-    private const BATCH_SIZE = 200;
+    private const int BATCH_SIZE = 200;
 
     public function __construct(private readonly ?int $portfolioOfAdminId = null)
     {

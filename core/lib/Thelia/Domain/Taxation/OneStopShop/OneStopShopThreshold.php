@@ -23,12 +23,12 @@ use Thelia\Model\ConfigQuery;
  */
 final readonly class OneStopShopThreshold
 {
-    public const CONFIG_KEY = 'oss_threshold';
+    public const string CONFIG_KEY = 'oss_threshold';
 
-    public const DEFAULT_THRESHOLD = 10000;
+    public const int DEFAULT_THRESHOLD = 10000;
 
     /** From this share of the threshold, the sales are said to approach it. */
-    public const APPROACHING_SHARE = 0.8;
+    public const float APPROACHING_SHARE = 0.8;
 
     public function __construct(
         public int $year,

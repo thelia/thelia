@@ -70,10 +70,10 @@ use Thelia\Domain\Customer\Validator\CustomerPassword;
 )]
 final class GuestCustomer
 {
-    public const GROUP_FRONT_READ = 'front:guest_customer:read';
-    public const GROUP_FRONT_WRITE = 'front:guest_customer:write';
-    public const GROUP_FRONT_CONVERT = 'front:guest_customer:convert';
-    public const GROUP_FRONT_CONVERTED = 'front:guest_customer:converted';
+    public const string GROUP_FRONT_READ = 'front:guest_customer:read';
+    public const string GROUP_FRONT_WRITE = 'front:guest_customer:write';
+    public const string GROUP_FRONT_CONVERT = 'front:guest_customer:convert';
+    public const string GROUP_FRONT_CONVERTED = 'front:guest_customer:converted';
 
     #[Groups([self::GROUP_FRONT_READ])]
     public ?int $id = null;

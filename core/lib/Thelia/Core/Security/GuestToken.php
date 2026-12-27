@@ -29,7 +29,7 @@ final class GuestToken
      * or the /api/front/account endpoints — orders, addresses, the account itself —
      * would open to someone who never chose a password.
      */
-    public const ROLE = 'ROLE_GUEST';
+    public const string ROLE = 'ROLE_GUEST';
 
     /**
      * The cart the token was issued for, as a JWT claim.
@@ -39,13 +39,13 @@ final class GuestToken
      * with an address someone else already used lands on the same row. The claim pins
      * the token to the one cart it was handed out for.
      */
-    public const CART_CLAIM = 'cart_id';
+    public const string CART_CLAIM = 'cart_id';
 
     /**
      * Where the claim above is kept on the authenticated security token, for the
      * voters and the ownership service to read without parsing the JWT again.
      */
-    public const CART_TOKEN_ATTRIBUTE = 'thelia.guest_cart_id';
+    public const string CART_TOKEN_ATTRIBUTE = 'thelia.guest_cart_id';
 
     /**
      * Whether the registration that minted the token created the customer row, as a
@@ -57,12 +57,12 @@ final class GuestToken
      * carrying their orders takes more than that, and this claim is what tells the
      * visitor who opened the row apart from one who merely landed on it.
      */
-    public const CREATED_CUSTOMER_CLAIM = 'created_customer';
+    public const string CREATED_CUSTOMER_CLAIM = 'created_customer';
 
     /**
      * Where the claim above is kept on the authenticated security token.
      */
-    public const CREATED_CUSTOMER_TOKEN_ATTRIBUTE = 'thelia.guest_created_customer';
+    public const string CREATED_CUSTOMER_TOKEN_ATTRIBUTE = 'thelia.guest_created_customer';
 
     /**
      * How long a guest token is accepted, in seconds, unless the shop says otherwise.
@@ -70,10 +70,10 @@ final class GuestToken
      * Short on purpose: it is handed to a visitor the shop knows nothing about, and it
      * only has to outlive a checkout.
      */
-    public const DEFAULT_LIFETIME_IN_SECONDS = 3600;
+    public const int DEFAULT_LIFETIME_IN_SECONDS = 3600;
 
     /**
      * Overrides the lifetime above, in seconds, when the shop has an opinion.
      */
-    public const LIFETIME_CONFIG_KEY = 'guest_checkout_token_lifetime';
+    public const string LIFETIME_CONFIG_KEY = 'guest_checkout_token_lifetime';
 }

@@ -26,7 +26,7 @@ namespace Thelia\Domain\Pricing;
  */
 final class MoneyRounding
 {
-    private const STORED_DECIMALS = 6;
+    private const int STORED_DECIMALS = 6;
 
     public static function toTheCent(float $amount): float
     {

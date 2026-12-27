@@ -26,7 +26,7 @@ final class VolumeDatasetTables
      *
      * @var array<string, array{0: string, 1: string, 2: string, 3: string|null}>
      */
-    public const TABLES = [
+    public const array TABLES = [
         'order_product_tax' => ['id', 'order_product_tax', 'id', null],
         'order_product' => ['id', 'order_product', 'id', 'product_ref'],
         'order' => ['id', 'order', 'id', 'ref'],

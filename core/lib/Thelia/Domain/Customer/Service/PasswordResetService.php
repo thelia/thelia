@@ -47,7 +47,7 @@ readonly class PasswordResetService
      */
     public const LINK_LIFETIME_CONFIG_KEY = 'password_reset_link_lifetime';
 
-    private const SIGNATURE_ALGORITHM = 'sha256';
+    private const string SIGNATURE_ALGORITHM = 'sha256';
 
     public function __construct(
         private MailerFactory $mailerFactory,

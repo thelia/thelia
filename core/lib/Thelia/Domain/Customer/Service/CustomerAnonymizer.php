@@ -74,9 +74,9 @@ use Thelia\Model\TagElementQuery;
  */
 final readonly class CustomerAnonymizer
 {
-    public const ANONYMIZED_VALUE = 'anonymous';
-    public const ANONYMIZED_EMAIL_DOMAIN = 'anonymous.invalid';
-    public const ANONYMIZED_ADMIN_LOG_MESSAGE = 'Personal data erased from this entry';
+    public const string ANONYMIZED_VALUE = 'anonymous';
+    public const string ANONYMIZED_EMAIL_DOMAIN = 'anonymous.invalid';
+    public const string ANONYMIZED_ADMIN_LOG_MESSAGE = 'Personal data erased from this entry';
 
     /**
      * @param iterable<CustomerPersonalDataProviderInterface> $personalDataProviders

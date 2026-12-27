@@ -52,7 +52,7 @@ use Thelia\Model\OrderHistoryQuery;
  */
 final readonly class OrderHistoryRecorder
 {
-    private const LOCK_NAME_PREFIX = 'thelia_order_history:';
+    private const string LOCK_NAME_PREFIX = 'thelia_order_history:';
 
     /**
      * The kinds whose payload is the new value of something the order holds: a status, a
@@ -65,7 +65,7 @@ final readonly class OrderHistoryRecorder
      * their own kind; every other kind, an e-mail for one, is compared with the last
      * entry of the order.
      */
-    private const VALUE_EVENT_TYPES = [
+    private const array VALUE_EVENT_TYPES = [
         OrderHistoryEventType::ORDER_CREATED,
         OrderHistoryEventType::STATUS_CHANGED,
         OrderHistoryEventType::DELIVERY_REF_UPDATED,
@@ -77,14 +77,14 @@ final readonly class OrderHistoryRecorder
      * MySQL refuses a user lock name longer than 64 bytes; MariaDB accepts 192. The
      * shorter of the two is the one a name has to fit.
      */
-    private const LOCK_NAME_MAX_LENGTH = OrderLock::NAME_MAX_LENGTH;
+    private const int LOCK_NAME_MAX_LENGTH = OrderLock::NAME_MAX_LENGTH;
 
     /**
      * How long a worker waits, in seconds, for the worker that is already writing the
      * same kind of event on the same order. Short on purpose: past that, the entry is
      * written unchecked rather than kept waiting.
      */
-    private const LOCK_TIMEOUT = 1;
+    private const int LOCK_TIMEOUT = 1;
 
     /**
      * The width of the columns an entry fills from outside: the type is a VARCHAR(50)
@@ -92,9 +92,9 @@ final readonly class OrderHistoryRecorder
      * reference or a module code. A longer value is refused by the database in strict
      * mode and cut by it otherwise; bounded here, the line is the same on both.
      */
-    private const EVENT_TYPE_MAX_LENGTH = 50;
+    private const int EVENT_TYPE_MAX_LENGTH = 50;
 
-    private const ACTOR_LABEL_MAX_LENGTH = 255;
+    private const int ACTOR_LABEL_MAX_LENGTH = 255;
 
     public function __construct(
         private OrderHistoryActorResolver $actorResolver,

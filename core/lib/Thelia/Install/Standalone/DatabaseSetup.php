@@ -27,7 +27,7 @@ final class DatabaseSetup
      * is replayed over it. A table, column or key it adds already exists (1050,
      * 1060, 1061, 1068, 1826), a column or key it drops is already gone (1091).
      */
-    private const IGNORABLE_MYSQL_CODES = [1050, 1060, 1061, 1068, 1091, 1826];
+    private const array IGNORABLE_MYSQL_CODES = [1050, 1060, 1061, 1068, 1091, 1826];
 
     private \PDO $pdo;
 

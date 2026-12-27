@@ -33,13 +33,13 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 #[Exclude]
 final readonly class EffectivePrice
 {
-    public const SOURCE_RULE = 'rule';
+    public const string SOURCE_RULE = 'rule';
 
-    public const SOURCE_RESERVED_SALE = 'reserved_sale';
+    public const string SOURCE_RESERVED_SALE = 'reserved_sale';
 
-    public const SOURCE_SALE_UNIT = 'sale_unit';
+    public const string SOURCE_SALE_UNIT = 'sale_unit';
 
-    public const SOURCE_BUNDLE = 'bundle';
+    public const string SOURCE_BUNDLE = 'bundle';
 
     public function __construct(
         public int $productSaleElementsId,

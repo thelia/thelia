@@ -25,9 +25,9 @@ use Thelia\Domain\Localization\Service\EuropeanUnionCountries;
  */
 final class CompanyIdentifierRules
 {
-    private const MAX_LENGTH = 20;
+    private const int MAX_LENGTH = 20;
 
-    private const FREE_FORM_PATTERN = '/^[0-9A-Za-z]{1,20}$/';
+    private const string FREE_FORM_PATTERN = '/^[0-9A-Za-z]{1,20}$/';
 
     /**
      * @param string|null $countryCode alpha 2 code of the country of the address, null when unknown

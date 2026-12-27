@@ -45,7 +45,7 @@ use Thelia\Model\SubscriptionQuery;
  */
 final readonly class CustomerPersonalDataExporter
 {
-    public const CORE_SECTION_NAMES = ['customer', 'addresses', 'orders', 'order_returns', 'carts', 'newsletter', 'customer_lists', 'payment_methods', 'subscriptions'];
+    public const array CORE_SECTION_NAMES = ['customer', 'addresses', 'orders', 'order_returns', 'carts', 'newsletter', 'customer_lists', 'payment_methods', 'subscriptions'];
 
     /**
      * @param iterable<CustomerPersonalDataProviderInterface> $personalDataProviders

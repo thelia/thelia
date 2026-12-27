@@ -36,7 +36,7 @@ final readonly class CheckoutCartLocator
      * than three literals, so that a reworded message cannot start telling the cases
      * apart again.
      */
-    public const NOT_FOUND_MESSAGE = 'No such cart.';
+    public const string NOT_FOUND_MESSAGE = 'No such cart.';
 
     public function __construct(
         private CartOwnership $cartOwnership,

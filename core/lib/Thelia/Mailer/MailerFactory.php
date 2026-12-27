@@ -62,8 +62,8 @@ class MailerFactory
      * is the only one passed. A message carrying neither is not about an order and
      * records nothing.
      */
-    private const ORDER_ID_PARAMETER = 'order_id';
-    private const ORDER_REF_PARAMETER = 'order_ref';
+    private const string ORDER_ID_PARAMETER = 'order_id';
+    private const string ORDER_REF_PARAMETER = 'order_ref';
 
     public function __construct(
         private readonly TemplateHelperInterface $templateHelper,
