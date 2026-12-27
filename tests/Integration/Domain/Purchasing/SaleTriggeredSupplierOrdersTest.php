@@ -28,6 +28,9 @@ use Thelia\Domain\Order\Service\OrderEditor;
 use Thelia\Domain\Purchasing\Enum\SupplierOrderAlert;
 use Thelia\Domain\Purchasing\Enum\SupplierOrderState;
 use Thelia\Domain\Purchasing\Enum\SupplierSendingMode;
+use Thelia\Domain\Purchasing\Replenishment\OverstockCalculator;
+use Thelia\Domain\Purchasing\Replenishment\OverstockRow;
+use Thelia\Domain\Purchasing\Replenishment\ReplenishmentSettings;
 use Thelia\Domain\Purchasing\SupplierOrder\Exception\SupplierOrderRefusedException;
 use Thelia\Domain\Purchasing\SupplierOrder\SaleTriggeredSupplierOrders;
 use Thelia\Domain\Purchasing\SupplierOrder\SaleTriggeredSupplierOrdersListener;
@@ -612,6 +615,69 @@ final class SaleTriggeredSupplierOrdersTest extends ActionIntegrationTestCase
         $this->getService(SaleTriggeredSupplierOrders::class)->createFor(OrderQuery::create()->findPk($first->getId()));
 
         self::assertSame(8.0, $this->orderedFor($first), 'A recall of the first orders what the stock still lacks: its 3 and the 5 of the second, whether its draft is open or sent (grouping is #634).');
+    }
+
+    public function testTheSafetyDaysDoNotChangeTheQuantityOfTheDraft(): void
+    {
+        $this->safetyDaysOfTheShop(3);
+        $supplier = $this->supplier();
+        $saleElements = $this->orderedFromSupplier($supplier, 0.0);
+        // One sale a day: a margin counted here would show in the quantity.
+        $this->soldTenDaysAgo($saleElements, 90.0);
+        $order = $this->orderOf([[$saleElements, 2.0]]);
+
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+
+        self::assertSame([(int) $saleElements->getId() => 2.0], $this->linesOf($this->onlySupplierOrderOf($order, $supplier)));
+    }
+
+    public function testTheSafetyDaysDoNotChangeTheExpectedArrivalDate(): void
+    {
+        $this->safetyDaysOfTheShop(3);
+        $supplier = $this->supplier(['leadTimeDays' => 5]);
+        $supplier->setSafetyDays(3)->save();
+        $order = $this->orderOf([[$this->orderedFromSupplier($supplier, 0.0), 1.0]]);
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+        $today = new \DateTimeImmutable('today');
+
+        $sent = $this->getService(SupplierOrderService::class)->markSent((int) $this->onlySupplierOrderOf($order, $supplier)->getId(), $today);
+
+        self::assertSame($today->modify('+5 days')->format('Y-m-d'), $sent->getExpectedOn()?->format('Y-m-d'));
+    }
+
+    public function testTheSafetyDaysDoNotChangeTheOverstockReport(): void
+    {
+        ConfigQuery::write('replenishment_forecast_days', '90');
+        ConfigQuery::write('sales_forecast_mode', 'simple');
+        $supplier = $this->supplier();
+        $saleElements = $this->saleElements($this->factory)[0];
+        $this->link($supplier, $saleElements, ['isMain' => 1]);
+        $saleElements->setQuantity(400)->setOutOfStockPolicy(OutOfStockPolicy::Refuse->value)->save();
+        $this->soldTenDaysAgo($saleElements, 90.0);
+        $report = fn (): array => array_values(array_filter(
+            $this->getService(OverstockCalculator::class)->compute(180, null, 'en_US'),
+            static fn (OverstockRow $row): bool => $row->productSaleElementsId === (int) $saleElements->getId(),
+        ));
+        $without = $report();
+
+        $this->safetyDaysOfTheShop(3);
+        $supplier->setSafetyDays(3)->save();
+
+        self::assertEqualsWithDelta(220.0, $without[0]->surplus ?? null, 0.0001, 'precondition: the article is in the report');
+        self::assertEquals($without, $report());
+    }
+
+    private function safetyDaysOfTheShop(int $days): void
+    {
+        ConfigQuery::write(ReplenishmentSettings::SAFETY_DAYS, (string) $days);
+        ConfigQuery::resetCache();
+    }
+
+    private function soldTenDaysAgo(ProductSaleElements $saleElements, float $quantity): void
+    {
+        $order = $this->factory->order(null, ['statusCode' => OrderStatus::CODE_PAID]);
+        $order->setCreatedAt(new \DateTimeImmutable('today -10 days'))->save();
+        $this->factory->orderProduct($order, ['productSaleElementsId' => $saleElements->getId(), 'quantity' => $quantity, 'lineType' => OrderProduct::LINE_TYPE_PRODUCT]);
     }
 
     private function orderedFor(Order $order): float

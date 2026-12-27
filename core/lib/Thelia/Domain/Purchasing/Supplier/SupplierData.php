@@ -22,6 +22,11 @@ use Thelia\Domain\Purchasing\Enum\SupplierSendingMode;
  */
 final readonly class SupplierData
 {
+    /**
+     * Keeps the stored safety days, null being a value of its own: the shop setting applies.
+     */
+    public const int SAFETY_DAYS_UNCHANGED = \PHP_INT_MIN;
+
     public function __construct(
         public string $name,
         public bool $active = true,
@@ -39,6 +44,7 @@ final readonly class SupplierData
         public ?string $paymentTerms = null,
         public ?string $note = null,
         public SupplierSendingMode $sendingMode = SupplierSendingMode::Manual,
+        public ?int $safetyDays = self::SAFETY_DAYS_UNCHANGED,
     ) {
     }
 }

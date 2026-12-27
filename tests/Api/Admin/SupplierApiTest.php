@@ -14,8 +14,10 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Api\Admin;
 
+use PHPUnit\Framework\Attributes\TestWith;
 use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
+use Thelia\Domain\Catalog\Stock\OutOfStockPolicy;
 use Thelia\Model\Admin;
 use Thelia\Model\Currency;
 use Thelia\Model\Map\ProductSaleElementsSupplierTableMap;
@@ -218,6 +220,72 @@ final class SupplierApiTest extends ApiTestCase
             self::assertStringNotContainsString('98.7654', (string) $product->getContent());
             self::assertStringNotContainsString('Secret Supplier', (string) $product->getContent());
         }
+    }
+
+    public function testSafetyDaysAreReadWrittenAndGivenByTheLines(): void
+    {
+        $token = $this->authenticateAsAdmin();
+        $supplier = $this->supplierWithSafetyDays(10);
+        $saleElements = $this->saleElements();
+        $saleElements->setQuantity(0.0)->setLowStockThreshold(2.0)->setOutOfStockPolicy(OutOfStockPolicy::Refuse->value)->save();
+        $this->link($supplier, $saleElements, '1.000000');
+        $lineUri = '/api/admin/replenishment_lines/'.$saleElements->getId();
+
+        $read = json_decode((string) $this->jsonRequest('GET', '/api/admin/suppliers/'.$supplier->getId(), token: $token)->getContent(), true);
+        self::assertArrayHasKey('safetyDays', $read);
+        self::assertSame(10, $read['safetyDays']);
+        $line = json_decode((string) $this->jsonRequest('GET', $lineUri, token: $token, format: 'json')->getContent(), true);
+        self::assertArrayHasKey('safetyDays', $line);
+        self::assertSame(10, $line['safetyDays']);
+
+        $patched = $this->jsonRequest('PATCH', '/api/admin/suppliers/'.$supplier->getId(), ['safetyDays' => 4], $token, 'merge-patch+json');
+        self::assertJsonResponseSuccessful($patched);
+        self::assertSame(4, $this->storedSafetyDays($supplier));
+        $line = json_decode((string) $this->jsonRequest('GET', $lineUri, token: $token, format: 'json')->getContent(), true);
+        self::assertSame(4, $line['safetyDays'], 'the lines follow the new safety days');
+
+        $emptied = $this->jsonRequest('PATCH', '/api/admin/suppliers/'.$supplier->getId(), ['safetyDays' => null], $token, 'merge-patch+json');
+        self::assertJsonResponseSuccessful($emptied);
+        self::assertNull($this->storedSafetyDays($supplier), 'empty: the setting of the shop');
+    }
+
+    #[TestWith([-1, 422])]
+    #[TestWith([3651, 422])]
+    #[TestWith([2.5, 400])]
+    public function testSafetyDaysOutOfBoundsAreRefused(int|float $days, int $status): void
+    {
+        $supplier = $this->supplierWithSafetyDays(10);
+
+        $response = $this->jsonRequest('PATCH', '/api/admin/suppliers/'.$supplier->getId(), ['safetyDays' => $days], $this->authenticateAsAdmin(), 'merge-patch+json');
+
+        self::assertSame($status, $response->getStatusCode(), (string) $response->getContent());
+        self::assertSame(10, $this->storedSafetyDays($supplier));
+    }
+
+    public function testAPatchWithoutTheSafetyDaysKeepsThem(): void
+    {
+        $supplier = $this->supplierWithSafetyDays(10);
+
+        $response = $this->jsonRequest('PATCH', '/api/admin/suppliers/'.$supplier->getId(), ['note' => 'changed'], $this->authenticateAsAdmin(), 'merge-patch+json');
+
+        self::assertJsonResponseSuccessful($response);
+        self::assertSame(10, $this->storedSafetyDays($supplier));
+    }
+
+    private function supplierWithSafetyDays(int $days): Supplier
+    {
+        self::assertTrue(method_exists(Supplier::class, 'setSafetyDays'));
+        $supplier = $this->supplier('Safety');
+        $supplier->setSafetyDays($days)->save();
+
+        return $supplier;
+    }
+
+    private function storedSafetyDays(Supplier $supplier): ?int
+    {
+        SupplierTableMap::clearInstancePool();
+
+        return SupplierQuery::create()->findPk($supplier->getId())?->getSafetyDays();
     }
 
     /**

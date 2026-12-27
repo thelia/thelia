@@ -32,6 +32,7 @@ final readonly class ReplenishmentItem
      * @param float              $proposedQuantity what to order: at least the minimum, a multiple of the pack; zero when drafts already hold it
      * @param string|null        $unitPrice        the price of the link, in the currency of the supplier; null when unknown
      * @param array<int, string> $linkedSuppliers  the suppliers it may be ordered from instead, by id, the ordering one first
+     * @param int                $safetyDays       the safety margin retained, in days of sales
      */
     public function __construct(
         public int $productSaleElementsId,
@@ -50,6 +51,7 @@ final readonly class ReplenishmentItem
         public ?string $supplierRef,
         public ?string $unitPrice,
         public array $linkedSuppliers,
+        public int $safetyDays = 0,
     ) {
     }
 

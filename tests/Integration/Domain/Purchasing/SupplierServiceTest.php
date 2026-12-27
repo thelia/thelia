@@ -30,6 +30,7 @@ use Thelia\Domain\Purchasing\Supplier\SupplierData;
 use Thelia\Domain\Purchasing\Supplier\SupplierService;
 use Thelia\Model\Currency;
 use Thelia\Model\Map\ProductSaleElementsSupplierTableMap;
+use Thelia\Model\Map\SupplierTableMap;
 use Thelia\Model\ProductSaleElementsSupplierQuery;
 use Thelia\Model\SupplierClosureQuery;
 use Thelia\Model\SupplierContactQuery;
@@ -213,6 +214,77 @@ final class SupplierServiceTest extends IntegrationTestCase
         }
 
         self::assertNull(SupplierQuery::create()->findOneByName('Too rich'));
+    }
+
+    public function testSafetyDaysAreKeptWhenTheCallerDoesNotSendThem(): void
+    {
+        $this->assertSafetyDaysAreSupported();
+        $id = (int) $this->service->create(new SupplierData(name: 'Martin', safetyDays: 10))->getId();
+
+        $this->service->update($id, new SupplierData(name: 'Martin'));
+        self::assertSame(10, $this->storedSafetyDays($id));
+
+        $this->service->update($id, new SupplierData(name: 'Martin', safetyDays: \constant(SupplierData::class.'::SAFETY_DAYS_UNCHANGED')));
+        self::assertSame(10, $this->storedSafetyDays($id));
+    }
+
+    public function testSafetyDaysSetToNullLeaveTheShopSettingApply(): void
+    {
+        $this->assertSafetyDaysAreSupported();
+        $id = (int) $this->service->create(new SupplierData(name: 'Martin', safetyDays: 10))->getId();
+
+        $this->service->update($id, new SupplierData(name: 'Martin', safetyDays: null));
+
+        self::assertNull($this->storedSafetyDays($id));
+    }
+
+    public function testSafetyDaysAtZeroAreAValueOfTheirOwn(): void
+    {
+        $this->assertSafetyDaysAreSupported();
+        $id = (int) $this->service->create(new SupplierData(name: 'Martin', safetyDays: 10))->getId();
+
+        $this->service->update($id, new SupplierData(name: 'Martin', safetyDays: 0));
+
+        self::assertSame(0, $this->storedSafetyDays($id));
+    }
+
+    public function testSafetyDaysOutOfRangeAreRefusedAndNothingIsWritten(): void
+    {
+        $this->assertSafetyDaysAreSupported();
+        $id = (int) $this->service->create(new SupplierData(name: 'Martin', safetyDays: 10))->getId();
+
+        foreach ([-1, 3651] as $refused) {
+            try {
+                $this->service->update($id, new SupplierData(name: 'Renamed', safetyDays: $refused));
+                self::fail(\sprintf('%d safety days should be refused.', $refused));
+            } catch (InvalidSupplierDataException $refusal) {
+                self::assertSame('safetyDays', $refusal->getField());
+            }
+
+            try {
+                $this->service->create(new SupplierData(name: 'Refused', safetyDays: $refused));
+                self::fail(\sprintf('%d safety days should be refused.', $refused));
+            } catch (InvalidSupplierDataException $refusal) {
+                self::assertSame('safetyDays', $refusal->getField());
+            }
+        }
+
+        SupplierTableMap::clearInstancePool();
+        self::assertSame('Martin', SupplierQuery::create()->findPk($id)?->getName());
+        self::assertSame(10, $this->storedSafetyDays($id));
+        self::assertNull(SupplierQuery::create()->findOneByName('Refused'));
+    }
+
+    private function assertSafetyDaysAreSupported(): void
+    {
+        self::assertTrue(\defined(SupplierData::class.'::SAFETY_DAYS_UNCHANGED'), 'SupplierData does not carry safety days yet.');
+    }
+
+    private function storedSafetyDays(int $supplierId): ?int
+    {
+        SupplierTableMap::clearInstancePool();
+
+        return SupplierQuery::create()->findPk($supplierId)?->getSafetyDays();
     }
 
     public function testAClosureCannotEndBeforeItStarts(): void

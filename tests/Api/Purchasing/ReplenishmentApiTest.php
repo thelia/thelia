@@ -17,7 +17,9 @@ namespace Thelia\Tests\Api\Purchasing;
 use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Domain\Catalog\Stock\OutOfStockPolicy;
+use Thelia\Domain\Purchasing\Replenishment\ReplenishmentSettings;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
+use Thelia\Model\ConfigQuery;
 use Thelia\Model\SupplierOrderLineQuery;
 use Thelia\Test\ApiTestCase;
 use Thelia\Test\FixtureFactory;
@@ -101,6 +103,39 @@ final class ReplenishmentApiTest extends ApiTestCase
         $line = json_decode((string) $response->getContent(), true, flags: \JSON_THROW_ON_ERROR);
         self::assertSame(10.0, (float) $line['expectedQuantity'], 'on order, without the draft');
         self::assertSame(6.0, (float) $line['expectedInDraft']);
+    }
+
+    public function testSafetyDaysRetainedAreGivenOnEachLine(): void
+    {
+        $token = $this->authenticateAsAdmin();
+        [$own, $shop] = $this->saleElements($this->factory, 2);
+        foreach ([$own, $shop] as $item) {
+            $item->setQuantity(0.0)->setLowStockThreshold(2.0)->setOutOfStockPolicy(OutOfStockPolicy::Refuse->value)->save($this->getPropelConnection());
+        }
+        $withMargin = $this->supplier();
+        $withMargin->setSafetyDays(4)->save($this->getPropelConnection());
+        $this->link($withMargin, $own, ['isMain' => 1]);
+        $this->link($this->supplier(), $shop, ['isMain' => 1]);
+        ConfigQuery::write(ReplenishmentSettings::SAFETY_DAYS, '2');
+
+        try {
+            $list = $this->jsonRequest('GET', '/api/admin/replenishment_lines', token: $token, format: 'json');
+            self::assertSame(200, $list->getStatusCode(), (string) $list->getContent());
+            $lines = array_column(json_decode((string) $list->getContent(), true, flags: \JSON_THROW_ON_ERROR), null, 'id');
+            foreach ([$own->getId() => 4, $shop->getId() => 2] as $id => $expected) {
+                self::assertArrayHasKey($id, $lines);
+                self::assertArrayHasKey('safetyDays', $lines[$id]);
+                self::assertSame($expected, $lines[$id]['safetyDays']);
+            }
+
+            $single = $this->jsonRequest('GET', '/api/admin/replenishment_lines/'.$own->getId(), token: $token, format: 'json');
+            self::assertSame(200, $single->getStatusCode(), (string) $single->getContent());
+            $line = json_decode((string) $single->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+            self::assertArrayHasKey('safetyDays', $line);
+            self::assertSame(4, $line['safetyDays']);
+        } finally {
+            ConfigQuery::resetCache();
+        }
     }
 
     public function testWithoutTheRightOnTheSupplierOrdersNothingIsReadNorCreated(): void

@@ -26,6 +26,7 @@ final readonly class ReplenishmentPlan
      * @param list<ReplenishmentGroup> $groups
      * @param SalesForecastMode        $forecastMode        the forecast the shop asked for; an item may fall back on the simple one, see its forecast
      * @param int                      $defaultLeadTimeDays the lead time counted for an item with none on its link nor on its supplier
+     * @param int                      $safetyDays          the safety margin of the shop the plan was computed with
      */
     public function __construct(
         public \DateTimeImmutable $today,
@@ -34,6 +35,7 @@ final readonly class ReplenishmentPlan
         public array $groups,
         public SalesForecastMode $forecastMode = SalesForecastMode::Simple,
         public int $defaultLeadTimeDays = 0,
+        public int $safetyDays = 0,
     ) {
     }
 

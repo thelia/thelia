@@ -15,8 +15,10 @@ declare(strict_types=1);
 namespace Thelia\Tests\Integration\Domain\Purchasing;
 
 use Thelia\Domain\Catalog\Stock\OutOfStockPolicy;
+use Thelia\Domain\Purchasing\Enum\SalesForecastMode;
 use Thelia\Domain\Purchasing\Enum\SupplierOrderState;
 use Thelia\Domain\Purchasing\Event\SupplierOrderCreatedEvent;
+use Thelia\Domain\Purchasing\Forecast\SeasonalSalesForecast;
 use Thelia\Domain\Purchasing\Replenishment\ReplenishmentCalculator;
 use Thelia\Domain\Purchasing\Replenishment\ReplenishmentCandidateReader;
 use Thelia\Domain\Purchasing\Replenishment\ReplenishmentDraftCreator;
@@ -35,6 +37,7 @@ use Thelia\Model\ConfigQuery;
 use Thelia\Model\OrderProduct;
 use Thelia\Model\OrderStatus;
 use Thelia\Model\ProductSaleElements;
+use Thelia\Model\Supplier;
 use Thelia\Model\SupplierOrder;
 use Thelia\Model\SupplierOrderLineQuery;
 use Thelia\Model\SupplierOrderQuery;
@@ -528,6 +531,156 @@ final class ReplenishmentCalculatorTest extends IntegrationTestCase
         self::assertSame($resolved, $read);
     }
 
+    public function testSafetyDaysOfTheShopProposeAnItemEarlierAndCountInItsQuantity(): void
+    {
+        $item = $this->sellingOneADay(7.0);
+        $this->shopSafetyDays(3);
+
+        $proposed = $this->proposed($item);
+
+        self::assertNotNull($proposed, '7 in stock do not cover the 8 days to the arrival and of safety');
+        self::assertEqualsWithDelta(38.0, $proposed->need, 0.000001, '1 a day over 5 + 3 + 30 days');
+        self::assertSame(31.0, $proposed->proposedQuantity);
+    }
+
+    public function testWithNoSafetyDaysAnItemCoveredUntilItsArrivalIsNotProposed(): void
+    {
+        $item = $this->sellingOneADay(7.0);
+        $this->shopSafetyDays(0);
+
+        self::assertNull($this->proposed($item));
+    }
+
+    public function testAStockCoveringTheLeadTimeAndTheSafetyDaysIsNotProposed(): void
+    {
+        $item = $this->sellingOneADay(8.0);
+        $this->shopSafetyDays(3);
+
+        self::assertNull($this->proposed($item));
+    }
+
+    public function testSafetyDaysOfTheSupplierWinOverThoseOfTheShop(): void
+    {
+        $this->shopSafetyDays(3);
+        $far = $this->stocked(7.0);
+        $near = $this->stocked(7.0);
+        $farSupplier = $this->supplier(['leadTimeDays' => 5]);
+        $this->supplierSafetyDays($farSupplier, 10);
+        $this->link($farSupplier, $far, ['isMain' => 1]);
+        $this->link($this->supplier(['leadTimeDays' => 5]), $near, ['isMain' => 1]);
+        $this->sold($far, 90.0);
+        $this->sold($near, 90.0);
+
+        $plan = $this->plan();
+
+        self::assertSame(38.0, $plan->item($far->getId())?->proposedQuantity, 'a need of 45: 10 days of the supplier');
+        self::assertSame(31.0, $plan->item($near->getId())?->proposedQuantity, 'a need of 38: 3 days of the shop');
+    }
+
+    public function testASupplierWithZeroSafetyDaysAppliesNone(): void
+    {
+        $this->shopSafetyDays(3);
+        $item = $this->stocked(7.0);
+        $supplier = $this->supplier(['leadTimeDays' => 5]);
+        $this->supplierSafetyDays($supplier, 0);
+        $this->link($supplier, $item, ['isMain' => 1]);
+        $this->sold($item, 90.0);
+
+        self::assertNull($this->proposed($item));
+    }
+
+    public function testSafetyDaysCountInTheSeasonalSalesForecast(): void
+    {
+        $item = $this->sellingBySeason(7.0, [1 => 35.0, 36 => 30.0]);
+        $this->shopSafetyDays(3);
+
+        $proposed = $this->proposed($item);
+
+        self::assertNotNull($proposed);
+        self::assertSame(SalesForecastMode::Seasonal, $proposed->forecast->method);
+        self::assertEqualsWithDelta(65.0, $proposed->need, 0.000001, 'the 30 sold last year during the safety days count');
+        self::assertEqualsWithDelta(65.0 / 38, $proposed->forecast->perDay, 0.000001);
+        self::assertSame(58.0, $proposed->proposedQuantity);
+    }
+
+    public function testASeasonalItemWithNoSalesBeforeTheSafetyDaysIsOrderedWithoutThem(): void
+    {
+        $item = $this->sellingBySeason(4.0, [36 => 2.0]);
+        $this->shopSafetyDays(0);
+
+        $proposed = $this->proposed($item);
+
+        self::assertEqualsWithDelta(35.0, $proposed?->need, 0.000001);
+        self::assertSame(31.0, $proposed?->proposedQuantity);
+    }
+
+    public function testASmallerSeasonalForecastOverTheSafetyDaysDoesNotLowerTheQuantity(): void
+    {
+        // With the safety days the season gives a need of 2, without them the simple forecast gives 35.
+        $item = $this->sellingBySeason(4.0, [36 => 2.0]);
+        $this->shopSafetyDays(3);
+
+        $proposed = $this->proposed($item);
+
+        self::assertEqualsWithDelta(35.0, $proposed?->need, 0.000001);
+        self::assertSame(31.0, $proposed?->proposedQuantity);
+        self::assertSame(SalesForecastMode::Simple, $proposed?->forecast->method, 'the forecast which gave the need');
+    }
+
+    public function testSafetyDaysChangedAreSeenOnTheNextReadOfThePlanKept(): void
+    {
+        $cache = $this->getService(ReplenishmentPlanCache::class);
+        $cache->clear();
+        $item = $this->sellingOneADay(7.0);
+        $this->shopSafetyDays(0);
+        self::assertNull($cache->plan($this->today)->item($item->getId()));
+
+        $this->shopSafetyDays(3);
+
+        self::assertNotNull($cache->plan($this->today)->item($item->getId()), 'kept for other safety days: computed again');
+        $cache->clear();
+    }
+
+    public function testSafetyDaysOfTheShopApplyToAnItemWithoutASupplier(): void
+    {
+        $item = $this->stocked(9.0);
+        $this->sold($item, 90.0);
+        $this->shopSafetyDays(3);
+
+        $proposed = $this->proposed($item);
+
+        self::assertNotNull($proposed, '9 in stock do not cover the 7 days of the default lead time and the 3 of safety');
+        self::assertSame(31.0, $proposed->proposedQuantity, 'a need of 40');
+    }
+
+    public function testSafetyDaysRetainedAreCarriedByTheItemAndThoseOfTheShopByThePlan(): void
+    {
+        $this->shopSafetyDays(3);
+        $item = $this->stocked(0.0);
+        $supplier = $this->supplier();
+        $this->supplierSafetyDays($supplier, 10);
+        $this->link($supplier, $item, ['isMain' => 1]);
+
+        self::assertTrue(property_exists(ReplenishmentItem::class, 'safetyDays'), 'ReplenishmentItem::$safetyDays');
+        self::assertTrue(property_exists(ReplenishmentPlan::class, 'safetyDays'), 'ReplenishmentPlan::$safetyDays');
+
+        $plan = $this->plan();
+
+        self::assertSame(10, $plan->item($item->getId())?->safetyDays);
+        self::assertSame(3, $plan->safetyDays);
+    }
+
+    public function testWithSafetyDaysAtZeroTheQuantityIsTheOneOfBefore(): void
+    {
+        $item = $this->sellingOneADay(4.0);
+        $this->shopSafetyDays(0);
+
+        $proposed = $this->proposed($item);
+
+        self::assertEqualsWithDelta(35.0, $proposed?->need, 0.000001);
+        self::assertSame(31.0, $proposed?->proposedQuantity);
+    }
+
     private function plan(): ReplenishmentPlan
     {
         return $this->calculator->compute($this->today);
@@ -561,10 +714,51 @@ final class ReplenishmentCalculatorTest extends IntegrationTestCase
         return $item;
     }
 
-    private function sold(ProductSaleElements $item, float $quantity, string $status = OrderStatus::CODE_PAID): void
+    private function shopSafetyDays(int $days): void
+    {
+        ConfigQuery::write(ReplenishmentSettings::SAFETY_DAYS, (string) $days);
+    }
+
+    private function supplierSafetyDays(Supplier $supplier, int $days): void
+    {
+        self::assertTrue(method_exists($supplier, 'setSafetyDays'), 'Supplier::setSafetyDays()');
+        $supplier->setSafetyDays($days)->save($this->getPropelConnection());
+    }
+
+    /** 1 sale a day, a lead time of 5 days. */
+    private function sellingOneADay(float $stock): ProductSaleElements
+    {
+        $item = $this->stocked($stock);
+        $this->link($this->supplier(['leadTimeDays' => 5]), $item, ['isMain' => 1]);
+        $this->sold($item, 90.0);
+
+        return $item;
+    }
+
+    /**
+     * As sellingOneADay(), forecast by season with a trend of 1.
+     *
+     * @param array<int, float> $lastYear the quantities sold, by day of the same period a year earlier
+     */
+    private function sellingBySeason(float $stock, array $lastYear): ProductSaleElements
+    {
+        ConfigQuery::write(ReplenishmentSettings::FORECAST_MODE, SalesForecastMode::Seasonal->value);
+        $item = $this->sellingOneADay($stock);
+        $item->getProduct()?->setCreatedAt($this->today->modify('-3 years'))->save($this->getPropelConnection());
+        $yearAgo = $this->today->modify(\sprintf('-%d days', SeasonalSalesForecast::daysInTheYearBefore($this->today)));
+        $this->sold($item, 90.0, on: $yearAgo->modify('-10 days'));
+
+        foreach ($lastYear as $day => $quantity) {
+            $this->sold($item, $quantity, on: $yearAgo->modify(\sprintf('+%d days', $day)));
+        }
+
+        return $item;
+    }
+
+    private function sold(ProductSaleElements $item, float $quantity, string $status = OrderStatus::CODE_PAID, ?\DateTimeImmutable $on = null): void
     {
         $order = $this->factory->order(null, ['statusCode' => $status]);
-        $order->setCreatedAt($this->today->modify('-10 days'))->save($this->getPropelConnection());
+        $order->setCreatedAt($on ?? $this->today->modify('-10 days'))->save($this->getPropelConnection());
         $this->factory->orderProduct($order, ['productSaleElementsId' => $item->getId(), 'quantity' => $quantity, 'lineType' => OrderProduct::LINE_TYPE_PRODUCT]);
     }
 }

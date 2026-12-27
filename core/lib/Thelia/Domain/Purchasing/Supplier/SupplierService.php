@@ -226,6 +226,12 @@ final readonly class SupplierService
             throw new InvalidSupplierDataException('A lead time cannot be negative.', 'leadTimeDays');
         }
 
+        $writesSafetyDays = SupplierData::SAFETY_DAYS_UNCHANGED !== $data->safetyDays;
+
+        if ($writesSafetyDays && null !== $data->safetyDays && ($data->safetyDays < 0 || $data->safetyDays > 3650)) {
+            throw new InvalidSupplierDataException('Safety days must be between 0 and 3650.', 'safetyDays');
+        }
+
         if (SupplierSendingMode::Automatic === $data->sendingMode && null === self::text($data->orderEmail, 'orderEmail')) {
             throw new InvalidSupplierDataException('Orders can be sent at once only to a supplier with an order e-mail.', 'sendingMode');
         }
@@ -247,6 +253,10 @@ final readonly class SupplierService
             ->setPaymentTerms(self::text($data->paymentTerms, 'paymentTerms'))
             ->setNote(self::text($data->note, 'note', null))
             ->setSendingMode($data->sendingMode->value);
+
+        if ($writesSafetyDays) {
+            $supplier->setSafetyDays($data->safetyDays);
+        }
     }
 
     /**

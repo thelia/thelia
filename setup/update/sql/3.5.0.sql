@@ -2740,6 +2740,36 @@ INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description
     (@unanswered_request_days_config_id, 'nl_NL', 'Dagen dat een retourverzoek op het antwoord van de handelaar wacht voordat het vanzelf verloopt, geteld vanaf de laatste wijziging (0 = nooit)', NULL, NULL, NULL),
     (@unanswered_request_days_config_id, 'ru_RU', 'Сколько дней запрос на возврат ждёт ответа продавца, прежде чем истечь сам, считая с последнего изменения (0 = никогда)', NULL, NULL, NULL);
 
+-- ---------------------------------------------------------------------
+-- Replenishment: safety days
+--
+-- `supplier.safety_days` and `replenishment_safety_days` keep a margin of sales
+-- on top of the lead time. A shop that updates starts at 0, so what it orders does
+-- not change. The column is added only when missing and INSERT IGNORE leaves a
+-- value a shop already wrote, so the script can be replayed.
+-- ---------------------------------------------------------------------
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'supplier' AND `COLUMN_NAME` = 'safety_days');
+SET @statement := IF(@add_column, 'ALTER TABLE `supplier` ADD `safety_days` INTEGER COMMENT \'days of sales kept on top of the lead time, 0 to 3650; NULL: the shop setting (0 is none)\' AFTER `lead_time_days`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`, `updated_at`) VALUES
+    ('replenishment_safety_days', '0', 0, 0, NOW(), NOW());
+
+SET @replenishment_safety_days_config_id := (SELECT `id` FROM `config` WHERE `name` = 'replenishment_safety_days');
+
+INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`) VALUES
+    (@replenishment_safety_days_config_id, 'cs_CZ', 'Počet dní prodejů držených jako bezpečnostní rezerva nad dodací lhůtu, když ji dodavatel nestanoví, 0 pro žádnou rezervu (0, pokud je neplatný)', NULL, NULL, NULL),
+    (@replenishment_safety_days_config_id, 'de_DE', 'Verkaufstage, die als Sicherheitsreserve zusätzlich zur Lieferzeit vorgehalten werden, wenn der Lieferant keine festlegt, 0 für keine Reserve (0, wenn ungültig)', NULL, NULL, NULL),
+    (@replenishment_safety_days_config_id, 'en_US', 'Days of sales kept as a safety margin on top of the lead time when the supplier sets none, 0 for no margin (0 when invalid)', NULL, NULL, NULL),
+    (@replenishment_safety_days_config_id, 'es_ES', 'Días de ventas que se guardan como margen de seguridad además del plazo de entrega cuando el proveedor no fija ninguno, 0 para no tener margen (0 si no es válido)', NULL, NULL, NULL),
+    (@replenishment_safety_days_config_id, 'fr_FR', 'Jours de ventes gardés en marge de sécurité en plus du délai quand le fournisseur n''en fixe pas, 0 pour aucune marge (0 si invalide)', NULL, NULL, NULL),
+    (@replenishment_safety_days_config_id, 'it_IT', 'Giorni di vendite tenuti come margine di sicurezza oltre al tempo di consegna quando il fornitore non ne fissa, 0 per nessun margine (0 se non valido)', NULL, NULL, NULL),
+    (@replenishment_safety_days_config_id, 'nl_NL', 'Dagen aan verkopen die als veiligheidsmarge bovenop de levertijd worden aangehouden wanneer de leverancier er geen instelt, 0 voor geen marge (0 indien ongeldig)', NULL, NULL, NULL),
+    (@replenishment_safety_days_config_id, 'ru_RU', 'Число дней продаж, которые держатся как страховой запас сверх срока поставки, если поставщик не задаёт своего; 0 — без запаса (0, если значение недопустимо)', NULL, NULL, NULL);
+
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- ---------------------------------------------------------------------

@@ -26,14 +26,19 @@ use Thelia\Model\SupplierQuery;
  * What to order again, from whom and how much, computed when asked.
  *
  * An item is to order when its stock plus what is expected is at or under its low stock
- * threshold, or does not cover the sales forecast until an order placed today arrives. What the
+ * threshold, or does not cover the sales forecast until an order placed today arrives, with or
+ * without the safety days after it. What the
  * drafts hold does not count there, as nothing is ordered yet: an item the drafts cover stays
  * listed, with a quantity of zero. The arrival counts the lead time from the day after, the
  * closures of the supplier skipped; an item with no lead time on its link nor on its supplier, or
  * with no supplier at all, counts the default lead time of the shop.
  *
- * The quantity covers the sales until the arrival and over the coverage days after it, less the
- * stock and what is expected; at least what brings them back above the threshold. It is raised to
+ * The safety days are those of the supplier, else those of the shop. An item with some is forecast
+ * twice, with them and without, a seasonal forecast depending on its horizon: they never remove an
+ * item nor lower its quantity.
+ *
+ * The quantity covers the sales until the arrival and over the coverage days after it, safety days
+ * added, less the stock and what is expected; at least what brings them back above the threshold. It is raised to
  * the minimum of the supplier, then rounded up to its pack, the need never rounded before.
  *
  * Left out: the products off line, the bundles and the virtual products, the items ordered from
@@ -87,40 +92,59 @@ final readonly class ReplenishmentCalculator
         $defaultLeadTimeDays = $this->settings->defaultLeadTimeDays();
         [$leadTimes, $arrivals] = $this->arrivals($candidates, $suppliers, $today, $defaultLeadTimeDays);
 
+        $shopSafetyDays = $this->settings->safetyDays();
+        $safetyDays = [];
         $horizons = [];
+        $safetyHorizons = [];
 
         foreach ($arrivals as $id => $arrival) {
+            $supplier = $suppliers[$candidates[$id]->supplierId ?? 0] ?? null;
+            $safetyDays[$id] = $supplier?->getSafetyDays() ?? $shopSafetyDays;
             $horizons[$id] = self::daysBetween($today, $arrival) + $coverageDays;
+
+            if ($safetyDays[$id] > 0) {
+                $safetyHorizons[$id] = $horizons[$id] + $safetyDays[$id];
+            }
         }
 
         $forecasts = $this->forecast->forecast($horizons, $today);
+        $safetyForecasts = [] === $safetyHorizons ? [] : $this->forecast->forecast($safetyHorizons, $today);
         $proposals = [];
 
         foreach ($candidates as $id => $candidate) {
             $forecast = $forecasts[$id];
+            $safetyForecast = $safetyForecasts[$id] ?? $forecast;
             $daysToArrival = self::daysBetween($today, $arrivals[$id]);
             // A draft is not ordered yet: it does not stop an item from being to order, it only
             // lowers the quantity proposed, and the item stays on the screen with its draft.
             $ordered = $candidate->stock + $expected[$id]->ordered();
 
-            if ($ordered > $candidate->threshold && $ordered >= $forecast->perDay * $daysToArrival) {
+            if ($ordered > $candidate->threshold
+                && $ordered >= $forecast->perDay * $daysToArrival
+                && $ordered >= $safetyForecast->perDay * ($daysToArrival + $safetyDays[$id])) {
                 continue;
             }
 
             $need = $forecast->perDay * ($daysToArrival + $coverageDays);
+            $safetyNeed = $safetyForecast->perDay * ($daysToArrival + $safetyDays[$id] + $coverageDays);
+
+            // The item carries the forecast its need comes from, the one with the safety days on a tie.
+            if ($safetyNeed >= $need) {
+                [$need, $forecast] = [$safetyNeed, $safetyForecast];
+            }
             $quantity = self::proposedQuantity($need, $candidate->stock, $expected[$id]->total, $candidate->threshold, $candidate->minimumQuantity, $candidate->packQuantity, $candidate->quantityDecimals);
 
             if ($quantity <= ExpectedQuantityReader::NOTHING && $expected[$id]->inDraft <= ExpectedQuantityReader::NOTHING) {
                 continue;
             }
 
-            $proposals[$id] = ['need' => $need, 'quantity' => $quantity];
+            $proposals[$id] = ['forecast' => $forecast, 'need' => $need, 'quantity' => $quantity];
         }
 
         $linkedSuppliers = $this->candidates->linkedSuppliers(array_keys($proposals));
         $items = [];
 
-        foreach ($proposals as $id => ['need' => $need, 'quantity' => $quantity]) {
+        foreach ($proposals as $id => ['forecast' => $forecast, 'need' => $need, 'quantity' => $quantity]) {
             $candidate = $candidates[$id];
             $items[$id] = new ReplenishmentItem(
                 $id,
@@ -129,7 +153,7 @@ final readonly class ReplenishmentCalculator
                 $candidate->stock,
                 $candidate->threshold,
                 $expected[$id],
-                $forecasts[$id],
+                $forecast,
                 $leadTimes[$id],
                 $arrivals[$id],
                 $need,
@@ -139,6 +163,7 @@ final readonly class ReplenishmentCalculator
                 $candidate->supplierRef,
                 $candidate->price,
                 $linkedSuppliers[$id] ?? [],
+                $safetyDays[$id],
             );
         }
 
@@ -149,6 +174,7 @@ final readonly class ReplenishmentCalculator
             $this->groups($items, $candidates, $suppliers, $today),
             $this->settings->forecastMode(),
             $defaultLeadTimeDays,
+            $shopSafetyDays,
         );
     }
 
