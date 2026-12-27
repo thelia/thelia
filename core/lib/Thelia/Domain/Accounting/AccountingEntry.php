@@ -20,10 +20,10 @@ namespace Thelia\Domain\Accounting;
  */
 final readonly class AccountingEntry
 {
-    public const ROLE_CUSTOMER = 'customer';
-    public const ROLE_PRODUCT = 'product';
-    public const ROLE_SHIPPING = 'shipping';
-    public const ROLE_TAX = 'tax';
+    public const string ROLE_CUSTOMER = 'customer';
+    public const string ROLE_PRODUCT = 'product';
+    public const string ROLE_SHIPPING = 'shipping';
+    public const string ROLE_TAX = 'tax';
 
     public function __construct(
         public string $role,

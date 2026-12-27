@@ -31,9 +31,9 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 #[AsAlias(IpCountryLookupInterface::class)]
 final readonly class MaxMindDatabaseLookup implements IpCountryLookupInterface
 {
-    public const READER_CLASS = 'MaxMind\Db\Reader';
+    public const string READER_CLASS = 'MaxMind\Db\Reader';
 
-    private const WARNING_LIFETIME = 3600;
+    private const int WARNING_LIFETIME = 3600;
 
     private string $directory;
 

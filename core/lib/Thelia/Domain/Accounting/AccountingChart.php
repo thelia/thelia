@@ -34,25 +34,25 @@ use Thelia\Model\ConfigQuery;
  */
 final readonly class AccountingChart
 {
-    public const JOURNAL_CODE_KEY = 'accounting_journal_code';
-    public const JOURNAL_LABEL_KEY = 'accounting_journal_label';
-    public const CUSTOMER_ACCOUNT_KEY = 'accounting_customer_account';
-    public const SHIPPING_ACCOUNT_KEY = 'accounting_shipping_account';
-    public const RATE_ACCOUNTS_KEY = 'accounting_rate_accounts';
-    public const COMMERCIAL_CREDIT_ACCOUNT_KEY = 'accounting_commercial_credit_account';
+    public const string JOURNAL_CODE_KEY = 'accounting_journal_code';
+    public const string JOURNAL_LABEL_KEY = 'accounting_journal_label';
+    public const string CUSTOMER_ACCOUNT_KEY = 'accounting_customer_account';
+    public const string SHIPPING_ACCOUNT_KEY = 'accounting_shipping_account';
+    public const string RATE_ACCOUNTS_KEY = 'accounting_rate_accounts';
+    public const string COMMERCIAL_CREDIT_ACCOUNT_KEY = 'accounting_commercial_credit_account';
 
-    public const DEFAULT_JOURNAL_CODE = 'VE';
-    public const DEFAULT_JOURNAL_LABEL = 'Ventes';
+    public const string DEFAULT_JOURNAL_CODE = 'VE';
+    public const string DEFAULT_JOURNAL_LABEL = 'Ventes';
 
-    private const ACCOUNT_PATTERN = '/^[0-9A-Za-z]{1,20}$/';
+    private const string ACCOUNT_PATTERN = '/^[0-9A-Za-z]{1,20}$/';
 
-    private const JOURNAL_LABEL_MAX_LENGTH = 100;
+    private const int JOURNAL_LABEL_MAX_LENGTH = 100;
 
     /**
      * How far, in points, a rate the frozen amounts of an order make may be from the rate of
      * the chart it is filed under, when the tax itself is more than a cent away.
      */
-    public const RATE_TOLERANCE = 0.1;
+    public const float RATE_TOLERANCE = 0.1;
 
     /**
      * @param array<string, array{product: string, tax: ?string}> $rates by rate key
@@ -184,9 +184,9 @@ final readonly class AccountingChart
         return number_format(round($percent, 2), 2, '.', '');
     }
 
-    public const MISSING_CUSTOMER_ACCOUNT = 'customer_account';
-    public const MISSING_SHIPPING_ACCOUNT = 'shipping_account';
-    public const MISSING_RATE_ACCOUNTS = 'rate_accounts';
+    public const string MISSING_CUSTOMER_ACCOUNT = 'customer_account';
+    public const string MISSING_SHIPPING_ACCOUNT = 'shipping_account';
+    public const string MISSING_RATE_ACCOUNTS = 'rate_accounts';
 
     /**
      * What an export needs and the chart does not give, empty when it can run.

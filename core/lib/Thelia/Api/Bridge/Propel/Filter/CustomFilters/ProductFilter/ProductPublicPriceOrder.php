@@ -53,15 +53,15 @@ use Thelia\Model\ProductQuery;
  */
 class ProductPublicPriceOrder
 {
-    private const PRICE_SORT_KEY = 'product_price_order_key';
+    private const string PRICE_SORT_KEY = 'product_price_order_key';
 
-    private const SALE_ELEMENTS_JOIN_ALIAS = 'product_price_order_pse';
+    private const string SALE_ELEMENTS_JOIN_ALIAS = 'product_price_order_pse';
 
-    private const PRICE_JOIN_ALIAS = 'product_price_order_price';
+    private const string PRICE_JOIN_ALIAS = 'product_price_order_price';
 
-    private const DEFAULT_CURRENCY_PRICE_JOIN_ALIAS = 'product_price_order_default_price';
+    private const string DEFAULT_CURRENCY_PRICE_JOIN_ALIAS = 'product_price_order_default_price';
 
-    private const RULE_PRICE_JOIN_ALIAS = 'product_price_order_rule';
+    private const string RULE_PRICE_JOIN_ALIAS = 'product_price_order_rule';
 
     public function __construct(
         private readonly ProductPriceCurrencyListener $currencyResolver,

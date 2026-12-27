@@ -16,10 +16,10 @@ namespace Thelia\Domain\Admin\TwoFactor;
 
 final readonly class Totp
 {
-    public const PERIOD = 30;
-    public const DIGITS = 6;
-    public const TOLERATED_STEPS = 1;
-    private const SECRET_BYTES = 20;
+    public const int PERIOD = 30;
+    public const int DIGITS = 6;
+    public const int TOLERATED_STEPS = 1;
+    private const int SECRET_BYTES = 20;
 
     public function generateSecret(): string
     {

@@ -39,34 +39,34 @@ use Thelia\Log\Tlog;
  */
 final readonly class ZipCodePattern
 {
-    private const RANGE_SEPARATOR = '...';
+    private const string RANGE_SEPARATOR = '...';
 
     /** The length of the `pattern` column of `area_zip_code_rule`, in characters. */
-    public const MAX_LENGTH = 50;
+    public const int MAX_LENGTH = 50;
 
     /**
      * Spaces, every dash (\p{Pd}: a hyphen, an en dash, a wave dash...), the minus sign, a
      * math symbol to Unicode, and invisible format characters (a soft hyphen, a zero-width
      * space, a word joiner...).
      */
-    private const SEPARATORS = '/[\s\p{Z}\p{Pd}\x{2212}\p{Cf}]+/u';
+    private const string SEPARATORS = '/[\s\p{Z}\p{Pd}\x{2212}\p{Cf}]+/u';
 
     /**
      * A typed code of only spaces, dashes and minus signs, as a buyer types "-" for no code.
      */
-    private const PLACEHOLDER = '/^[\s\p{Pd}\x{2212}]*$/u';
+    private const string PLACEHOLDER = '/^[\s\p{Pd}\x{2212}]*$/u';
 
     /**
      * What nameable() takes out of the code it names: invisible format characters, controls
      * (a line feed, a tab, NEL) and line and paragraph separators.
      */
-    private const UNPRINTABLE_CHARACTERS = '/[\p{Cf}\p{Cc}\p{Zl}\p{Zp}]+/u';
+    private const string UNPRINTABLE_CHARACTERS = '/[\p{Cf}\p{Cc}\p{Zl}\p{Zp}]+/u';
 
     /**
      * The characters forLog() writes as \u{...}: the C1 controls, line and paragraph
      * separators, and the controls that change the direction of the text around them.
      */
-    private const LOG_UNSAFE_CHARACTERS = '/[\x{0080}-\x{009F}\x{061C}\x{200E}\x{200F}\x{2028}\x{2029}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u';
+    private const string LOG_UNSAFE_CHARACTERS = '/[\x{0080}-\x{009F}\x{061C}\x{200E}\x{200F}\x{2028}\x{2029}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u';
 
     private function __construct(
         private string $pattern,

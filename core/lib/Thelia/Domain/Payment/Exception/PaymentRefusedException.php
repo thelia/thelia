@@ -29,9 +29,9 @@ use Thelia\Tools\TerminalText;
  */
 final class PaymentRefusedException extends PaymentException
 {
-    public const PROVIDER_CODE_MAX_LENGTH = OrderPaymentTransaction::ERROR_CODE_MAX_LENGTH;
+    public const int PROVIDER_CODE_MAX_LENGTH = OrderPaymentTransaction::ERROR_CODE_MAX_LENGTH;
 
-    public const MESSAGE_MAX_LENGTH = OrderPaymentTransaction::ERROR_MESSAGE_MAX_LENGTH;
+    public const int MESSAGE_MAX_LENGTH = OrderPaymentTransaction::ERROR_MESSAGE_MAX_LENGTH;
 
     private ?string $providerCode = null;
 

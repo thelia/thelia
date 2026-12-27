@@ -34,11 +34,11 @@ use Thelia\Core\Security\Token\TokenFingerprint;
  */
 final readonly class RefreshTokenService
 {
-    public const SCOPE_ADMIN = 'admin';
-    public const SCOPE_CUSTOMER = 'customer';
+    public const string SCOPE_ADMIN = 'admin';
+    public const string SCOPE_CUSTOMER = 'customer';
 
-    private const CACHE_NAMESPACE = 'jwt_refresh_';
-    private const TOKEN_BYTES = 64;
+    private const string CACHE_NAMESPACE = 'jwt_refresh_';
+    private const int TOKEN_BYTES = 64;
 
     public function __construct(
         #[Autowire(service: 'thelia.cache.security')]

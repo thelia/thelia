@@ -32,7 +32,7 @@ use Thelia\Model\CartItemQuery;
 final readonly class UnpaidOrderUnitSharer
 {
     /** The line the quantity is asked for is not written yet: every line of the cart is another one. */
-    public const NEW_LINE = 0;
+    public const int NEW_LINE = 0;
 
     public function __construct(
         private UnpaidOrderStock $unpaidOrderStock,

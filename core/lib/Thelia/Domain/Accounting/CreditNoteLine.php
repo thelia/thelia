@@ -20,7 +20,7 @@ namespace Thelia\Domain\Accounting;
  */
 final readonly class CreditNoteLine
 {
-    public const SHIPPING = 'shipping';
+    public const string SHIPPING = 'shipping';
 
     public function __construct(
         public string $type,

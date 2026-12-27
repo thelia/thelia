@@ -22,8 +22,8 @@ use Thelia\Model\Coupon;
 
 final class CouponsImporter extends AbstractDemoImporter
 {
-    private const TYPE_PERCENT = 'thelia.coupon.type.remove_x_percent';
-    private const TYPE_AMOUNT = 'thelia.coupon.type.remove_x_amount';
+    private const string TYPE_PERCENT = 'thelia.coupon.type.remove_x_percent';
+    private const string TYPE_AMOUNT = 'thelia.coupon.type.remove_x_amount';
 
     public function __construct(
         private readonly ConditionFactory $conditionFactory,

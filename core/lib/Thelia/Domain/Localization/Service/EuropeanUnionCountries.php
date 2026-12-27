@@ -26,7 +26,7 @@ final class EuropeanUnionCountries
     /**
      * @var list<string>
      */
-    public const MEMBERS = [
+    public const array MEMBERS = [
         'AT', 'BE', 'BG', 'CY', 'CZ', 'DE', 'DK', 'EE', 'ES', 'FI', 'FR', 'GR', 'HR', 'HU',
         'IE', 'IT', 'LT', 'LU', 'LV', 'MT', 'NL', 'PL', 'PT', 'RO', 'SE', 'SI', 'SK',
     ];
@@ -37,7 +37,7 @@ final class EuropeanUnionCountries
      *
      * @var array<string, list<string>>
      */
-    private const VAT_PREFIX_EXCEPTIONS = [
+    private const array VAT_PREFIX_EXCEPTIONS = [
         'GR' => ['GR', 'EL'],
     ];
 

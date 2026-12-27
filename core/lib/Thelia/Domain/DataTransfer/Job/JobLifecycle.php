@@ -39,12 +39,12 @@ use Thelia\Messenger\Transport\ConfiguredQueues;
 final readonly class JobLifecycle
 {
     /** How long a job found running waits before it is looked at again. */
-    public const POSTPONE_DELAY_SECONDS = 600;
+    public const int POSTPONE_DELAY_SECONDS = 600;
 
     /** Twelve hours of looking again, then the message is set aside. */
-    public const MAX_POSTPONEMENTS = 72;
+    public const int MAX_POSTPONEMENTS = 72;
 
-    public const NOT_QUEUED = 'The job could not be queued. The details are in the server log.';
+    public const string NOT_QUEUED = 'The job could not be queued. The details are in the server log.';
 
     public function __construct(
         private JobClaim $jobClaim,

@@ -43,7 +43,7 @@ use Thelia\Api\State\Provider\AiConsumptionProvider;
 )]
 final class AiConsumption
 {
-    public const GROUP_ADMIN_READ = 'admin:ai-consumption:read';
+    public const string GROUP_ADMIN_READ = 'admin:ai-consumption:read';
 
     #[ApiProperty(identifier: true)]
     #[Groups([self::GROUP_ADMIN_READ])]

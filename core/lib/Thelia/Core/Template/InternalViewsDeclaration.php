@@ -34,7 +34,7 @@ use Thelia\Core\Template\Exception\TemplateException;
  */
 final class InternalViewsDeclaration
 {
-    public const FILE_NAME = 'config/views.yaml';
+    public const string FILE_NAME = 'config/views.yaml';
 
     /**
      * @param string $templateDirectory absolute path of the template directory

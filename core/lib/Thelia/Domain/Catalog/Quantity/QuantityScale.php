@@ -23,9 +23,9 @@ namespace Thelia\Domain\Catalog\Quantity;
  */
 final class QuantityScale
 {
-    public const MAXIMUM_DECIMALS = 3;
+    public const int MAXIMUM_DECIMALS = 3;
 
-    private const MICRO = 1_000_000;
+    private const int MICRO = 1_000_000;
 
     /**
      * The quantity as a whole number of millionths.

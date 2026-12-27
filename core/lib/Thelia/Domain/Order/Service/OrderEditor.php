@@ -58,11 +58,11 @@ use Thelia\Model\ProductSaleElementsQuery;
 
 final readonly class OrderEditor
 {
-    private const AMOUNT_PATTERN = '/^\d{1,10}(\.\d{1,6})?$/D';
+    private const string AMOUNT_PATTERN = '/^\d{1,10}(\.\d{1,6})?$/D';
 
-    private const QUANTITY_TOLERANCE = 0.000001;
+    private const float QUANTITY_TOLERANCE = 0.000001;
 
-    private const MAX_QUANTITY = 9_999_999.0;
+    private const float MAX_QUANTITY = 9_999_999.0;
 
     public function __construct(
         private OrderTransactionManager $transactionManager,

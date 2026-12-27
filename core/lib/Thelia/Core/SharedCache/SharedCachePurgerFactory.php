@@ -26,9 +26,9 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 #[Exclude]
 final class SharedCachePurgerFactory
 {
-    public const SECRET_HEADER = 'X-Thelia-Purge-Secret';
+    public const string SECRET_HEADER = 'X-Thelia-Purge-Secret';
 
-    public const DRIVERS = ['varnish', 'souin', 'surrogate-key'];
+    public const array DRIVERS = ['varnish', 'souin', 'surrogate-key'];
 
     private function __construct()
     {

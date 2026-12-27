@@ -36,7 +36,7 @@ use Thelia\Api\State\Provider\OrderPaymentSummaryProvider;
 )]
 final class OrderPaymentSummary
 {
-    public const GROUP_ADMIN_READ = 'admin:order_payment_summary:read';
+    public const string GROUP_ADMIN_READ = 'admin:order_payment_summary:read';
 
     #[ApiProperty(identifier: true)]
     #[Groups([self::GROUP_ADMIN_READ])]

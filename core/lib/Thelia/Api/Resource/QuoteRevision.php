@@ -114,8 +114,8 @@ use Thelia\Model\QuoteRevisionQuery;
 )]
 final class QuoteRevision
 {
-    public const GROUP_ADMIN_LIST = 'admin:quote_revision:list';
-    public const GROUP_FRONT_LIST = 'front:quote_revision:list';
+    public const string GROUP_ADMIN_LIST = 'admin:quote_revision:list';
+    public const string GROUP_FRONT_LIST = 'front:quote_revision:list';
 
     /**
      * The quote the revision belongs to; what the address of the revision is made of, never written.

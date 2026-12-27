@@ -28,7 +28,7 @@ use Thelia\Model\ProductBundleItem;
  */
 final readonly class BundleAvailability
 {
-    public const UNLIMITED = \PHP_INT_MAX;
+    public const int UNLIMITED = \PHP_INT_MAX;
 
     public function __construct(
         private BundleItemRepository $bundleItemRepository,

@@ -47,27 +47,27 @@ use Thelia\Model\OrderStatus;
  */
 final class ReturnEligibilityChecker
 {
-    public const ENABLED_CONFIG_KEY = 'order_return_enabled';
-    public const WINDOW_CONFIG_KEY = 'order_return_window_days';
-    public const DEFAULT_WINDOW_DAYS = 14;
+    public const string ENABLED_CONFIG_KEY = 'order_return_enabled';
+    public const string WINDOW_CONFIG_KEY = 'order_return_window_days';
+    public const int DEFAULT_WINDOW_DAYS = 14;
 
     /**
      * What a customer is told of an order that is not theirs and of one that does
      * not exist: the same words, so that the two get the same refusal.
      */
-    public const ORDER_NOT_USABLE_MESSAGE = 'This order cannot be used for a return.';
+    public const string ORDER_NOT_USABLE_MESSAGE = 'This order cannot be used for a return.';
 
     /**
      * The same for an order product that is on another order and one that does
      * not exist.
      */
-    public const ORDER_PRODUCT_NOT_USABLE_MESSAGE = 'This product line does not belong to the order.';
+    public const string ORDER_PRODUCT_NOT_USABLE_MESSAGE = 'This product line does not belong to the order.';
 
     /**
      * The line of a component of a bundle: the bundle is what a customer returns, its line
      * carries the refund. It is the key of the message in the core catalogs, translated where it is thrown.
      */
-    public const BUNDLE_COMPONENT_NOT_RETURNABLE_MESSAGE = 'This item is part of a bundle and cannot be returned on its own.';
+    public const string BUNDLE_COMPONENT_NOT_RETURNABLE_MESSAGE = 'This item is part of a bundle and cannot be returned on its own.';
 
     /**
      * The order statuses a return may be opened on, as a comma separated list of
@@ -75,7 +75,7 @@ final class ReturnEligibilityChecker
      * status, the rule until now. A shop that takes back what it has shipped only
      * lists `sent`, and the return button, the form and every opening path follow.
      */
-    public const ORDER_STATUSES_CONFIG_KEY = 'order_return_order_statuses';
+    public const string ORDER_STATUSES_CONFIG_KEY = 'order_return_order_statuses';
 
     /**
      * Whether the returns already opened on a line hold part of its quantity.
@@ -84,7 +84,7 @@ final class ReturnEligibilityChecker
      * goods it shipped again can be returned in turn: each request is then
      * bounded by the ordered quantity alone.
      */
-    public const CUMULATIVE_QUANTITY_CONFIG_KEY = 'order_return_cumulative_quantity';
+    public const string CUMULATIVE_QUANTITY_CONFIG_KEY = 'order_return_cumulative_quantity';
 
     /**
      * How many days a request may wait for the answer of the merchant before it expires
@@ -92,8 +92,8 @@ final class ReturnEligibilityChecker
      * the last change made to the return, so a request the customer has just completed
      * after a question of the merchant starts a new delay.
      */
-    public const UNANSWERED_REQUEST_DAYS_CONFIG_KEY = 'order_return_unanswered_request_days';
-    public const DEFAULT_UNANSWERED_REQUEST_DAYS = 30;
+    public const string UNANSWERED_REQUEST_DAYS_CONFIG_KEY = 'order_return_unanswered_request_days';
+    public const int DEFAULT_UNANSWERED_REQUEST_DAYS = 30;
 
     /**
      * Quantities are floats - Thelia sells by weight and by length as much as
@@ -103,8 +103,8 @@ final class ReturnEligibilityChecker
      * finer than any quantity a shop sells in and coarser than the error, so
      * it separates the two without ever granting a unit that is not there.
      */
-    public const QUANTITY_PRECISION = 6;
-    public const QUANTITY_TOLERANCE = 1e-6;
+    public const int QUANTITY_PRECISION = 6;
+    public const float QUANTITY_TOLERANCE = 1e-6;
 
     public function __construct(
         private readonly OrderReturnWriteTransaction $transaction,

@@ -40,7 +40,7 @@ final readonly class RatingFilter implements TheliaFilterInterface, TheliaAggreg
 {
     use SelectedValuesTrait;
 
-    public const THRESHOLDS = [4, 3, 2];
+    public const array THRESHOLDS = [4, 3, 2];
 
     /**
      * @param iterable<ProductRatingSourceInterface> $sources

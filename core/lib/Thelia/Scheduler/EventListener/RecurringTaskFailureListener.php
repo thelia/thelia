@@ -30,7 +30,7 @@ use Thelia\Scheduler\TheliaSchedule;
  */
 final readonly class RecurringTaskFailureListener
 {
-    public const RECEIVER = 'scheduler_'.TheliaSchedule::NAME;
+    public const string RECEIVER = 'scheduler_'.TheliaSchedule::NAME;
 
     public function __construct(
         private RecurringTaskFailures $failures,

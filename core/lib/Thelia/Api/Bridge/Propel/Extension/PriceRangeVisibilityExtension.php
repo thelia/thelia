@@ -38,7 +38,7 @@ use Thelia\Model\ProductQuery;
 final readonly class PriceRangeVisibilityExtension implements QueryCollectionExtensionInterface
 {
     /** The filter names, without dots, underscores or case, that compare a price. */
-    private const PRICE_FILTERS = ['productpricesprice', 'productpricespromoprice'];
+    private const array PRICE_FILTERS = ['productpricesprice', 'productpricespromoprice'];
 
     public function __construct(
         private PriceVisibilityResolver $priceVisibilityResolver,

@@ -21,19 +21,19 @@ namespace Thelia\Form\Definition;
  */
 final class FrontForm
 {
-    public const ADDRESS_CREATE = 'thelia.front.address.create';
-    public const ADDRESS_UPDATE = 'thelia.front.address.update';
-    public const CART_ADD = 'thelia.cart.add';
-    public const CONTACT = 'thelia.front.contact';
-    public const COUPON_CONSUME = 'thelia.order.coupon';
-    public const CUSTOMER_LOGIN = 'thelia.front.customer.login';
-    public const CUSTOMER_LOST_PASSWORD = 'thelia.front.customer.lostpassword';
-    public const CUSTOMER_RESET_PASSWORD = 'thelia.front.customer.resetpassword';
-    public const CUSTOMER_CREATE = 'thelia.front.customer.create';
-    public const CUSTOMER_PROFILE_UPDATE = 'thelia.front.customer.profile.update';
-    public const CUSTOMER_PASSWORD_UPDATE = 'thelia.front.customer.password.update';
-    public const NEWSLETTER = 'thelia.front.newsletter';
-    public const NEWSLETTER_UNSUBSCRIBE = 'thelia.front.newsletter.unsubscribe';
-    public const ORDER_DELIVER = 'thelia.order.delivery';
-    public const ORDER_PAYMENT = 'thelia.order.payment';
+    public const string ADDRESS_CREATE = 'thelia.front.address.create';
+    public const string ADDRESS_UPDATE = 'thelia.front.address.update';
+    public const string CART_ADD = 'thelia.cart.add';
+    public const string CONTACT = 'thelia.front.contact';
+    public const string COUPON_CONSUME = 'thelia.order.coupon';
+    public const string CUSTOMER_LOGIN = 'thelia.front.customer.login';
+    public const string CUSTOMER_LOST_PASSWORD = 'thelia.front.customer.lostpassword';
+    public const string CUSTOMER_RESET_PASSWORD = 'thelia.front.customer.resetpassword';
+    public const string CUSTOMER_CREATE = 'thelia.front.customer.create';
+    public const string CUSTOMER_PROFILE_UPDATE = 'thelia.front.customer.profile.update';
+    public const string CUSTOMER_PASSWORD_UPDATE = 'thelia.front.customer.password.update';
+    public const string NEWSLETTER = 'thelia.front.newsletter';
+    public const string NEWSLETTER_UNSUBSCRIBE = 'thelia.front.newsletter.unsubscribe';
+    public const string ORDER_DELIVER = 'thelia.order.delivery';
+    public const string ORDER_PAYMENT = 'thelia.order.payment';
 }

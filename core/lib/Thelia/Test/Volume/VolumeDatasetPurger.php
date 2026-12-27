@@ -25,7 +25,7 @@ use Symfony\Component\Filesystem\Filesystem;
  */
 final readonly class VolumeDatasetPurger
 {
-    private const DELETE_CHUNK = 5000;
+    private const int DELETE_CHUNK = 5000;
 
     public function __construct(
         private ConnectionInterface $connection,

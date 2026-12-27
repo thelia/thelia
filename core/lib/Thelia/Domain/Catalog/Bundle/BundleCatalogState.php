@@ -33,13 +33,13 @@ use Thelia\Model\ProductQuery;
  */
 final readonly class BundleCatalogState
 {
-    public const CONFIG_KEY = 'catalog_has_bundles';
+    public const string CONFIG_KEY = 'catalog_has_bundles';
 
-    private const NONE = 0;
+    private const int NONE = 0;
 
-    private const FIXED_ONLY = 1;
+    private const int FIXED_ONLY = 1;
 
-    private const COMPUTED = 2;
+    private const int COMPUTED = 2;
 
     public function hasBundles(): bool
     {

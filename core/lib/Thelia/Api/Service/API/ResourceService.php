@@ -25,7 +25,7 @@ use Thelia\Model\Lang;
 
 readonly class ResourceService
 {
-    private const SESSION_CUSTOMER_PATH_PREFIX = '/api/front/account/payment_methods';
+    private const string SESSION_CUSTOMER_PATH_PREFIX = '/api/front/account/payment_methods';
 
     public function __construct(
         private RequestBuilderService $requestBuilder,

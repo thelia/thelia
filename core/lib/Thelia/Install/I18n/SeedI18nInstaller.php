@@ -42,7 +42,7 @@ class SeedI18nInstaller
      *
      * @var array<string, list<string>>
      */
-    private const SEEDED_TABLES = [
+    private const array SEEDED_TABLES = [
         'config_i18n' => ['title', 'chapo', 'description', 'postscriptum'],
         'module_i18n' => ['title', 'chapo', 'description', 'postscriptum'],
         'hook_i18n' => ['title', 'chapo', 'description'],

@@ -28,7 +28,7 @@ use Thelia\Tools\TerminalText;
  */
 final readonly class ModuleDescriptorReader
 {
-    private const MODULE_TYPE_MAP = [
+    private const array MODULE_TYPE_MAP = [
         'classic' => 1,
         'payment' => 3,
         'delivery' => 2,

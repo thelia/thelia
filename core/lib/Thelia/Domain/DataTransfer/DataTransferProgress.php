@@ -20,5 +20,5 @@ namespace Thelia\Domain\DataTransfer;
 final class DataTransferProgress
 {
     /** How many rows are written, or read, between two reports. */
-    public const STEP = 500;
+    public const int STEP = 500;
 }

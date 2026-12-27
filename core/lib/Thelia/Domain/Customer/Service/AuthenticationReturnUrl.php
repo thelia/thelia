@@ -41,7 +41,7 @@ readonly class AuthenticationReturnUrl
      */
     public const PARAMETER = 'redirect';
 
-    private const SESSION_KEY = 'thelia.authentication_return_url';
+    private const string SESSION_KEY = 'thelia.authentication_return_url';
 
     public function __construct(
         private RequestStack $requestStack,

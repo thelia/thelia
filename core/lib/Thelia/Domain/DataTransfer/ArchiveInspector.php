@@ -33,15 +33,15 @@ use Thelia\Domain\DataTransfer\Exception\UploadRefusedException;
  */
 final readonly class ArchiveInspector
 {
-    public const MAX_ENTRIES = 1000;
+    public const int MAX_ENTRIES = 1000;
 
     public const MAX_EXTRACTED_BYTES = 512 * 1024 * 1024;
 
-    private const MAX_HEADER_RECORD_BYTES = 65536;
+    private const int MAX_HEADER_RECORD_BYTES = 65536;
 
-    private const UNIX_FILE_TYPE = 0o170000;
+    private const int UNIX_FILE_TYPE = 0o170000;
 
-    private const UNIX_SYMBOLIC_LINK = 0o120000;
+    private const int UNIX_SYMBOLIC_LINK = 0o120000;
 
     public function __construct(
         private int $maxEntries = self::MAX_ENTRIES,

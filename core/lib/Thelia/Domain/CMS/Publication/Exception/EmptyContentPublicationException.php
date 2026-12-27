@@ -24,7 +24,7 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 #[Exclude]
 final class EmptyContentPublicationException extends PublicationException
 {
-    public const MESSAGE = 'This content has no body in the default language (%language) and cannot be published.';
+    public const string MESSAGE = 'This content has no body in the default language (%language) and cannot be published.';
 
     private function __construct(
         string $message,

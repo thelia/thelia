@@ -39,7 +39,7 @@ use Symfony\Component\HttpFoundation\Session\SessionInterface;
  */
 final readonly class ConsentAcceptanceStore implements ConsentAnswerStoreInterface
 {
-    public const SESSION_KEY = 'thelia.checkout.consent_acceptances';
+    public const string SESSION_KEY = 'thelia.checkout.consent_acceptances';
 
     public function __construct(private RequestStack $requestStack)
     {

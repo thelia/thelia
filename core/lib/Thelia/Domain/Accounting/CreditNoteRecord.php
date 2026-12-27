@@ -24,7 +24,7 @@ final readonly class CreditNoteRecord
      * The types of the module that give money back without taking a sale back: a rebate,
      * a discount, a refund of a difference.
      */
-    public const COMMERCIAL_TYPES = ['rebate', 'discount', 'difference_refund'];
+    public const array COMMERCIAL_TYPES = ['rebate', 'discount', 'difference_refund'];
 
     /**
      * @param list<CreditNoteLine> $lines

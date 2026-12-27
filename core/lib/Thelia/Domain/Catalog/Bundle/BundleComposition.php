@@ -38,13 +38,13 @@ final readonly class BundleComposition
      * an anonymous visitor: it is bounded here so that no arithmetic downstream sees a
      * quantity it cannot hold.
      */
-    public const MAX_ITEM_QUANTITY = 1_000_000;
+    public const int MAX_ITEM_QUANTITY = 1_000_000;
 
     /**
      * The most lines a composition may have: a bundle has a handful of items, and a list of
      * thousands is not a choice a customer made.
      */
-    public const MAX_LINES = 500;
+    public const int MAX_LINES = 500;
 
     /**
      * @param list<BundleCompositionLine> $lines sorted by bundle item id, one line per item, no zero quantity

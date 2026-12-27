@@ -42,7 +42,7 @@ use Thelia\Exception\TheliaProcessException;
  */
 readonly class StockDecrementer
 {
-    private const SALE_UNIT_TABLE = 'sale_unit_product_sale_elements';
+    private const string SALE_UNIT_TABLE = 'sale_unit_product_sale_elements';
 
     public function __construct(private SaleUnitStockResolver $saleUnitStockResolver)
     {

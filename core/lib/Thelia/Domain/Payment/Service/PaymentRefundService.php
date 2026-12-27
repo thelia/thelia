@@ -47,17 +47,17 @@ use Thelia\Tools\TerminalText;
 final readonly class PaymentRefundService
 {
     /** The error code a refund recorded by hand carries: no provider was called. */
-    public const ERROR_CODE_OFFLINE = 'offline';
+    public const string ERROR_CODE_OFFLINE = 'offline';
 
-    private const OFFLINE_DEFAULT_NOTE = 'Refunded outside the payment provider.';
+    private const string OFFLINE_DEFAULT_NOTE = 'Refunded outside the payment provider.';
 
-    private const COMMENT_MAX_LENGTH = 255;
+    private const int COMMENT_MAX_LENGTH = 255;
 
     /**
      * How long, in seconds, the same refund asked again on the same order is taken for a
      * repetition rather than a new refund.
      */
-    private const REPEAT_WINDOW_SECONDS = 60;
+    private const int REPEAT_WINDOW_SECONDS = 60;
 
     public function __construct(
         private PaymentTransactionRecorder $recorder,

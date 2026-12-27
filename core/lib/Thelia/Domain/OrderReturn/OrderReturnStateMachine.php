@@ -37,7 +37,7 @@ final class OrderReturnStateMachine
     /**
      * @var array<string, list<string>>
      */
-    public const TRANSITIONS = [
+    public const array TRANSITIONS = [
         OrderReturnStatus::CODE_REQUESTED => [
             OrderReturnStatus::CODE_REFUSED,
             OrderReturnStatus::CODE_ACCEPTED,

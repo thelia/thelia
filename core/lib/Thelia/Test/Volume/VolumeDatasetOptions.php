@@ -24,7 +24,7 @@ final readonly class VolumeDatasetOptions
      * Every generated row is dated from this instant backwards, not from the clock: a dataset
      * generated twice is the same dataset, down to its dates.
      */
-    public const DEFAULT_BASE_DATE = '2026-11-01 08:00:00';
+    public const string DEFAULT_BASE_DATE = '2026-11-01 08:00:00';
 
     /**
      * @param list<string> $locales       locales of the shop the texts are written in

@@ -23,7 +23,7 @@ use ApiPlatform\Metadata\Operation;
  */
 final class FrontOperation
 {
-    private const URI_PREFIX = '/front/';
+    private const string URI_PREFIX = '/front/';
 
     public static function isFront(?Operation $operation): bool
     {

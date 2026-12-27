@@ -22,7 +22,7 @@ use Thelia\Model\OrderQuery;
 
 class CartPurger
 {
-    private const LOT = 500;
+    private const int LOT = 500;
 
     /**
      * The lines of the purged carts that held stock are told as released (STOCK_RELEASED), by cart.

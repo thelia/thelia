@@ -21,30 +21,30 @@ namespace Thelia\Test\Volume;
  */
 final class VolumeDatasetVocabulary
 {
-    public const NOUNS = [
+    public const array NOUNS = [
         'en' => ['Chair', 'Table', 'Lamp', 'Shelf', 'Sofa', 'Rug', 'Mirror', 'Vase', 'Stool', 'Desk', 'Bench', 'Cabinet', 'Clock', 'Basket', 'Cushion', 'Bed', 'Dresser', 'Frame', 'Candle', 'Plate'],
         'fr' => ['Chaise', 'Table', 'Lampe', 'Étagère', 'Canapé', 'Tapis', 'Miroir', 'Vase', 'Tabouret', 'Bureau', 'Banc', 'Armoire', 'Horloge', 'Panier', 'Coussin', 'Lit', 'Commode', 'Cadre', 'Bougie', 'Assiette'],
     ];
 
-    public const ADJECTIVES = [
+    public const array ADJECTIVES = [
         'en' => ['Oak', 'Walnut', 'Linen', 'Brass', 'Velvet', 'Rattan', 'Marble', 'Ceramic', 'Steel', 'Wool', 'Bamboo', 'Glass'],
         'fr' => ['chêne', 'noyer', 'lin', 'laiton', 'velours', 'rotin', 'marbre', 'céramique', 'acier', 'laine', 'bambou', 'verre'],
     ];
 
-    public const CATEGORY_WORDS = [
+    public const array CATEGORY_WORDS = [
         'en' => ['Living room', 'Bedroom', 'Kitchen', 'Office', 'Garden', 'Bathroom', 'Kids', 'Lighting', 'Decoration', 'Storage', 'Textile', 'Outdoor'],
         'fr' => ['Salon', 'Chambre', 'Cuisine', 'Bureau', 'Jardin', 'Salle de bain', 'Enfants', 'Luminaires', 'Décoration', 'Rangement', 'Textile', 'Extérieur'],
     ];
 
-    public const FIRSTNAMES = ['Alice', 'Bruno', 'Chloé', 'David', 'Emma', 'Farid', 'Gaëlle', 'Hugo', 'Inès', 'Jules', 'Karim', 'Léa', 'Marc', 'Nina', 'Omar', 'Paul', 'Rose', 'Sami', 'Théo', 'Zoé'];
+    public const array FIRSTNAMES = ['Alice', 'Bruno', 'Chloé', 'David', 'Emma', 'Farid', 'Gaëlle', 'Hugo', 'Inès', 'Jules', 'Karim', 'Léa', 'Marc', 'Nina', 'Omar', 'Paul', 'Rose', 'Sami', 'Théo', 'Zoé'];
 
-    public const LASTNAMES = ['Martin', 'Bernard', 'Dubois', 'Thomas', 'Robert', 'Richard', 'Petit', 'Durand', 'Leroy', 'Moreau', 'Simon', 'Laurent', 'Lefebvre', 'Michel', 'Garcia', 'Roux'];
+    public const array LASTNAMES = ['Martin', 'Bernard', 'Dubois', 'Thomas', 'Robert', 'Richard', 'Petit', 'Durand', 'Leroy', 'Moreau', 'Simon', 'Laurent', 'Lefebvre', 'Michel', 'Garcia', 'Roux'];
 
-    public const CITIES = [['75011', 'Paris'], ['69003', 'Lyon'], ['13006', 'Marseille'], ['31000', 'Toulouse'], ['33000', 'Bordeaux'], ['44000', 'Nantes'], ['59000', 'Lille'], ['63000', 'Clermont-Ferrand'], ['67000', 'Strasbourg'], ['35000', 'Rennes']];
+    public const array CITIES = [['75011', 'Paris'], ['69003', 'Lyon'], ['13006', 'Marseille'], ['31000', 'Toulouse'], ['33000', 'Bordeaux'], ['44000', 'Nantes'], ['59000', 'Lille'], ['63000', 'Clermont-Ferrand'], ['67000', 'Strasbourg'], ['35000', 'Rennes']];
 
-    public const STREETS = ['rue de la Paix', 'avenue des Tilleuls', 'boulevard Victor Hugo', 'place du Marché', 'chemin des Vignes', 'rue des Écoles', 'allée des Pins', 'quai de la Loire'];
+    public const array STREETS = ['rue de la Paix', 'avenue des Tilleuls', 'boulevard Victor Hugo', 'place du Marché', 'chemin des Vignes', 'rue des Écoles', 'allée des Pins', 'quai de la Loire'];
 
-    private const SENTENCES = [
+    private const array SENTENCES = [
         'en' => [
             'Made to last, with a finish that ages well.',
             'Designed in a small workshop and assembled by hand.',
