@@ -52,8 +52,8 @@ final readonly class UnpaidFollowupSchedule
 
         try {
             $decoded = json_decode($json, true, 4, \JSON_THROW_ON_ERROR);
-        } catch (\JsonException) {
-            throw new InvalidUnpaidFollowupScheduleException('The unpaid order follow-up is not valid JSON.');
+        } catch (\JsonException $e) {
+            throw new InvalidUnpaidFollowupScheduleException('The unpaid order follow-up is not valid JSON.', previous: $e);
         }
 
         if (!\is_array($decoded) || !array_is_list($decoded)) {

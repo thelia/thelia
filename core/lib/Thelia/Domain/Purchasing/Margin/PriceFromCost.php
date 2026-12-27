@@ -88,8 +88,8 @@ final class PriceFromCost
 
         try {
             return MarginDecimal::toMicro($text);
-        } catch (\InvalidArgumentException|\TypeError) {
-            throw new InvalidPriceTargetException(\sprintf('The %s is not a number.', $label));
+        } catch (\InvalidArgumentException|\TypeError $e) {
+            throw new InvalidPriceTargetException(\sprintf('The %s is not a number.', $label), previous: $e);
         }
     }
 
@@ -97,8 +97,8 @@ final class PriceFromCost
     {
         try {
             $micro = MarginDecimal::toMicro($cost);
-        } catch (\InvalidArgumentException|\TypeError) {
-            throw new InvalidPriceTargetException('The cost is not a number.');
+        } catch (\InvalidArgumentException|\TypeError $e) {
+            throw new InvalidPriceTargetException('The cost is not a number.', previous: $e);
         }
 
         if ($micro < 0) {
