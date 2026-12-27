@@ -324,7 +324,7 @@ class BaseAdminController extends BaseController
         } catch (AuthenticationException $ex) {
             // User is not authenticated, and templates requires authentication -> redirect to login page
             // We user login_tpl as a path, not a template.
-            throw new RedirectException(URL::getInstance()->absoluteUrl($ex->getLoginTemplate()));
+            throw new RedirectException(URL::getInstance()->absoluteUrl($ex->getLoginTemplate()), previous: $ex);
         } catch (AuthorizationException) {
             // User is not allowed to perform the required action. Return the error page instead of the requested page.
             $content = $this->errorPage($this->translator->trans('Sorry, you are not allowed to perform this action.'), 403);

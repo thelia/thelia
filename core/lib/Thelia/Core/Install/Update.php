@@ -94,9 +94,9 @@ class Update
 
             $this->connection = $connection;
         } catch (ParseException $ex) {
-            throw new UpdateException('database.yml is not a valid file : '.$ex->getMessage());
+            throw new UpdateException('database.yml is not a valid file : '.$ex->getMessage(), previous: $ex);
         } catch (\PDOException $ex) {
-            throw new UpdateException('Wrong connection information'.$ex->getMessage());
+            throw new UpdateException('Wrong connection information'.$ex->getMessage(), previous: $ex);
         }
 
         $this->version = $this->getVersionList();

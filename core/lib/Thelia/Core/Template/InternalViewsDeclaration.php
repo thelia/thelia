@@ -54,7 +54,7 @@ final class InternalViewsDeclaration
         try {
             $declaration = Yaml::parseFile($file);
         } catch (ParseException $e) {
-            throw new TemplateException(\sprintf('%s is not a valid YAML file: %s', $file, $e->getMessage()));
+            throw new TemplateException(\sprintf('%s is not a valid YAML file: %s', $file, $e->getMessage()), previous: $e);
         }
 
         if (!\is_array($declaration) || !\array_key_exists('internal', $declaration)) {

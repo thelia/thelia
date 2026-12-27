@@ -101,7 +101,7 @@ class TemplateValidator
                             $type,
                         ),
                     );
-                } catch (\Exception) {
+                } catch (\Exception $e) {
                     // The Translator could not be initialized, take care of this.
                     try {
                         $message = Translator::getInstance()->trans(
@@ -119,7 +119,7 @@ class TemplateValidator
                         );
                     }
 
-                    throw new TemplateException($message);
+                    throw new TemplateException($message, previous: $e);
                 }
             }
         }
