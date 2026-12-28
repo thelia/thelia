@@ -157,6 +157,9 @@ invoice date, not the reference, so it does not depend on the reference numberin
   the previous value: under the lock of the order, it cancels the settlement with the reason given and records the new one,
   linked to it by `replaces_settlement_id`. The column is unique, so a settlement is replaced once; the new amount is checked
   against the balance the order would have without the old one, and the outstanding follows it.
+- The payment journal of an order on account gets its capture when the balance reaches zero, not when the order ships, even
+  if it was shipped long before (see [payment-transactions.md](payment-transactions.md)). Marking the order paid by hand
+  while a balance is left writes no capture: record the settlement.
 - `CREDIT_SETTLEMENT_RECORD` and `CREDIT_SETTLEMENT_CANCEL` (`SettlementEvent`) are dispatched after the commit, both of them
   for a replacement.
 

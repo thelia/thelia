@@ -17,12 +17,16 @@ namespace Thelia\Domain\Payment\EventListener;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Domain\Credit\Event\SettlementEvent;
+use Thelia\Domain\Credit\Service\CreditAmount;
+use Thelia\Domain\Credit\Service\OutstandingCalculator;
 use Thelia\Domain\Payment\Service\OrderPaymentPartSettlement;
 use Thelia\Domain\Payment\Service\PaymentModuleLocator;
 use Thelia\Domain\Payment\Service\PaymentTransactionRecorder;
 use Thelia\Exception\TheliaProcessException;
 use Thelia\Log\Tlog;
 use Thelia\Model\Order;
+use Thelia\Model\OrderQuery;
 use Thelia\Model\OrderStatus;
 use Thelia\Model\OrderStatusQuery;
 use Thelia\Module\PaymentModuleWithCaptureInterface;
@@ -39,6 +43,10 @@ use Thelia\Module\PaymentModuleWithCaptureInterface;
  * a module that authorizes first and captures later, nor when the journal already holds an
  * authorization or a capture: whatever wrote them told the story, and an open authorization
  * was not taken by marking the order paid.
+ *
+ * An order on account is the exception: it ships, and so reaches a paid status, long before its
+ * customer pays. Its capture is written once nothing is left to settle on it, whether its status
+ * says so or a settlement brings the balance to zero on an order already shipped.
  *
  * Priority 4: after Thelia\Action\Order::updateStatus (128) has saved the status, and
  * after every core listener of the paid status — history and invoice numbering (64),
@@ -57,6 +65,7 @@ final readonly class RecordImmediateCaptureListener
         private PaymentTransactionRecorder $recorder,
         private PaymentModuleLocator $moduleLocator,
         private OrderPaymentPartSettlement $partSettlement,
+        private OutstandingCalculator $outstandingCalculator,
     ) {
     }
 
@@ -78,6 +87,16 @@ final readonly class RecordImmediateCaptureListener
         $this->recordTheCaptureOf($order, $event->getSourceModuleCode());
     }
 
+    #[AsEventListener(event: TheliaEvents::CREDIT_SETTLEMENT_RECORD)]
+    public function onSettlementRecorded(SettlementEvent $event): void
+    {
+        $order = OrderQuery::create()->findPk($event->getSettlement()->getOrderId());
+
+        if (null !== $order && $this->isOnAccount($order) && $order->isPaid(false)) {
+            $this->recordTheCaptureOf($order, null);
+        }
+    }
+
     private function recordTheCaptureOf(Order $order, ?string $sourceModuleCode): void
     {
         if ($this->moduleCapturesByHand($order)) {
@@ -85,6 +104,10 @@ final readonly class RecordImmediateCaptureListener
         }
 
         try {
+            if ($this->isOnAccount($order) && CreditAmount::compare($this->outstandingCalculator->balanceOfOrder((int) $order->getId()), '0') > 0) {
+                return;
+            }
+
             $this->recorder->recordImmediateCaptureIfNone(
                 $order,
                 $this->partSettlement->balanceOf($order) ?? $order->getTotalAmount(),
@@ -126,6 +149,11 @@ final readonly class RecordImmediateCaptureListener
                 $throwable->getMessage(),
             ));
         }
+    }
+
+    private function isOnAccount(Order $order): bool
+    {
+        return 1 === (int) $order->getOutstanding();
     }
 
     private function wasAlreadyPaid(OrderEvent $event): bool

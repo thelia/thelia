@@ -168,6 +168,11 @@ error would be retried on an order already paid. Such an order keeps no capture
 line — a replayed notification finds it already paid — and the log is where
 the merchant learns it.
 
+An order on account (`order.outstanding`) ships before it is paid: a paid status
+writes its capture only once nothing is left to settle on it, and the settlement
+that brings the balance to zero writes it on an order already shipped
+(`CREDIT_SETTLEMENT_RECORD`).
+
 ## Deferred capture
 
 A module that reserves the amount first implements
