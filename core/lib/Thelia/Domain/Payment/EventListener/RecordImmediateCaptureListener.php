@@ -20,12 +20,14 @@ use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Credit\Event\SettlementEvent;
 use Thelia\Domain\Credit\Service\CreditAmount;
 use Thelia\Domain\Credit\Service\OutstandingCalculator;
+use Thelia\Domain\Payment\Enum\PaymentTransactionType;
 use Thelia\Domain\Payment\Service\OrderPaymentPartSettlement;
 use Thelia\Domain\Payment\Service\PaymentModuleLocator;
 use Thelia\Domain\Payment\Service\PaymentTransactionRecorder;
 use Thelia\Exception\TheliaProcessException;
 use Thelia\Log\Tlog;
 use Thelia\Model\Order;
+use Thelia\Model\OrderPaymentTransactionQuery;
 use Thelia\Model\OrderQuery;
 use Thelia\Model\OrderStatus;
 use Thelia\Model\OrderStatusQuery;
@@ -92,9 +94,23 @@ final readonly class RecordImmediateCaptureListener
     {
         $order = OrderQuery::create()->findPk($event->getSettlement()->getOrderId());
 
-        if (null !== $order && $this->isOnAccount($order) && $order->isPaid(false)) {
-            $this->recordTheCaptureOf($order, null);
+        if (null !== $order) {
+            $this->recordTheFirstCaptureOf($order);
         }
+    }
+
+    /**
+     * An order already paid gets one capture this way: a settlement corrected after everything was
+     * given back brings no new money.
+     */
+    private function recordTheFirstCaptureOf(Order $order): void
+    {
+        if (!$this->isOnAccount($order) || !$order->isPaid(false)
+            || OrderPaymentTransactionQuery::create()->holdsMovement((int) $order->getId(), [PaymentTransactionType::CAPTURE])) {
+            return;
+        }
+
+        $this->recordTheCaptureOf($order, null);
     }
 
     private function recordTheCaptureOf(Order $order, ?string $sourceModuleCode): void

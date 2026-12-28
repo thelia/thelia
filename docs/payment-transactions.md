@@ -320,7 +320,11 @@ the provider, carries null. A line announced again (`isReplay()`) is not sent
 twice, so a listener of `ORDER_REFUNDED` that fails is not called again for it. The refund line a module keeping no journal gets from the `refunded` status alone (error code `refunded_status`) is not sent: nobody reported it, the status said it. The service never moves the order:
 once everything collected was given back and no refund waits for its answer, the
 journal moves a paid order to `refunded`, through the transition graph, as it
-moves it to `paid` after a capture. A partial refund leaves the order as it is.
+moves it to `paid` after a capture. A partial refund leaves the order as it is,
+and so does the refund of all the provider took while a gift card or a credit
+note still pays part of the order (`OrderPaymentPartSettlement::holdsASettledInstantPart()`):
+that share is not in the journal, and the order is marked refunded by hand once
+it is given back too.
 Giving money back is a right of its own, `admin.order.payment-refund`.
 
 Orders paid before 3.4.0 get their capture from the update (`setup/update/php/3.5.0.php`):

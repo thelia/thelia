@@ -229,6 +229,21 @@ final readonly class OrderPaymentPartSettlement
     }
 
     /**
+     * Whether an instant part still pays some of the order: a part stays `settled` until a
+     * cancellation gives it back, whatever the provider returned of its own.
+     */
+    public function holdsASettledInstantPart(Order $order): bool
+    {
+        foreach ($this->partsOf($order) as $part) {
+            if (OrderPaymentPartState::SETTLED->value === $part->getState() && $this->isInstant($part)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Whether the order was refunded at some point and still holds an instant part `settled`.
      *
      * A refund gives no instant part back: the module of a card or a credit note returns the
@@ -241,17 +256,7 @@ final readonly class OrderPaymentPartSettlement
      */
     public function wasRefundedWhileHoldingInstantParts(Order $order): bool
     {
-        $holdsASettledInstantPart = false;
-
-        foreach ($this->partsOf($order) as $part) {
-            if (OrderPaymentPartState::SETTLED->value === $part->getState() && $this->isInstant($part)) {
-                $holdsASettledInstantPart = true;
-
-                break;
-            }
-        }
-
-        if (!$holdsASettledInstantPart) {
+        if (!$this->holdsASettledInstantPart($order)) {
             return false;
         }
 

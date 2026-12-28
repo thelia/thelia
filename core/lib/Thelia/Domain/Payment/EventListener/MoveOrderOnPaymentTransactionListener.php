@@ -23,6 +23,7 @@ use Thelia\Domain\Order\Service\OrderStatusTransitionGuard;
 use Thelia\Domain\Payment\DTO\PaymentTransactionTotals;
 use Thelia\Domain\Payment\Enum\PaymentTransactionType;
 use Thelia\Domain\Payment\Service\CurrencyMinorUnit;
+use Thelia\Domain\Payment\Service\OrderPaymentPartSettlement;
 use Thelia\Domain\Payment\Service\PaymentAmount;
 use Thelia\Domain\Payment\Service\PaymentModuleLocator;
 use Thelia\Domain\Payment\Service\PaymentTransactionTotalsReader;
@@ -65,6 +66,7 @@ final readonly class MoveOrderOnPaymentTransactionListener
         private EventDispatcherInterface $eventDispatcher,
         private OrderStatusTransitionGuard $transitionGuard,
         private PaymentModuleLocator $moduleLocator,
+        private OrderPaymentPartSettlement $partSettlement,
     ) {
     }
 
@@ -169,7 +171,9 @@ final readonly class MoveOrderOnPaymentTransactionListener
 
     /**
      * After a refund: once everything collected was given back, and no refund waits for its
-     * answer, a paid order is refunded. A partial refund leaves it as it is.
+     * answer, a paid order is refunded. A partial refund leaves it as it is, and so does the
+     * refund of all the provider took while a gift card or a credit note still pays the rest:
+     * the journal does not hold that share.
      */
     private function refundOnceNothingIsKept(OrderPaymentTransactionEvent $event): void
     {
@@ -183,7 +187,8 @@ final readonly class MoveOrderOnPaymentTransactionListener
 
         if (!PaymentAmount::isPositive($totals->captured)
             || PaymentAmount::isPositive($totals->pendingRefund)
-            || !CurrencyMinorUnit::isBelowSmallestCoin($totals->netCaptured(), $order->getCurrency()->getCode())) {
+            || !CurrencyMinorUnit::isBelowSmallestCoin($totals->netCaptured(), $order->getCurrency()->getCode())
+            || $this->partSettlement->holdsASettledInstantPart($order)) {
             return;
         }
 
