@@ -254,6 +254,9 @@ final readonly class SupplierOrderService
             // The same article scanned or searched again: more of it, by the same rule.
             $added = $quantity ?? $pack ?? 1.0;
             $line->setQuantity(self::orderedQuantity((float) $line->getQuantity() + $added, $minimum, $pack));
+
+            // As when the line is changed: the supplier did not confirm the new quantity.
+            $line->setConfirmedQuantity(null)->setConfirmedOn(null);
         } else {
             $supplier = $order->getSupplier();
             $samePriceCurrency = null !== $supplier && (int) $supplier->getCurrencyId() === (int) $order->getCurrencyId();
