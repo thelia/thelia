@@ -222,6 +222,33 @@ final class OnAccountPlacementTest extends OnAccountCheckoutTestCase
         self::assertSame(0, $order->getOutstanding());
     }
 
+    public function testACartWithNothingLeftToPayIsNotJudgedOnALimitAlreadyExceeded(): void
+    {
+        $buyer = $this->creditCustomer('1000');
+        $this->outstandingOrder($buyer, '1200');
+        $this->installPaymentModule(InstantTestPaymentModule::class, static::getContainer(), $this->getPropelConnection());
+        InstantTestPaymentModule::$appliedAmount = '1500';
+        $cart = $this->readyCart($buyer, '1500');
+
+        self::assertSame([], $this->getService(OnAccountCreditStepProvider::class)->collectRefusals($cart));
+
+        $order = $this->placeOnAccount($cart, $buyer);
+        self::assertNotNull($this->stored($order)->getRef());
+
+        CustomerQuery::create()->findPk($buyer->getId())->setCreditBlocked(1)->save($this->getPropelConnection());
+        self::assertCount(1, $this->getService(OnAccountCreditStepProvider::class)->collectRefusals($cart), 'A blocked account stays refused.');
+    }
+
+    public function testACartThatCostsNothingIsPlacedOnAnAccountOverItsLimit(): void
+    {
+        $buyer = $this->creditCustomer('1000');
+        $this->outstandingOrder($buyer, '1200');
+        $cart = $this->readyCart($buyer, '0');
+
+        self::assertSame([], $this->getService(OnAccountCreditStepProvider::class)->collectRefusals($cart));
+        self::assertNotNull($this->stored($this->placeOnAccount($cart, $buyer))->getRef());
+    }
+
     public function testTheShareOfAGiftCardIsNotJudgedAgainstTheLimitNorCounted(): void
     {
         $buyer = $this->creditCustomer('1000');
