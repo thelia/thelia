@@ -46,6 +46,7 @@ use Thelia\Model\Order;
 use Thelia\Model\OrderHistoryQuery;
 use Thelia\Model\OrderPaymentTransaction;
 use Thelia\Model\OrderQuery;
+use Thelia\Model\OrderSettlement;
 use Thelia\Model\OrderStatus;
 use Thelia\Model\OrderStatusQuery;
 use Thelia\Model\ProductSaleElements;
@@ -214,6 +215,38 @@ final class UnpaidOrderFollowupTest extends ActionIntegrationTestCase
         OrderTableMap::clearInstancePool();
         self::assertSame(OrderStatus::CODE_PAID, OrderQuery::create()->findPk($order->getId())?->getOrderStatus()->getCode());
         self::assertSame([], $this->followupHistoryOf($order));
+    }
+
+    /**
+     * Its customer pays after the invoice, within the delay of their terms: no payment is late.
+     */
+    public function testAnOrderOnAccountIsNeverFollowedUp(): void
+    {
+        $order = $this->unpaidOrder(hoursAgo: 25);
+        $order->setOutstanding(1)->save($this->getPropelConnection());
+
+        self::assertSame([], $this->followUpTheOrdersOfThisTest());
+        self::assertSame(UnpaidFollowupOutcome::SKIPPED, $this->followup()->apply($this->firstReminderOf($order)));
+    }
+
+    public function testAnOrderPartlySettledIsNeverFollowedUpUntilItsSettlementIsCancelled(): void
+    {
+        $order = $this->unpaidOrder(hoursAgo: 25);
+        $settlement = (new OrderSettlement())
+            ->setOrderId($order->getId())
+            ->setAmount('10')
+            ->setCurrencyId($order->getCurrencyId())
+            ->setPaidAt(new \DateTimeImmutable('2026-06-01'))
+            ->setMethod('transfer')
+            ->setAdminId(1)
+            ->setAdminLogin('admin');
+        $settlement->save($this->getPropelConnection());
+
+        self::assertSame([UnpaidFollowupOutcome::SKIPPED], $this->followUpTheOrdersOfThisTest());
+
+        $settlement->setCancelledAt(new \DateTimeImmutable())->save($this->getPropelConnection());
+
+        self::assertSame([UnpaidFollowupOutcome::REMINDED], $this->followUpTheOrdersOfThisTest());
     }
 
     public function testAnExcludedPaymentModuleIsNeverFollowedUp(): void
@@ -392,6 +425,11 @@ final class UnpaidOrderFollowupTest extends ActionIntegrationTestCase
     private function dueFor(Order $order, array $due): array
     {
         return array_values(array_filter($due, static fn (DueUnpaidFollowup $followup): bool => $followup->orderId === (int) $order->getId()));
+    }
+
+    private function firstReminderOf(Order $order): DueUnpaidFollowup
+    {
+        return new DueUnpaidFollowup((int) $order->getId(), $this->getService(UnpaidFollowupSettings::class)->schedule()->stepDue(25, null) ?? throw new \LogicException('A step is due.'));
     }
 
     private function pendingAuthorizationOf(Order $order): void

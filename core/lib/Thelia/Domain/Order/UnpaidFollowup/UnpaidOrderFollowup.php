@@ -27,6 +27,7 @@ use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\Order;
 use Thelia\Model\OrderHistoryQuery;
 use Thelia\Model\OrderQuery;
+use Thelia\Model\OrderSettlementQuery;
 use Thelia\Model\OrderStatus;
 use Thelia\Model\OrderStatusQuery;
 
@@ -34,7 +35,9 @@ use Thelia\Model\OrderStatusQuery;
  * Applies the follow-up schedule to the unpaid orders: reminds their customer, then cancels
  * them if the merchant asked for it.
  *
- * An order is unpaid when its status stands for `not_paid`, custom equivalents included.
+ * An order is unpaid when its status stands for `not_paid`, custom equivalents included. One
+ * paid on account, or partly settled, is not late: its customer owes it under their terms, and
+ * the due payments follow it.
  * Each step applied is written in the order history (`unpaid_followup`, with the delay of
  * the step), and that line is what keeps a step from being applied twice, however often the
  * follow-up runs. A reminder is written only once the e-mail has left, so one that failed is
@@ -202,6 +205,8 @@ final readonly class UnpaidOrderFollowup
     private function isUnpaid(Order $order): bool
     {
         return $order->getOrderStatus()->hasStatusHelper(OrderStatus::CODE_NOT_PAID)
+            && 1 !== (int) $order->getOutstanding()
+            && !OrderSettlementQuery::create()->filterByOrderId($order->getId())->filterByCancelledAt(null, Criteria::ISNULL)->exists()
             && !$order->isPaymentSecured();
     }
 
@@ -222,6 +227,7 @@ final readonly class UnpaidOrderFollowup
     {
         $query = OrderQuery::create()
             ->filterByStatusId($notPaidStatusIds, Criteria::IN)
+            ->filterByOutstanding(0)
             ->filterByCreatedAt($createdBefore, Criteria::LESS_EQUAL)
             ->filterById($afterId, Criteria::GREATER_THAN);
 
