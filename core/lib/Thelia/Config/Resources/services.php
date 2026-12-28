@@ -30,7 +30,7 @@ use Thelia\Domain\OrderReturn\Service\SequenceOrderReturnRefGenerator;
 use Thelia\Domain\Purchasing\Forecast\ConfiguredSalesForecast;
 use Thelia\Domain\Purchasing\Forecast\SalesForecastInterface;
 use Thelia\Log\Tlog;
-use Thelia\Model\ConfigQuery;
+use Thelia\Mailer\Transport\ShopSmtpTransportFactory;
 use Thelia\Model\Module;
 use Thelia\Model\ModuleQuery;
 
@@ -118,24 +118,12 @@ return static function (ContainerConfigurator $configurator, ContainerBuilder $c
         && '' !== \Propel\Runtime\Propel::getServiceContainer()->getDefaultDatasource();
 
     if (!isset($_SERVER['MAILER_DSN'])) {
-        $dsn = 'smtp://localhost:25';
-
-        if ($propelAvailable && ConfigQuery::isSmtpEnable()) {
-            $dsn = 'smtp://';
-
-            if (ConfigQuery::getSmtpUsername()) {
-                $dsn .= urlencode((string) ConfigQuery::getSmtpUsername()).':'.urlencode((string) ConfigQuery::getSmtpPassword()).'@';
-            }
-
-            // Escape "%" added by urlencode
-            $dsn = str_replace('%', '%%', $dsn);
-
-            $dsn .= ConfigQuery::getSmtpHost().':'.ConfigQuery::getSmtpPort();
-        }
+        // The SMTP settings are read when a mail is sent: compiling the container never needs the encryption key.
+        $dsn = $propelAvailable ? ShopSmtpTransportFactory::shopDsn() : 'smtp://localhost:25';
 
         $configurator->extension('framework', [
             'mailer' => [
-                'dsn' => addslashes($dsn),
+                'dsn' => $dsn,
             ],
         ], prepend: true);
     }
