@@ -560,6 +560,36 @@ final class AutomaticPromotionCartTest extends ActionIntegrationPromotionTestCas
         self::assertSame([], $this->getService(OfferedCartLineService::class)->getUnavailablePromotions());
     }
 
+    /** "2 bought, 1 offered" on the product itself: the gift would take it beyond its stock. */
+    public function testAGiftTheOtherLinesOfTheCartLeaveNoStockForIsNotOffered(): void
+    {
+        $product = $this->product(['baseQuantity' => 2]);
+        $this->buyXGetYPromotion($product, $product, triggerQuantity: 2);
+
+        $cart = $this->newEmptyCart();
+        $this->addItem($cart, $product, quantity: 2);
+
+        self::assertCount(0, $this->offeredLines($cart));
+        self::assertCount(1, $this->getService(OfferedCartLineService::class)->getUnavailablePromotions());
+
+        $this->defaultPseFor($product)->setQuantity(3)->save();
+        $this->recomputeDiscount();
+
+        self::assertSame(1.0, (float) $this->offeredLines($cart)[0]->getQuantity(), 'The third unit is the gift.');
+        self::assertCount(0, $this->getService(OfferedCartLineService::class)->getUnavailablePromotions());
+    }
+
+    public function testAGiftGrantsWhatTheOtherLinesOfTheCartLeaveOfTheStock(): void
+    {
+        $product = $this->product(['baseQuantity' => 5]);
+        $this->buyXGetYPromotion($product, $product, triggerQuantity: 2);
+
+        $cart = $this->newEmptyCart();
+        $this->addItem($cart, $product, quantity: 4);
+
+        self::assertSame(1.0, (float) $this->offeredLines($cart)[0]->getQuantity(), 'Two lots ask for two, the fifth unit is the only one left.');
+    }
+
     /**
      * The out-of-stock announcement is written to the session on every
      * reconciliation: the page rendered by the NEXT request — the redirect after

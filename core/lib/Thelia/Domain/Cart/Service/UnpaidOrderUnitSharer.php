@@ -88,6 +88,20 @@ final readonly class UnpaidOrderUnitSharer
     }
 
     /**
+     * What to add to the stock for a gift the shop puts in the cart by itself: less the units every
+     * other line uses, whether the cart has an unpaid order or not. The buyer cannot take a gift out,
+     * so one the stock does not cover beside the other lines would have the order refused.
+     *
+     * @param bool $withTheUnpaidOrder add the units the unpaid order of the cart took
+     *
+     * @return array<int, float> by sale element id, below zero when the other lines draw on the stock
+     */
+    public function unitsForAGift(Cart $cart, int $lineId, bool $withTheUnpaidOrder): array
+    {
+        return self::less($withTheUnpaidOrder ? $this->unpaidOrderStock->takenFor($cart) : [], $this->unitsUsed($cart, $lineId));
+    }
+
+    /**
      * @param bool $onlyWithAPack answer nothing for a cart whose other lines hold no pack
      *
      * @return array<int, float> the units the other lines of the cart use, by sale element id
