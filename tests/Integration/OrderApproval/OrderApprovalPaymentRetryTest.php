@@ -168,6 +168,39 @@ final class OrderApprovalPaymentRetryTest extends OrderApprovalTestCase
         self::assertSame(1, OrderApprovalRequestQuery::create()->filterByCustomerId($buyer->getId())->count());
     }
 
+    public function testTheUnpaidOrderOfTheCartIsNotCountedTwiceInTheLimitOfThePeriod(): void
+    {
+        $company = $this->company();
+        $buyer = $this->buyerOf($company, periodLimit: '500.000000', period: 'month');
+        $cart = $this->readyCart($buyer, '300');
+        $unpaid = $this->pay($cart, $buyer);
+
+        // 300 replaces 300: the buyer spends 300 of their 500, not 600.
+        $order = $this->pay($cart, $buyer, $this->anotherPaymentModuleId());
+
+        self::assertTrue($this->reread($unpaid)->isCancelled());
+        self::assertFalse($order->isCancelled());
+        self::assertSame(0, OrderApprovalRequestQuery::create()->filterByCustomerId($buyer->getId())->count());
+    }
+
+    public function testTheOtherOrdersOfThePeriodStillCountWhenThePaymentIsTriedAgain(): void
+    {
+        $company = $this->company();
+        $buyer = $this->buyerOf($company, periodLimit: '500.000000', period: 'month');
+        $cart = $this->readyCart($buyer, '300');
+        $unpaid = $this->pay($cart, $buyer);
+        $this->orderInTheBooks($buyer, $company, '250');
+
+        try {
+            $this->pay($cart, $buyer, $this->anotherPaymentModuleId());
+            self::fail('250 and 300 went under a limit of 500.');
+        } catch (OrderApprovalRequestedException $requested) {
+            self::assertStringContainsString('250', (string) $requested->request->getTriggerReasons());
+        }
+
+        self::assertTrue($this->reread($unpaid)->isCancelled(), 'The request stands for the purchase: the order that was not paid would double it.');
+    }
+
     /**
      * The payment of the themes, which a buyer whose payment failed goes through again with the same cart.
      */
