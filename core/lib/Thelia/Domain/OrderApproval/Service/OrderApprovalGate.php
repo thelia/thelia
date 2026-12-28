@@ -58,16 +58,19 @@ final readonly class OrderApprovalGate
     /**
      * Once the prices of the cart are settled, before anything is written for the order.
      *
+     * @param int|null $replacedOrderId the unpaid order of this cart, which the order about to be placed
+     *                                  replaces: the limits of the buyer do not count it again
+     *
      * @throws OrderApprovalRequestedException when a rule triggered: the cart is frozen in a request and emptied
      * @throws PropelException
      */
-    public function stopIfApprovalIsRequired(Cart $cart): void
+    public function stopIfApprovalIsRequired(Cart $cart, ?int $replacedOrderId = null): void
     {
         if (null !== $cart->getOrderApprovalRequestId()) {
             return;
         }
 
-        $triggers = $this->evaluator->evaluate($cart);
+        $triggers = $this->evaluator->evaluate($cart, $replacedOrderId);
 
         if ([] === $triggers) {
             return;
@@ -78,7 +81,7 @@ final readonly class OrderApprovalGate
         // discount to the request, and the rules judge again the amount the order would have.
         // Asked only once a rule triggered: any other cart is priced on ORDER_PAY as before.
         if ($this->repriceThePromotions($cart)) {
-            $triggers = $this->evaluator->evaluate($cart);
+            $triggers = $this->evaluator->evaluate($cart, $replacedOrderId);
 
             if ([] === $triggers) {
                 return;
