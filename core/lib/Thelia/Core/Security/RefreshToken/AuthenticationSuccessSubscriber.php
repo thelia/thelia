@@ -17,6 +17,7 @@ namespace Thelia\Core\Security\RefreshToken;
 use Lexik\Bundle\JWTAuthenticationBundle\Event\AuthenticationSuccessEvent;
 use Lexik\Bundle\JWTAuthenticationBundle\Events;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Thelia\Core\Security\CredentialMark;
 use Thelia\Domain\Admin\TwoFactor\AdminTwoFactorManager;
 use Thelia\Model\Admin;
 use Thelia\Model\Customer;
@@ -68,6 +69,7 @@ final readonly class AuthenticationSuccessSubscriber implements EventSubscriberI
             $username,
             $scope,
             $user instanceof Admin ? $this->twoFactorManager->enrolmentMarkOf($user) : null,
+            CredentialMark::of($user),
         );
         $data['refresh_token_ttl'] = $this->refreshTokens->ttl();
         $event->setData($data);
