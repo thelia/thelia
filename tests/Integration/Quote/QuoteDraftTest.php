@@ -25,6 +25,7 @@ use Thelia\Domain\Quote\Exception\QuoteTransitionRefusedException;
 use Thelia\Domain\Quote\Exception\UnknownQuoteException;
 use Thelia\Domain\Quote\Service\QuoteRevisionGuard;
 use Thelia\Model\ModuleQuery;
+use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Model\Quote;
 use Thelia\Model\QuoteItemQuery;
 use Thelia\Model\QuoteRevision;
@@ -224,6 +225,41 @@ final class QuoteDraftTest extends QuoteDomainTestCase
         }
 
         self::assertSame(1, QuoteRevisionQuery::create()->filterByQuoteId($quote->getId())->count(), 'no revision was written');
+    }
+
+    public function testHalfAPieceIsNotQuoted(): void
+    {
+        $byThePiece = $this->saleElementId($this->product('100', 'Sold by the piece'));
+        $byMeasure = $this->saleElementId($this->product('10', 'Sold by measure'));
+        ProductSaleElementsQuery::create()->findPk($byMeasure)?->setQuantityDecimals(1)->save();
+        $quote = $this->quotes->createForCustomer($this->customer(), null);
+
+        foreach (['saveDraft', 'saveAndSend'] as $gesture) {
+            try {
+                $this->quotes->{$gesture}($quote, null, new QuoteDraftInput([new QuoteDraftLine(null, $byThePiece, 2.5, '95')]));
+                self::fail($gesture.': two and a half pieces were quoted.');
+            } catch (QuoteDraftRefusedException $refused) {
+                self::assertSame(QuoteDraftRefusedException::QUANTITY_DECIMALS, $refused->reason(), $gesture);
+                self::assertSame('The quantity must be a whole number.', $refused->getMessage(), $gesture);
+            }
+        }
+
+        $draft = $this->quotes->saveDraft($quote, null, new QuoteDraftInput([new QuoteDraftLine(null, $byMeasure, 2.5, '9')]));
+        self::assertSame(2.5, $this->linesOf($draft)[0]->getQuantity());
+    }
+
+    public function testAnOlderLineOfTwoAndAHalfIsWrittenBackAsItIs(): void
+    {
+        $byThePiece = $this->saleElementId($this->product('100', 'Sold by the piece'));
+        $quote = $this->quotes->createForCustomer($this->customer(), null);
+        $line = $this->linesOf($this->quotes->saveDraft($quote, null, new QuoteDraftInput([new QuoteDraftLine(null, $byThePiece, 3.0, '95')])))[0];
+        $line->setQuantity(2.5)->save();
+
+        $draft = $this->quotes->saveDraft($quote, null, new QuoteDraftInput([new QuoteDraftLine((int) $line->getId(), $byThePiece, 2.5, '90')]));
+        self::assertSame(2.5, $this->linesOf($draft)[0]->getQuantity());
+
+        $this->expectException(QuoteDraftRefusedException::class);
+        $this->quotes->saveDraft($quote, null, new QuoteDraftInput([new QuoteDraftLine((int) $line->getId(), $byThePiece, 1.5, '90')]));
     }
 
     public function testADraftIsWrittenOnlyWhereTheShopCanAnswer(): void
