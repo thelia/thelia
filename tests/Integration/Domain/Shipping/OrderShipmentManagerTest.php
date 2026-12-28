@@ -79,6 +79,30 @@ final class OrderShipmentManagerTest extends ActionIntegrationTestCase
         $this->manager->open($order, [new ShipmentLine((int) $first->getId(), 2.0)]);
     }
 
+    public function testHalfAPieceDoesNotLeave(): void
+    {
+        [$order, $byThePiece, $byMeasure] = $this->paidOrderOfTwoLines(3.0, 3.0);
+        $byMeasure->setQuantityDecimals(1)->save($this->getPropelConnection());
+
+        self::assertSame('The quantity must be a whole number.', $this->refusalOf(fn () => $this->manager->open($order, [new ShipmentLine((int) $byThePiece->getId(), 1.5)])));
+
+        $this->manager->open($order, [new ShipmentLine((int) $byMeasure->getId(), 1.5)]);
+        self::assertSame(
+            [(int) $byThePiece->getId() => 3.0, (int) $byMeasure->getId() => 1.5],
+            $this->quantities->remainingByOrderProduct($order),
+        );
+    }
+
+    public function testAnOlderLineOfTwoAndAHalfShipsForExactlyWhatIsLeft(): void
+    {
+        [$order, $line] = $this->paidOrderOfTwoLines(2.5, 1.0);
+
+        $this->manager->open($order, [new ShipmentLine((int) $line->getId(), 1.0)]);
+        $this->manager->open($order, [new ShipmentLine((int) $line->getId(), 1.5)]);
+
+        self::assertSame(0.0, $this->quantities->remainingByOrderProduct($order)[(int) $line->getId()]);
+    }
+
     public function testTheRefusalsAreWrittenInTheLanguageOfTheBackOffice(): void
     {
         [$order, $first] = $this->paidOrderOfTwoLines(3.0, 2.0);
