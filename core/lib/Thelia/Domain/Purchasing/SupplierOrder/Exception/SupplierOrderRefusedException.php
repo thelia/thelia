@@ -14,6 +14,8 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Purchasing\SupplierOrder\Exception;
 
+use Thelia\Domain\Catalog\Quantity\QuantityRefusedException;
+use Thelia\Domain\Catalog\Quantity\UnreadableQuantityException;
 use Thelia\Domain\Purchasing\Enum\SupplierOrderState;
 
 /**
@@ -29,6 +31,7 @@ final class SupplierOrderRefusedException extends \DomainException
     public const string LINE_NOT_FOUND = 'line_not_found';
     public const string SALE_ELEMENT_NOT_FOUND = 'sale_element_not_found';
     public const string INVALID_QUANTITY = 'invalid_quantity';
+    public const string TOO_MANY_DECIMALS = 'too_many_decimals';
     public const string INVALID_PRICE = 'invalid_price';
     public const string LINE_RECEIVED = 'line_received';
     public const string NOTHING_TO_RECEIVE = 'nothing_to_receive';
@@ -39,9 +42,9 @@ final class SupplierOrderRefusedException extends \DomainException
     public const string ALREADY_SENT = 'already_sent';
     public const string NOT_ORDERED_FROM = 'not_ordered_from';
 
-    private function __construct(private readonly string $reason, string $message)
+    private function __construct(private readonly string $reason, string $message, ?\Throwable $previous = null)
     {
-        parent::__construct($message);
+        parent::__construct($message, previous: $previous);
     }
 
     public static function notFound(int $supplierOrderId): self
@@ -77,6 +80,12 @@ final class SupplierOrderRefusedException extends \DomainException
     public static function invalidQuantity(float $quantity): self
     {
         return new self(self::INVALID_QUANTITY, \sprintf('A quantity must be a finite number above zero, %s given.', $quantity));
+    }
+
+    /** 2.5 of a combination sold by the piece: the message is the one the product sheet gives. */
+    public static function quantityDoesNotFit(QuantityRefusedException|UnreadableQuantityException $refusal): self
+    {
+        return new self(self::TOO_MANY_DECIMALS, $refusal->getMessage(), $refusal);
     }
 
     public static function invalidPrice(string $price): self

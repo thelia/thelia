@@ -640,4 +640,49 @@ final class SupplierOrderServiceTest extends IntegrationTestCase
             return $changes;
         };
     }
+
+    public function testHalfAPieceIsNeitherOrderedNorConfirmed(): void
+    {
+        [$saleElements, $byMeasure] = $this->saleElements($this->factory, 2);
+        $byMeasure->setQuantityDecimals(1)->save($this->getPropelConnection());
+        $supplier = $this->supplier();
+        $order = $this->service->createDraft($supplier->getId());
+        $line = $this->service->addLine($order->getId(), $saleElements->getId(), 4.0, 'en_US');
+        $measured = $this->service->addLine($order->getId(), $byMeasure->getId(), 2.5, 'en_US');
+        self::assertSame(2.5, $measured->getQuantity(), 'sold by measure');
+
+        $this->assertDecimalsRefused(fn () => $this->service->addLine($order->getId(), $saleElements->getId(), 2.5, 'en_US'), 'a line added');
+        $this->assertDecimalsRefused(fn () => $this->service->updateLine($line->getId(), 2.5, null), 'a line changed');
+        $this->assertDecimalsRefused(fn () => $this->service->createDrafts([$supplier->getId() => [$saleElements->getId() => 2.5]], 'en_US'), 'the drafts of the replenishment');
+
+        $this->service->markSent($order->getId(), new \DateTimeImmutable('2026-12-01'));
+        $this->assertDecimalsRefused(fn () => $this->service->confirm($order->getId(), new SupplierAcknowledgement(null, null, [$line->getId() => ['quantity' => 2.5]])), 'a line confirmed');
+
+        self::assertSame(4.0, $this->freshLine($line)->getQuantity());
+        self::assertNull($this->freshLine($line)->getConfirmedQuantity());
+    }
+
+    public function testAnOlderLineOfTwoAndAHalfKeepsItsQuantityWhenItsPriceChanges(): void
+    {
+        [$saleElements] = $this->saleElements($this->factory);
+        $order = $this->service->createDraft($this->supplier()->getId());
+        $line = $this->service->addLine($order->getId(), $saleElements->getId(), 3.0, 'en_US');
+        $this->freshLine($line)->setQuantity(2.5)->save($this->getPropelConnection());
+
+        $this->service->updateLine($line->getId(), 2.5, '4');
+        $this->service->markSent($order->getId(), new \DateTimeImmutable('2026-12-01'));
+        $this->service->confirm($order->getId(), new SupplierAcknowledgement(null, null, [$line->getId() => ['quantity' => 2.5]]));
+
+        self::assertSame(2.5, $this->freshLine($line)->getConfirmedQuantity());
+    }
+
+    private function assertDecimalsRefused(callable $gesture, string $case): void
+    {
+        try {
+            $gesture();
+            self::fail($case.': half a piece was accepted.');
+        } catch (SupplierOrderRefusedException $refused) {
+            self::assertSame(SupplierOrderRefusedException::TOO_MANY_DECIMALS, $refused->getReason(), $case);
+        }
+    }
 }

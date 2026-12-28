@@ -18,6 +18,11 @@ use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Propel;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Thelia\Domain\Catalog\Quantity\QuantityPolicy;
+use Thelia\Domain\Catalog\Quantity\QuantityRefusedException;
+use Thelia\Domain\Catalog\Quantity\QuantityScale;
+use Thelia\Domain\Catalog\Quantity\SaleElementsDecimals;
+use Thelia\Domain\Catalog\Quantity\UnreadableQuantityException;
 use Thelia\Domain\Purchasing\Enum\SupplierOrderState;
 use Thelia\Domain\Purchasing\Event\SupplierOrderCreatedEvent;
 use Thelia\Domain\Purchasing\Event\SupplierOrderEvent;
@@ -56,6 +61,7 @@ final readonly class SupplierOrderService
         private RestockDateUpdater $restockDateUpdater,
         private EventDispatcherInterface $dispatcher,
         private ReplenishmentSettings $settings = new ReplenishmentSettings(),
+        private QuantityPolicy $quantityPolicy = new QuantityPolicy(),
     ) {
     }
 
@@ -96,6 +102,10 @@ final readonly class SupplierOrderService
 
         $saleElements = ProductSaleElementsQuery::create()->findPk($productSaleElementsId)
             ?? throw SupplierOrderRefusedException::saleElementNotFound($productSaleElementsId);
+
+        if (null !== $quantity) {
+            $this->assertFits($quantity, (int) $saleElements->getQuantityDecimals());
+        }
 
         return $this->write(function (ConnectionInterface $connection) use ($supplierOrderId, $saleElements, $quantity, $locale): array {
             $order = $this->lockOpenOrder($supplierOrderId, $connection);
@@ -209,6 +219,12 @@ final readonly class SupplierOrderService
             isset($saleElements[$id]) || throw SupplierOrderRefusedException::saleElementNotFound($id);
         }
 
+        foreach ($quantitiesBySupplier as $quantities) {
+            foreach ($quantities as $id => $quantity) {
+                $this->assertFits($quantity, (int) $saleElements[$id]->getQuantityDecimals());
+            }
+        }
+
         return $this->write(function (ConnectionInterface $connection) use ($quantitiesBySupplier, $suppliers, $saleElements, $locale): array {
             $drafts = [];
             $events = [];
@@ -296,6 +312,9 @@ final readonly class SupplierOrderService
             $line = SupplierOrderLineQuery::create()->findPk($lineId, $connection) ?? throw SupplierOrderRefusedException::lineNotFound($lineId);
             $order = $this->lockOpenOrder((int) $line->getSupplierOrderId(), $connection);
             $line = SupplierOrderLock::line($lineId, $connection) ?? throw SupplierOrderRefusedException::lineNotFound($lineId);
+
+            $decimals = SaleElementsDecimals::of(self::saleElementsOf([$line]), $connection);
+            $this->assertFits($quantity, $decimals[(int) $line->getProductSaleElementsId()] ?? QuantityScale::MAXIMUM_DECIMALS, (float) $line->getQuantity(), (float) $line->getReceivedQuantity());
 
             // As when it is added: at least the minimum of the supplier, then a whole number of packs.
             $link = self::linkOf($order, (int) $line->getProductSaleElementsId(), $connection);
@@ -437,6 +456,7 @@ final readonly class SupplierOrderService
             }
 
             $lines = $this->linesOf($order, $connection);
+            $decimals = SaleElementsDecimals::of(self::saleElementsOf(array_intersect_key($lines, $acknowledgement->lines)), $connection);
             $events = [];
 
             foreach ($acknowledgement->lines as $lineId => $confirmed) {
@@ -448,6 +468,14 @@ final readonly class SupplierOrderService
                         if (!is_finite($confirmed['quantity']) || $confirmed['quantity'] < 0) {
                             throw SupplierOrderRefusedException::invalidQuantity($confirmed['quantity']);
                         }
+
+                        $this->assertFits(
+                            $confirmed['quantity'],
+                            $decimals[(int) $line->getProductSaleElementsId()] ?? QuantityScale::MAXIMUM_DECIMALS,
+                            (float) $line->getQuantity(),
+                            (float) $line->getConfirmedQuantity(),
+                            (float) $line->getReceivedQuantity(),
+                        );
                     }
 
                     $line->setConfirmedQuantity($confirmed['quantity']);
@@ -782,6 +810,18 @@ final readonly class SupplierOrderService
         }
 
         return [] === $values ? $title : $title.' - '.implode(', ', $values);
+    }
+
+    /**
+     * No more decimals than the sale element is sold with, except for a quantity the line holds already.
+     */
+    private function assertFits(float $quantity, int $decimals, float ...$held): void
+    {
+        try {
+            $this->quantityPolicy->assertLineFits($quantity, $decimals, ...$held);
+        } catch (QuantityRefusedException|UnreadableQuantityException $refusal) {
+            throw SupplierOrderRefusedException::quantityDoesNotFit($refusal);
+        }
     }
 
     private static function assertQuantity(float $quantity): void
