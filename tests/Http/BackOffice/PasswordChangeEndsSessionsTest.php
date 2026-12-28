@@ -19,7 +19,7 @@ use Thelia\Model\Admin;
 use Thelia\Model\AdminQuery;
 use Thelia\Model\ConfigQuery;
 use Thelia\Test\FixtureFactory;
-use Thelia\Test\RowsKeptInMemory;
+use Thelia\Tests\Support\RowsKeptInMemory;
 use Thelia\Test\WebIntegrationTestCase;
 use Thelia\Tests\Support\Http\SeveralBrowsers;
 
