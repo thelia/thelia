@@ -332,6 +332,26 @@ final class SupplierOrderServiceTest extends IntegrationTestCase
         self::assertSame('2026-12-20', $expected->nearestSentDate?->format('Y-m-d'));
     }
 
+    public function testAddingMoreOfAConfirmedLineDropsWhatTheSupplierConfirmed(): void
+    {
+        [$saleElements] = $this->saleElements($this->factory);
+        $order = $this->sentOrder($this->supplier(['leadTimeDays' => 5])->getId(), $saleElements->getId(), 6.0, '2026-12-01');
+        $line = SupplierOrderLineQuery::create()->findOneBySupplierOrderId($order->getId());
+        $this->service->confirm($order->getId(), new SupplierAcknowledgement(
+            new \DateTimeImmutable('2026-12-02'),
+            'AR-779',
+            [$line->getId() => ['quantity' => 4.0, 'date' => new \DateTimeImmutable('2026-12-20')]],
+        ));
+
+        $this->service->addLine($order->getId(), $saleElements->getId(), 5.0, 'en_US');
+
+        $raised = $this->freshLine($line);
+        self::assertSame(11.0, $raised->getQuantity());
+        self::assertNull($raised->getConfirmedQuantity());
+        self::assertNull($raised->getConfirmedOn());
+        self::assertSame(11.0, $this->expected->forSaleElement($saleElements->getId())->total);
+    }
+
     public function testAnOrderWithoutConfirmationExpectsWhatWasOrderedAtTheComputedDate(): void
     {
         [$saleElements] = $this->saleElements($this->factory);
