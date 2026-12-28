@@ -42,9 +42,8 @@ final class TheliaKernelSqlModeVerdictTest extends IntegrationTestCase
             ->query('SELECT VERSION() AS version, @@GLOBAL.sql_mode AS global_mode, @@SESSION.sql_mode AS session_mode')
             ->fetch(\PDO::FETCH_ASSOC);
 
-        $isMariaDb = str_contains((string) $row['version'], 'MariaDB');
         $globalModes = $this->parseModes((string) $row['global_mode']);
-        $correctedModes = $this->applyTheliaCorrections($globalModes, $isMariaDb);
+        $correctedModes = $this->applyTheliaCorrections($globalModes);
         $serverNeedsCorrection = $correctedModes !== $globalModes;
 
         // Diverge the session from the server configuration, flipping the
@@ -72,7 +71,7 @@ final class TheliaKernelSqlModeVerdictTest extends IntegrationTestCase
             self::assertNotSame($globalModes, $sessionModes, 'sanity: the session must diverge from the server configuration');
             self::assertNotSame(
                 $serverNeedsCorrection,
-                $this->applyTheliaCorrections($sessionModes, $isMariaDb) !== $sessionModes,
+                $this->applyTheliaCorrections($sessionModes) !== $sessionModes,
                 'sanity: session state and server configuration must call for opposite verdicts',
             );
 
@@ -111,17 +110,13 @@ final class TheliaKernelSqlModeVerdictTest extends IntegrationTestCase
      *
      * @return string[]
      */
-    private function applyTheliaCorrections(array $modes, bool $isMariaDb): array
+    private function applyTheliaCorrections(array $modes): array
     {
         if (!\in_array('NO_ENGINE_SUBSTITUTION', $modes, true)) {
             $modes[] = 'NO_ENGINE_SUBSTITUTION';
         }
 
-        if (!$isMariaDb) {
-            $modes = array_diff($modes, ['ONLY_FULL_GROUP_BY']);
-        }
-
-        return array_values($modes);
+        return array_values(array_diff($modes, ['ONLY_FULL_GROUP_BY']));
     }
 
     private function runSqlModeCheckWithFreshCache(ConnectionInterface $con, string $cacheDir): void

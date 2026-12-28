@@ -458,7 +458,6 @@ class TheliaKernel extends Kernel
                 unset($serverSqlMode[0]);
             }
 
-            // MariaDB is not impacted by this problem
             if (!str_contains((string) $data['version'], 'MariaDB')) {
                 // MySQL 5.6+ compatibility
                 if (version_compare($data['version'], '5.6.0', '>=')) {
@@ -482,6 +481,13 @@ class TheliaKernel extends Kernel
                     $serverSqlMode[] = 'NO_ENGINE_SUBSTITUTION';
                     $canUpdate = true;
                     $logs[] = 'Add sql_mode NO_ENGINE_SUBSTITUTION. Please configure your MySQL server.';
+                }
+
+                // Not a default mode of MariaDB, which refuses under it more statements than MySQL does
+                if (($key = array_search('ONLY_FULL_GROUP_BY', $serverSqlMode, true)) !== false) {
+                    unset($serverSqlMode[$key]);
+                    $canUpdate = true;
+                    $logs[] = 'Remove sql_mode ONLY_FULL_GROUP_BY. Please configure your MariaDB server.';
                 }
             }
         } else {

@@ -68,6 +68,13 @@ final class TheliaKernelSqlModeTest extends TestCase
         self::assertSame(array_values(array_diff($serverModes, ['ONLY_FULL_GROUP_BY'])), $modes);
     }
 
+    public function testMariaDbDropsOnlyFullGroupByToo(): void
+    {
+        $modes = $this->resolveSessionSqlMode('10.11.11-MariaDB-log', ['ONLY_FULL_GROUP_BY', 'STRICT_TRANS_TABLES', 'NO_ENGINE_SUBSTITUTION']);
+
+        self::assertSame(['STRICT_TRANS_TABLES', 'NO_ENGINE_SUBSTITUTION'], $modes);
+    }
+
     /**
      * Emptying the cache directory leaves workers that still believe the verdict
      * file is there, and reading it then killed the boot: every back-office action
