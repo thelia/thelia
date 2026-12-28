@@ -51,6 +51,15 @@ final class CompanyAdminApiTest extends CompanyApiTestCase
         self::assertSame('Globex', $this->body($filtered)['hydra:member'][0]['name']);
     }
 
+    public function testACompanyCreatedNotActiveIsSuspended(): void
+    {
+        $created = $this->jsonRequest('POST', '/api/admin/companies', ['name' => 'Not yet', 'active' => false], $this->authenticateAsAdmin());
+
+        self::assertSame(201, $created->getStatusCode(), (string) $created->getContent());
+        self::assertFalse($this->body($created)['active']);
+        self::assertSame(0, (int) CompanyQuery::create()->findOneByName('Not yet')?->getActive());
+    }
+
     public function testACompanyWithoutNameIsRefused(): void
     {
         $response = $this->jsonRequest('POST', '/api/admin/companies', ['siret' => '123'], $this->authenticateAsAdmin());
