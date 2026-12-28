@@ -19,6 +19,7 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Order\Exception\OrderStatusRefusedByQuoteException;
+use Thelia\Domain\Order\Sql\OrderStatusSql;
 use Thelia\Domain\Quote\Enum\QuoteState;
 use Thelia\Domain\Quote\QuoteTransitions;
 use Thelia\Model\CartQuery;
@@ -139,7 +140,7 @@ final readonly class QuoteOrderCancellationListener implements EventSubscriberIn
             $letGo = $connection->prepare(
                 'UPDATE `order` INNER JOIN `order_status` ON `order_status`.`id` = `order`.`status_id` '
                 .'SET `order`.`quote_id` = NULL '
-                .'WHERE `order`.`quote_id` = :quote AND `order`.`id` <> :order AND `order_status`.`code` = :cancelled',
+                .'WHERE `order`.`quote_id` = :quote AND `order`.`id` <> :order AND '.OrderStatusSql::effectiveCode('`order_status`').' = :cancelled',
             );
             $letGo->bindValue(':quote', $quoteId, \PDO::PARAM_INT);
             $letGo->bindValue(':order', (int) $order->getId(), \PDO::PARAM_INT);

@@ -80,6 +80,23 @@ final class QuoteOrderReactivationTest extends QuoteAcceptanceTestCase
         self::assertSame(1, OrderQuery::create()->filterByQuoteId($quote->getId())->count());
     }
 
+    public function testAnOrderCancelledUnderAStatusOfTheShopLetsTheQuoteGoToo(): void
+    {
+        [$quote, $first, $second] = $this->twoOrdersTheFirstOneCancelled();
+        $abandoned = $this->fixtures->orderStatus(['code' => 'abandoned-'.uniqid(), 'equivalentCode' => OrderStatus::CODE_CANCELED]);
+        $this->getService(EventDispatcherInterface::class)->dispatch(
+            (new OrderEvent($this->fresh($second)))->setStatus((int) $abandoned->getId())->forceStatusTransition(),
+            TheliaEvents::ORDER_UPDATE_STATUS,
+        );
+        self::assertSame(QuoteState::Accepted->value, $this->reread($quote)->getState());
+
+        $this->bringBackToLife($first);
+
+        self::assertSame($quote->getId(), $this->fresh($first)->getQuoteId());
+        self::assertNull($this->fresh($second)->getQuoteId());
+        self::assertSame(QuoteState::Ordered->value, $this->reread($quote)->getState());
+    }
+
     public function testTheOrderThatHoldsTheQuoteComesBackAsItAlwaysDid(): void
     {
         [$quote, , $second] = $this->twoOrdersTheFirstOneCancelled();
