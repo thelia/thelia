@@ -47,6 +47,10 @@ authenticated on the admin API.
 | Exports | export types implementing `CustomerPortfolioScopedExportInterface`; an export job carries the administrator who launched it |
 | Sales journal, due payments, order approvals | the admin readers take the administrator's id |
 
+The companies themselves are not bounded: with the right on the companies (`admin.company`), a sales representative reads
+and edits every company of the shop, its roles and its settings. The portfolio narrows their buyers only. Leave that right
+out of the profile of a representative who should not see the other companies.
+
 A console export or a scheduled report has no administrator and stays unbounded. The
 conversion funnel counts carts, most of them anonymous, and no portfolio narrows it: it is
 hidden from a sales representative, like the scheduled reports. Its export implements
