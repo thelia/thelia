@@ -97,7 +97,9 @@ final readonly class OrderApprovalSubmitter
         $total = $this->checkoutTotal->of($cart);
         $lines = $this->linesOf($cart, $taxedFor?->getCountry(), $cart->getCartAddressRelatedByAddressInvoiceId()?->getCountry(), $locale);
         $giftWrapping = null === $taxedFor?->getCountry() ? null : $this->giftWrappingLineFactory->freeze($cart, $taxedFor->getCountry(), $taxedFor->getState(), $locale, $cart->isVatExempted());
-        $coupons = $this->coupons->keptForTheCart();
+        // The discount of a quote is the one that was agreed: a code the session still holds was typed
+        // for the ordinary cart of the buyer, and stays with it.
+        $coupons = null === $cart->getQuoteId() ? $this->coupons->keptForTheCart() : [];
         $now = $this->clock->now();
 
         $request = (new OrderApprovalRequest())
