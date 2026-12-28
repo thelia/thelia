@@ -18,6 +18,9 @@ use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Propel;
 use Thelia\Config\DatabaseConfiguration;
 use Thelia\Core\Translation\Translator;
+use Thelia\Domain\Catalog\Quantity\QuantityPolicy;
+use Thelia\Domain\Catalog\Quantity\QuantityRefusedException;
+use Thelia\Domain\Catalog\Quantity\UnreadableQuantityException;
 use Thelia\Domain\OrderReturn\Exception\ReturnNotAllowedException;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Customer;
@@ -108,6 +111,7 @@ final class ReturnEligibilityChecker
 
     public function __construct(
         private readonly OrderReturnWriteTransaction $transaction,
+        private readonly QuantityPolicy $quantityPolicy = new QuantityPolicy(),
     ) {
     }
 
@@ -551,6 +555,55 @@ final class ReturnEligibilityChecker
 
         if ($quantity > $remaining + self::QUANTITY_TOLERANCE) {
             throw new ReturnNotAllowedException('The returned quantity exceeds the returnable quantity of this line.');
+        }
+
+        $this->assertFitsTheLine($quantity, $orderProduct, $remaining);
+    }
+
+    /**
+     * Assert that the given quantity may be received on a return line: never below zero nor above
+     * what was asked back, and with no more decimals than the order line froze, since it is what
+     * enters the stock and what is refunded.
+     *
+     * @param float $requested the quantity of the return line
+     * @param float $recorded  the received quantity the line already carries
+     *
+     * @throws ReturnNotAllowedException
+     */
+    public function assertReceivable(?OrderProduct $orderProduct, float $quantity, float $requested, float $recorded = 0.0): void
+    {
+        if ($quantity < 0) {
+            throw new ReturnNotAllowedException('The received quantity cannot be negative.');
+        }
+
+        if ($quantity > $requested + self::QUANTITY_TOLERANCE) {
+            throw new ReturnNotAllowedException(\sprintf('The received quantity (%s) cannot exceed the returned quantity (%s) of this line.', $quantity, $requested));
+        }
+
+        // The order line may be gone: nothing says any more how it was sold.
+        if (null !== $orderProduct) {
+            $this->assertFitsTheLine($quantity, $orderProduct, $requested, $recorded);
+        }
+    }
+
+    /**
+     * The decimals are those the order line froze when it was sold. A quantity the line still holds
+     * is accepted as it is: the line of an older order may carry 2.5 of an article sold by the piece.
+     *
+     * @throws ReturnNotAllowedException
+     */
+    private function assertFitsTheLine(float $quantity, OrderProduct $orderProduct, float ...$held): void
+    {
+        foreach ($held as $heldQuantity) {
+            if (abs($quantity - $heldQuantity) <= self::QUANTITY_TOLERANCE) {
+                return;
+            }
+        }
+
+        try {
+            $this->quantityPolicy->assertLineFits($quantity, (int) $orderProduct->getQuantityDecimals());
+        } catch (QuantityRefusedException|UnreadableQuantityException $refusal) {
+            throw new ReturnNotAllowedException($refusal->getMessage(), previous: $refusal);
         }
     }
 
