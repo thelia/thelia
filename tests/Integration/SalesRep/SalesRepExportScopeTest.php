@@ -211,7 +211,7 @@ final class SalesRepExportScopeTest extends ActionIntegrationTestCase
     {
         $revenueFor = function (MarginByProductExport|MarginByCategoryExport|MarginBySupplierExport $export, ?int $adminId): float {
             $export->restrictToPortfolioOf($adminId);
-            $rows = $this->rowsOf($export);
+            $rows = (new \ReflectionMethod($export, 'getData'))->invoke($export);
 
             return (float) end($rows)['revenue_without_cost'];
         };
@@ -219,6 +219,8 @@ final class SalesRepExportScopeTest extends ActionIntegrationTestCase
         foreach ([MarginByProductExport::class, MarginByCategoryExport::class, MarginBySupplierExport::class] as $class) {
             // The same export run for one then for the other: the rows kept for the summary never serve another portfolio.
             $export = new $class();
+            $export->setLang(Lang::getDefaultLanguage());
+            $export->setRangeDate(['start' => new \DateTime('2026-02-01 00:00:00'), 'end' => new \DateTime('2026-02-28 23:59:59')]);
 
             self::assertSame(200.0, $revenueFor($export, null), $class);
             self::assertSame(100.0, $revenueFor($export, (int) $this->rep->getId()), $class);
