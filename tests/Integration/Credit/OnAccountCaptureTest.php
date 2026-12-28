@@ -17,10 +17,12 @@ namespace Thelia\Tests\Integration\Credit;
 use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Credit\Service\SettlementService;
+use Thelia\Domain\Invoice\InvoiceRefAllocator;
 use Thelia\Domain\Order\DTO\OrderEdit;
 use Thelia\Domain\Order\Service\OrderEditor;
 use Thelia\Domain\Payment\Enum\OrderPaymentPartState;
 use Thelia\Domain\Payment\Service\PaymentTransactionRecorder;
+use Thelia\Model\ConfigQuery;
 use Thelia\Model\Order;
 use Thelia\Model\OrderPaymentTransactionQuery;
 use Thelia\Model\OrderQuery;
@@ -87,6 +89,19 @@ final class OnAccountCaptureTest extends CreditTestCase
         $this->settle($order, '600');
 
         self::assertSame(['capture 600.000000'], $this->journalOf($order), '900 less the 300 of the gift card, not the 500 written at the placement.');
+    }
+
+    public function testAnOrderEditedDownToWhatWasSettledIsCaptured(): void
+    {
+        ConfigQuery::write(InvoiceRefAllocator::CONFIG_ENABLED, '0');
+        $order = $this->orderOf($this->customer(), '800');
+        $this->move($order, OrderStatus::CODE_PROCESSING);
+        $this->settle($order, '300');
+        self::assertSame([], $this->journalOf($order));
+
+        $this->discount($order, '500');
+
+        self::assertSame(['capture 300.000000'], $this->journalOf($order));
     }
 
     public function testASettlementCorrectedAfterEverythingWasGivenBackIsNotCapturedAgain(): void
