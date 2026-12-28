@@ -16,6 +16,8 @@ mysqldump -u <user> -p <database> > backup.sql
 
 ## 1. Update the code
 
+Put the shop in maintenance before you run Composer, and lift it once the update script of section 2 has finished. In between, the new code runs on the old database and the shop answers 500.
+
 Thelia 3 is a Composer package, so you update the code with Composer. From the root
 of your project:
 
@@ -68,7 +70,9 @@ If the script ran in another environment than the one you serve, remove that one
 
 ## 4. Rebuild the theme assets
 
-In production the themes serve compiled assets. Once the cache is warm, compile them again:
+Run `php Thelia importmap:install` in every environment, development and test included. It downloads the JavaScript packages the themes of the new release import.
+
+In production the themes also serve compiled assets. Once the cache is warm, compile them again:
 
 ```bash
 php Thelia importmap:install --env=prod
