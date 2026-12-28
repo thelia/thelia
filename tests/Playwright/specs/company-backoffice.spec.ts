@@ -33,6 +33,14 @@ import type { Customer } from '../helpers/customer';
 const ERROR = 'bo-flash-danger';
 const SUCCESS = 'bo-flash-success';
 
+/** A back-office theme before 2.0 sends the form at once, the next one asks for a confirmation first. */
+async function clickAndConfirm(page: Page, button: string, confirmation: string): Promise<void> {
+  const opener = page.getByTestId(button);
+  if ((await opener.count()) > 0) await opener.click();
+  const confirm = page.getByTestId(confirmation);
+  if ((await confirm.count()) > 0) await confirm.click();
+}
+
 test.describe('Companies: back-office', () => {
   test.describe.configure({ mode: 'serial' });
   test.skip((process.env.BO_TEMPLATE ?? 'default-twig') !== 'default-twig', 'BO Twig only.');
@@ -174,7 +182,7 @@ test.describe('Companies: back-office', () => {
   test('refuses to detach the last administrator with a message, and accepts it once another one exists', async () => {
     const bossId = await customerIdOf(boss.email);
     await admin.goto(`/admin/companies/${companyOne}?tab=buyers`);
-    await admin.getByTestId(`company-buyer-detach-${bossId}`).click();
+    await clickAndConfirm(admin, `company-buyer-detach-${bossId}`, `company-buyer-detach-${bossId}-dialog-submit`);
     await expect(admin.getByTestId(ERROR)).toContainText(/without an administrator/i);
     expect((await membershipOf(boss.email))?.companyId, 'the last administrator stays').toBe(companyOne);
 
@@ -191,7 +199,7 @@ test.describe('Companies: back-office', () => {
     await attachBuyerInBackOffice(admin, companyTwo, secondBossBis.email, 'company_admin');
     const secondId = await customerIdOf(secondBoss.email);
     await admin.goto(`/admin/companies/${companyTwo}?tab=buyers`);
-    await admin.getByTestId(`company-buyer-detach-${secondId}`).click();
+    await clickAndConfirm(admin, `company-buyer-detach-${secondId}`, `company-buyer-detach-${secondId}-dialog-submit`);
     await expect(admin.getByTestId(SUCCESS)).toBeVisible();
     expect(await membershipOf(secondBoss.email)).toBeNull();
     expect(await buyerCountOf(companyTwo)).toBe(1);
@@ -301,13 +309,13 @@ test.describe('Companies: back-office', () => {
 
   test('a company that has orders cannot be deleted, the message offers to suspend it; one without orders can', async () => {
     await admin.goto(`/admin/companies/${companyOne}`);
-    await admin.getByTestId('company-delete-submit').click();
+    await clickAndConfirm(admin, 'company-delete-button', 'company-delete-submit');
     await expect(admin.getByTestId(ERROR)).toContainText(/has orders and cannot be deleted/i);
     expect(await companyIdByName(nameOne), 'the company is still there').toBe(companyOne);
     expect(await buyerCountOf(companyOne), 'its buyers too').toBe(2);
 
     await admin.goto(`/admin/companies/${companyTwo}`);
-    await admin.getByTestId('company-delete-submit').click();
+    await clickAndConfirm(admin, 'company-delete-button', 'company-delete-submit');
     await expect(admin.getByTestId(SUCCESS)).toBeVisible();
     await expect(admin).toHaveURL(/\/admin\/companies(\?|$)/);
     expect(await companyIdByName(nameTwo)).toBeNull();
