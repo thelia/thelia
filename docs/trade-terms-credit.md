@@ -96,8 +96,8 @@ What counts:
 - The orders of the customer flagged `order.outstanding`, cancelled and refunded orders left out (the status lists of
   `OrderStatusQuery`, so custom statuses that stand for them are left out too).
 - The total of the invoice (`OrderAmountSql`, taxes and postage included) less the settlements that were not cancelled.
-- What an instant payment module (a gift card, a credit note) paid of the order comes off it as well, until the part is
-  given back: only what is left on account is owed.
+- What an instant payment module (a gift card, a credit note) took of the order comes off it as well, until the part is
+  given back. A part never taken is owed: a settlement pays it, and the one that clears the balance moves the order to paid.
 - An order never takes the outstanding below zero for the others: an order edited down under what was settled owes
   nothing, it does not lend.
 - The shop setting `credit_outstanding_includes_unshipped` (1 by default, seeded by the install and by the update; `0` is a
@@ -116,6 +116,7 @@ left in the currency of the order and the outstanding is 680.00 / 0.85 = 800.00.
 | `outstandingWithoutMemo($customerId, $connection)` | For a decision under a lock. Nothing is kept. |
 | `settledOnOrder($orderId)` | Settlements not cancelled, plus the parts instant modules paid, in the currency of the order. |
 | `balanceOfOrder($orderId)` | Total less what `settledOnOrder()` holds, in the currency of the order. Negative when edited down. |
+| `balanceLeftOnAccount($orderId)` | For the check at placement: the balance less the instant parts about to be taken. |
 | `ageingOf($customerId, $today)` | What is owed by bracket: not due, 1 to 30, 31 to 60, 61 to 90 and over 90 days after `due_date`. An order with no due date is not due. |
 
 `Thelia\Domain\Credit\Service\DuePaymentsReader` lists the orders still to settle, oldest due date first (no due date
