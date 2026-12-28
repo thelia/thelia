@@ -147,6 +147,18 @@ final class SupplierLinksDataTransferTest extends IntegrationTestCase
         self::assertStringContainsString('cheap', StoredMessage::translate($refusal));
     }
 
+    public function testALeadTimeLongerThanTenYearsRefusesTheRow(): void
+    {
+        [$supplier, $sizes] = $this->tShirt();
+        $before = $this->linkValues($supplier);
+
+        $refusal = $this->import()->importData(['ref' => $sizes[0]->getRef(), 'supplier_id' => $supplier->getId(), 'lead_time_days' => '2000000000']);
+
+        self::assertInstanceOf(TranslatableMessage::class, $refusal);
+        self::assertStringContainsString('3650', StoredMessage::translate($refusal));
+        self::assertSame($before, $this->linkValues($supplier));
+    }
+
     public function testARowForASaleElementNotYetLinkedLinksIt(): void
     {
         [$supplier, $sizes] = $this->tShirt();
