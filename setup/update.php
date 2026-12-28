@@ -271,6 +271,10 @@ if (null === $updateError) {
             }
 
             cliOutput('Database successfully restore.');
+            cliOutput(sprintf(
+                'The restore only rewrites the tables of the backup: the tables added by version %s are still there and have no effect.',
+                $update->getLatestVersion(),
+            ), 'info');
             exit(5);
         }
     }
