@@ -9,6 +9,10 @@ These changes ship in a minor release, which departs from `BC-PROMISE.md`. Each 
 - **Encryption key.** Generate a key with `openssl rand -base64 32`, declare it as `THELIA_ENCRYPTION_KEY`, update, then run `php Thelia thelia:secrets:encrypt` once. The `thelia:secrets:*` commands arrive with 3.5 and cannot run before the update. Without the key the shop runs and reads the secrets stored in clear, but saving a secret raises `EncryptionKeyException` and no payment method can be stored.
 - **LiipImagineBundle.** A project created before 3.5 sets `templating: false` under `liip_imagine` in `config/packages/liip_imagine.yaml`, or runs `composer recipes:update liip/imagine-bundle`.
 
+### Customer passwords
+
+- **Stronger rule.** On an updated shop that never set `password.length`, the minimum goes from 4 to 12 characters, and a new password also needs a lowercase letter, an uppercase letter, a digit and a special character. This applies to registration, guest account creation, password change and reset, the customer sheet of the back office and the API. Existing passwords still sign in. A child theme or a module that states or checks the old minimum (help text, `minlength`, script) updates it, and an integration that creates customers through the API sends passwords that meet the rule. `password.length` changes the minimum length only.
+
 ### Back office and installation
 
 - **CSRF token in the URL.** The token is read from the `_token` body field or the `X-CSRF-Token` header only. A module that builds `?_token=` links answers 403 or 400: send the token in the body. While you update it, `thelia.token.accept_query_string: true` under `parameters` in `config/services.yaml` accepts it again.
