@@ -128,6 +128,31 @@ final class SupplierLinkServiceTest extends IntegrationTestCase
         self::assertSame(1, (int) ProductSaleElementsSupplierQuery::create()->findPk($next->getId())?->getIsMain());
     }
 
+    public function testAPackAndAMinimumCarryNoMoreDecimalsThanTheCombination(): void
+    {
+        [$saleElements, $byMeasure] = $this->saleElements($this->createFixtureFactory(), 2);
+        $byMeasure->setQuantityDecimals(2)->save($this->getPropelConnection());
+        $supplier = $this->supplier();
+        $link = $this->service->attach($supplier->getId(), $saleElements->getId(), new SupplierLinkData(packQuantity: 6.0));
+
+        foreach (['packQuantity' => new SupplierLinkData(packQuantity: 2.5), 'minimumQuantity' => new SupplierLinkData(minimumQuantity: 2.5)] as $field => $data) {
+            foreach (['an edit' => fn () => $this->service->update($link->getId(), $data), 'an import' => fn () => $this->service->attachOrUpdate($supplier->getId(), $saleElements->getId(), $data)] as $case => $gesture) {
+                try {
+                    $gesture();
+                    self::fail($case.': '.$field.' of two and a half pieces was accepted.');
+                } catch (InvalidSupplierDataException $refused) {
+                    self::assertStringContainsString('more decimals than the combination is sold with', $refused->getMessage());
+                }
+            }
+        }
+
+        self::assertSame(0.25, (float) $this->service->attach($supplier->getId(), $byMeasure->getId(), new SupplierLinkData(packQuantity: 0.25))->getPackQuantity());
+
+        // Entered before the combination was sold by the piece: written back as it is.
+        $link->setPackQuantity(2.5)->save($this->getPropelConnection());
+        self::assertSame(2.5, (float) $this->service->update($link->getId(), new SupplierLinkData(packQuantity: 2.5, leadTimeDays: 4))->getPackQuantity());
+    }
+
     public function testALinkIsCopiedOntoTheEightSizesOfATShirt(): void
     {
         $sizes = $this->saleElements($this->createFixtureFactory(), 8);

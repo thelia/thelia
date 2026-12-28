@@ -77,16 +77,21 @@ final class SupplierOrderApiTest extends ApiTestCase
         $confirmed = $this->jsonRequest('POST', '/api/admin/supplier_orders/'.$orderId.'/confirm', ['acknowledgedOn' => '2026-12-12', 'acknowledgementRef' => 'AR-1', 'lines' => [['lineId' => $firstLine['id'], 'confirmedQuantity' => 7, 'confirmedOn' => '2027-01-05']]], $token, 'json');
         self::assertSame(200, $confirmed->getStatusCode(), (string) $confirmed->getContent());
 
-        $reception = ['lines' => [['lineId' => $firstLine['id'], 'quantity' => 2.5, 'receivedQuantity' => 0]]];
+        $half = $this->jsonRequest('POST', '/api/admin/supplier_orders/'.$orderId.'/receive', ['lines' => [['lineId' => $firstLine['id'], 'quantity' => 2.5, 'receivedQuantity' => 0]]], $token, 'json');
+        self::assertSame(422, $half->getStatusCode(), 'two and a half of an article sold by the piece: '.$half->getContent());
+        self::assertStringContainsString('The quantity must be a whole number.', (string) $half->getContent());
+        self::assertSame(1.0, $this->stock($first->getId()));
+
+        $reception = ['lines' => [['lineId' => $firstLine['id'], 'quantity' => 2, 'receivedQuantity' => 0]]];
         $received = $this->jsonRequest('POST', '/api/admin/supplier_orders/'.$orderId.'/receive', $reception, $token, 'json');
         self::assertSame(200, $received->getStatusCode(), (string) $received->getContent());
         self::assertSame('partially_received', json_decode((string) $received->getContent(), true, flags: \JSON_THROW_ON_ERROR)['state']);
-        self::assertSame(3.5, $this->stock($first->getId()));
+        self::assertSame(3.0, $this->stock($first->getId()));
 
         $twice = $this->jsonRequest('POST', '/api/admin/supplier_orders/'.$orderId.'/receive', $reception, $token, 'json');
         self::assertSame(409, $twice->getStatusCode(), 'the same reception sent again: '.$twice->getContent());
         self::assertStringContainsString('reception_changed', (string) $twice->getContent());
-        self::assertSame(3.5, $this->stock($first->getId()), 'nothing received twice');
+        self::assertSame(3.0, $this->stock($first->getId()), 'nothing received twice');
 
         $unseen = $this->jsonRequest('POST', '/api/admin/supplier_orders/'.$orderId.'/receive', ['lines' => [['lineId' => $firstLine['id'], 'quantity' => 1]]], $token, 'json');
         self::assertSame(422, $unseen->getStatusCode(), 'a line says what it saw received: '.$unseen->getContent());
@@ -159,6 +164,7 @@ final class SupplierOrderApiTest extends ApiTestCase
         $this->client->disableReboot();
         $token = $this->authenticateAsAdmin();
         [$saleElements, $other] = $this->saleElements($this->factory, 2);
+        $saleElements->setQuantityDecimals(1)->save($this->getPropelConnection());
         $supplier = $this->supplier();
         $service = $this->getService(SupplierOrderService::class);
         $order = $service->createDraft($supplier->getId());
