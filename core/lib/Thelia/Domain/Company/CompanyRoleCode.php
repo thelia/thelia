@@ -14,6 +14,8 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Company;
 
+use Thelia\Model\CompanyRole;
+
 /**
  * The codes of the roles every company may give, which the shop installs with no company of their own.
  */
@@ -24,4 +26,12 @@ final class CompanyRoleCode
     public const string BUYER = 'buyer';
 
     public const string APPROVER = 'approver';
+
+    /**
+     * Such a role is looked up by its code: it is neither changed nor deleted.
+     */
+    public static function isInstalledByTheShop(CompanyRole $role): bool
+    {
+        return null === $role->getCompanyId() && \in_array($role->getCode(), [self::ADMINISTRATOR, self::BUYER, self::APPROVER], true);
+    }
 }

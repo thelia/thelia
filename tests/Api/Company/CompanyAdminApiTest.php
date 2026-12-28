@@ -281,6 +281,22 @@ final class CompanyAdminApiTest extends CompanyApiTestCase
         self::assertSame(409, $this->jsonRequest('DELETE', '/api/admin/company_roles/'.$this->sharedRole('approver')->getId(), token: $token)->getStatusCode());
     }
 
+    public function testTheRolesTheShopInstallsAreReadOnlyAndTheOthersAreNot(): void
+    {
+        $token = $this->authenticateAsAdmin();
+
+        foreach ([CompanyRoleCode::ADMINISTRATOR, CompanyRoleCode::BUYER, CompanyRoleCode::APPROVER] as $code) {
+            $role = $this->sharedRole($code);
+            $permissions = $role->getPermissionList();
+
+            self::assertSame(409, $this->jsonRequest('PATCH', '/api/admin/company_roles/'.$role->getId(), ['permissions' => ['order.place']], $token, 'merge-patch+json')->getStatusCode(), $code);
+            self::assertSame($permissions, $this->sharedRole($code)->getPermissionList());
+        }
+
+        $ownShared = $this->roleOf('auditor', null, ['order.view_company']);
+        self::assertJsonResponseSuccessful($this->jsonRequest('PATCH', '/api/admin/company_roles/'.$ownShared->getId(), ['permissions' => ['order.place']], $token, 'merge-patch+json'));
+    }
+
     public function testACustomerTokenNeverOpensAnAdministrationOperation(): void
     {
         $customer = $this->customer();
