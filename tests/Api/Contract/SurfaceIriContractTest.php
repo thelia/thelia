@@ -62,6 +62,41 @@ final class SurfaceIriContractTest extends ApiTestCase
         self::assertStringStartsWith('/api/front/', (string) $data['productCategories'][0]['category']['@id']);
     }
 
+    /**
+     * A single cart goes through a normalizer of its own, wired apart from the others.
+     */
+    public function testAFrontCartNamesItsCustomerWithAFrontIri(): void
+    {
+        $factory = $this->createFixtureFactory();
+        $customer = $factory->customer($factory->customerTitle(), ['password' => 'password']);
+        $address = $factory->address($customer, $factory->country());
+        $cart = $factory->cart($customer);
+        $token = $this->authenticateAsCustomer($customer);
+
+        $read = $this->jsonRequest('GET', '/api/front/carts/'.$cart->getId(), token: $token);
+        $chosen = $this->jsonRequest('POST', '/api/front/account/checkout/'.$cart->getId().'/delivery_address', ['addressId' => $address->getId()], token: $token);
+
+        foreach ([$read, $chosen] as $response) {
+            self::assertJsonResponseSuccessful($response);
+            $named = json_decode((string) $response->getContent(), true)['customer'];
+
+            self::assertSame('/api/front/account/customers/'.$customer->getId(), \is_array($named) ? $named['@id'] : $named);
+        }
+    }
+
+    public function testAnAdminCartKeepsNamingItsCustomerWithAnAdminIri(): void
+    {
+        $factory = $this->createFixtureFactory();
+        $customer = $factory->customer($factory->customerTitle());
+        $cart = $factory->cart($customer);
+
+        $response = $this->jsonRequest('GET', '/api/admin/carts/'.$cart->getId(), token: $this->authenticateAsAdmin());
+        self::assertJsonResponseSuccessful($response);
+        $named = json_decode((string) $response->getContent(), true)['customer'];
+
+        self::assertSame('/api/admin/customers/'.$customer->getId(), \is_array($named) ? $named['@id'] : $named);
+    }
+
     public function testAnAdminCollectionKeepsAdminIris(): void
     {
         $factory = $this->createFixtureFactory();
