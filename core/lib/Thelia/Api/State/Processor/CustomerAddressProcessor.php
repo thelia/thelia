@@ -15,11 +15,13 @@ declare(strict_types=1);
 namespace Thelia\Api\State\Processor;
 
 use ApiPlatform\Metadata\Operation;
+use ApiPlatform\Metadata\Put;
 use ApiPlatform\State\ProcessorInterface;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Thelia\Api\Bridge\Propel\State\PropelPersistProcessor;
 use Thelia\Api\Resource\Address;
 use Thelia\Api\Resource\Customer as CustomerResource;
+use Thelia\Model\AddressQuery;
 use Thelia\Model\Customer;
 
 /**
@@ -27,6 +29,9 @@ use Thelia\Model\Customer;
  * token. The owner never comes from the body: a caller sending someone else's
  * customer would otherwise write into that customer's address book, and a
  * caller sending none would reach the database with no owner at all.
+ *
+ * An address a company shares may be changed by a colleague of its owner: whether it is
+ * the default address of the owner is the owner's choice, and stays as it is.
  */
 final readonly class CustomerAddressProcessor implements ProcessorInterface
 {
@@ -42,6 +47,12 @@ final readonly class CustomerAddressProcessor implements ProcessorInterface
 
         if ($data instanceof Address && $customer instanceof Customer) {
             $data->setCustomer((new CustomerResource())->setId($customer->getId()));
+
+            $stored = $operation instanceof Put ? AddressQuery::create()->findPk((int) ($uriVariables['id'] ?? 0)) : null;
+
+            if (null !== $stored && (int) $stored->getCustomerId() !== (int) $customer->getId()) {
+                $data->setIsDefault(1 === (int) $stored->getIsDefault());
+            }
         }
 
         return $this->persistProcessor->process($data, $operation, $uriVariables, $context);
