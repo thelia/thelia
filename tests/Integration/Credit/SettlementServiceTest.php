@@ -16,10 +16,13 @@ namespace Thelia\Tests\Integration\Credit;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use Propel\Runtime\Propel;
+use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Credit\Event\SettlementEvent;
 use Thelia\Domain\Credit\Exception\InvalidSettlementException;
 use Thelia\Domain\Credit\Service\SettlementService;
+use Thelia\Domain\Order\Exception\OrderStatusTransitionRefusedException;
+use Thelia\Domain\Payment\Enum\OrderPaymentPartState;
 use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\Order;
 use Thelia\Model\OrderQuery;
@@ -82,6 +85,34 @@ final class SettlementServiceTest extends CreditTestCase
 
         self::assertSame(OrderStatus::CODE_PAID, $this->statusCodeOf($order));
         self::assertSame('0.000000', $this->calculator()->outstandingWithoutMemo((int) $customer->getId()));
+    }
+
+    public function testAGiftCardNeverTakenIsLeftToSettleAndTheSettlementThatPaysItPaysTheOrder(): void
+    {
+        $order = $this->orderOf($this->customer(), '800');
+        $this->paymentPart($order, '300', OrderPaymentPartState::PENDING);
+        $this->paymentPart($order, '500', OrderPaymentPartState::PENDING, isPrimary: true);
+        $admin = $this->fixtures->admin();
+
+        $this->service()->record($order, '500', new \DateTimeImmutable('2026-06-10'), 'transfer', null, null, $admin);
+
+        self::assertSame(OrderStatus::CODE_NOT_PAID, $this->statusCodeOf($order));
+        self::assertSame('300.000000', $this->calculator()->balanceOfOrder((int) $order->getId()));
+
+        $this->service()->record($order, '300', new \DateTimeImmutable('2026-06-20'), 'transfer', null, null, $admin);
+
+        self::assertSame(OrderStatus::CODE_PAID, $this->statusCodeOf($order));
+    }
+
+    public function testAnOrderWhoseGiftCardWasNeverTakenIsNotMarkedPaidWhileABalanceIsLeft(): void
+    {
+        $order = $this->orderOf($this->customer(), '800');
+        $this->paymentPart($order, '300', OrderPaymentPartState::PENDING);
+        $this->paymentPart($order, '500', OrderPaymentPartState::PENDING, isPrimary: true);
+        $this->service()->record($order, '500', new \DateTimeImmutable('2026-06-10'), 'transfer', null, null, $this->fixtures->admin());
+
+        $this->expectException(OrderStatusTransitionRefusedException::class);
+        $this->dispatcher->dispatch((new OrderEvent($order))->setStatus((int) OrderStatusQuery::getPaidStatus()->getId()), TheliaEvents::ORDER_UPDATE_STATUS);
     }
 
     /**

@@ -57,7 +57,7 @@ final class OutstandingCalculatorTest extends CreditTestCase
         self::assertSame('500.000000', $this->calculator()->balanceOfOrder((int) $order->getId()));
     }
 
-    public function testWhatAGiftCardPaidIsNotOwedUntilItIsGivenBack(): void
+    public function testOnlyWhatAGiftCardPaidIsNotOwed(): void
     {
         $customer = $this->customer();
         $order = $this->orderOf($customer, '800', ['currencyRate' => 2.0]);
@@ -67,9 +67,10 @@ final class OutstandingCalculatorTest extends CreditTestCase
         $this->paymentPart($order, '450', OrderPaymentPartState::PENDING, isPrimary: true);
         $this->settle($order->getId(), '100');
 
-        self::assertSame('400.000000', $this->calculator()->balanceOfOrder((int) $order->getId()), '800 less the parts of 200 and 100, less the 100 settled.');
-        self::assertSame('200.000000', $this->calculator()->outstandingWithoutMemo((int) $customer->getId()));
-        self::assertSame('200.000000', $this->calculator()->ageingOf((int) $customer->getId())->notDue);
+        self::assertSame('500.000000', $this->calculator()->balanceOfOrder((int) $order->getId()), '800 less the part of 200 taken, less the 100 settled.');
+        self::assertSame('400.000000', $this->calculator()->balanceLeftOnAccount((int) $order->getId()), 'Less the part of 100 about to be taken too.');
+        self::assertSame('250.000000', $this->calculator()->outstandingWithoutMemo((int) $customer->getId()));
+        self::assertSame('250.000000', $this->calculator()->ageingOf((int) $customer->getId())->notDue);
     }
 
     public function testAFullSettlementBringsTheOutstandingBackToZero(): void

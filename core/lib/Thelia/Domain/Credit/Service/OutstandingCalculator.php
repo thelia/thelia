@@ -91,6 +91,23 @@ final class OutstandingCalculator implements ResetInterface
     }
 
     /**
+     * What an order being placed leaves on account: its balance, less the instant parts about to be
+     * taken by the payment that follows. Only the placement counts on them: a card never taken is owed.
+     *
+     * @return string a DECIMAL(16,6)
+     */
+    public function balanceLeftOnAccount(int $orderId, ?ConnectionInterface $connection = null): string
+    {
+        $connection ??= Propel::getConnection(OrderTableMap::DATABASE_NAME);
+
+        $statement = $connection->prepare('SELECT CAST('.self::instantPartsSql('o', OrderPaymentPartState::PENDING).' AS DECIMAL(16,6)) FROM `order` AS o WHERE o.id = :order_id');
+        $statement->bindValue('order_id', $orderId, \PDO::PARAM_INT);
+        $statement->execute();
+
+        return CreditAmount::subtract($this->balanceOfOrder($orderId, $connection), $this->decimal($statement->fetchColumn()));
+    }
+
+    /**
      * What the order costs, in its own currency.
      *
      * @return string a DECIMAL(16,6)
@@ -117,7 +134,7 @@ final class OutstandingCalculator implements ResetInterface
 
     /**
      * What was paid of the order, in its own currency: the settlements that were not cancelled, and
-     * the parts an instant payment module took when it was placed.
+     * the parts an instant payment module took.
      *
      * @return string a DECIMAL(16,6)
      */
@@ -190,15 +207,20 @@ final class OutstandingCalculator implements ResetInterface
     /**
      * What was paid of an order, as {@see self::settledOnOrder()} reads it.
      *
-     * The primary part is the one left on account. The others are instant ones: `pending` until the
-     * payment that follows the placement, `settled` once taken, and owed again when `released`.
+     * The primary part is the one left on account. The others are instant ones: owed while `pending`,
+     * paid once `settled`, and owed again when `released`.
      *
      * @internal shared with {@see DuePaymentsReader}, so that both state the same figure
      */
     public static function settledSql(string $orderAlias): string
     {
         return '((SELECT COALESCE(SUM(settlement.amount), 0) FROM `order_settlement` AS settlement WHERE settlement.order_id = '.$orderAlias.'.id AND settlement.cancelled_at IS NULL)'
-            .' + (SELECT COALESCE(SUM(part.amount), 0) FROM `order_payment_part` AS part WHERE part.order_id = '.$orderAlias.".id AND part.is_primary = 0 AND part.state IN ('".OrderPaymentPartState::PENDING->value."', '".OrderPaymentPartState::SETTLED->value."')))";
+            .' + '.self::instantPartsSql($orderAlias, OrderPaymentPartState::SETTLED).')';
+    }
+
+    private static function instantPartsSql(string $orderAlias, OrderPaymentPartState $state): string
+    {
+        return '(SELECT COALESCE(SUM(part.amount), 0) FROM `order_payment_part` AS part WHERE part.order_id = '.$orderAlias.".id AND part.is_primary = 0 AND part.state = '".$state->value."')";
     }
 
     /**

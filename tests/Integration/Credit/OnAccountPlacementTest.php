@@ -23,6 +23,7 @@ use Thelia\Domain\Credit\Checkout\Exception\CreditAccountBlockedException;
 use Thelia\Domain\Credit\Checkout\Exception\CreditLimitExceededException;
 use Thelia\Domain\Credit\Checkout\OnAccountCreditStepProvider;
 use Thelia\Domain\Order\OrderFacade;
+use Thelia\Domain\Payment\Service\OrderPaymentPartSettlement;
 use Thelia\Model\Cart;
 use Thelia\Model\ConsentQuery;
 use Thelia\Model\Customer;
@@ -233,6 +234,8 @@ final class OnAccountPlacementTest extends OnAccountCheckoutTestCase
         $order = $this->placeOnAccount($cart, $buyer);
 
         self::assertSame(1, $this->stored($order)->getOutstanding());
+
+        $this->getService(OrderPaymentPartSettlement::class)->settleInstantPartsOf($order);
         self::assertSame('1000.000000', $this->getService(\Thelia\Domain\Credit\Service\OutstandingCalculator::class)->outstandingWithoutMemo((int) $buyer->getId()));
     }
 
