@@ -408,4 +408,6 @@ return [
     'Credit note %ref: it gives back tax at %rate, a rate the chart of accounts gives no tax account.' => 'Nota di credito %ref: rimborsa imposta al %rate, un\'aliquota senza conto d\'imposta nel piano dei conti.',
     'Credit note %ref: it was issued in another currency without exchange rate, it cannot be booked in the shop currency.' => 'Nota di credito %ref: emessa in un\'altra valuta senza tasso di cambio, non può essere registrata nella valuta del negozio.',
     'The account of commercial credit notes "%account" is not an account number: letters and digits only, 20 at most.' => 'Il conto delle note di credito commerciali "%account" non è un numero di conto: solo lettere e cifre, 20 al massimo.',
+    'This order of %total exceeds the %threshold above which your company approves every order.' => 'Questo ordine di %total supera la soglia di %threshold oltre la quale la sua azienda approva ogni ordine.',
+    'Your company approves every order you place.' => 'La sua azienda approva ogni suo ordine.',
 ];

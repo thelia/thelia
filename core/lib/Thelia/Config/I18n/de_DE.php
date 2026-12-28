@@ -966,4 +966,6 @@ return [
     'The cart of this quote no longer holds what was accepted: accept the quote again.' => 'Der Warenkorb dieses Angebots enthält nicht mehr, was angenommen wurde: Nehmen Sie das Angebot erneut an.',
     'A quote can only be extended to a day after its current last day of validity.' => 'Ein Angebot kann nur auf einen Tag nach seinem aktuellen Gültigkeitsende verlängert werden.',
     'Your company account is suspended: quotes cannot be asked for or answered until it is reactivated.' => 'Das Konto Ihres Unternehmens ist gesperrt: Angebote können erst nach der Reaktivierung angefragt oder beantwortet werden.',
+    'This order of %total exceeds the %threshold above which your company approves every order.' => 'Diese Bestellung über %total überschreitet den Betrag von %threshold, ab dem Ihr Unternehmen jede Bestellung genehmigt.',
+    'Your company approves every order you place.' => 'Ihr Unternehmen genehmigt jede Ihrer Bestellungen.',
 ];
