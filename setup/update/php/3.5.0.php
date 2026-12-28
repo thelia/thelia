@@ -16,17 +16,21 @@ use Thelia\Domain\Order\Enum\OrderHistoryActorType;
 use Thelia\Domain\Payment\Enum\PaymentTransactionState;
 use Thelia\Domain\Payment\Enum\PaymentTransactionType;
 use Thelia\Model\Map\OrderTableMap;
+use Thelia\Model\OrderPaymentPartQuery;
 use Thelia\Model\OrderPaymentTransaction;
 use Thelia\Model\OrderQuery;
+use Thelia\Module\InstantPaymentModuleInterface;
 use Thelia\Tools\TerminalText;
 
 // The payment journal came with 3.4.0, and refunds read it to know what an order collected.
 // Orders paid before it have none: each paid, processing or sent order without a journal
-// gets the capture it was paid with, its total under the reference the provider gave it.
+// gets the capture it was paid with, what its provider charged under the reference the provider gave it.
 // Refunded and cancelled orders are left alone: what they collected was given back, or
 // never taken.
 //
-// The total is the one Order computes, with the rounding of the order. Orders that already
+// The provider charged the total Order computes, with the rounding of the order, or the primary
+// part of an order paid with several means (3.3.0): the gift cards paid the others, and nothing is
+// left to a provider when the primary part is one of them. Orders that already
 // have a line are skipped, so replaying this script changes nothing.
 
 $pdo = $database->getConnection();
@@ -64,6 +68,14 @@ do {
             continue;
         }
 
+        $amount = (string) $order->getTotalAmount();
+        $primaryPart = OrderPaymentPartQuery::create()->filterByOrderId($orderId)->filterByIsPrimary(1)->findOne();
+
+        if ($primaryPart !== null) {
+            $isInstant = is_a((string) $primaryPart->getPaymentModule()?->getFullNamespace(), InstantPaymentModuleInterface::class, true);
+            $amount = $isInstant ? '0' : (string) $primaryPart->getAmount();
+        }
+
         // Both columns hold 100 characters: the reference fits as it is. One carrying a line break
         // or a character that hides text is left out, as the journal refuses it from a module: the
         // line is written without it.
@@ -74,7 +86,7 @@ do {
             ->setOrderId($orderId)
             ->setType(PaymentTransactionType::CAPTURE->value)
             ->setState(PaymentTransactionState::SUCCEEDED->value)
-            ->setAmount((string) $order->getTotalAmount())
+            ->setAmount($amount)
             ->setCurrencyId((int) $order->getCurrencyId())
             ->setPspReference($reference)
             ->setPaymentModuleId($order->getPaymentModuleId())
