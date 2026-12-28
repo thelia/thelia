@@ -142,8 +142,8 @@ final readonly class RunImportJobHandler
     }
 
     /**
-     * The administrator who launched the import. One deleted since keeps no right: an empty
-     * administrator, not the console's null, which has them all.
+     * The administrator who launched the import, null for the console. One deleted since has no
+     * right left to check, and an administrator without a profile has them all: the import is refused.
      */
     private static function adminOf(?int $adminId): ?Admin
     {
@@ -151,7 +151,7 @@ final readonly class RunImportJobHandler
             return null;
         }
 
-        return AdminQuery::create()->findPk($adminId) ?? new Admin();
+        return AdminQuery::create()->findPk($adminId) ?? throw new JobRefusedException('The administrator who asked for this import no longer exists.');
     }
 
     private function recordOutcome(ImportJob $job, ImportEvent $event): void

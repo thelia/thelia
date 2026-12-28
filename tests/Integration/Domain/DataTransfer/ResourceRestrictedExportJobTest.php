@@ -126,7 +126,7 @@ final class ResourceRestrictedExportJobTest extends IntegrationTestCase
         }
     }
 
-    public function testTheImportOfAnAdministratorDeletedBeforeTheWorkerRunsItKeepsNoRight(): void
+    public function testTheImportOfAnAdministratorDeletedBeforeTheWorkerRunsItIsRefused(): void
     {
         $link = ProductSaleElementsSupplierQuery::create()->findOne();
         self::assertNotNull($link);
@@ -152,6 +152,8 @@ final class ResourceRestrictedExportJobTest extends IntegrationTestCase
             @unlink($path);
         }
 
+        $job->reload();
+        self::assertSame(JobStatus::FAILED, $job->getJobStatus());
         ProductSaleElementsSupplierTableMap::clearInstancePool();
         self::assertNotSame('FROM-NOBODY', ProductSaleElementsSupplierQuery::create()->findPk($link->getId())?->getSupplierRef());
     }
