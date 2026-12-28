@@ -203,7 +203,7 @@ test.describe('Acceptance, promotion stacking', () => {
     await expect(page.getByTestId('coupon-priority')).toHaveValue('30');
 
     await page.goto('/admin/coupon?order=priority&direction=ASC');
-    const rows = page.locator('[data-testid="coupons-page"] tbody tr').filter({ hasText: PREFIX });
+    const rows = page.locator('[data-testid="coupons-page"] tbody tr[data-row-id]').filter({ hasText: PREFIX });
     await expect(rows).toHaveCount(3);
     const order = (await rows.evaluateAll((r) => r.map((e) => e.textContent ?? ''))).map((t) => [A, B, C].find((c) => t.includes(c)));
     expect(order).toEqual([A, B, C]);
