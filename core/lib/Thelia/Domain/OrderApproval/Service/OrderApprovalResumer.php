@@ -170,6 +170,8 @@ final readonly class OrderApprovalResumer
                 ->setGiftMessage($request->getGiftMessage())
                 ->setDeliveryDate($request->getDeliveryDate())
                 ->setDeliverySlotId($this->existing($request->getDeliverySlotId(), DeliverySlotQuery::class))
+                ->setQuoteId($request->getQuoteId())
+                ->setQuoteRevision($request->getQuoteRevision())
                 ->setOrderApprovalRequestId((int) $request->getId());
             $cart->save($connection);
 
@@ -203,7 +205,7 @@ final readonly class OrderApprovalResumer
 
         $now = $this->clock->now();
         $endOfLife = $now->modify(\sprintf('+%d seconds', (int) ConfigQuery::read('cart.priceEOF', 60 * 60 * 24 * 30)))->format('Y-m-d H:i:s');
-        $columns = ['cart_id', 'product_id', 'quantity', 'product_sale_elements_id', 'price', 'promo_price', 'price_end_of_life', 'promo', 'is_offered', 'bundle_composition', 'price_list_id', 'subscription_plan_id', 'created_at', 'updated_at'];
+        $columns = ['cart_id', 'product_id', 'quantity', 'product_sale_elements_id', 'price', 'promo_price', 'price_end_of_life', 'promo', 'is_offered', 'bundle_composition', 'price_list_id', 'subscription_plan_id', 'quote_item_id', 'created_at', 'updated_at'];
         $row = '('.implode(', ', array_fill(0, \count($columns), '?')).')';
         $values = [];
 
@@ -222,6 +224,7 @@ final readonly class OrderApprovalResumer
                 $item->getBundleComposition(),
                 $item->getPriceListId(),
                 $item->getSubscriptionPlanId(),
+                $item->getQuoteItemId(),
                 $now->format('Y-m-d H:i:s'),
                 $now->format('Y-m-d H:i:s'),
             );
