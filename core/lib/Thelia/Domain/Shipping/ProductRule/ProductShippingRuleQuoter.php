@@ -162,13 +162,14 @@ final readonly class ProductShippingRuleQuoter
 
     /**
      * What the buyer still pays for shipping when a coupon offers the postage: the
-     * surcharges, which a free-shipping coupon does not waive. Null when there are none.
+     * surcharges, which a free-shipping coupon does not waive. Null when there are none, or when
+     * the trade terms of the customer offer them a free delivery, surcharges included ({@see quote()}).
      */
-    public function surchargeLeftByAFreeShippingCoupon(Module $module, Cart $cart, Country $country): ?OrderPostage
+    public function surchargeLeftByAFreeShippingCoupon(Module $module, Cart $cart, Country $country, ?State $state = null): ?OrderPostage
     {
         $surcharge = $this->surchargeFor($this->cartShippingRules->for($cart), $module, $cart, $country);
 
-        if (!$surcharge instanceof OrderPostage) {
+        if (!$surcharge instanceof OrderPostage || true === $this->tradeTermsFreeShipping?->appliesTo($cart, $country, $state)) {
             return null;
         }
 
@@ -191,13 +192,14 @@ final readonly class ProductShippingRuleQuoter
         }
 
         $module = ModuleQuery::create()->findPk($cart->getDeliveryModuleId());
-        $country = CartAddressQuery::create()->findPk($cart->getAddressDeliveryId())?->getCountry();
+        $address = CartAddressQuery::create()->findPk($cart->getAddressDeliveryId());
+        $country = $address?->getCountry();
 
         if (null === $module || null === $country) {
             return null;
         }
 
-        return $this->surchargeLeftByAFreeShippingCoupon($module, $cart, $country);
+        return $this->surchargeLeftByAFreeShippingCoupon($module, $cart, $country, $address->getState());
     }
 
     /**
