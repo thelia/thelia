@@ -28,6 +28,7 @@ use Thelia\Domain\Checkout\Enum\CheckoutViolationCode;
 use Thelia\Domain\Checkout\Exception\CheckoutPlacementInProgressException;
 use Thelia\Domain\Checkout\Exception\CheckoutRefusedException;
 use Thelia\Domain\Checkout\Exception\DeliverySlotFullException;
+use Thelia\Domain\Checkout\Exception\OrderApprovalRequestedException;
 use Thelia\Domain\Checkout\Exception\QuoteDeliveryImposedException;
 use Thelia\Domain\Checkout\Exception\QuoteRequiredException;
 use Thelia\Domain\Checkout\Exception\UnknownConsentException;
@@ -107,6 +108,7 @@ final readonly class CheckoutPlacementService
         private LockFactory $lockFactory,
         private ?QuoteCartGuard $quoteCartGuard = null,
         private ?QuoteCartDeliveryGuard $quoteDeliveryGuard = null,
+        private ?RepeatedPlacement $repeatedPlacement = null,
     ) {
     }
 
@@ -122,6 +124,7 @@ final readonly class CheckoutPlacementService
      *
      * @throws CheckoutRefusedException             when the cart still has something to settle — every one of them at once
      * @throws CheckoutPlacementInProgressException when another request is placing this very cart
+     * @throws OrderApprovalRequestedException      when the company of the buyer sends the order to an approver, or just did
      * @throws PropelException
      * @throws \Exception
      */
@@ -151,6 +154,14 @@ final readonly class CheckoutPlacementService
                 // No second order, no second stock movement and, above all, no second
                 // call to the payment module: the buyer already owes this once.
                 return $this->resultOf($alreadyPlaced, PaymentAction::none(), alreadyPlaced: true);
+            }
+
+            // Sent to an approver by the same request a moment ago, which emptied the cart: the
+            // same answer, not the refusal of an empty cart.
+            $approvalRequest = $this->repeatedPlacement?->approvalRequestOf($cart);
+
+            if (null !== $approvalRequest) {
+                throw new OrderApprovalRequestedException($approvalRequest);
             }
 
             // A shop that only sells through quotes places no ordinary cart: said with the rest of the
