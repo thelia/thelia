@@ -933,4 +933,6 @@ return [
     'Credit note %ref: it gives back tax at %rate, a rate the chart of accounts gives no tax account.' => 'Abono %ref: devuelve impuesto al %rate, un tipo sin cuenta de impuesto en el plan de cuentas.',
     'Credit note %ref: it was issued in another currency without exchange rate, it cannot be booked in the shop currency.' => 'Abono %ref: emitido en otra divisa sin tipo de cambio, no se puede contabilizar en la divisa de la tienda.',
     'The account of commercial credit notes "%account" is not an account number: letters and digits only, 20 at most.' => 'La cuenta de abonos comerciales "%account" no es un número de cuenta: solo letras y cifras, 20 como máximo.',
+    'This order of %total exceeds the %threshold above which your company approves every order.' => 'Este pedido de %total supera el importe de %threshold a partir del cual su empresa aprueba cada pedido.',
+    'Your company approves every order you place.' => 'Su empresa aprueba cada uno de sus pedidos.',
 ];
