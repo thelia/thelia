@@ -15,6 +15,10 @@ declare(strict_types=1);
 namespace Thelia\Domain\SaleUnit\Stock;
 
 use Propel\Runtime\Connection\ConnectionInterface;
+use Thelia\Domain\Catalog\Quantity\QuantityPolicy;
+use Thelia\Domain\Catalog\Quantity\QuantityRefusedException;
+use Thelia\Domain\Catalog\Quantity\SaleElementsDecimals;
+use Thelia\Domain\Catalog\Quantity\UnreadableQuantityException;
 use Thelia\Domain\Catalog\Stock\StockLevelAnnouncer;
 use Thelia\Model\SaleUnitProductSaleElements;
 use Thelia\Model\SaleUnitProductSaleElementsQuery;
@@ -29,8 +33,28 @@ use Thelia\Model\SaleUnitProductSaleElementsQuery;
  */
 final readonly class SaleUnitStockWriter
 {
-    public function __construct(private StockLevelAnnouncer $stockLevelAnnouncer)
+    public function __construct(
+        private StockLevelAnnouncer $stockLevelAnnouncer,
+        private QuantityPolicy $quantityPolicy = new QuantityPolicy(),
+    ) {
+    }
+
+    /**
+     * The own stock of a sale unit follows the rule of the national one: no more decimals than the
+     * sale element is sold with, a stock left as it is stored not judged.
+     *
+     * @param float|null $storedQuantity null: the sale unit keeps no stock of its own yet
+     *
+     * @throws QuantityRefusedException
+     * @throws UnreadableQuantityException
+     */
+    public function assertQuantityFits(int $productSaleElementsId, float $quantity, ?float $storedQuantity, ?ConnectionInterface $connection = null): void
     {
+        $decimals = SaleElementsDecimals::of([$productSaleElementsId], $connection);
+
+        if (isset($decimals[$productSaleElementsId])) {
+            $this->quantityPolicy->assertLineFits($quantity, $decimals[$productSaleElementsId], ...(null === $storedQuantity ? [] : [$storedQuantity]));
+        }
     }
 
     /**
@@ -38,7 +62,7 @@ final readonly class SaleUnitStockWriter
      *
      * @return bool whether the row was written or removed
      *
-     * @throws \InvalidArgumentException when the threshold is negative
+     * @throws \InvalidArgumentException when the threshold is negative, or the quantity carries more decimals than the sale element is sold with
      */
     public function write(int $saleUnitId, int $productSaleElementsId, ?float $quantity, ?float $lowStockThreshold = null, ?ConnectionInterface $connection = null): bool
     {
@@ -62,6 +86,7 @@ final readonly class SaleUnitStockWriter
         }
 
         $before = null === $row ? null : (float) $row->getQuantity();
+        $this->assertQuantityFits($productSaleElementsId, $quantity, $before, $connection);
         $row ??= (new SaleUnitProductSaleElements())
             ->setSaleUnitId($saleUnitId)
             ->setProductSaleElementsId($productSaleElementsId);

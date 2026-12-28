@@ -16,9 +16,13 @@ namespace Thelia\Api\State\Processor;
 
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Thelia\Api\Bridge\Propel\State\PropelPersistProcessor;
 use Thelia\Api\Resource\SaleUnitProductSaleElements as SaleUnitProductSaleElementsResource;
+use Thelia\Domain\Catalog\Quantity\QuantityRefusedException;
+use Thelia\Domain\Catalog\Quantity\UnreadableQuantityException;
 use Thelia\Domain\Catalog\Stock\StockLevelAnnouncer;
+use Thelia\Domain\SaleUnit\Stock\SaleUnitStockWriter;
 use Thelia\Model\SaleUnitProductSaleElements as SaleUnitProductSaleElementsModel;
 use Thelia\Model\SaleUnitProductSaleElementsQuery;
 
@@ -32,6 +36,7 @@ final readonly class SaleUnitStockProcessor implements ProcessorInterface
     public function __construct(
         private PropelPersistProcessor $persistProcessor,
         private StockLevelAnnouncer $stockLevelAnnouncer,
+        private SaleUnitStockWriter $stockWriter,
     ) {
     }
 
@@ -39,6 +44,14 @@ final readonly class SaleUnitStockProcessor implements ProcessorInterface
     {
         $previous = isset($uriVariables['id']) ? SaleUnitProductSaleElementsQuery::create()->findPk((int) $uriVariables['id']) : null;
         $previousQuantity = null === $previous ? null : (float) $previous->getQuantity();
+
+        if ($data instanceof SaleUnitProductSaleElementsResource && isset($data->quantity, $data->productSaleElements)) {
+            try {
+                $this->stockWriter->assertQuantityFits((int) $data->productSaleElements->getId(), $data->quantity, $previousQuantity);
+            } catch (QuantityRefusedException|UnreadableQuantityException $refusal) {
+                throw new UnprocessableEntityHttpException($refusal->getMessage(), $refusal);
+            }
+        }
 
         $saved = $this->persistProcessor->process($data, $operation, $uriVariables, $context);
 
