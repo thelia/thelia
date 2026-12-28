@@ -8,6 +8,7 @@ import {
   companyIdByName,
   createCompanyInBackOffice,
   customerIdOf,
+  giveBillingAddress,
   LEGAL_IDENTIFIERS,
   membershipOf,
   newCompanyName,
@@ -231,7 +232,9 @@ test.describe('Companies: back-office', () => {
     await expect(filter).toBeVisible();
 
     // A company: only its buyers.
-    await filter.getByTestId('customer-filter-company-id').selectOption(String(companyOne));
+    await filter.getByTestId('customer-filter-company-input').fill(nameOne);
+    await filter.getByRole('option', { name: nameOne }).click();
+    await expect(filter.getByTestId('customer-filter-company-value')).toHaveValue(String(companyOne));
     await admin.locator('.bo-customer-filters button[type="submit"], form:has([data-testid="customer-filter-company"]) button[type="submit"]').first().click();
     await expect(admin).toHaveURL(new RegExp(`company_id=${companyOne}`));
     const rows = admin.getByTestId('datatable-customers-row');
@@ -250,6 +253,7 @@ test.describe('Companies: back-office', () => {
 
   test('an order placed by a buyer shows its company and its buyer on the order sheet', async ({ browser }) => {
     test.setTimeout(240_000);
+    await giveBillingAddress(admin, companyOne, boss.email);
     const signed = await signedInAs(browser, buyer);
     try {
       await gotoProduct(signed.page, PRODUCTS.tina.slug);

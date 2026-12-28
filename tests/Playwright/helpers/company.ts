@@ -231,6 +231,21 @@ export async function setUpCompany(
   return companyId;
 }
 
+/**
+ * Makes an address of one of its buyers the billing address of the company: without one, the shop
+ * refuses the orders of its buyers.
+ */
+export async function giveBillingAddress(page: Page, companyId: number, ownerEmail: string): Promise<void> {
+  const addressId = await ddevMysql(`
+    SELECT a.id FROM address a JOIN customer c ON c.id = a.customer_id
+    WHERE c.email = ${sqlString(ownerEmail)} ORDER BY a.is_default DESC, a.id LIMIT 1`);
+  await ddevMysql(`UPDATE address SET company_id = ${companyId} WHERE id = ${Number(addressId)}`);
+  await page.goto(`/admin/companies/${companyId}`);
+  await page.getByTestId('company-billing-select').selectOption(addressId.trim());
+  await page.getByTestId('company-edit-submit').click();
+  await expect(page.getByTestId('bo-flash-success')).toBeVisible();
+}
+
 export async function setCompanyStateInBackOffice(page: Page, companyId: number, state: 'suspend' | 'reactivate'): Promise<void> {
   await page.goto(`/admin/companies/${companyId}`);
   await Promise.all([page.waitForURL(/\/admin\/companies\/\d+/), page.getByTestId(`company-${state}`).click()]);
@@ -255,8 +270,8 @@ export type TunnelOutcome = { placed: true; ref: string } | { placed: false; mes
 
 /**
  * A signed-in buyer puts `quantity` of a product in a fresh cart and walks the tunnel up to the
- * payment by cheque. The tunnel either takes the order, or sends the buyer back with a message:
- * that message is returned. `deliveryAddressId` picks one of the addresses of the delivery step
+ * payment by cheque. The tunnel takes the order, submits it to an approver of the company, or sends
+ * the buyer back: in the last two cases the text shown to the buyer is returned. `deliveryAddressId` picks one of the addresses of the delivery step
  * (the default address otherwise). `atPayment` runs once the payment step shows; answering 'stop'
  * leaves the tunnel there without ordering.
  */
@@ -303,6 +318,10 @@ export async function orderThroughTunnel(
   const pay = page.locator('a:has-text("Order")').last();
   await expect(pay).toBeVisible({ timeout: 12_000 });
   await Promise.all([page.waitForURL((url) => !/\/checkout\/payment/.test(url.pathname), { timeout: 30_000 }), pay.click()]);
+  // Above the limits of the buyer, a company with an approver holds the cart for them instead of ordering.
+  if (/\/checkout\/approval\//.test(page.url())) {
+    return { placed: false, message: (await page.locator('main').innerText()).replace(/\s+/g, ' ').trim() };
+  }
   await expect.poll(async () => (await ordersOf(email)).length, { timeout: 20_000, message: 'the order must exist in the database' }).toBe(before + 1);
   const orders = await ordersOf(email);
   return { placed: true, ref: orders[orders.length - 1].ref };

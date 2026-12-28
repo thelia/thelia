@@ -92,14 +92,12 @@ export async function removeAddedConfigRows(before: Map<string, string>): Promis
 export async function setQuoteModeInBackOffice(page: Page, mode: QuoteMode): Promise<void> {
   await page.goto('/admin/configuration/store');
   await page.getByTestId('config-store-quote-mode').selectOption(mode);
-  const zipcode = page.locator('#thelia_configuration_store_store_zipcode');
-  if ('' === (await zipcode.inputValue())) await zipcode.fill('44000');
-  // The form posts to its own address: the URL does not change, so the wait is on the answer.
+  // The quote settings have a form of their own, below the one of the store.
   const [saved] = await Promise.all([
     page.waitForResponse((response) => 'POST' === response.request().method() && response.url().includes('/admin/configuration/store')),
-    page.getByTestId('config-store-save-stay').click(),
+    page.getByTestId('config-store-quotes-save').click(),
   ]);
-  expect(saved.status(), 'saving the store configuration').toBeLessThan(400);
+  expect(saved.status(), 'saving the quote settings').toBeLessThan(400);
   await page.waitForLoadState('load');
   // Read back from a fresh load of the screen, not from the page the post answered.
   await page.goto('/admin/configuration/store');
