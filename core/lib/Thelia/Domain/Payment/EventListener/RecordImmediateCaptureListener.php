@@ -17,6 +17,7 @@ namespace Thelia\Domain\Payment\EventListener;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Domain\Payment\Service\OrderPaymentPartSettlement;
 use Thelia\Domain\Payment\Service\PaymentModuleLocator;
 use Thelia\Domain\Payment\Service\PaymentTransactionRecorder;
 use Thelia\Exception\TheliaProcessException;
@@ -32,12 +33,12 @@ use Thelia\Module\PaymentModuleWithCaptureInterface;
  *
  * A module that takes the price at once tells the core nothing but "paid", through
  * the order status. The first time an order reaches a paid status, a succeeded capture
- * of its total is written, carrying the transaction reference the module saved on the
- * order, so that Cheque, FreeOrder and every published module show one movement without
- * a line of code. Nothing is written for a module that authorizes first and captures
- * later, nor when the journal already holds an authorization or a capture: whatever
- * wrote them told the story, and an open authorization was not taken by marking the
- * order paid.
+ * of what the module charged is written (the total, less the parts instant means paid),
+ * carrying the transaction reference the module saved on the order, so that Cheque, FreeOrder
+ * and every published module show one movement without a line of code. Nothing is written for
+ * a module that authorizes first and captures later, nor when the journal already holds an
+ * authorization or a capture: whatever wrote them told the story, and an open authorization
+ * was not taken by marking the order paid.
  *
  * Priority 4: after Thelia\Action\Order::updateStatus (128) has saved the status, and
  * after every core listener of the paid status — history and invoice numbering (64),
@@ -55,6 +56,7 @@ final readonly class RecordImmediateCaptureListener
     public function __construct(
         private PaymentTransactionRecorder $recorder,
         private PaymentModuleLocator $moduleLocator,
+        private OrderPaymentPartSettlement $partSettlement,
     ) {
     }
 
@@ -73,6 +75,11 @@ final readonly class RecordImmediateCaptureListener
             return;
         }
 
+        $this->recordTheCaptureOf($order, $event->getSourceModuleCode());
+    }
+
+    private function recordTheCaptureOf(Order $order, ?string $sourceModuleCode): void
+    {
         if ($this->moduleCapturesByHand($order)) {
             return;
         }
@@ -80,9 +87,9 @@ final readonly class RecordImmediateCaptureListener
         try {
             $this->recorder->recordImmediateCaptureIfNone(
                 $order,
-                $order->getTotalAmount(),
+                $this->partSettlement->balanceOf($order) ?? $order->getTotalAmount(),
                 $order->getTransactionRef(),
-                $event->getSourceModuleCode() ?? $this->paymentModuleCodeOf($order),
+                $sourceModuleCode ?? $this->paymentModuleCodeOf($order),
             );
         } catch (\Throwable $throwable) {
             Tlog::getInstance()->error(\sprintf(
