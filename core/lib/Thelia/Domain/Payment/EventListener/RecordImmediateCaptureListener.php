@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Domain\Payment\EventListener;
 
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
+use Thelia\Core\Event\Order\OrderEditEvent;
 use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Credit\Event\SettlementEvent;
@@ -98,6 +99,15 @@ final readonly class RecordImmediateCaptureListener
         if (null !== $order) {
             $this->recordTheFirstCaptureOf($order);
         }
+    }
+
+    /**
+     * A shop that issues no invoice number may edit an order already paid, down to what was settled on it.
+     */
+    #[AsEventListener(event: TheliaEvents::ORDER_AFTER_EDIT)]
+    public function onOrderEdited(OrderEditEvent $event): void
+    {
+        $this->recordTheFirstCaptureOf($event->getOrder());
     }
 
     /**
