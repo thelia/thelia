@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Tests\Http\BackOffice;
 
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Thelia\Core\Security\Token\TokenFingerprint;
 use Thelia\Model\Admin;
 use Thelia\Model\AdminQuery;
 use Thelia\Model\ConfigQuery;
@@ -73,6 +74,19 @@ final class PasswordChangeEndsSessionsTest extends WebIntegrationTestCase
         self::assertTrue($this->isSignedIn($colleague));
     }
 
+    public function testTheResetLinkMailedBeforeTheChangeOpensNothing(): void
+    {
+        $colleague = $this->signedInBrowser();
+        $target = (new FixtureFactory($this->getPropelConnection()))->admin(['password' => self::OLD_PASSWORD]);
+        $token = bin2hex(random_bytes(16));
+        $target->setPasswordRenewToken(TokenFingerprint::of($token))->save();
+        self::assertTrue($this->theLinkOpensTheForm($token), 'Control: the link works while the password is the same.');
+
+        $this->changePasswordOnTheAdministratorsPage($colleague, $target);
+
+        self::assertFalse($this->theLinkOpensTheForm($token));
+    }
+
     public function testAChangeWithoutPasswordKeepsTheSessions(): void
     {
         $browser = $this->signedInBrowser();
@@ -91,6 +105,11 @@ final class PasswordChangeEndsSessionsTest extends WebIntegrationTestCase
         self::assertTrue($this->isSignedIn($browser), 'The administrator signs in.');
 
         return $browser;
+    }
+
+    private function theLinkOpensTheForm(string $token): bool
+    {
+        return $this->ask($this->newBrowser(), 'GET', '/admin/password-create/'.$token)->filter('input[type="password"]')->count() > 0;
     }
 
     private function changePasswordOnTheAdministratorsPage(KernelBrowser $browser, Admin $target): void

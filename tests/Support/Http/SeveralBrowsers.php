@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Tests\Support\Http;
 
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Component\DomCrawler\Crawler;
 use Thelia\Test\RowsKeptInMemory;
 
@@ -65,13 +66,10 @@ trait SeveralBrowsers
     }
 
     /**
-     * A browser that holds this one cookie of the other browser, and nothing else.
+     * A browser that comes with this one cookie, and nothing else.
      */
-    private function browserWithOnly(KernelBrowser $other, string $cookieName): KernelBrowser
+    private function browserWithCookie(Cookie $cookie): KernelBrowser
     {
-        $cookie = $other->getCookieJar()->get($cookieName);
-        self::assertNotNull($cookie, \sprintf('The browser must hold the cookie "%s".', $cookieName));
-
         $browser = $this->newBrowser();
         $browser->getCookieJar()->set($cookie);
 
