@@ -130,6 +130,29 @@ final class QuoteOrderApprovalTest extends QuoteAcceptanceTestCase
         self::assertNull($this->reloaded($quoteCart)->getQuoteId(), 'the emptied cart is an ordinary cart, which takes lines again');
     }
 
+    public function testThePromoCodeOfTheCartSetAsideIsNotFrozenWithTheQuote(): void
+    {
+        [$quote, $buyer] = $this->quoteOverTheLimitOfItsBuyer();
+        $quoteCart = $this->quotes->accept($quote, $buyer, 2);
+        $conditions = new ConditionCollection();
+        $conditions[] = $this->getService(ConditionFactory::class)->build('thelia.condition.match_for_x_articles', ['quantity' => Operators::SUPERIOR_OR_EQUAL], ['quantity' => 1]);
+        $coupon = $this->fixtures->coupon([
+            'code' => 'ASIDE-'.uniqid(),
+            'effects' => ['amount' => 7.0],
+            'conditions' => $this->getService(ConditionFactory::class)->serializeConditionCollection($conditions),
+        ]);
+        $session = $this->session();
+        $session->setCustomerUser($buyer);
+        $session->setSessionCart($this->reloaded($quoteCart));
+        $session->setConsumedCoupons([$coupon->getCode()]);
+
+        $request = $this->submit($quoteCart);
+
+        self::assertSame('30.000000', $request->getDiscount(), 'the discount of the quote');
+        self::assertSame(0, OrderApprovalRequestCouponQuery::create()->filterByOrderApprovalRequestId($request->getId())->count());
+        self::assertSame([$coupon->getCode()], array_values($session->getConsumedCoupons()), 'the buyer keeps the code they typed for their own cart');
+    }
+
     /**
      * @return array{0: Quote, 1: Customer, 2: Customer}
      */
