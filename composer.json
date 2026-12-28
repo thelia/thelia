@@ -52,7 +52,7 @@
         "friendsofphp/php-cs-fixer": "3.95.33",
         "infection/infection": "^0.35",
         "openstudio/ux-showcase-bundle": "^0.5.0",
-        "phpstan/phpstan": "2.4.0",
+        "phpstan/phpstan": "2.4.1",
         "phpstan/extension-installer": "1.*",
         "phpunit/phpunit": "11.5.*",
         "rector/rector": "^2.0",
