@@ -97,6 +97,20 @@ final class AdministratorActionTest extends ActionIntegrationTestCase
         self::assertNull(AdminQuery::create()->findPk($admin->getId())->getRememberMeToken());
     }
 
+    /**
+     * Written by another browser since this object was read: a cookie issued, a link mailed.
+     */
+    public function testANewPasswordRetiresTheTokensTheObjectDoesNotKnowOf(): void
+    {
+        $admin = $this->factory->admin(['login' => 'admin-unknown-tokens-test']);
+        AdminQuery::create()->filterById($admin->getId())->update(['RememberMeToken' => 'cookie', 'PasswordRenewToken' => 'link']);
+
+        $admin->setPassword('newPassword!')->save();
+
+        $stored = AdminQuery::create()->select(['RememberMeToken', 'PasswordRenewToken'])->findPk($admin->getId());
+        self::assertSame(['RememberMeToken' => null, 'PasswordRenewToken' => null], $stored);
+    }
+
     public function testDeleteRemovesAdmin(): void
     {
         $admin = $this->factory->admin(['login' => 'admin-delete-test']);

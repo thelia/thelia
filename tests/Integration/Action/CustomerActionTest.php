@@ -307,4 +307,14 @@ final class CustomerActionTest extends IntegrationTestCase
 
         self::assertNull(CustomerQuery::create()->findPk($customer->getId())->getRememberMeToken());
     }
+
+    public function testANewPasswordRetiresTheRememberMeTokenTheObjectDoesNotKnowOf(): void
+    {
+        $customer = $this->factory->customer($this->factory->customerTitle());
+        CustomerQuery::create()->filterById($customer->getId())->update(['RememberMeToken' => 'issued to another browser']);
+
+        $customer->setPassword('brand-new-password')->save();
+
+        self::assertNull(CustomerQuery::create()->select(['RememberMeToken'])->findPk($customer->getId()));
+    }
 }

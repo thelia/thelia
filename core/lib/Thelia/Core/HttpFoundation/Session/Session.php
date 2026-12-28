@@ -23,6 +23,7 @@ use Thelia\Core\Event\Cart\CartEvent;
 use Thelia\Core\Event\Cart\CartRestoreEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\HttpFoundation\Request;
+use Thelia\Core\Security\CredentialMark;
 use Thelia\Core\Security\User\UserInterface;
 use Thelia\Domain\Localization\Service\LangService;
 use Thelia\Domain\Shipping\ProductRule\ShippingCartScope;
@@ -54,6 +55,10 @@ class Session extends BaseSession
      *             key any more, and clearCustomerUser() only drops it from older sessions
      */
     public const SESSION_CUSTOMER_IS_GUEST = 'thelia.customer_is_guest';
+
+    /** The CredentialMark the administrator and the customer signed in with, by id: see SessionCredentialListener. */
+    public const ADMIN_CREDENTIAL = 'thelia.admin_credential';
+    public const CUSTOMER_CREDENTIAL = 'thelia.customer_credential';
 
     #[Required]
     public ?LangService $langService = null;
@@ -189,6 +194,7 @@ class Session extends BaseSession
             $this->renewIdOnAuthentication($this->getCustomerUser(), $user);
         }
 
+        $this->markCredential(self::CUSTOMER_CREDENTIAL, $this->getCustomerUser(), $user);
         $this->set('thelia.customer_user', $user);
 
         return $this;
@@ -204,6 +210,7 @@ class Session extends BaseSession
         // Only to drop the key sessions created before the guest state moved onto the
         // customer row. Nothing writes it any more.
         $this->remove(self::SESSION_CUSTOMER_IS_GUEST);
+        $this->remove(self::CUSTOMER_CREDENTIAL);
 
         return $this->remove('thelia.customer_user');
     }
@@ -239,6 +246,7 @@ class Session extends BaseSession
     public function setAdminUser(UserInterface $user): static
     {
         $this->renewIdOnAuthentication($this->getAdminUser(), $user);
+        $this->markCredential(self::ADMIN_CREDENTIAL, $this->getAdminUser(), $user);
         $this->set('thelia.admin_user', $user);
 
         return $this;
@@ -263,6 +271,26 @@ class Session extends BaseSession
         $this->migrate();
     }
 
+    /**
+     * Keeps the mark of the password someone signs in with. The same user set again, as the
+     * revalidation of the administrator does on every request, keeps the mark of the sign-in:
+     * a password changed meanwhile must still end the session.
+     */
+    private function markCredential(string $key, mixed $previous, ?UserInterface $user): void
+    {
+        // A guest has no password to be held to.
+        if ((!$user instanceof Admin && !$user instanceof Customer) || ($user instanceof Customer && $user->isGuest())) {
+            return;
+        }
+
+        $alreadySignedIn = ($previous instanceof Admin || ($previous instanceof Customer && !$previous->isGuest()))
+            && $previous->getId() === $user->getId();
+
+        if (!$alreadySignedIn) {
+            $this->set($key, [$user->getId() => CredentialMark::of($user)]);
+        }
+    }
+
     public function getAdminUser(): mixed
     {
         return $this->get('thelia.admin_user');
@@ -270,6 +298,8 @@ class Session extends BaseSession
 
     public function clearAdminUser(): mixed
     {
+        $this->remove(self::ADMIN_CREDENTIAL);
+
         return $this->remove('thelia.admin_user');
     }
 
