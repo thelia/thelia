@@ -209,7 +209,7 @@ final class SalesRepExportScopeTest extends ActionIntegrationTestCase
 
     public function testTheMarginExportsOfARepresentativeCountItsPortfolioOnly(): void
     {
-        $revenueFor = function (MarginByProductExport|MarginByCategoryExport|MarginBySupplierExport $export, ?int $adminId): float {
+        $revenueFor = static function (MarginByProductExport|MarginByCategoryExport|MarginBySupplierExport $export, ?int $adminId): float {
             $export->restrictToPortfolioOf($adminId);
             $rows = (new \ReflectionMethod($export, 'getData'))->invoke($export);
 
