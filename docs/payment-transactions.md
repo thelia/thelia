@@ -171,7 +171,8 @@ the merchant learns it.
 An order on account (`order.outstanding`) ships before it is paid: a paid status
 writes its capture only once nothing is left to settle on it, and the settlement
 that brings the balance to zero writes it on an order already shipped
-(`CREDIT_SETTLEMENT_RECORD`).
+(`CREDIT_SETTLEMENT_RECORD`). Its amount is what the order costs by then, edits
+included, less the instant parts that were taken.
 
 ## Deferred capture
 

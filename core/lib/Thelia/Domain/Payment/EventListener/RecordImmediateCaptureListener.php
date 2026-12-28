@@ -22,6 +22,7 @@ use Thelia\Domain\Credit\Service\CreditAmount;
 use Thelia\Domain\Credit\Service\OutstandingCalculator;
 use Thelia\Domain\Payment\Enum\PaymentTransactionType;
 use Thelia\Domain\Payment\Service\OrderPaymentPartSettlement;
+use Thelia\Domain\Payment\Service\PaymentAmount;
 use Thelia\Domain\Payment\Service\PaymentModuleLocator;
 use Thelia\Domain\Payment\Service\PaymentTransactionRecorder;
 use Thelia\Exception\TheliaProcessException;
@@ -126,7 +127,7 @@ final readonly class RecordImmediateCaptureListener
 
             $this->recorder->recordImmediateCaptureIfNone(
                 $order,
-                $this->partSettlement->balanceOf($order) ?? $order->getTotalAmount(),
+                $this->isOnAccount($order) ? $this->amountPaidOnAccount($order) : ($this->partSettlement->balanceOf($order) ?? $order->getTotalAmount()),
                 $order->getTransactionRef(),
                 $sourceModuleCode ?? $this->paymentModuleCodeOf($order),
             );
@@ -165,6 +166,17 @@ final readonly class RecordImmediateCaptureListener
                 $throwable->getMessage(),
             ));
         }
+    }
+
+    /**
+     * Read from what the order costs now: it may have been edited since its placement wrote the part
+     * left on account.
+     */
+    private function amountPaidOnAccount(Order $order): string
+    {
+        $amount = PaymentAmount::subtract($this->outstandingCalculator->totalOfOrder((int) $order->getId()), $this->partSettlement->amountOfSettledInstantParts($order));
+
+        return PaymentAmount::isPositive($amount) ? $amount : '0.000000';
     }
 
     private function isOnAccount(Order $order): bool

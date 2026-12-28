@@ -244,6 +244,22 @@ final readonly class OrderPaymentPartSettlement
     }
 
     /**
+     * What the instant parts that were taken pay of the order, in its currency.
+     */
+    public function amountOfSettledInstantParts(Order $order): string
+    {
+        $amount = '0.000000';
+
+        foreach ($this->partsOf($order) as $part) {
+            if (OrderPaymentPartState::SETTLED->value === $part->getState() && $this->isInstant($part)) {
+                $amount = PaymentAmount::add($amount, (string) $part->getAmount());
+            }
+        }
+
+        return $amount;
+    }
+
+    /**
      * Whether the order was refunded at some point and still holds an instant part `settled`.
      *
      * A refund gives no instant part back: the module of a card or a credit note returns the

@@ -17,10 +17,13 @@ namespace Thelia\Tests\Integration\Credit;
 use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Credit\Service\SettlementService;
+use Thelia\Domain\Order\DTO\OrderEdit;
+use Thelia\Domain\Order\Service\OrderEditor;
 use Thelia\Domain\Payment\Enum\OrderPaymentPartState;
 use Thelia\Domain\Payment\Service\PaymentTransactionRecorder;
 use Thelia\Model\Order;
 use Thelia\Model\OrderPaymentTransactionQuery;
+use Thelia\Model\OrderQuery;
 use Thelia\Model\OrderSettlement;
 use Thelia\Model\OrderStatus;
 use Thelia\Model\OrderStatusQuery;
@@ -73,6 +76,19 @@ final class OnAccountCaptureTest extends CreditTestCase
         self::assertSame(['capture 500.000000'], $this->journalOf($order));
     }
 
+    public function testAnOrderEditedUpwardsBeforeItsInvoiceIsCapturedForWhatItNowCosts(): void
+    {
+        $order = $this->orderOf($this->customer(), '900');
+        $order->setDiscount('100')->save($this->getPropelConnection());
+        $this->paymentPart($order, '300', OrderPaymentPartState::SETTLED);
+        $this->paymentPart($order, '500', OrderPaymentPartState::PENDING, isPrimary: true);
+        $this->discount($order, '0');
+
+        $this->settle($order, '600');
+
+        self::assertSame(['capture 600.000000'], $this->journalOf($order), '900 less the 300 of the gift card, not the 500 written at the placement.');
+    }
+
     public function testASettlementCorrectedAfterEverythingWasGivenBackIsNotCapturedAgain(): void
     {
         $order = $this->orderPartlyPaidWithAGiftCard();
@@ -91,6 +107,12 @@ final class OnAccountCaptureTest extends CreditTestCase
         $this->paymentPart($order, '500', OrderPaymentPartState::PENDING, isPrimary: true);
 
         return $order;
+    }
+
+    private function discount(Order $order, string $discount): void
+    {
+        $stored = OrderQuery::create()->findPk($order->getId()) ?? throw new \LogicException('Placed.');
+        $this->getService(OrderEditor::class)->edit($stored, new OrderEdit(discount: $discount));
     }
 
     private function settle(Order $order, string $amount): OrderSettlement
