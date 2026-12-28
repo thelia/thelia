@@ -265,7 +265,9 @@ test.describe('Price lists: back-office', () => {
   });
 
   test('9. the product sheet shows the effective prices for the customer picked there', async () => {
-    const list = await createPriceList({ title: 'E2E panel' });
+    // The panel names a list by its title: a title of its own tells this list apart.
+    const title = `E2E panel ${Date.now().toString(36)}`;
+    const list = await createPriceList({ title });
     await addPriceListLine(list.id, OWEN.pseId, 300, 1);
     await addPriceListLine(list.id, OWEN.pseId, 270, 10);
     await assignPriceListToCustomer(list.id, await customerIdOf(panelCustomer.email));
@@ -287,7 +289,7 @@ test.describe('Price lists: back-office', () => {
     await expect(adminPage.getByTestId(row)).toBeVisible();
     await expect(adminPage.getByTestId(`effective-prices-catalog-${OWEN.pseId}`)).toContainText(taxed(395));
     await expect(adminPage.getByTestId(`effective-prices-price-${OWEN.pseId}`)).toContainText(taxed(300));
-    await expect(adminPage.getByTestId(`effective-prices-source-${OWEN.pseId}`)).toContainText(list.code);
+    await expect(adminPage.getByTestId(`effective-prices-source-${OWEN.pseId}`)).toContainText(title);
     // The admin account speaks its own language ("Yes" / "Sì" / "Oui"): the cell is neither "No" nor the dash.
     const purchasable = adminPage.getByTestId(`effective-prices-purchasable-${OWEN.pseId}`);
     await expect(purchasable).not.toHaveText(/^\s*(no|-)?\s*$/i);
