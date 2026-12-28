@@ -111,15 +111,17 @@ final readonly class MarginCalculator
      * The margin of the orders created in the period, both bounds included, grouped as asked,
      * largest margin first. Only the paid orders count, as in the sales forecast: an order not
      * paid, cancelled or refunded is no revenue. The sale units narrow the orders as the sales
-     * reports narrow them; null narrows nothing.
+     * reports narrow them; null narrows nothing. The portfolio narrows them to the orders of the
+     * customers of a sales representative, given by the id of their administrator; an administrator
+     * who is not a sales representative narrows nothing.
      *
      * @param list<int>|null $saleUnitIds
      *
      * @return list<MarginReportRow>
      */
-    public function report(\DateTimeImmutable $from, \DateTimeImmutable $to, MarginGrouping $by, ?array $saleUnitIds = null, string $locale = 'en_US'): array
+    public function report(\DateTimeImmutable $from, \DateTimeImmutable $to, MarginGrouping $by, ?array $saleUnitIds = null, string $locale = 'en_US', ?int $portfolioOfAdminId = null): array
     {
-        $criteria = new SalesReportCriteria($from, $to, StatusScope::Paid, saleUnitIds: $saleUnitIds);
+        $criteria = new SalesReportCriteria($from, $to, StatusScope::Paid, $saleUnitIds, $portfolioOfAdminId);
         $condition = 'o.created_at >= :from AND o.created_at <= :to'
             .ReportQuery::scopeCondition($criteria);
 
