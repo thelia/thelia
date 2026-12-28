@@ -18,6 +18,7 @@ use Thelia\Domain\Credit\DTO\AgeingBracket;
 use Thelia\Domain\Credit\DTO\DuePaymentsFilter;
 use Thelia\Domain\Credit\Service\CreditAmount;
 use Thelia\Domain\Credit\Service\DuePaymentsReader;
+use Thelia\Domain\Payment\Enum\OrderPaymentPartState;
 use Thelia\Model\Order;
 use Thelia\Model\OrderSettlement;
 use Thelia\Model\OrderStatus;
@@ -60,6 +61,19 @@ final class DuePaymentsReaderTest extends CreditTestCase
         self::assertSame('300.000000', $byRef[$partly->getId()]->settled);
         self::assertSame('500.000000', $byRef[$partly->getId()]->balance, 'The balance is in the currency of the order.');
         self::assertSame('250.000000', $byRef[$partly->getId()]->remaining, 'What it adds to the outstanding is in the default currency.');
+    }
+
+    public function testAnOrderPartlyPaidWithAGiftCardIsListedForWhatIsLeft(): void
+    {
+        $customer = $this->customer();
+        $order = $this->orderOf($customer, '800');
+        $this->paymentPart($order, '300', OrderPaymentPartState::SETTLED);
+        $this->paymentPart($order, '500', OrderPaymentPartState::PENDING, isPrimary: true);
+
+        $page = $this->page(new DuePaymentsFilter(customerId: (int) $customer->getId()));
+
+        self::assertSame(['800.000000', '300.000000', '500.000000'], [$page->rows[0]->total, $page->rows[0]->settled, $page->rows[0]->balance]);
+        self::assertSame($this->calculator()->outstandingWithoutMemo((int) $customer->getId()), $page->remainingTotal);
     }
 
     public function testARateWithoutAnExactBinaryValueConvertsAsTheOutstandingDoes(): void

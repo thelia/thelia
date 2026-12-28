@@ -96,6 +96,8 @@ What counts:
 - The orders of the customer flagged `order.outstanding`, cancelled and refunded orders left out (the status lists of
   `OrderStatusQuery`, so custom statuses that stand for them are left out too).
 - The total of the invoice (`OrderAmountSql`, taxes and postage included) less the settlements that were not cancelled.
+- What an instant payment module (a gift card, a credit note) paid of the order comes off it as well, until the part is
+  given back: only what is left on account is owed.
 - An order never takes the outstanding below zero for the others: an order edited down under what was settled owes
   nothing, it does not lend.
 - The shop setting `credit_outstanding_includes_unshipped` (1 by default, seeded by the install and by the update; `0` is a
@@ -112,7 +114,8 @@ left in the currency of the order and the outstanding is 680.00 / 0.85 = 800.00.
 |--------|-----|
 | `outstandingOf($customer)` | Remembered for the request. For display and for the checkout. |
 | `outstandingWithoutMemo($customerId, $connection)` | For a decision under a lock. Nothing is kept. |
-| `balanceOfOrder($orderId)` | Total less settlements, in the currency of the order. Negative when edited down. |
+| `settledOnOrder($orderId)` | Settlements not cancelled, plus the parts instant modules paid, in the currency of the order. |
+| `balanceOfOrder($orderId)` | Total less what `settledOnOrder()` holds, in the currency of the order. Negative when edited down. |
 | `ageingOf($customerId, $today)` | What is owed by bracket: not due, 1 to 30, 31 to 60, 61 to 90 and over 90 days after `due_date`. An order with no due date is not due. |
 
 `Thelia\Domain\Credit\Service\DuePaymentsReader` lists the orders still to settle, oldest due date first (no due date
@@ -222,7 +225,8 @@ it takes no payment when the order is placed: the core, not the module, flags th
 
 The decision carries the payment delay of the terms (`paymentDelayDays`, `paymentDelayStart`) and no amount, limit or
 outstanding. The amount of a cart is the total the checkout charges, postage and gift wrapping included, brought back to the
-default currency. A cart not priced yet (no carrier, no address) is judged on the customer alone. A module on account is
+default currency, less what a gift card or a credit note takes of it when the module can be combined with them
+(`BalanceChargingPaymentModuleInterface`). A cart not priced yet (no carrier, no address) is judged on the customer alone. A module on account is
 valid only when the decision is `available`.
 
 `GET /api/front/payment/modules` adds `onAccount` (`status`, `paymentDelayDays`, `paymentDelayStart`) to a module on
@@ -254,7 +258,7 @@ order.
 2. `lock()` runs `SELECT ... FOR UPDATE` on the `customer` row, after the lock of the company row when there is one. The
    order is always company, then customer.
 3. `verify()` forgets the terms and the outstanding the request remembers, reads them again without memory, and refuses
-   when the account is blocked, when the customer has no right, or when the total of the order exceeds what is left of the
+   when the account is blocked, when the customer has no right, or when what the order leaves on account exceeds what is left of the
    limit (unless an overrun is running).
 4. An order that stands is flagged `outstanding` in the same transaction, so no moment exists where it is committed
    unflagged. `CountOnAccountOrderInOutstandingListener` (`ORDER_BEFORE_PAYMENT`, priority 200) flags the orders that
