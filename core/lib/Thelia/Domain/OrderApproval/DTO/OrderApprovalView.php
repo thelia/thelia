@@ -21,6 +21,8 @@ use Thelia\Domain\OrderApproval\Rule\OrderApprovalTrigger;
  * A request as its screens show it: the buyer and the company, why it waits, the frozen lines
  * with their gaps and availability, the frozen addresses and carriers, the decision, the history.
  *
+ * `postage` is the postage as the cart quoted it; `deliveryAmount` is what the buyer pays of it.
+ *
  * `status` is the status as it is now (a pending request past its delay reads expired);
  * `isDecidable` says whether a decision can still be taken on it, whoever takes it.
  */
@@ -64,6 +66,9 @@ final readonly class OrderApprovalView
         public ?int $orderId,
         public array $lines,
         public array $events,
+        public ?string $deliveryAmount = null,
+        public ?string $giftWrappingAmount = null,
+        public ?string $giftWrappingTitle = null,
     ) {
     }
 
