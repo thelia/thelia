@@ -63,6 +63,7 @@ A class built by the container, and a module that only reads a service from it, 
 - **Address reads** by the checkout, the delivery, the cart and the account go through `AddressAccess`: with a customer in context, an address of another customer is not found.
 - **Stored tokens.** Remember-me and administrator password renewal tokens are stored as fingerprints. Code that writes `remember_me_token` or `password_renew_token` itself writes `TokenFingerprint::of($token)`. Administrators who relied on "remember me" sign in once more.
 - **API refresh tokens** issued before the update are refused, so each API client logs in once more. Code that calls `RefreshTokenService::issue()` passes `CredentialMark::of($user)` as fourth argument.
+- **Browser sessions** end when the password changes, except in the browser that changes it. Sessions open during the update are kept: empty them once if you suspect an intruder.
 
 ### Imports and exports
 
