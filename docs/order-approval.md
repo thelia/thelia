@@ -17,6 +17,7 @@ erDiagram
     order_approval_request ||--o{ order_approval_request_item : "frozen lines"
     order_approval_request ||--o{ order_approval_request_event : "history"
     order_approval_request ||--o{ order_approval_request_coupon : "frozen coupons"
+    quote |o--o{ order_approval_request : "quote_id, the quote the cart carried"
     coupon |o--o{ order_approval_request_coupon : "coupon_id, NULL once deleted"
     order_approval_request |o--o| order : "order_id, one at most"
     order_approval_request ||--o{ cart : "cart.order_approval_request_id, the rebuilt cart"
@@ -31,6 +32,8 @@ erDiagram
         text delivery_address "JSON copy of the cart address"
         text invoice_address "JSON copy of the cart address"
         text gift_wrapping "JSON copy of the wrapping line: price, tax rule, taxes"
+        int quote_id "NULL for an ordinary cart"
+        int quote_revision "the accepted revision"
         datetime expires_at
         datetime reminded_at
         datetime decided_at
@@ -46,6 +49,7 @@ erDiagram
         decimal promo_price
         decimal taxed_price "what the buyer is charged for one unit"
         text taxes "JSON: the tax lines of one unit"
+        int quote_item_id "the line of the quote, NULL for an ordinary line"
     }
     order_approval_request_coupon {
         int coupon_id "NULL once the coupon is deleted"
@@ -123,6 +127,18 @@ Once a rule triggers, and before the cart is frozen, the gate prices the promoti
 `ORDER_PAY` does before an order is written, and asks the rules again on the new amount: a coupon used up, expired or
 disabled since the cart was priced gives no discount to the request.
 
+When the cart already carries an unpaid order (a payment that failed, a buyer who chose another way to pay), that order is
+the one the new one replaces: it is not counted in the limit of the period next to the cart, and it is cancelled when the
+cart is frozen in a request.
+
+The cart of a quote gives its quote to the request (`quote_id`, `quote_revision`, `quote_item_id` on the lines) and the
+rebuilt cart takes it back, so the order placed is the order of the quote: one at most, whatever the number of requests. No
+promo code is frozen with it. The emptied cart no longer names the quote, and the ordinary cart set aside while the quote
+was being paid comes back into the session.
+
+An accepted quote does not expire: the validity date only closes a quote still waiting for the answer of the buyer. The
+request of a quote can be decided, and the quote ordered, after that date.
+
 ## Coupons
 
 A coupon is not played again when the cart is rebuilt: the discount the approver saw is frozen with the request, and the
@@ -186,8 +202,16 @@ server.
 
 The rebuilt cart stays approved while it holds the frozen lines at the frozen prices, in the frozen currency, shipped by
 the frozen carrier to the frozen delivery address (compared field by field: another address of the book or an address
-edited since both count as a change). A cart the buyer changed since loses its request and is priced and judged like any
-other: the approval is asked again when a rule still triggers, and the accepted request stays unordered.
+edited since both count as a change).
+
+A payment that fails does not cost the approval. The request names the order placed from it (`order_id`), and the cart
+stays approved while that order is its own: paid again, the order is presented again or replaced by another that claims
+the request. An order that is cancelled lets its request go (`FreeTheRequestOfACancelledOrder`), whatever its status
+before: the link and the cart serve again, unless the buyer left the company, in which case the request is closed. An
+order brought back to life takes its request again when no other order did.
+
+A cart the buyer changed since loses its request and is priced and judged like any other: the approval is asked again
+when a rule still triggers, and the accepted request stays unordered.
 
 ## For a theme
 
