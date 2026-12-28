@@ -21,7 +21,7 @@ use Thelia\Model\AdminQuery;
 use Thelia\Model\Customer;
 use Thelia\Model\CustomerQuery;
 use Thelia\Test\ApiTestCase;
-use Thelia\Test\RowsKeptInMemory;
+use Thelia\Tests\Support\RowsKeptInMemory;
 
 /**
  * End-to-end coverage of the JWT refresh flow on both firewalls.

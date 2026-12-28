@@ -17,7 +17,7 @@ namespace Thelia\Tests\Support\Http;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Component\DomCrawler\Crawler;
-use Thelia\Test\RowsKeptInMemory;
+use Thelia\Tests\Support\RowsKeptInMemory;
 
 /**
  * Several browsers on the same shop, for a {@see \Thelia\Test\WebIntegrationTestCase}: each

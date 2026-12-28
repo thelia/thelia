@@ -26,7 +26,7 @@ use Thelia\Model\ConfigQuery;
 use Thelia\Model\Customer;
 use Thelia\Model\CustomerQuery;
 use Thelia\Test\FixtureFactory;
-use Thelia\Test\RowsKeptInMemory;
+use Thelia\Tests\Support\RowsKeptInMemory;
 use Thelia\Test\WebIntegrationTestCase;
 use Thelia\Tests\Support\Http\SeveralBrowsers;
 
