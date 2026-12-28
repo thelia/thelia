@@ -32,6 +32,9 @@ use Thelia\Tools\TerminalText;
 // part of an order paid with several means (3.3.0): the gift cards paid the others, and nothing is
 // left to a provider when the primary part is one of them. Orders that already
 // have a line are skipped, so replaying this script changes nothing.
+//
+// An order flagged `outstanding` is left alone: the flag comes with 3.5.0, so only a replay meets one,
+// and it ships before its customer pays. Its capture is written once it is settled.
 
 $pdo = $database->getConnection();
 
@@ -54,6 +57,7 @@ do {
     $orderIds = array_map('intval', $pdo->query(sprintf(
         'SELECT o.`id` FROM `order` o
           WHERE o.`status_id` IN (%s) AND o.`id` > %d
+            AND o.`outstanding` = 0
             AND NOT EXISTS (SELECT 1 FROM `order_payment_transaction` t WHERE t.`order_id` = o.`id`)
           ORDER BY o.`id` LIMIT 200',
         implode(', ', $paidStatusIds),

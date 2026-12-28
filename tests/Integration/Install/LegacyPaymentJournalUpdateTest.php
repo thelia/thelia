@@ -121,6 +121,16 @@ final class LegacyPaymentJournalUpdateTest extends ActionIntegrationTestCase
         self::assertCount(1, OrderPaymentTransactionQuery::create()->findJournal((int) $journaled->getId()));
     }
 
+    public function testAnOrderOnAccountShippedAndNotSettledIsLeftAloneWhenTheUpdateIsReplayed(): void
+    {
+        $order = $this->order(OrderStatus::CODE_SENT);
+        $order->setOutstanding(1)->save();
+
+        $this->runTheUpdateStep();
+
+        self::assertSame([], $this->amountsJournaledOn($order));
+    }
+
     public function testRunningTheUpdateAgainWritesNothingMore(): void
     {
         $order = $this->order(OrderStatus::CODE_PAID);
