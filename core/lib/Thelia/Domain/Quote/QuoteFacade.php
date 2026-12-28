@@ -20,6 +20,10 @@ use Propel\Runtime\Propel;
 use Psr\Clock\ClockInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Domain\Catalog\Quantity\QuantityPolicy;
+use Thelia\Domain\Catalog\Quantity\QuantityRefusedException;
+use Thelia\Domain\Catalog\Quantity\SaleElementsDecimals;
+use Thelia\Domain\Catalog\Quantity\UnreadableQuantityException;
 use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Quote\Acceptance\QuoteAcceptance;
 use Thelia\Domain\Quote\Acceptance\QuoteSellability;
@@ -124,6 +128,7 @@ final readonly class QuoteFacade
         private QuoteRevisionFreezer $revisionFreezer,
         private QuoteSellability $sellability,
         private ?QuoteAcceptance $acceptance = null,
+        private QuantityPolicy $quantityPolicy = new QuantityPolicy(),
     ) {
     }
 
@@ -330,6 +335,8 @@ final readonly class QuoteFacade
             if ([] === $discussed) {
                 throw CounterOfferRefusedException::nothingAsked();
             }
+
+            $this->assertAskedQuantitiesFit($discussed, $lines, $connection);
 
             foreach ($discussed as $request) {
                 (new QuoteItemRequest())
@@ -548,6 +555,7 @@ final readonly class QuoteFacade
 
         $revision = $this->inTransaction(function (ConnectionInterface $connection) use ($quote, $admin, $draft): QuoteRevision {
             $this->lock($quote, $connection);
+            $this->assertDraftQuantitiesFit($quote, $draft, $connection);
 
             return $this->writeDraft($quote, $admin, $draft, $connection);
         });
@@ -571,6 +579,7 @@ final readonly class QuoteFacade
 
         $revisionNumber = $this->inTransaction(function (ConnectionInterface $connection) use ($quote, $admin, $draft): int {
             $this->lock($quote, $connection);
+            $this->assertDraftQuantitiesFit($quote, $draft, $connection);
             $this->writeDraft($quote, $admin, $draft, $connection);
 
             // The lines are read again from the rows that were just written.
@@ -1246,6 +1255,67 @@ final readonly class QuoteFacade
     private function isAmount(string $amount): bool
     {
         return 1 === preg_match(self::AMOUNT_PATTERN, $amount);
+    }
+
+    /**
+     * A quantity carries no more decimals than its combination is sold with, except when it is the
+     * one the line the shop starts from already holds: an older quote is written on as it is.
+     */
+    private function assertDraftQuantitiesFit(Quote $quote, QuoteDraftInput $draft, ConnectionInterface $connection): void
+    {
+        $decimals = SaleElementsDecimals::of(array_map(static fn (QuoteDraftLine $line): int => $line->productSaleElementsId, $draft->lines), $connection);
+        $quoteItemIds = array_values(array_filter(array_map(static fn (QuoteDraftLine $line): ?int => $line->quoteItemId, $draft->lines)));
+        $held = [];
+
+        if ([] !== $quoteItemIds) {
+            foreach (QuoteItemQuery::create()
+                ->filterById($quoteItemIds)
+                ->useQuoteRevisionQuery()->filterByQuoteId($quote->getId())->endUse()
+                ->find($connection) as $item) {
+                $held[(int) $item->getId()][(int) $item->getProductSaleElementsId()] = (float) $item->getQuantity();
+            }
+        }
+
+        foreach ($draft->lines as $line) {
+            // A sale element that does not exist is refused when the lines are written.
+            if (!isset($decimals[$line->productSaleElementsId])) {
+                continue;
+            }
+
+            $heldQuantity = $held[(int) $line->quoteItemId][$line->productSaleElementsId] ?? null;
+
+            try {
+                $this->quantityPolicy->assertLineFits($line->quantity, $decimals[$line->productSaleElementsId], ...(null === $heldQuantity ? [] : [$heldQuantity]));
+            } catch (QuantityRefusedException|UnreadableQuantityException $refusal) {
+                throw QuoteDraftRefusedException::quantityDoesNotFit($refusal);
+            }
+        }
+    }
+
+    /**
+     * The same for what the buyer asks for in a counter-proposal.
+     *
+     * @param list<QuoteItemRequestInput> $requests
+     * @param array<int, QuoteItem>       $lines    by id
+     */
+    private function assertAskedQuantitiesFit(array $requests, array $lines, ConnectionInterface $connection): void
+    {
+        $decimals = SaleElementsDecimals::of(array_values(array_map(static fn (QuoteItem $line): int => (int) $line->getProductSaleElementsId(), $lines)), $connection);
+
+        foreach ($requests as $request) {
+            $line = $lines[$request->quoteItemId];
+            $saleElementsId = (int) $line->getProductSaleElementsId();
+
+            if (null === $request->quantity || !isset($decimals[$saleElementsId])) {
+                continue;
+            }
+
+            try {
+                $this->quantityPolicy->assertLineFits($request->quantity, $decimals[$saleElementsId], (float) $line->getQuantity());
+            } catch (QuantityRefusedException|UnreadableQuantityException $refusal) {
+                throw CounterOfferRefusedException::quantityDoesNotFit($refusal);
+            }
+        }
     }
 
     private function isQuantity(float $quantity): bool

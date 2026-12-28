@@ -88,6 +88,8 @@ final class QuoteCounterOfferTest extends QuoteFlexyTestCase
     public function testAQuantityAndAPriceOnTwoLinesAreRecordedWithTheirValues(): void
     {
         $scenario = $this->quotedQuote();
+        // Sold by measure: two and a half of it can be asked for.
+        $scenario['b']->getDefaultSaleElements()->setQuantityDecimals(1)->save();
         $ids = $this->lineIdsOf($scenario['quote'], 2);
         [$a, $b, $c] = [$ids[(string) $scenario['a']->getRef()], $ids[(string) $scenario['b']->getRef()], $ids[(string) $scenario['c']->getRef()]];
 

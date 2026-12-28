@@ -14,6 +14,9 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Quote\Exception;
 
+use Thelia\Domain\Catalog\Quantity\QuantityRefusedException;
+use Thelia\Domain\Catalog\Quantity\UnreadableQuantityException;
+
 /**
  * The counter-proposal asks for what a counter-proposal cannot: it adds, removes or leaves
  * unchanged a line, or asks for a quantity or a price that makes no sense.
@@ -24,11 +27,12 @@ final class CounterOfferRefusedException extends QuoteException
     public const string UNKNOWN_LINE = 'counter_unknown_line';
     public const string DUPLICATE_LINE = 'counter_duplicate_line';
     public const string INVALID_QUANTITY = 'counter_invalid_quantity';
+    public const string QUANTITY_DECIMALS = 'counter_quantity_decimals';
     public const string INVALID_PRICE = 'counter_invalid_price';
 
-    private function __construct(private readonly string $reason, string $message)
+    private function __construct(private readonly string $reason, string $message, ?\Throwable $previous = null)
     {
-        parent::__construct($message);
+        parent::__construct($message, previous: $previous);
     }
 
     public static function nothingAsked(): self
@@ -49,6 +53,12 @@ final class CounterOfferRefusedException extends QuoteException
     public static function invalidQuantity(): self
     {
         return new self(self::INVALID_QUANTITY, 'The quantity asked for must be a positive number.');
+    }
+
+    /** 2.5 of a combination sold by the piece: the message is the one the product sheet gives. */
+    public static function quantityDoesNotFit(QuantityRefusedException|UnreadableQuantityException $refusal): self
+    {
+        return new self(self::QUANTITY_DECIMALS, $refusal->getMessage(), $refusal);
     }
 
     public static function invalidPrice(): self
