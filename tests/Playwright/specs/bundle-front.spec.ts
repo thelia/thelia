@@ -465,8 +465,8 @@ for (const { name, viewport } of VIEWPORTS) {
         // KO1: the Order link leads to /checkout/delivery, which sends the shopper back to the cart; the reason is flashed.
         await expect(page.locator('.SnackBar--error')).toHaveCount(0);
         // Turbo 8 would fetch the next step on hover and spend the flash before any click.
-        await expect(page.locator('a:has-text("Order")').last()).toHaveAttribute('data-turbo-prefetch', 'false');
-        await page.locator('a:has-text("Order")').last().click();
+        await expect(page.locator('a', { hasText: /Order|Continue to (delivery|payment)/ }).last()).toHaveAttribute('data-turbo-prefetch', 'false');
+        await page.locator('a', { hasText: /Order|Continue to (delivery|payment)/ }).last().click();
         await expect(page).toHaveURL(/\/checkout\/cart/);
         await page.waitForLoadState('networkidle').catch(() => {});
         await expect(page.locator('.SnackBar--error')).toContainText(sentence, { timeout: 5_000 });

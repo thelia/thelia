@@ -32,12 +32,12 @@ export async function clickNextOrder(page: Page, expectedNextUrl: RegExp): Promi
   // <a href> once the LiveComponent has accepted the previous step. If the link still hasn't
   // shown up after the live round-trip, force a reload — the server-rendered NextButton then
   // reflects the persisted cart state.
-  let orderLink = page.locator('a:has-text("Order")').last();
+  let orderLink = page.locator('a', { hasText: /Order|Continue to (delivery|payment)/ }).last();
   try {
     await expect(orderLink).toBeVisible({ timeout: 8_000 });
   } catch {
     await page.reload();
-    orderLink = page.locator('a:has-text("Order")').last();
+    orderLink = page.locator('a', { hasText: /Order|Continue to (delivery|payment)/ }).last();
     await expect(orderLink).toBeVisible({ timeout: 12_000 });
   }
   await Promise.all([

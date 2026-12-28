@@ -282,7 +282,7 @@ export async function orderThroughTunnel(
   await selectFirstDeliveryMethod(page);
 
   const before = (await ordersOf(email)).length;
-  const orderLink = page.locator('a:has-text("Order")').last();
+  const orderLink = page.locator('a', { hasText: /Order|Continue to (delivery|payment)/ }).last();
   await expect(orderLink).toBeVisible({ timeout: 12_000 });
   await orderLink.click();
 
