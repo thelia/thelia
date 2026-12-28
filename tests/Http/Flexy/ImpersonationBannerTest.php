@@ -25,9 +25,13 @@ use Thelia\Domain\Sales\Impersonation\ImpersonationService;
 use Thelia\Domain\Sales\Service\PortfolioResolver;
 use Thelia\Domain\Sales\Service\SalesRepPortfolioService;
 use Thelia\Model\Admin;
+use Thelia\Model\AdminQuery;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Customer;
+use Thelia\Model\CustomerQuery;
+use Thelia\Model\ImpersonationLogQuery;
 use Thelia\Test\FixtureFactory;
+use Thelia\Test\RowsKeptInMemory;
 use Thelia\Test\WebIntegrationTestCase;
 use Thelia\Tests\Support\BackOffice\AdminSessionInjector;
 
@@ -174,6 +178,44 @@ final class ImpersonationBannerTest extends WebIntegrationTestCase
 
         $crawler = $this->client->request('GET', '/');
         self::assertCount(0, $crawler->filter(self::BANNER), 'The banner is gone with the impersonation.');
+    }
+
+    /**
+     * The administrator did not sign in with the password of the customer.
+     */
+    public function testANewPasswordOfTheCustomerDoesNotEndTheImpersonation(): void
+    {
+        $this->enterAsTheCustomer();
+        // The session answers from now on, not the injector.
+        $this->injector->clear();
+        self::assertCount(1, $this->client->request('GET', '/')->filter(self::BANNER));
+
+        RowsKeptInMemory::forget();
+        CustomerQuery::create()->findPk($this->customer->getId())->setPassword('Another-password-1')->save();
+        RowsKeptInMemory::forget();
+
+        self::assertCount(1, $this->client->request('GET', '/')->filter(self::BANNER));
+    }
+
+    public function testANewPasswordOfTheAdministratorEndsTheImpersonation(): void
+    {
+        $this->enterAsTheCustomer();
+        $this->injector->clear();
+        self::assertCount(1, $this->client->request('GET', '/')->filter(self::BANNER));
+
+        $log = ImpersonationLogQuery::create()->filterByCustomerId($this->customer->getId())->findOne();
+        RowsKeptInMemory::forget();
+        AdminQuery::create()->findPk($log->getAdminId())->setPassword('Another-password-1')->save();
+        RowsKeptInMemory::forget();
+
+        self::assertCount(0, $this->client->request('GET', '/')->filter(self::BANNER));
+        $this->client->request('GET', '/account');
+        self::assertTrue($this->client->getResponse()->isRedirection(), 'Nobody is signed in any more.');
+
+        RowsKeptInMemory::forget();
+        $log = ImpersonationLogQuery::create()->findPk($log->getId());
+        self::assertNotNull($log->getEndedAt(), 'The log is closed.');
+        self::assertSame(ImpersonationService::REASON_REVOKED, $log->getEndReason());
     }
 
     private function enterAsTheCustomer(): void
