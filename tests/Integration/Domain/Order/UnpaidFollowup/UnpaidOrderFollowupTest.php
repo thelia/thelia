@@ -16,6 +16,7 @@ namespace Thelia\Tests\Integration\Domain\Order\UnpaidFollowup;
 
 use App\Kernel;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Component\Clock\NativeClock;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -23,6 +24,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Mailer\MailerInterface;
+use Thelia\Command\OrderUnpaidFollowupCommand;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\Template\Parser\ParserResolver;
 use Thelia\Core\Template\TemplateHelperInterface;
@@ -190,7 +192,8 @@ final class UnpaidOrderFollowupTest extends ActionIntegrationTestCase
         $order = $this->unpaidOrder(hoursAgo: 25);
         $this->pendingAuthorizationOf($order);
 
-        self::assertSame([UnpaidFollowupOutcome::SKIPPED], $this->followUpTheOrdersOfThisTest());
+        self::assertSame([], $this->followUpTheOrdersOfThisTest());
+        self::assertSame(UnpaidFollowupOutcome::SKIPPED, $this->followup()->apply($this->firstReminderOf($order)));
         self::assertSame([], $this->mailer->parametersOfMessagesSent(self::REMINDER));
         self::assertSame([], $this->followupHistoryOf($order));
     }
@@ -242,7 +245,8 @@ final class UnpaidOrderFollowupTest extends ActionIntegrationTestCase
             ->setAdminLogin('admin');
         $settlement->save($this->getPropelConnection());
 
-        self::assertSame([UnpaidFollowupOutcome::SKIPPED], $this->followUpTheOrdersOfThisTest());
+        self::assertSame([], $this->followUpTheOrdersOfThisTest());
+        self::assertSame(UnpaidFollowupOutcome::SKIPPED, $this->followup()->apply($this->firstReminderOf($order)));
 
         $settlement->setCancelledAt(new \DateTimeImmutable())->save($this->getPropelConnection());
 
@@ -324,6 +328,42 @@ final class UnpaidOrderFollowupTest extends ActionIntegrationTestCase
         $this->unpaidOrder(hoursAgo: 25);
 
         self::assertCount(1, $this->followup()->dueFollowups(new \DateTimeImmutable(), 1));
+    }
+
+    public function testAnOrderThatCannotBeFollowedUpTakesNoPlaceInTheLimit(): void
+    {
+        $authorized = $this->unpaidOrder(hoursAgo: 25);
+        $this->pendingAuthorizationOf($authorized);
+        $order = $this->unpaidOrder(hoursAgo: 25);
+
+        $due = $this->followup()->dueFollowups(new \DateTimeImmutable(), 1);
+
+        self::assertSame([(int) $order->getId()], array_map(static fn (DueUnpaidFollowup $followup): int => $followup->orderId, $due));
+    }
+
+    public function testAReminderThatFailsTakesNoPlaceInTheLimitOfTheRun(): void
+    {
+        $failing = $this->unpaidOrder(hoursAgo: 25);
+        $following = [$this->unpaidOrder(hoursAgo: 25), $this->unpaidOrder(hoursAgo: 25), $this->unpaidOrder(hoursAgo: 25)];
+        $this->mailer = $this->mailerFailingFor([(int) $failing->getId()]);
+
+        $display = $this->runTheCommand(limit: 2);
+
+        self::assertStringContainsString(\sprintf('Order #%d: reminder at 24h, failed', $failing->getId()), $display);
+        self::assertStringContainsString('2 reminded, 0 cancelled, 0 skipped, 1 failed', $display);
+        self::assertCount(1, $this->followupHistoryOf($following[1]));
+        self::assertSame([], $this->followupHistoryOf($following[2]), 'The limit still bounds the orders followed up.');
+    }
+
+    /**
+     * A mail server that is down must not be asked about every unpaid order of the shop.
+     */
+    public function testARunStopsAfterAsManyFailuresInARowAsItsLimit(): void
+    {
+        $orders = [$this->unpaidOrder(hoursAgo: 25), $this->unpaidOrder(hoursAgo: 25), $this->unpaidOrder(hoursAgo: 25)];
+        $this->mailer = $this->mailerFailingFor(array_map(static fn (Order $order): int => (int) $order->getId(), $orders));
+
+        self::assertStringContainsString('0 reminded, 0 cancelled, 0 skipped, 2 failed', $this->runTheCommand(limit: 2));
     }
 
     public function testTheDryRunListsTheDueStepsWithoutSendingAnything(): void
@@ -443,6 +483,40 @@ final class UnpaidOrderFollowupTest extends ActionIntegrationTestCase
             ->setPspReference(uniqid('authorization', false))
             ->setActorType('customer')
             ->save($this->getPropelConnection());
+    }
+
+    private function runTheCommand(int $limit): string
+    {
+        $command = new OrderUnpaidFollowupCommand($this->followup(), new NativeClock(), $this->getService(LockFactory::class));
+        $command->setContainer(static::getContainer());
+        $tester = new CommandTester($command);
+
+        self::assertSame(Command::SUCCESS, $tester->execute(['--limit' => (string) $limit]));
+
+        return $tester->getDisplay();
+    }
+
+    /**
+     * @param list<int> $orderIds
+     */
+    private function mailerFailingFor(array $orderIds): RecordingMailerFactory
+    {
+        $mailer = new class($this->getService(TemplateHelperInterface::class), $this->getService(ParserResolver::class), $this->getService(MailerInterface::class)) extends RecordingMailerFactory {
+            /** @var list<int> */
+            public array $failingOrderIds = [];
+
+            public function sendEmailToCustomerOrFail(string $messageCode, \Thelia\Model\Customer $customer, array $messageParameters = []): void
+            {
+                if (\in_array($messageParameters['order_id'], $this->failingOrderIds, true)) {
+                    throw new EmailNotSentException('invalid address');
+                }
+
+                parent::sendEmailToCustomerOrFail($messageCode, $customer, $messageParameters);
+            }
+        };
+        $mailer->failingOrderIds = $orderIds;
+
+        return $mailer;
     }
 
     private function followup(): UnpaidOrderFollowup
