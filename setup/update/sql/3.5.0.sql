@@ -16,6 +16,24 @@ SELECT `config`.`id`, 'en_US', 'Days without an order after which a customer is 
 FROM `config` WHERE `config`.`name` = 'customer_dormant_after_days'
 UNION ALL
 SELECT `config`.`id`, 'fr_FR', 'Jours sans commande après lesquels un client est dormant dans les rapports clients (180 si invalide)', NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'customer_dormant_after_days'
+UNION ALL
+SELECT `config`.`id`, 'cs_CZ', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'customer_dormant_after_days'
+UNION ALL
+SELECT `config`.`id`, 'de_DE', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'customer_dormant_after_days'
+UNION ALL
+SELECT `config`.`id`, 'es_ES', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'customer_dormant_after_days'
+UNION ALL
+SELECT `config`.`id`, 'it_IT', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'customer_dormant_after_days'
+UNION ALL
+SELECT `config`.`id`, 'nl_NL', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'customer_dormant_after_days'
+UNION ALL
+SELECT `config`.`id`, 'ru_RU', NULL, NULL, NULL, NULL
 FROM `config` WHERE `config`.`name` = 'customer_dormant_after_days';
 
 -- ---------------------------------------------------------------------
@@ -432,6 +450,24 @@ SELECT `config`.`id`, 'en_US', 'Name of the picking slip view in the current PDF
 FROM `config` WHERE `config`.`name` = 'pdf_preparation_file'
 UNION ALL
 SELECT `config`.`id`, 'fr_FR', 'Nom de la vue du bon de préparation dans le modèle PDF en cours (sans extension)', NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'pdf_preparation_file'
+UNION ALL
+SELECT `config`.`id`, 'cs_CZ', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'pdf_preparation_file'
+UNION ALL
+SELECT `config`.`id`, 'de_DE', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'pdf_preparation_file'
+UNION ALL
+SELECT `config`.`id`, 'es_ES', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'pdf_preparation_file'
+UNION ALL
+SELECT `config`.`id`, 'it_IT', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'pdf_preparation_file'
+UNION ALL
+SELECT `config`.`id`, 'nl_NL', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'pdf_preparation_file'
+UNION ALL
+SELECT `config`.`id`, 'ru_RU', NULL, NULL, NULL, NULL
 FROM `config` WHERE `config`.`name` = 'pdf_preparation_file';
 
 -- ---------------------------------------------------------------------
@@ -836,6 +872,25 @@ INNER JOIN `config` ON `config`.`id` = `config_i18n`.`id`
 INNER JOIN `config_title_seed` ON `config_title_seed`.`name` = `config`.`name` AND `config_title_seed`.`locale` = `config_i18n`.`locale`
 SET `config_i18n`.`title` = `config_title_seed`.`title`
 WHERE `config_i18n`.`title` IS NULL OR `config_i18n`.`title` = '';
+
+INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`)
+SELECT `config`.`id`, 'cs_CZ', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` IN ('search_log_enabled', 'search_log_sample_rate', 'search_log_retention_days')
+UNION ALL
+SELECT `config`.`id`, 'de_DE', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` IN ('search_log_enabled', 'search_log_sample_rate', 'search_log_retention_days')
+UNION ALL
+SELECT `config`.`id`, 'es_ES', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` IN ('search_log_enabled', 'search_log_sample_rate', 'search_log_retention_days')
+UNION ALL
+SELECT `config`.`id`, 'it_IT', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` IN ('search_log_enabled', 'search_log_sample_rate', 'search_log_retention_days')
+UNION ALL
+SELECT `config`.`id`, 'nl_NL', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` IN ('search_log_enabled', 'search_log_sample_rate', 'search_log_retention_days')
+UNION ALL
+SELECT `config`.`id`, 'ru_RU', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` IN ('search_log_enabled', 'search_log_sample_rate', 'search_log_retention_days');
 
 DROP TEMPORARY TABLE IF EXISTS `config_title_seed`;
 
@@ -2364,6 +2419,24 @@ SELECT `config`.`id`, 'en_US', 'How a quantity tier of a price list meets the pr
 FROM `config` WHERE `config`.`name` = 'price_list_tier_policy'
 UNION ALL
 SELECT `config`.`id`, 'fr_FR', 'Comment un palier de quantité d''une liste de prix se combine avec la promotion et les remises : lowest (le prix le plus bas gagne), tier (le palier prime) ou compose (le palier s''y ajoute)', NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'price_list_tier_policy'
+UNION ALL
+SELECT `config`.`id`, 'cs_CZ', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'price_list_tier_policy'
+UNION ALL
+SELECT `config`.`id`, 'de_DE', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'price_list_tier_policy'
+UNION ALL
+SELECT `config`.`id`, 'es_ES', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'price_list_tier_policy'
+UNION ALL
+SELECT `config`.`id`, 'it_IT', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'price_list_tier_policy'
+UNION ALL
+SELECT `config`.`id`, 'nl_NL', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'price_list_tier_policy'
+UNION ALL
+SELECT `config`.`id`, 'ru_RU', NULL, NULL, NULL, NULL
 FROM `config` WHERE `config`.`name` = 'price_list_tier_policy';
 
 -- ---------------------------------------------------------------------
@@ -2828,4 +2901,22 @@ SELECT `config`.`id`, 'en_US', 'Minimum number of characters of a customer passw
 FROM `config` WHERE `config`.`name` = 'password.length'
 UNION ALL
 SELECT `config`.`id`, 'fr_FR', 'Nombre minimal de caractères d''un mot de passe client', NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'password.length'
+UNION ALL
+SELECT `config`.`id`, 'cs_CZ', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'password.length'
+UNION ALL
+SELECT `config`.`id`, 'de_DE', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'password.length'
+UNION ALL
+SELECT `config`.`id`, 'es_ES', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'password.length'
+UNION ALL
+SELECT `config`.`id`, 'it_IT', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'password.length'
+UNION ALL
+SELECT `config`.`id`, 'nl_NL', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'password.length'
+UNION ALL
+SELECT `config`.`id`, 'ru_RU', NULL, NULL, NULL, NULL
 FROM `config` WHERE `config`.`name` = 'password.length';
