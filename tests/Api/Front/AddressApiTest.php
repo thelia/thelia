@@ -58,6 +58,23 @@ final class AddressApiTest extends ApiTestCase
         self::assertSame(403, $response->getStatusCode());
     }
 
+    /** A body that is the IRI of an address, instead of an address, loads nothing. */
+    public function testTheIriOfAnotherCustomersAddressIsNotABodyToCreateFrom(): void
+    {
+        $factory = $this->createFixtureFactory();
+        $victimAddress = $factory->address($factory->customer($factory->customerTitle()));
+        $attacker = $factory->customer($factory->customerTitle(), ['password' => 'password']);
+
+        $this->client->request('POST', '/api/front/account/addresses', server: [
+            'CONTENT_TYPE' => 'application/ld+json',
+            'HTTP_ACCEPT' => 'application/ld+json',
+            'HTTP_AUTHORIZATION' => 'Bearer '.$this->authenticateAsCustomer($attacker),
+        ], content: json_encode('/api/front/account/addresses/'.$victimAddress->getId(), \JSON_THROW_ON_ERROR));
+
+        self::assertSame(400, $this->client->getResponse()->getStatusCode());
+        self::assertStringNotContainsString((string) $victimAddress->getAddress1(), (string) $this->client->getResponse()->getContent());
+    }
+
     public function testCollectionOnlyExposesOwnAddresses(): void
     {
         $factory = $this->createFixtureFactory();
