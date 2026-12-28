@@ -71,7 +71,7 @@ test.describe('Back-office — theme translations (BO Twig)', () => {
     await page.unroute(SAVE_PATH);
     await field(page, row).fill(translation);
     // The save drops the compiled translations: the page that follows builds them again, 14 s on the CI server.
-    await Promise.all([page.waitForEvent('load', { timeout: 60_000 }), save(page)]);
+    await Promise.all([page.waitForEvent('load', { timeout: 60_000 }), save(page, 60_000)]);
     await openScreen(page);
   }
 
@@ -231,9 +231,9 @@ function shownCount(page: Page): Locator {
   return page.locator('[data-bo-symfony-translations-target="shownCount"]');
 }
 
-async function save(page: Page): Promise<void> {
+async function save(page: Page, timeout?: number): Promise<void> {
   await page.evaluate(() => delete document.body.dataset.submitBlocked);
-  await page.locator('#translation_form button[name="save_mode"][value="stay"]').click();
+  await page.locator('#translation_form button[name="save_mode"][value="stay"]').click({ timeout });
 }
 
 async function expectBlocked(page: Page): Promise<void> {
