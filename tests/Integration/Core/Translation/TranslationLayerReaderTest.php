@@ -25,15 +25,15 @@ use Thelia\Test\IntegrationTestCase;
 
 /**
  * The layers of the Flexy front theme, read with the extractors and loaders of the application:
- * the Spanish catalogue of Flexy lacks messages its templates translate.
+ * Flexy ships no Czech catalogue, so every message its templates translate is missing there.
  */
 final class TranslationLayerReaderTest extends IntegrationTestCase
 {
     protected bool $useTransaction = false;
 
-    public function testTheMessagesFlexyLacksInSpanishAreMissing(): void
+    public function testTheMessagesOfFlexyAreMissingInALanguageItDoesNotShip(): void
     {
-        $entries = $this->flexy('es_ES');
+        $entries = $this->flexy('cs_CZ');
         $missing = array_filter($entries, static fn (TranslationEntry $entry): bool => $entry->isMissing() && $entry->used);
 
         self::assertGreaterThan(100, \count($missing));
