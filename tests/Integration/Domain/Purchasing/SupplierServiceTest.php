@@ -93,6 +93,18 @@ final class SupplierServiceTest extends IntegrationTestCase
         }
     }
 
+    public function testALeadTimeLongerThanTenYearsIsRefused(): void
+    {
+        self::assertSame(3650, (int) $this->service->create(new SupplierData(name: 'Slow', leadTimeDays: 3650))->getLeadTimeDays());
+
+        try {
+            $this->service->create(new SupplierData(name: 'Never', leadTimeDays: 3651));
+            self::fail('The lead time should be refused.');
+        } catch (InvalidSupplierDataException $exception) {
+            self::assertSame('leadTimeDays', $exception->getField());
+        }
+    }
+
     public function testEveryFieldIsWrittenAndAmountsAreDecimals(): void
     {
         $supplier = $this->service->create(new SupplierData(

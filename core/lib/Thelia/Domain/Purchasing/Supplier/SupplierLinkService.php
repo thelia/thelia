@@ -23,6 +23,7 @@ use Thelia\Domain\Purchasing\Exception\InvalidSupplierDataException;
 use Thelia\Domain\Purchasing\Exception\SupplierAlreadyLinkedException;
 use Thelia\Domain\Purchasing\Exception\SupplierLinkNotFoundException;
 use Thelia\Domain\Purchasing\Exception\SupplierNotFoundException;
+use Thelia\Domain\Purchasing\Replenishment\ReplenishmentSettings;
 use Thelia\Model\Map\ProductSaleElementsSupplierTableMap;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
 use Thelia\Model\ProductSaleElementsQuery;
@@ -274,6 +275,11 @@ final readonly class SupplierLinkService
 
         if (null !== $data->leadTimeDays && $data->leadTimeDays < 0) {
             throw new InvalidSupplierDataException('A lead time cannot be negative.', 'leadTimeDays');
+        }
+
+        // The arrivals are counted day by day: the bound of the default lead time of the shop.
+        if (null !== $data->leadTimeDays && $data->leadTimeDays > ReplenishmentSettings::MAXIMUM_DAYS) {
+            throw new InvalidSupplierDataException(\sprintf('A lead time cannot be longer than %d days.', ReplenishmentSettings::MAXIMUM_DAYS), 'leadTimeDays');
         }
 
         $reference = null === $data->supplierRef ? null : trim($data->supplierRef);
