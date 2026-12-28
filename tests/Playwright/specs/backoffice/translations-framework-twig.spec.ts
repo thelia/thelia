@@ -70,7 +70,8 @@ test.describe('Back-office — theme translations (BO Twig)', () => {
   async function saveInShop(page: Page, row: Row, translation: string): Promise<void> {
     await page.unroute(SAVE_PATH);
     await field(page, row).fill(translation);
-    await Promise.all([page.waitForEvent('load'), save(page)]);
+    // The save drops the compiled translations: the page that follows builds them again, 14 s on the CI server.
+    await Promise.all([page.waitForEvent('load', { timeout: 60_000 }), save(page)]);
     await openScreen(page);
   }
 
@@ -101,6 +102,7 @@ test.describe('Back-office — theme translations (BO Twig)', () => {
   });
 
   test('"missing only" shows the missing rows and combines with the search', async ({ page }) => {
+    test.slow();
     // Each language the shop holds is either complete or empty: translate one text to get both.
     const target = plainRows()[0];
     await saveInShop(page, target, 'Playwright translation');
