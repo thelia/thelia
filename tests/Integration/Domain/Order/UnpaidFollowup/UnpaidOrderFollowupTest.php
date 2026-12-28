@@ -23,6 +23,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Mailer\MailerInterface;
+use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\Template\Parser\ParserResolver;
 use Thelia\Core\Template\TemplateHelperInterface;
 use Thelia\Domain\Order\Enum\OrderHistoryEventType;
@@ -186,18 +187,32 @@ final class UnpaidOrderFollowupTest extends ActionIntegrationTestCase
     public function testAnUnpaidOrderWhoseAuthorizationAwaitsItsAnswerIsLeftAlone(): void
     {
         $order = $this->unpaidOrder(hoursAgo: 25);
-        (new OrderPaymentTransaction())
-            ->setOrderId($order->getId())
-            ->setType(PaymentTransactionType::AUTHORIZATION->value)
-            ->setState(PaymentTransactionState::PENDING->value)
-            ->setAmount('10.00')
-            ->setCurrencyId($order->getCurrencyId())
-            ->setPspReference(uniqid('authorization', false))
-            ->setActorType('customer')
-            ->save($this->getPropelConnection());
+        $this->pendingAuthorizationOf($order);
 
         self::assertSame([UnpaidFollowupOutcome::SKIPPED], $this->followUpTheOrdersOfThisTest());
         self::assertSame([], $this->mailer->parametersOfMessagesSent(self::REMINDER));
+        self::assertSame([], $this->followupHistoryOf($order));
+    }
+
+    public function testAnOrderPaidWhileItsCancellationStartsIsNotCancelled(): void
+    {
+        $this->schedule('[{"delay_hours": 24, "type": "cancel"}]');
+        $order = $this->unpaidOrder(hoursAgo: 25);
+        $paidStatusId = (int) OrderStatusQuery::getPaidStatus()->getId();
+        // The provider confirms once the follow-up has read the order, before the status changes.
+        $payment = function () use ($order, $paidStatusId): void {
+            OrderQuery::create()->filterById($order->getId())->update(['StatusId' => $paidStatusId], $this->getPropelConnection());
+        };
+        $this->dispatcher->addListener(TheliaEvents::ORDER_UPDATE_STATUS, $payment, 1024);
+
+        try {
+            self::assertSame([UnpaidFollowupOutcome::SKIPPED], $this->followUpTheOrdersOfThisTest());
+        } finally {
+            $this->dispatcher->removeListener(TheliaEvents::ORDER_UPDATE_STATUS, $payment);
+        }
+
+        OrderTableMap::clearInstancePool();
+        self::assertSame(OrderStatus::CODE_PAID, OrderQuery::create()->findPk($order->getId())?->getOrderStatus()->getCode());
         self::assertSame([], $this->followupHistoryOf($order));
     }
 
@@ -377,6 +392,19 @@ final class UnpaidOrderFollowupTest extends ActionIntegrationTestCase
     private function dueFor(Order $order, array $due): array
     {
         return array_values(array_filter($due, static fn (DueUnpaidFollowup $followup): bool => $followup->orderId === (int) $order->getId()));
+    }
+
+    private function pendingAuthorizationOf(Order $order): void
+    {
+        (new OrderPaymentTransaction())
+            ->setOrderId($order->getId())
+            ->setType(PaymentTransactionType::AUTHORIZATION->value)
+            ->setState(PaymentTransactionState::PENDING->value)
+            ->setAmount('10.00')
+            ->setCurrencyId($order->getCurrencyId())
+            ->setPspReference(uniqid('authorization', false))
+            ->setActorType('customer')
+            ->save($this->getPropelConnection());
     }
 
     private function followup(): UnpaidOrderFollowup

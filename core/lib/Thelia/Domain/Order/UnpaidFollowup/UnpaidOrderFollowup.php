@@ -16,11 +16,14 @@ namespace Thelia\Domain\Order\UnpaidFollowup;
 
 use Propel\Runtime\ActiveQuery\Criteria;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Thelia\Core\Event\Order\OrderEvent;
+use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Order\Enum\OrderHistoryEventType;
 use Thelia\Domain\Order\Service\OrderHistoryRecorder;
 use Thelia\Log\Tlog;
 use Thelia\Mailer\Exception\EmailNotSentException;
 use Thelia\Mailer\MailerFactory;
+use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\Order;
 use Thelia\Model\OrderHistoryQuery;
 use Thelia\Model\OrderQuery;
@@ -101,9 +104,9 @@ final readonly class UnpaidOrderFollowup
      */
     public function apply(DueUnpaidFollowup $followup): UnpaidFollowupOutcome
     {
-        $order = OrderQuery::create()->findPk($followup->orderId);
+        $order = $this->unpaidOrder($followup->orderId);
 
-        if (null === $order || !$this->isUnpaid($order) || $this->wasApplied($followup)) {
+        if (null === $order || $this->wasApplied($followup)) {
             return UnpaidFollowupOutcome::SKIPPED;
         }
 
@@ -133,11 +136,23 @@ final readonly class UnpaidOrderFollowup
 
     private function cancel(Order $order, UnpaidFollowupStep $step): UnpaidFollowupOutcome
     {
+        $unpaidStatusId = (int) $order->getStatusId();
+        $cancelledStatus = OrderStatusQuery::create()->findOneByCode(OrderStatus::CODE_CANCELED);
+
+        if (null === $cancelledStatus) {
+            return UnpaidFollowupOutcome::FAILED;
+        }
+
         try {
             // Through the status flow, like a cancellation made by hand: the stock and the
             // coupons are given back by its listeners. A refused transition, or a listener
-            // that throws, undoes the change of this order only: the run goes on.
-            $order->setCancelled($this->dispatcher);
+            // that throws, undoes the change of this order only: the run goes on. The status
+            // is the one the order was read with: a payment confirmed since wins, and the
+            // cancellation is dropped.
+            $this->dispatcher->dispatch(
+                (new OrderEvent($order))->setStatus((int) $cancelledStatus->getId())->expectStatus($unpaidStatusId),
+                TheliaEvents::ORDER_UPDATE_STATUS,
+            );
         } catch (\Throwable $exception) {
             Tlog::getInstance()->error(\sprintf('The unpaid order %s could not be cancelled: %s', $order->getRef(), $exception->getMessage()));
 
@@ -147,7 +162,7 @@ final readonly class UnpaidOrderFollowup
         $order->reload();
 
         if (!$order->getOrderStatus()->hasStatusHelper(OrderStatus::CODE_CANCELED)) {
-            return UnpaidFollowupOutcome::FAILED;
+            return $unpaidStatusId === (int) $order->getStatusId() ? UnpaidFollowupOutcome::FAILED : UnpaidFollowupOutcome::SKIPPED;
         }
 
         $this->record($order, $step);
@@ -166,6 +181,18 @@ final readonly class UnpaidOrderFollowup
                 'message_code' => $step->messageCode,
             ], static fn (mixed $value): bool => null !== $value),
         );
+    }
+
+    /**
+     * The order as the database holds it now, when it is still one to follow up.
+     */
+    private function unpaidOrder(int $orderId): ?Order
+    {
+        // Read again, never taken from the pool: it may have been paid since it was loaded.
+        OrderTableMap::clearInstancePool();
+        $order = OrderQuery::create()->findPk($orderId);
+
+        return null !== $order && $this->isUnpaid($order) ? $order : null;
     }
 
     /**
