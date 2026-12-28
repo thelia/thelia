@@ -131,6 +131,34 @@ final readonly class QuantityPolicy
     }
 
     /**
+     * The quantity moved on a line (received, shipped, returned, quoted): no more decimals than the
+     * line, or its combination, is sold with. Neither a minimum nor a step holds there: a lot of six
+     * may arrive or leave in two parcels.
+     *
+     * A line written before its combination was sold by the piece may hold 2.5: a quantity already
+     * on the line, or exactly what is left of it, is accepted as it is, so that the line can be
+     * finished.
+     *
+     * @param float ...$held the quantities the line already holds or still waits for
+     *
+     * @throws QuantityRefusedException    when the quantity is none of those held and carries more decimals than given
+     * @throws UnreadableQuantityException when the quantity is not a number or is beyond any stock
+     */
+    public function assertLineFits(float $quantity, int $decimals, float ...$held): float
+    {
+        foreach ($held as $heldQuantity) {
+            // Not a number would compare as zero.
+            if (is_finite($quantity) && QuantityScale::isTheSameQuantity($quantity, $heldQuantity)) {
+                return $quantity;
+            }
+        }
+
+        $decimals = max(0, min(QuantityScale::MAXIMUM_DECIMALS, $decimals));
+
+        return $this->assertStockFits($quantity, new QuantityRule(decimals: $decimals));
+    }
+
+    /**
      * Reads a typed quantity, "1,25" as well as "1.25". A separator followed by three
      * digits after one to three others ("1.250", "1,250") reads as a thousand two hundred
      * and fifty in one language and as one and a quarter in another: it is refused unless

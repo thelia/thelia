@@ -186,6 +186,38 @@ final class QuantityPolicyTest extends TestCase
         $this->policy->assertStockWriteFits(\NAN, 0.0, new QuantityRule());
     }
 
+    public function testAQuantityMovedOnALineCarriesNoMoreDecimalsThanTheLine(): void
+    {
+        self::assertSame(2.0, $this->policy->assertLineFits(2.0, 0));
+        self::assertSame(0.0, $this->policy->assertLineFits(0.0, 0));
+        self::assertSame(1.25, $this->policy->assertLineFits(1.25, 2));
+
+        foreach ([[2.5, 0], [1.255, 2]] as [$quantity, $decimals]) {
+            try {
+                $this->policy->assertLineFits($quantity, $decimals);
+                self::fail(\sprintf('%s does not fit %d decimals.', $quantity, $decimals));
+            } catch (QuantityRefusedException) {
+                self::addToAssertionCount(1);
+            }
+        }
+    }
+
+    public function testAQuantityTheLineAlreadyHoldsIsAcceptedAsItIs(): void
+    {
+        self::assertSame(2.5, $this->policy->assertLineFits(2.5, 0, 4.0, 2.5));
+        self::assertEqualsWithDelta(0.4, $this->policy->assertLineFits(0.4, 0, 0.7 - 0.3), 0.0000001);
+
+        $this->expectException(QuantityRefusedException::class);
+        $this->policy->assertLineFits(1.5, 0, 2.5);
+    }
+
+    public function testAQuantityThatIsNotANumberIsRefusedOnAnEmptyLine(): void
+    {
+        $this->expectException(UnreadableQuantityException::class);
+
+        $this->policy->assertLineFits(\NAN, 0, 0.0);
+    }
+
     public function testTheRulesAreReadFromTheCombination(): void
     {
         $combination = (new ProductSaleElements())->setMinQuantity('2.000000')->setQuantityStep('6.000000')->setQuantityDecimals(0);
