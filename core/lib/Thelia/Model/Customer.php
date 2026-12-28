@@ -268,6 +268,9 @@ class Customer extends BaseCustomer implements UserInterface, SecurityUserInterf
 
             // A new password retires every remember-me cookie issued under the old one.
             $this->setRememberMeToken(null);
+            // Written even when this object knows of no token: another browser may have been
+            // given one since it was read, the object a session keeps for instance.
+            $this->modifiedColumns[CustomerTableMap::COL_REMEMBER_ME_TOKEN] = true;
 
             parent::setPassword(Password::hash($password));
         }
