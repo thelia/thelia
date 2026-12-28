@@ -21,7 +21,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * Cache-backed JWT refresh token storage with single-use rotation.
  *
  * The token itself is opaque (cryptographically random). The cache item
- * key is the token, the value is a tuple { username, scope }. Lookup
+ * key is the token, the value names the account and carries its marks. Lookup
  * deletes the item before returning, so the same refresh token cannot
  * be replayed: callers MUST issue a fresh one in the same flow.
  *
@@ -46,13 +46,22 @@ final readonly class RefreshTokenService
     ) {
     }
 
-    public function issue(string $username, string $scope, ?string $secondFactorMark = null): string
+    /**
+     * @param string|null $credentialMark see CredentialMark::of(); the refresh endpoints refuse a token issued without it
+     */
+    public function issue(string $username, string $scope, ?string $secondFactorMark = null, ?string $credentialMark = null): string
     {
         $this->assertScope($scope);
 
         $token = bin2hex(random_bytes(self::TOKEN_BYTES));
         $item = $this->cache->getItem(self::CACHE_NAMESPACE.$token);
-        $item->set(['username' => $username, 'scope' => $scope, 'second_factor' => $secondFactorMark]);
+        $payload = ['username' => $username, 'scope' => $scope, 'second_factor' => $secondFactorMark];
+
+        if (null !== $credentialMark) {
+            $payload['credential'] = $credentialMark;
+        }
+
+        $item->set($payload);
         $item->expiresAfter($this->ttl);
         $this->cache->save($item);
 
@@ -60,7 +69,7 @@ final readonly class RefreshTokenService
     }
 
     /**
-     * @return array{username: string, scope: string, second_factor?: string|null}|null
+     * @return array{username: string, scope: string, second_factor?: string|null, credential?: string}|null
      */
     public function consume(string $token): ?array
     {

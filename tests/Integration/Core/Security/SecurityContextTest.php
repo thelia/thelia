@@ -16,9 +16,11 @@ namespace Thelia\Tests\Integration\Core\Security;
 
 use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Core\Security\AccessManager;
+use Thelia\Core\Security\CredentialMark;
 use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Core\Security\SecurityContext;
 use Thelia\Model\Admin;
+use Thelia\Model\AdminQuery;
 use Thelia\Model\ProfileResource;
 use Thelia\Model\ResourceQuery;
 use Thelia\Test\IntegrationTestCase;
@@ -128,6 +130,28 @@ final class SecurityContextTest extends IntegrationTestCase
 
         self::assertInstanceOf(Admin::class, $freshAdmin);
         self::assertSame($profile->getId(), $freshAdmin->getProfileId());
+    }
+
+    /**
+     * The password checked at the sign-in may be a former one by the time the session is
+     * written, and the same user is set again on every request of the back office: neither
+     * may give the session the mark of a password nobody typed in it.
+     */
+    public function testTheSessionKeepsTheMarkOfThePasswordTypedAtTheSignIn(): void
+    {
+        $admin = $this->createFixtureFactory()->admin(['password' => 'typed at the sign-in']);
+        $typed = CredentialMark::of($admin);
+        AdminQuery::create()->filterById($admin->getId())->update(['Password' => 'changed meanwhile']);
+
+        $this->securityContext->setAdminUser($admin);
+        self::assertSame('', $admin->getPassword(), 'The session keeps no password.');
+        self::assertSame([$admin->getId() => $typed], $this->getSession()->get(Session::ADMIN_CREDENTIAL));
+
+        $this->getSession()->setAdminUser(AdminQuery::create()->findPk($admin->getId()));
+        self::assertSame([$admin->getId() => $typed], $this->getSession()->get(Session::ADMIN_CREDENTIAL));
+
+        $this->securityContext->clearAdminUser();
+        self::assertFalse($this->getSession()->has(Session::ADMIN_CREDENTIAL));
     }
 
     private function getSession(): Session

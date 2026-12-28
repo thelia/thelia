@@ -299,9 +299,10 @@ class SecurityContext
      */
     public function setAdminUser(UserInterface $user): void
     {
-        $user->eraseCredentials();
-
+        // Before the password is erased: the session keeps the mark of the one just checked.
         $this->getSession()?->setAdminUser($user);
+
+        $user->eraseCredentials();
     }
 
     /**
@@ -311,9 +312,10 @@ class SecurityContext
      */
     public function setCustomerUser(UserInterface $user): void
     {
-        $user->eraseCredentials();
-
+        // Before the password is erased: the session keeps the mark of the one just checked.
         $this->getSession()?->setCustomerUser($user);
+
+        $user->eraseCredentials();
     }
 
     /**
