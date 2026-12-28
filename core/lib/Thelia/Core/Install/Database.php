@@ -105,7 +105,8 @@ class Database
         }
 
         foreach ($sql as $iValue) {
-            if (!empty($iValue)) {
+            // Blank after the last trigger block of a file, which the server refuses.
+            if ('' !== trim((string) $iValue)) {
                 $this->execute($iValue);
             }
         }
@@ -124,7 +125,7 @@ class Database
         $created = array_filter(array_map($this->createdTriggerName(...), $statements));
 
         foreach ($statements as $statement) {
-            if (empty($statement)) {
+            if ('' === trim($statement)) {
                 continue;
             }
 
