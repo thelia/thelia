@@ -115,6 +115,14 @@ class ProductPricesImport extends AbstractImport implements ExportFileImportInte
                 ->setCurrency($currency);
         }
 
+        // A price that follows the default currency ignores the amount of its row: the price of the file is
+        // sold as given, unless it repeats what is stored, as a line left as exported does.
+        if ($price->isNew()
+            || !self::isSameAmount($data['price'], $price->getPrice())
+            || (isset($data['promo_price']) && !self::isSameAmount($data['promo_price'], $price->getPromoPrice()))) {
+            $price->setFromDefaultCurrency(0);
+        }
+
         $price->setPrice((string) $data['price']);
 
         if (isset($data['promo_price'])) {
@@ -132,6 +140,14 @@ class ProductPricesImport extends AbstractImport implements ExportFileImportInte
         ++$this->importedRows;
 
         return null;
+    }
+
+    /**
+     * Whether two amounts are the same once stored, with the six decimals of the column.
+     */
+    private static function isSameAmount(mixed $given, mixed $stored): bool
+    {
+        return number_format((float) $given, 6, '.', '') === number_format((float) $stored, 6, '.', '');
     }
 
     /**
