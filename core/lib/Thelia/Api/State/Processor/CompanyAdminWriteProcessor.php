@@ -31,7 +31,7 @@ use Thelia\Model\CompanyQuery;
  * Writes a company through the facade the back office uses, so that the identifiers are copied onto
  * the billing address and a refusal reads the same on both sides. A company is written in full: what
  * a PUT leaves out is emptied, what a PATCH leaves out keeps its value. `active` suspends or
- * reactivates the company when it differs from the stored one, and is ignored at creation.
+ * reactivates the company when it differs from the stored one; false at creation creates it suspended.
  */
 final readonly class CompanyAdminWriteProcessor implements ProcessorInterface
 {
@@ -60,7 +60,7 @@ final readonly class CompanyAdminWriteProcessor implements ProcessorInterface
             );
 
             if ($operation instanceof Post) {
-                return $this->facade->create($companyData);
+                return $this->facade->create($companyData, $data->getActive() ?? true);
             }
 
             $company = CompanyQuery::create()->findPk((int) ($uriVariables['id'] ?? 0)) ?? throw new NotFoundHttpException('Company not found.');

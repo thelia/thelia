@@ -82,10 +82,12 @@ final readonly class CompanyFacade
     }
 
     /**
+     * @param bool $active false: the company is created suspended, and places no order until it is reactivated
+     *
      * @throws InvalidCompanyDataException
      * @throws InvalidCompanyIdentifiersException
      */
-    public function create(CompanyData $data): Company
+    public function create(CompanyData $data, bool $active = true): Company
     {
         $this->assertValid($data);
         $this->assertIdentifiersAcceptable($data, null);
@@ -94,10 +96,10 @@ final readonly class CompanyFacade
             throw new InvalidCompanyDataException('A new company has no shared address yet: choose its billing address once it exists.');
         }
 
-        $company = $this->inTransaction(function (ConnectionInterface $connection) use ($data): Company {
+        $company = $this->inTransaction(function (ConnectionInterface $connection) use ($data, $active): Company {
             $company = new Company();
             $this->fill($company, $data);
-            $company->setActive(1);
+            $company->setActive($active ? 1 : 0);
             $company->save($connection);
 
             return $company;
