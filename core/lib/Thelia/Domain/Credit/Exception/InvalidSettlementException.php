@@ -15,7 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Domain\Credit\Exception;
 
 /**
- * A settlement the shop refuses: an amount that is not a positive amount, a missing method, a
+ * A settlement the shop refuses: an amount that is not a positive amount, one more precise than the currency or above the balance, a missing method, a
  * missing reason, a text too long for its column, an order that does not exist or that is cancelled
  * or refunded, or a settlement already cancelled.
  */
@@ -24,6 +24,11 @@ final class InvalidSettlementException extends CreditException
     public static function amountIsNotPositive(string $amount): self
     {
         return new self(\sprintf('A settlement must be a positive amount, "%s" is not.', $amount));
+    }
+
+    public static function amountIsTooPrecise(string $amount, string $currencyCode, int $decimals): self
+    {
+        return new self(\sprintf('The amount %s is more precise than the currency %s, which has %d decimals.', $amount, $currencyCode, $decimals));
     }
 
     public static function amountExceedsTheBalance(string $amount, string $balance, int $orderId): self

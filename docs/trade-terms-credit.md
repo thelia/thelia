@@ -146,9 +146,11 @@ invoice date, not the reference, so it does not depend on the reference numberin
 - `record($order, $amount, $paidAt, $method, $reference, $note, $admin)` holds the order row for the whole operation, so
   two settlements recorded at the same moment cannot add up to more than the order owes. The amount is in the currency of
   the order. The note has its tags stripped.
-- It refuses, with `InvalidSettlementException`: an amount that is not a positive decimal, an amount above the balance
-  left, a missing method, a method over 100 characters, a reference over 255, an order that is cancelled or refunded, an
+- It refuses, with `InvalidSettlementException`: an amount that is not a positive decimal, one more precise than the
+  currency (10.555 in euros), an amount above the balance left, a missing method, a method over 100 characters, a reference over 255, an order that is cancelled or refunded, an
   unknown order.
+- A balance that holds a fraction of the smallest coin is cleared by its rounded amount: 3695.35 settles 3695.345, and the
+  settlement holds 3695.345.
 - When the balance reaches zero on an order in a not-paid status, the service moves it to paid with `ORDER_UPDATE_STATUS`,
   in the same transaction: both are written, or neither. An order in any other status keeps it.
 - A settlement is never deleted. `cancel($settlement, $reason, $admin)` keeps the row with who cancelled it, when
