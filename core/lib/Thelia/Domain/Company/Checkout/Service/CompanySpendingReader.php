@@ -17,6 +17,7 @@ namespace Thelia\Domain\Company\Checkout\Service;
 use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Propel;
 use Thelia\Domain\Order\Sql\OrderAmountSql;
+use Thelia\Domain\Order\Sql\OrderStatusSql;
 use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\OrderStatus;
 
@@ -31,14 +32,15 @@ final readonly class CompanySpendingReader
 {
     /**
      * What the orders the buyer placed for the company since the given moment cost, the ones
-     * cancelled or refunded left out and, when it is named, the order being written.
+     * cancelled or refunded, or under a status that stands for one of them, left out and, when it is
+     * named, the order being written.
      *
      * @return string a DECIMAL(16,6)
      */
     public function spentSince(int $companyId, int $customerId, \DateTimeImmutable $since, ?int $exceptOrderId = null, ?ConnectionInterface $connection = null): string
     {
         $where = 'o.company_id = :company_id AND o.placed_by_customer_id = :customer_id AND o.created_at >= :since'
-            .' AND order_status.code NOT IN (\''.OrderStatus::CODE_CANCELED.'\', \''.OrderStatus::CODE_REFUNDED.'\')'
+            .' AND '.OrderStatusSql::effectiveCode('order_status').' NOT IN (\''.OrderStatus::CODE_CANCELED.'\', \''.OrderStatus::CODE_REFUNDED.'\')'
             .(null === $exceptOrderId ? '' : ' AND o.id <> :except_order_id');
 
         $parameters = [
