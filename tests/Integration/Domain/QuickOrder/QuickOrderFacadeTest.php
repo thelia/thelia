@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Tests\Integration\Domain\QuickOrder;
 
 use Propel\Runtime\Propel;
+use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Catalog\DTO\ReferenceQuantity;
 use Thelia\Domain\Catalog\DTO\ReferenceQuantityLines;
 use Thelia\Domain\Catalog\Quantity\QuantityRule;
@@ -26,6 +27,8 @@ use Thelia\Domain\QuickOrder\Enum\LineStatus;
 use Thelia\Domain\QuickOrder\Exception\QuickOrderCartNotFoundException;
 use Thelia\Domain\QuickOrder\Exception\QuickOrderRateLimitedException;
 use Thelia\Domain\QuickOrder\QuickOrderFacade;
+use Thelia\Domain\SaleUnit\SaleUnitActivityChecker;
+use Thelia\Domain\SaleUnit\SaleUnitContext;
 use Thelia\Model\Cart;
 use Thelia\Model\CartItemQuery;
 use Thelia\Model\ConfigQuery;
@@ -283,6 +286,71 @@ final class QuickOrderFacadeTest extends IntegrationTestCase
             array_map(static fn (QuickOrderLine $line): array => [$line->status->value, $line->added, $line->availableQuantity], $table->lines),
         );
         self::assertSame([[(int) $saleElements->getId(), 3.0]], $this->cartLines($cart));
+    }
+
+    /** The unit sells from its own stock: its shortage refuses one line, and the national counter none. */
+    public function testALineOutOfTheOwnStockOfTheSaleUnitIsRefusedAndTheOthersAreAdded(): void
+    {
+        $saleUnit = $this->factory->saleUnit();
+        $soldOut = $this->saleElements();
+        $short = $this->saleElements();
+        $onlyInTheUnit = $this->saleElements(0);
+        $this->factory->saleUnitProductSaleElements($saleUnit, $soldOut, 0.0);
+        $this->factory->saleUnitProductSaleElements($saleUnit, $short, 2.0);
+        $this->factory->saleUnitProductSaleElements($saleUnit, $onlyInTheUnit, 5.0);
+        $context = $this->getService(SaleUnitContext::class);
+        $context->setSaleUnit($saleUnit);
+
+        try {
+            $cart = $this->factory->cart($this->customer, ['currency' => $this->currency]);
+            $cart->setSaleUnitId($saleUnit->getId())->save();
+
+            $table = $this->facade->addToCart($this->customer, $cart, self::lines([
+                (string) $soldOut->getRef() => 1,
+                (string) $short->getRef() => 3,
+                (string) $onlyInTheUnit->getRef() => 4,
+            ]));
+
+            self::assertSame(
+                [['unavailable', false, 0.0], ['quantity_refused', false, 2.0], ['resolved', true, null]],
+                array_map(static fn (QuickOrderLine $line): array => [$line->status->value, $line->added, $line->availableQuantity], $table->lines),
+            );
+            self::assertSame([[(int) $onlyInTheUnit->getId(), 4.0]], $this->cartLines($cart));
+
+            $again = $this->facade->addToCart($this->customer, $cart, self::lines([(string) $onlyInTheUnit->getRef() => 2]))->lines[0];
+            self::assertSame(['quantity_refused', false, 1.0], [$again->status->value, $again->added, $again->availableQuantity], 'The cart holds 4 of the 5 of the unit.');
+        } finally {
+            $context->reset();
+            $this->getService(SaleUnitActivityChecker::class)->reset();
+        }
+    }
+
+    /** The stock can go between the control of the table and the addition: the line is told short, not the table lost. */
+    public function testALineTheStockLeavesWhileTheTableIsAddedIsRefusedAndTheOthersAreAdded(): void
+    {
+        $cart = $this->factory->cart($this->customer, ['currency' => $this->currency]);
+        $first = $this->saleElements();
+        $second = $this->saleElements();
+        $dispatcher = $this->getService('event_dispatcher');
+        $sellTheLastUnits = static function () use ($second): void {
+            $second->setQuantity(1)->save();
+        };
+        $dispatcher->addListener(TheliaEvents::CART_ADDITEM, $sellTheLastUnits, 256);
+
+        try {
+            $table = $this->facade->addToCart($this->customer, $cart, self::lines([
+                (string) $first->getRef() => 1,
+                (string) $second->getRef() => 2,
+            ]));
+        } finally {
+            $dispatcher->removeListener(TheliaEvents::CART_ADDITEM, $sellTheLastUnits);
+        }
+
+        self::assertSame(
+            [['resolved', true, null], ['quantity_refused', false, 1.0]],
+            array_map(static fn (QuickOrderLine $line): array => [$line->status->value, $line->added, $line->availableQuantity], $table->lines),
+        );
+        self::assertSame([[(int) $first->getId(), 1.0]], $this->cartLines($cart));
     }
 
     /**
