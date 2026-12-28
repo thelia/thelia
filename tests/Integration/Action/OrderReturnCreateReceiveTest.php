@@ -18,6 +18,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Thelia\Action\OrderReturn as OrderReturnAction;
 use Thelia\Core\Event\OrderReturn\OrderReturnEvent;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Domain\Catalog\Quantity\QuantityScale;
 use Thelia\Domain\OrderReturn\Exception\ReturnNotAllowedException;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Customer;
@@ -392,6 +393,44 @@ final class OrderReturnCreateReceiveTest extends ActionIntegrationTestCase
         self::assertSame(OrderReturnStatus::CODE_ACCEPTED, $return->getStatusCode());
     }
 
+    public function testHalfAPieceIsNeitherAskedBackNorReceived(): void
+    {
+        [$return, $pse, $line] = $this->acceptedReturn(ordered: 5.0, requested: 2.0);
+        $order = $return->getOrder();
+        $customer = $return->getCustomer();
+        $orderProduct = $line->getOrderProduct();
+        self::assertInstanceOf(Order::class, $order);
+        self::assertInstanceOf(Customer::class, $customer);
+        self::assertInstanceOf(OrderProductModel::class, $orderProduct);
+
+        foreach ([
+            'a request' => fn () => $this->openedReturn($customer, $order, $orderProduct, 1.5),
+            'a reception' => fn () => $this->dispatch((new OrderReturnEvent($return))->setReceivedLines([(int) $line->getId() => ['quantity' => 0.3, 'resellable' => true]]), TheliaEvents::ORDER_RETURN_RECEIVE),
+        ] as $case => $gesture) {
+            try {
+                $gesture();
+                self::fail($case.': part of a piece was accepted.');
+            } catch (ReturnNotAllowedException $refused) {
+                self::assertSame('The quantity must be a whole number.', $refused->getMessage(), $case);
+            }
+        }
+
+        self::assertSame(10.0, $this->stockOf($pse));
+        self::assertSame(OrderReturnStatus::CODE_ACCEPTED, $return->getStatusCode());
+    }
+
+    public function testAnOlderLineOfTwoAndAHalfComesBackForExactlyWhatIsLeft(): void
+    {
+        [$return, $pse, $line] = $this->acceptedReturn(ordered: 2.5, requested: 2.5);
+        $orderProduct = $line->getOrderProduct();
+        self::assertInstanceOf(OrderProductModel::class, $orderProduct);
+        $orderProduct->setQuantityDecimals(0)->save($this->getPropelConnection());
+
+        $this->dispatch((new OrderReturnEvent($return))->setReceivedLines([(int) $line->getId() => ['quantity' => 2.5, 'resellable' => true]]), TheliaEvents::ORDER_RETURN_RECEIVE);
+
+        self::assertSame(12.5, $this->stockOf($pse));
+    }
+
     public function testAReceptionIsRefusedOnAReturnTheMerchantHasNotAcceptedYet(): void
     {
         [$return, , $line] = $this->acceptedReturn(ordered: 3.0, requested: 2.0, statusCode: OrderReturnStatus::CODE_REQUESTED);
@@ -533,6 +572,7 @@ final class OrderReturnCreateReceiveTest extends ActionIntegrationTestCase
             ->setProductSaleElementsId((int) ($pse?->getId() ?? 1))
             ->setTitle('A returnable product')
             ->setQuantity($quantity)
+            ->setQuantityDecimals(QuantityScale::fits($quantity, 0) ? 0 : 3)
             ->setPrice($price)
             ->setPromoPrice($price)
             ->setWasNew(1)

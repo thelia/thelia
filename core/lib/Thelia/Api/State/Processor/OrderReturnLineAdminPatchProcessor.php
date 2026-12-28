@@ -133,13 +133,7 @@ final readonly class OrderReturnLineAdminPatchProcessor implements ProcessorInte
                 $quantity = $data->getQuantity();
                 $received = $data->getQuantityReceived() ?? 0.0;
 
-                if ($received < 0) {
-                    throw new UnprocessableEntityHttpException('The received quantity cannot be negative.');
-                }
-
-                if ($received > $quantity + ReturnEligibilityChecker::QUANTITY_TOLERANCE) {
-                    throw new UnprocessableEntityHttpException(\sprintf('The received quantity (%s) cannot exceed the returned quantity (%s) of this line.', $received, $quantity));
-                }
+                $this->eligibility->assertReceivable($locked->getOrderProduct($connection), $received, $quantity, (float) $locked->getQuantityReceived());
 
                 $quantityChanges = !self::sameQuantity($quantity, (float) $locked->getQuantity());
 

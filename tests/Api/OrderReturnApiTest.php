@@ -18,6 +18,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
 use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
+use Thelia\Domain\Catalog\Quantity\QuantityScale;
 use Thelia\Domain\OrderReturn\Service\ReturnEligibilityChecker;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Customer;
@@ -702,6 +703,24 @@ final class OrderReturnApiTest extends ApiTestCase
 
         $line->reload(false, $this->getPropelConnection());
         self::assertSame(0.0, (float) $line->getQuantityReceived(), 'The excessive received quantity was written anyway.');
+    }
+
+    public function testAnAdminCannotRecordPartOfAPiece(): void
+    {
+        $return = $this->returnWithLine($this->customer(), OrderReturnStatus::CODE_ACCEPTED, quantity: 2.0);
+        $line = $return->getOrderReturnLines()->getFirst();
+        $token = $this->authenticateAsAdmin();
+
+        foreach (['quantityReceived', 'quantity'] as $field) {
+            $response = $this->jsonRequest('PATCH', '/api/admin/order_return_lines/'.$line->getId(), [$field => 1.5], $token, 'merge-patch+json');
+
+            self::assertSame(422, $response->getStatusCode(), $field.': '.$response->getContent());
+            self::assertStringContainsString('The quantity must be a whole number.', (string) $response->getContent(), $field);
+        }
+
+        $line->reload(false, $this->getPropelConnection());
+        self::assertSame(0.0, (float) $line->getQuantityReceived());
+        self::assertSame(2.0, (float) $line->getQuantity());
     }
 
     public function testAnAdminCanRecordUpToTheRequestedQuantity(): void
@@ -1608,6 +1627,7 @@ final class OrderReturnApiTest extends ApiTestCase
             ->setProductSaleElementsId(1)
             ->setTitle('A returnable product')
             ->setQuantity($quantity)
+            ->setQuantityDecimals(QuantityScale::fits($quantity, 0) ? 0 : 3)
             ->setPrice($price)
             ->setPromoPrice($price)
             ->setWasNew(1)

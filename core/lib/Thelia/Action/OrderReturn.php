@@ -238,13 +238,7 @@ class OrderReturn extends BaseAction implements EventSubscriberInterface
 
                 $quantity = (float) $declared['quantity'];
 
-                if ($quantity < 0) {
-                    throw new ReturnNotAllowedException('The received quantity cannot be negative.');
-                }
-
-                if ($quantity > (float) $line->getQuantity() + ReturnEligibilityChecker::QUANTITY_TOLERANCE) {
-                    throw new ReturnNotAllowedException(\sprintf('The received quantity (%s) cannot exceed the returned quantity (%s) of this line.', $quantity, $line->getQuantity()));
-                }
+                $this->eligibility->assertReceivable($line->getOrderProduct($connection), $quantity, (float) $line->getQuantity(), (float) $line->getQuantityReceived());
 
                 $line->setQuantityReceived($quantity);
 
