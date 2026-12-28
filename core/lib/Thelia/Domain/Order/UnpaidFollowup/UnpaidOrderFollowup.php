@@ -60,11 +60,12 @@ final readonly class UnpaidOrderFollowup
     }
 
     /**
-     * The orders that are due a step now, oldest id first, at most $limit of them.
+     * The orders that are due a step now, oldest id first, at most $limit of them, after the
+     * order $afterOrderId.
      *
      * @return list<DueUnpaidFollowup>
      */
-    public function dueFollowups(\DateTimeImmutable $now, int $limit): array
+    public function dueFollowups(\DateTimeImmutable $now, int $limit, int $afterOrderId = 0): array
     {
         $schedule = $this->settings->schedule();
         $notPaidStatusIds = $this->notPaidStatusIds();
@@ -76,7 +77,7 @@ final readonly class UnpaidOrderFollowup
 
         $excludedModuleIds = $this->settings->excludedPaymentModuleIds();
         $due = [];
-        $afterId = 0;
+        $afterId = $afterOrderId;
 
         // Read in slices: the orders already followed up to their last step stay unpaid and
         // keep matching, and they must not hide the ones further down that are due.
@@ -88,7 +89,9 @@ final readonly class UnpaidOrderFollowup
                 $afterId = $orderId;
                 $step = $schedule->stepDue($this->ageInHours($createdAt, $now), $lastApplied[$orderId] ?? null);
 
-                if (null !== $step) {
+                // An order whose payment is secured keeps matching for as long as it waits: it takes
+                // no place in the limit.
+                if (null !== $step && null !== $this->unpaidOrder($orderId)) {
                     $due[] = new DueUnpaidFollowup($orderId, $step);
                 }
 
