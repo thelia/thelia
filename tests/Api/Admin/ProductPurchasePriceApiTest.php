@@ -110,6 +110,7 @@ final class ProductPurchasePriceApiTest extends ApiTestCase
 
         $refused = $this->jsonRequest('PATCH', '/api/admin/product_sale_elements/'.$combination->getId(), ['purchasePrice' => 1, 'ref' => 'RENAMED-'.$combination->getId()], $token, 'merge-patch+json');
         self::assertSame(403, $refused->getStatusCode(), (string) $refused->getContent());
+        self::assertStringContainsString('needs the update right on the purchase prices', (string) $refused->getContent());
         ProductSaleElementsTableMap::clearInstancePool();
         $stored = ProductSaleElementsQuery::create()->findPk($combination->getId());
         self::assertSame('12.500000', (string) $stored?->getPurchasePrice());
