@@ -18,7 +18,7 @@ use Thelia\Domain\Legal\CompanyIdentifierViolation;
 
 /**
  * The SIRET or the VAT number stated for a company is one the rules of the shop refuse, the same
- * rules an address is judged by. The message is the first violation in its untranslated form;
+ * rules an address is judged by. The message is the first violation;
  * a front that speaks the language of its reader translates each of {@see self::violations()}.
  */
 final class InvalidCompanyIdentifiersException extends CompanyException
@@ -28,7 +28,7 @@ final class InvalidCompanyIdentifiersException extends CompanyException
      */
     public function __construct(private readonly array $violations)
     {
-        parent::__construct(strtr($violations[0]->message, $violations[0]->parameters));
+        parent::__construct($violations[0]->message, parameters: $violations[0]->parameters);
     }
 
     /**

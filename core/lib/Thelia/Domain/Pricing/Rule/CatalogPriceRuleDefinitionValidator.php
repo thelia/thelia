@@ -115,7 +115,7 @@ class CatalogPriceRuleDefinitionValidator
         $unknown = array_diff(array_keys($definition->getCriteria()), $this->scopeMaterializer->knownCriterionTypes());
 
         if ([] !== $unknown) {
-            throw new InvalidCatalogPriceRuleException(\sprintf('No installed module resolves the criterion type "%s".', implode('", "', $unknown)));
+            throw new InvalidCatalogPriceRuleException('No installed module resolves the criterion type "%types".', parameters: ['%types' => implode('", "', $unknown)]);
         }
     }
 }

@@ -17,7 +17,6 @@ namespace Thelia\Domain\OrderReturn\Service;
 use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Propel;
 use Thelia\Config\DatabaseConfiguration;
-use Thelia\Core\Translation\Translator;
 use Thelia\Domain\Catalog\Quantity\QuantityPolicy;
 use Thelia\Domain\Catalog\Quantity\QuantityRefusedException;
 use Thelia\Domain\Catalog\Quantity\UnreadableQuantityException;
@@ -540,7 +539,7 @@ final class ReturnEligibilityChecker
         }
 
         if ($orderProduct->isBundleComponentLine()) {
-            throw new ReturnNotAllowedException(Translator::getInstance()->trans(self::BUNDLE_COMPONENT_NOT_RETURNABLE_MESSAGE));
+            throw new ReturnNotAllowedException(self::BUNDLE_COMPONENT_NOT_RETURNABLE_MESSAGE);
         }
 
         if (!$this->isProductReturnable($orderProduct)) {
@@ -577,7 +576,7 @@ final class ReturnEligibilityChecker
         }
 
         if ($quantity > $requested + self::QUANTITY_TOLERANCE) {
-            throw new ReturnNotAllowedException(\sprintf('The received quantity (%s) cannot exceed the returned quantity (%s) of this line.', $quantity, $requested));
+            throw new ReturnNotAllowedException('The received quantity (%received) cannot exceed the returned quantity (%returned) of this line.', parameters: ['%received' => $quantity, '%returned' => $requested]);
         }
 
         // The order line may be gone: nothing says any more how it was sold.

@@ -226,7 +226,7 @@ class OrderReturn extends BaseAction implements EventSubscriberInterface
             $fromCode = $return->getStatusCode();
 
             if (null === $fromCode || !$this->stateMachine->canTransition($fromCode, OrderReturnStatus::CODE_RECEIVED)) {
-                throw new ReturnNotAllowedException(\sprintf('The return cannot move from "%s" to "%s".', $fromCode ?? 'none', OrderReturnStatus::CODE_RECEIVED));
+                throw new ReturnNotAllowedException('The return cannot move from "%from" to "%to".', parameters: ['%from' => $fromCode ?? 'none', '%to' => OrderReturnStatus::CODE_RECEIVED]);
             }
 
             foreach ($return->getOrderReturnLines() as $line) {
@@ -294,13 +294,13 @@ class OrderReturn extends BaseAction implements EventSubscriberInterface
             $fromCode = $return->getStatusCode();
 
             if (null === $fromCode || !$this->stateMachine->canTransition($fromCode, $toCode)) {
-                throw new ReturnNotAllowedException(\sprintf('The return cannot move from "%s" to "%s".', $fromCode ?? 'none', $toCode));
+                throw new ReturnNotAllowedException('The return cannot move from "%from" to "%to".', parameters: ['%from' => $fromCode ?? 'none', '%to' => $toCode]);
             }
 
             $expectedCode = $event->getExpectedStatusCode();
 
             if (null !== $expectedCode && $expectedCode !== $fromCode) {
-                throw new ReturnNotAllowedException(\sprintf('The return is no longer "%s" but "%s".', $expectedCode, $fromCode));
+                throw new ReturnNotAllowedException('The return is no longer "%expected" but "%actual".', parameters: ['%expected' => $expectedCode, '%actual' => $fromCode]);
             }
 
             $changes = [];
