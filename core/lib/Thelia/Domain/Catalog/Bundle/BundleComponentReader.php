@@ -128,7 +128,7 @@ final readonly class BundleComponentReader
             ->withColumn('Product.Visible', 'ProductVisible')
             ->withColumn('Product.IsBundle', 'ProductIsBundle')
             ->withColumn('Product.Virtual', 'ProductVirtual')
-            ->select(['Id', 'ProductId', 'Quantity', 'OutOfStockPolicy', 'PreorderLimit', 'Visible', 'ProductVisible', 'ProductIsBundle', 'ProductVirtual'])
+            ->select(['Id', 'ProductId', 'Quantity', 'QuantityDecimals', 'OutOfStockPolicy', 'PreorderLimit', 'Visible', 'ProductVisible', 'ProductIsBundle', 'ProductVirtual'])
             ->find();
 
         $ownQuantities = $this->saleUnitAvailableStock->ownQuantities($productSaleElementsIds);
@@ -154,6 +154,7 @@ final readonly class BundleComponentReader
                 (bool) $row['ProductVirtual'],
                 null === $ceiling ? 0.0 : max(0.0, $ceiling - ($reserved[$id] ?? 0.0)),
                 null === $ceiling,
+                (int) $row['QuantityDecimals'],
             );
         }
 
