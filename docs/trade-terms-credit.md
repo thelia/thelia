@@ -385,7 +385,8 @@ The step is a `CheckoutStepProviderInterface`, see [checkout-steps.md](checkout-
 - The limit and the outstanding are counted per customer, not per company: two buyers of the same company each have the
   whole limit of its terms.
 - A return refunded on an order on account does not lower the outstanding by itself: record a settlement of the amount of
-  the credit note on the order.
+  the credit note on the order. The payment journal then counts that amount as collected, and so as refundable: on an order
+  of 800 with a credit note of 200, it holds a capture of 800 where the customer paid 600. Give back no more than the 600.
 - The early payment discount is informative: stored and shown, never applied.
 
 ## Test map
