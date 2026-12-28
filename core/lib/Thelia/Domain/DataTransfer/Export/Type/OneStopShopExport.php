@@ -22,6 +22,7 @@ use Thelia\Domain\DataTransfer\Export\ArrayAbstractExport;
 use Thelia\Domain\DataTransfer\Export\ExportReport;
 use Thelia\Domain\DataTransfer\Export\ReportingExportInterface;
 use Thelia\Domain\DataTransfer\Export\ResourceRestrictedExportInterface;
+use Thelia\Domain\DataTransfer\Export\ShopWideExportInterface;
 use Thelia\Domain\Taxation\OneStopShop\CountryRateTotal;
 use Thelia\Domain\Taxation\OneStopShop\OneStopShopLedger;
 use Thelia\Model\Lang;
@@ -32,8 +33,10 @@ use Thelia\Model\Lang;
  * invoices and credit notes, and how many of them were placed before the country of taxation
  * was kept on the order. The rows of the other member states are what the one-stop shop
  * return declares; all rows together are the sales journal to the cent.
+ *
+ * The shop declares its VAT as a whole: a sales representative never runs it.
  */
-class OneStopShopExport extends ArrayAbstractExport implements ReportingExportInterface, ResourceRestrictedExportInterface
+class OneStopShopExport extends ArrayAbstractExport implements ReportingExportInterface, ShopWideExportInterface, ResourceRestrictedExportInterface
 {
     public const FILE_NAME = 'vat_by_country';
     public const USE_RANGE_DATE = true;
