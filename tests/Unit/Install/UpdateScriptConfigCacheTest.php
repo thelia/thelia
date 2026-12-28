@@ -85,6 +85,15 @@ final class UpdateScriptConfigCacheTest extends TestCase
         self::assertStringContainsString('a trigger could not be created', $process->getOutput().$process->getErrorOutput());
     }
 
+    public function testARestoreSaysThatTheTablesOfTheNewVersionAreStillThere(): void
+    {
+        (new Filesystem())->dumpFile($this->projectRoot.'/vendor/autoload.php', $this->autoloader(failingUpdate: true));
+
+        $process = $this->runUpdate();
+
+        self::assertStringContainsString('the tables added by version 3.4.0 are still there and have no effect', $process->getOutput().$process->getErrorOutput());
+    }
+
     private function runUpdate(): Process
     {
         $process = new Process([\PHP_BINARY, $this->projectRoot.'/setup/update.php', '--no-interaction']);
