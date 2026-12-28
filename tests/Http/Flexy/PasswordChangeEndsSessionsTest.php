@@ -15,11 +15,14 @@ declare(strict_types=1);
 namespace Thelia\Tests\Http\Flexy;
 
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\Customer\CustomerLoginEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\HttpFoundation\Session\Session;
+use Thelia\Core\Security\Token\TokenProvider;
 use Thelia\Domain\Customer\Service\PasswordResetService;
+use Thelia\Model\ConfigQuery;
 use Thelia\Model\Customer;
 use Thelia\Model\CustomerQuery;
 use Thelia\Test\FixtureFactory;
@@ -59,6 +62,21 @@ final class PasswordChangeEndsSessionsTest extends WebIntegrationTestCase
         self::assertFalse($this->isSignedIn($other), 'The session opened with the former password ends.');
         self::assertTrue($this->isSignedIn($owner));
         self::assertTrue($this->isSignedIn($owner), 'And still is on the page after.');
+    }
+
+    /**
+     * The account page saves the customer the session keeps since the sign-in, which knows
+     * nothing of a remember-me cookie another browser got meanwhile.
+     */
+    public function testTheRememberMeCookieAnotherBrowserGotSinceTheSignInOpensNothing(): void
+    {
+        $owner = $this->signedInBrowser();
+        $cookie = new Cookie(ConfigQuery::read('customer_remember_me_cookie_name', 'crmcn'), (new TokenProvider())->encodeKey($this->reload()));
+        self::assertTrue($this->isSignedIn($this->browserWithCookie($cookie)), 'Control: the cookie signs in while the password is the same.');
+
+        $this->changePasswordOnTheAccountPage($owner);
+
+        self::assertFalse($this->isSignedIn($this->browserWithCookie($cookie)));
     }
 
     public function testTheResetLinkEndsTheSessions(): void

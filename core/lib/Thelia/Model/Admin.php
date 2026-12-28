@@ -20,6 +20,7 @@ use Symfony\Component\Security\Core\User\UserInterface as SecurityUserInterface;
 use Thelia\Core\Security\User\UserInterface;
 use Thelia\Core\Security\User\UserPermissionsTrait;
 use Thelia\Model\Base\Admin as BaseAdmin;
+use Thelia\Model\Map\AdminTableMap;
 use Thelia\Tools\Password;
 
 /**
@@ -52,8 +53,14 @@ class Admin extends BaseAdmin implements UserInterface, SecurityUserInterface, P
         if (null !== $password && '' !== trim($password)) {
             $this->setAlgo('PASSWORD_BCRYPT');
 
-            // A new password retires every remember-me cookie issued under the old one.
+            // A new password retires every remember-me cookie issued under the old one, and the
+            // link mailed to choose one.
             $this->setRememberMeToken(null);
+            $this->setPasswordRenewToken(null);
+            // Written even when this object knows of no token: another browser may have been
+            // given one since it was read.
+            $this->modifiedColumns[AdminTableMap::COL_REMEMBER_ME_TOKEN] = true;
+            $this->modifiedColumns[AdminTableMap::COL_PASSWORD_RENEW_TOKEN] = true;
 
             return parent::setPassword(Password::hash($password));
         }
