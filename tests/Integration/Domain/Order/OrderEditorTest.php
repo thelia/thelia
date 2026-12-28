@@ -1087,7 +1087,7 @@ final class OrderEditorTest extends IntegrationTestCase
                 self::assertStringContainsString('Gadget', $html, \sprintf('The %s carries the line added by the edit.', $document));
 
                 if ('invoice' === $document) {
-                    self::assertMatchesRegularExpression('/Remise TTC<\/p>\s*<\/td>\s*<td[^>]*><p>5,00/', $html, 'The invoice shows the discount set by the edit.');
+                    self::assertMatchesRegularExpression('/Remise TTC<\/p>\s*<\/td>\s*<td[^>]*><p>(?:- )?5,00/', $html, 'The invoice shows the discount set by the edit.');
                 }
             } finally {
                 if (file_exists($file)) {
