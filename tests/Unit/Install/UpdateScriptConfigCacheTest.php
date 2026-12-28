@@ -76,6 +76,15 @@ final class UpdateScriptConfigCacheTest extends TestCase
         self::assertSame(['backup', 'process', 'drop', 'restore', 'drop'], $this->journal());
     }
 
+    public function testWhatTheRestoreCouldNotDoIsPrinted(): void
+    {
+        (new Filesystem())->dumpFile($this->projectRoot.'/vendor/autoload.php', $this->autoloader(failingUpdate: true));
+
+        $process = $this->runUpdate();
+
+        self::assertStringContainsString('a trigger could not be created', $process->getOutput().$process->getErrorOutput());
+    }
+
     private function runUpdate(): Process
     {
         $process = new Process([\PHP_BINARY, $this->projectRoot.'/setup/update.php', '--no-interaction']);
@@ -214,9 +223,11 @@ final class UpdateScriptConfigCacheTest extends TestCase
                         return ['3.4.0'];
                     }
 
+                    private array \$messages = [];
+
                     public function getMessages(): array
                     {
-                        return [];
+                        return \$this->messages;
                     }
 
                     public function hasPostInstructions(): bool
@@ -237,6 +248,7 @@ final class UpdateScriptConfigCacheTest extends TestCase
                     public function restoreDb(): bool
                     {
                         journal('restore');
+                        \$this->messages[] = ['a trigger could not be created', 'warning'];
 
                         return true;
                     }
