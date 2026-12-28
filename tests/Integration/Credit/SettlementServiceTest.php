@@ -15,10 +15,12 @@ declare(strict_types=1);
 namespace Thelia\Tests\Integration\Credit;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use Propel\Runtime\Propel;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Credit\Event\SettlementEvent;
 use Thelia\Domain\Credit\Exception\InvalidSettlementException;
 use Thelia\Domain\Credit\Service\SettlementService;
+use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\Order;
 use Thelia\Model\OrderQuery;
 use Thelia\Model\OrderSettlementQuery;
@@ -80,6 +82,24 @@ final class SettlementServiceTest extends CreditTestCase
 
         self::assertSame(OrderStatus::CODE_PAID, $this->statusCodeOf($order));
         self::assertSame('0.000000', $this->calculator()->outstandingWithoutMemo((int) $customer->getId()));
+    }
+
+    /**
+     * With the instance pool of a request, the order the request loaded first is not the one the
+     * settlement decides on.
+     */
+    public function testTheStatusIsReadFromTheDatabaseAndNotFromTheOrderTheRequestLoaded(): void
+    {
+        Propel::enableInstancePooling();
+        $order = $this->orderOf($this->customer(), '100', ['statusCode' => OrderStatus::CODE_PROCESSING]);
+        $loaded = OrderQuery::create()->findPk($order->getId());
+        OrderQuery::create()->filterById($order->getId())->update(['StatusId' => OrderStatusQuery::getNotPaidStatus()->getId()], $this->getPropelConnection());
+        self::assertSame(OrderStatus::CODE_PROCESSING, $loaded?->getOrderStatus()->getCode());
+
+        $this->service()->record((int) $order->getId(), '100', new \DateTimeImmutable('2026-06-10'), 'transfer', null, null, $this->fixtures->admin());
+
+        OrderTableMap::clearInstancePool();
+        self::assertSame(OrderStatus::CODE_PAID, $this->statusCodeOf($order));
     }
 
     public function testAnOrderNotInTheNotPaidStatusKeepsItsStatusWhenSettled(): void
