@@ -407,6 +407,9 @@ class ProductSaleElements implements PropelResourceInterface, KeepsUnsentPropert
         description: 'Unit cost of the combination, in the currency of the shop accounts. Null: not entered, which is not a cost of zero. Left out of a write, it stays as it is. Never exposed to the front. Needs the right on the purchase prices.',
         security: 'is_granted("'.PurchasePriceVoter::VIEW.'")',
         securityPostDenormalize: 'is_granted("'.PurchasePriceVoter::UPDATE.'")',
+        // Refused rather than dropped, wherever the combination is written, inside its product included:
+        // a 200 would hide that the old price was kept.
+        extraProperties: ['throw_on_access_denied' => true],
     )]
     #[PositiveOrZero(groups: [self::GROUP_ADMIN_WRITE, Product::GROUP_ADMIN_WRITE])]
     // DECIMAL(16,6) holds ten digits before the point, as the amounts of a supplier.
