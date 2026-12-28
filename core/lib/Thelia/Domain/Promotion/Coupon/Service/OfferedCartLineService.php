@@ -29,6 +29,7 @@ use Thelia\Domain\Promotion\Coupon\FacadeInterface;
 use Thelia\Domain\Promotion\Coupon\OfferedLine\OfferedLineProviderInterface;
 use Thelia\Domain\Promotion\Coupon\OfferedLine\OfferedLineRequest;
 use Thelia\Domain\Promotion\Coupon\Type\CouponInterface;
+use Thelia\Domain\SaleUnit\Stock\SaleUnitAvailableStock;
 use Thelia\Domain\Shipping\DestinationRestriction\CartDestinations;
 use Thelia\Domain\Shipping\DestinationRestriction\DestinationRestrictionChecker;
 use Thelia\Log\Tlog;
@@ -84,6 +85,7 @@ class OfferedCartLineService implements ResetInterface
         private readonly ?StockReservationService $stockReservation = null,
         private readonly ?SellableStock $sellableStock = null,
         private readonly ?UnpaidOrderUnitSharer $unpaidOrderUnitSharer = null,
+        private readonly ?SaleUnitAvailableStock $saleUnitAvailableStock = null,
     ) {
     }
 
@@ -410,15 +412,16 @@ class OfferedCartLineService implements ResetInterface
     }
 
     /**
-     * What the sale element may still sell, below zero stock included when its sale mode allows it, less
-     * what the other carts hold of it. Null without limit.
+     * What the sale element may still sell, from the own stock of the sale unit when it keeps one: below
+     * zero stock included when its sale mode allows it, less what the other carts hold of it. Null
+     * without limit.
      */
     private function suppliedUnits(ProductSaleElements $productSaleElements, Cart $cart, float $addedUnits): ?int
     {
         $cartId = (int) $cart->getId();
         $available = ($this->sellableStock ?? new SellableStock($this->reservedQuantityProvider ?? new NoReservedQuantity()))->forPse(
             $productSaleElements,
-            (float) $productSaleElements->getQuantity() + $addedUnits,
+            ($this->saleUnitAvailableStock?->availableQuantity($productSaleElements) ?? (float) $productSaleElements->getQuantity()) + $addedUnits,
             $cart->getSaleUnitId(),
             $cartId > 0 ? $cartId : null,
         );
