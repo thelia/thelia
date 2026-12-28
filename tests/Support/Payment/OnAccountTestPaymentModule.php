@@ -17,12 +17,13 @@ namespace Thelia\Tests\Support\Payment;
 use Symfony\Component\HttpFoundation\Response;
 use Thelia\Model\Order;
 use Thelia\Module\AbstractPaymentModule;
+use Thelia\Module\BalanceChargingPaymentModuleInterface;
 use Thelia\Module\OnAccountPaymentModuleInterface;
 
 /**
  * A payment module on account that takes no payment: what the core reads of it is its interface.
  */
-final class OnAccountTestPaymentModule extends AbstractPaymentModule implements OnAccountPaymentModuleInterface
+final class OnAccountTestPaymentModule extends AbstractPaymentModule implements OnAccountPaymentModuleInterface, BalanceChargingPaymentModuleInterface
 {
     public function pay(Order $order): ?Response
     {

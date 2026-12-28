@@ -186,7 +186,7 @@ final readonly class DuePaymentsReader
                     o.id, o.ref, o.customer_id, o.company_id, o.currency_id, o.created_at, o.due_date,
                     o.discount, o.postage, o.currency_rate,
                     '.OrderAmountSql::itemsTaxedTotal('o').' AS items_total,
-                    (SELECT COALESCE(SUM(settlement.amount), 0) FROM `order_settlement` AS settlement WHERE settlement.order_id = o.id AND settlement.cancelled_at IS NULL) AS settled
+                    '.OutstandingCalculator::settledSql('o').' AS settled
                 FROM `order` AS o
                 WHERE '.$where.'
             ), priced AS (

@@ -16,6 +16,7 @@ namespace Thelia\Tests\Integration\Credit;
 
 use Thelia\Domain\Credit\Service\CreditAmount;
 use Thelia\Domain\Credit\Service\OutstandingCalculator;
+use Thelia\Domain\Payment\Enum\OrderPaymentPartState;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Order;
 use Thelia\Model\OrderQuery;
@@ -54,6 +55,21 @@ final class OutstandingCalculatorTest extends CreditTestCase
 
         self::assertSame('500.000000', $this->calculator()->outstandingWithoutMemo((int) $customer->getId()));
         self::assertSame('500.000000', $this->calculator()->balanceOfOrder((int) $order->getId()));
+    }
+
+    public function testWhatAGiftCardPaidIsNotOwedUntilItIsGivenBack(): void
+    {
+        $customer = $this->customer();
+        $order = $this->orderOf($customer, '800', ['currencyRate' => 2.0]);
+        $this->paymentPart($order, '200', OrderPaymentPartState::SETTLED);
+        $this->paymentPart($order, '100', OrderPaymentPartState::PENDING);
+        $this->paymentPart($order, '50', OrderPaymentPartState::RELEASED);
+        $this->paymentPart($order, '450', OrderPaymentPartState::PENDING, isPrimary: true);
+        $this->settle($order->getId(), '100');
+
+        self::assertSame('400.000000', $this->calculator()->balanceOfOrder((int) $order->getId()), '800 less the parts of 200 and 100, less the 100 settled.');
+        self::assertSame('200.000000', $this->calculator()->outstandingWithoutMemo((int) $customer->getId()));
+        self::assertSame('200.000000', $this->calculator()->ageingOf((int) $customer->getId())->notDue);
     }
 
     public function testAFullSettlementBringsTheOutstandingBackToZero(): void

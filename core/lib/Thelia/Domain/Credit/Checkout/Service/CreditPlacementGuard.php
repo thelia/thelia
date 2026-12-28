@@ -140,9 +140,10 @@ final readonly class CreditPlacementGuard
             return;
         }
 
-        // The order is not counted yet (it is flagged once judged): its amount comes on top of the outstanding.
+        // The order is not counted yet (it is flagged once judged): what is left of it on account,
+        // the share of the instant means taken off, comes on top of the outstanding.
         $rate = (float) $order->getCurrencyRate();
-        $amount = number_format((float) $this->outstandingCalculator->totalOfOrder((int) $order->getId(), $connection) / ($rate > 0 ? $rate : 1.0), 6, '.', '');
+        $amount = number_format((float) $this->outstandingCalculator->balanceOfOrder((int) $order->getId(), $connection) / ($rate > 0 ? $rate : 1.0), 6, '.', '');
 
         if (CreditAmount::compare($amount, $position->available) > 0) {
             throw new CreditLimitExceededException();

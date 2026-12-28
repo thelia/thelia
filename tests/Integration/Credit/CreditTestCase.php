@@ -16,12 +16,14 @@ namespace Thelia\Tests\Integration\Credit;
 
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Thelia\Domain\Credit\Service\OutstandingCalculator;
+use Thelia\Domain\Payment\Enum\OrderPaymentPartState;
 use Thelia\Model\Company;
 use Thelia\Model\CompanyCustomer;
 use Thelia\Model\CompanyRoleQuery;
 use Thelia\Model\Customer;
 use Thelia\Model\CustomerGroup;
 use Thelia\Model\Order;
+use Thelia\Model\OrderPaymentPart;
 use Thelia\Model\TradeTerms;
 use Thelia\Model\TradeTermsAssignment;
 use Thelia\Test\FixtureFactory;
@@ -67,6 +69,21 @@ abstract class CreditTestCase extends IntegrationTestCase
         $order->setOutstanding($outstanding)->save($this->getPropelConnection());
 
         return $order;
+    }
+
+    /**
+     * A part of an order paid with several means: the primary one is what is left on account.
+     */
+    protected function paymentPart(Order $order, string $amount, OrderPaymentPartState $state, bool $isPrimary = false): void
+    {
+        (new OrderPaymentPart())
+            ->setOrderId((int) $order->getId())
+            ->setPaymentModuleId((int) $order->getPaymentModuleId())
+            ->setAmount($amount)
+            ->setState($state->value)
+            ->setIsPrimary($isPrimary ? 1 : 0)
+            ->setPosition($isPrimary ? 1 : 0)
+            ->save($this->getPropelConnection());
     }
 
     /**

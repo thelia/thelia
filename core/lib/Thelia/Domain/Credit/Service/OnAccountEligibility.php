@@ -18,6 +18,8 @@ use Propel\Runtime\Exception\PropelException;
 use Thelia\Domain\Checkout\Service\ExpressCheckoutTotal;
 use Thelia\Domain\Credit\DTO\OnAccountDecision;
 use Thelia\Domain\Credit\DTO\OnAccountStatus;
+use Thelia\Domain\Payment\Exception\PaymentCompositionRefusedException;
+use Thelia\Domain\Payment\OrderPaymentComposer;
 use Thelia\Domain\TradeTerms\TradeTermsResolver;
 use Thelia\Model\Cart;
 use Thelia\Model\Customer;
@@ -41,6 +43,7 @@ final readonly class OnAccountEligibility
         private TradeTermsResolver $tradeTermsResolver,
         private CreditAccountService $creditAccount,
         private ExpressCheckoutTotal $checkoutTotal,
+        private OrderPaymentComposer $paymentComposer,
     ) {
     }
 
@@ -74,13 +77,45 @@ final readonly class OnAccountEligibility
     /**
      * The decision for what a cart costs once placed: the total the checkout charges, postage and
      * gift wrapping included, brought back to the default currency. A cart not priced yet (no
-     * carrier, no address) is judged on the customer alone.
+     * carrier, no address) is judged on the customer alone. When the total is over what is left of
+     * the limit, only what a gift card or a credit note leaves to pay on account is judged.
+     *
+     * @param int|null $paymentModuleId the module on account asked about; the one of the cart by default
      *
      * @throws PropelException
      */
-    public function decideForCart(Cart $cart, ?\DateTimeImmutable $now = null): OnAccountDecision
+    public function decideForCart(Cart $cart, ?\DateTimeImmutable $now = null, ?int $paymentModuleId = null): OnAccountDecision
     {
-        return $this->decide($cart->getCustomer(), $this->amountOf($cart), $now);
+        $decision = $this->decide($cart->getCustomer(), $this->amountOf($cart), $now);
+
+        if (OnAccountStatus::OverLimit !== $decision->status) {
+            return $decision;
+        }
+
+        $balance = $this->balanceLeftOnAccount($cart, $paymentModuleId ?? $cart->getPaymentModuleId());
+
+        return null === $balance ? $decision : $this->decide($cart->getCustomer(), $balance, $now);
+    }
+
+    /**
+     * What the instant means applied to the cart leave to the module, in the default currency; null
+     * when there are none, or when the module cannot be combined with them.
+     *
+     * @throws PropelException
+     */
+    private function balanceLeftOnAccount(Cart $cart, ?int $paymentModuleId): ?string
+    {
+        if (null === $paymentModuleId) {
+            return null;
+        }
+
+        try {
+            $composition = $this->paymentComposer->composeForCart($cart, $paymentModuleId);
+        } catch (PaymentCompositionRefusedException) {
+            return null;
+        }
+
+        return $composition->isEmpty() ? null : $this->inDefaultCurrency((float) $composition->balance, $cart);
     }
 
     /**
@@ -94,8 +129,16 @@ final readonly class OnAccountEligibility
             return null;
         }
 
+        return $this->inDefaultCurrency($total, $cart);
+    }
+
+    /**
+     * @throws PropelException
+     */
+    private function inDefaultCurrency(float $amount, Cart $cart): string
+    {
         $rate = $cart->getCurrency()?->getRate() ?? 1.0;
 
-        return number_format($total / ($rate > 0 ? $rate : 1.0), 6, '.', '');
+        return number_format($amount / ($rate > 0 ? $rate : 1.0), 6, '.', '');
     }
 }
