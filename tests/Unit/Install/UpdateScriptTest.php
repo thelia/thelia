@@ -599,8 +599,8 @@ final class UpdateScriptTest extends TestCase
 
     /**
      * The statements of a script, comments stripped. Naive on purpose: the
-     * scripts hold no semicolon inside a string literal, and a stored routine
-     * would need a DELIMITER the scripts never use.
+     * scripts hold no semicolon inside a string literal. The one DELIMITER block,
+     * a trigger, is cut into fragments none of the tests here reads.
      *
      * @return list<string>
      */

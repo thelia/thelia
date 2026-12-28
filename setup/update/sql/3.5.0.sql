@@ -19,6 +19,24 @@ SELECT `config`.`id`, 'fr_FR', 'Jours sans commande après lesquels un client es
 FROM `config` WHERE `config`.`name` = 'customer_dormant_after_days';
 
 -- ---------------------------------------------------------------------
+-- Trigger removing the free text value of a deleted product feature
+-- ---------------------------------------------------------------------
+-- The backup of earlier versions did not hold triggers: a shop that restored one
+-- lost it. update.php creates it only where it is missing, and reports a database
+-- user that may not create it.
+-- ---------------------------------------------------------------------
+
+DROP TRIGGER IF EXISTS `remove_free_text_feature_av`;
+
+DELIMITER $$
+CREATE TRIGGER `remove_free_text_feature_av` AFTER DELETE ON `feature_product`
+ FOR EACH ROW IF OLD.`is_free_text` = 1 THEN
+  DELETE FROM `feature_av` WHERE `id` = OLD.`feature_av_id`;
+END IF
+$$
+DELIMITER ;
+
+-- ---------------------------------------------------------------------
 -- Company accounts
 --
 -- A company groups customer accounts (`company_customer`), each with a role

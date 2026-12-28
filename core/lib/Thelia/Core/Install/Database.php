@@ -35,7 +35,17 @@ class Database
      */
     private const INSERT_BATCH_BYTES = 1024 * 1024;
 
+    /** Opens the trigger section of a dump. A value cannot hold it: the connection escapes its newlines. */
+    private const DUMP_TRIGGERS_MARKER = '-- Thelia triggers, created once every table is back';
+
+    /** The one trigger thelia.sql ships, and the table it is set on. */
+    private const SHIPPED_TRIGGER = 'remove_free_text_feature_av';
+    private const SHIPPED_TRIGGER_TABLE = 'feature_product';
+
     protected ConnectionInterface|\PDO $connection;
+
+    /** @var list<string> */
+    private array $warnings = [];
 
     /**
      * Create a new instance, using the provided connection information, either none for
@@ -98,6 +108,85 @@ class Database
             if (!empty($iValue)) {
                 $this->execute($iValue);
             }
+        }
+    }
+
+    /**
+     * Runs a script of setup/update/sql. A trigger needs a privilege not every host
+     * grants, so one that cannot be created is reported and the script goes on. One
+     * the database already holds is left as it is: dropping it first would lose it
+     * where it cannot be created again.
+     */
+    public function applyUpdateScript(string $path): void
+    {
+        $this->warnings = [];
+        $statements = $this->prepareSql(file_get_contents($path));
+        $created = array_filter(array_map($this->createdTriggerName(...), $statements));
+
+        foreach ($statements as $statement) {
+            if (empty($statement)) {
+                continue;
+            }
+
+            $trigger = $this->createdTriggerName($statement);
+
+            if (null !== $trigger) {
+                if (!$this->hasTrigger($trigger)) {
+                    $this->createTrigger($trigger, $statement);
+                }
+
+                continue;
+            }
+
+            if (1 === preg_match('/^DROP\s+TRIGGER\s+(?:IF\s+EXISTS\s+)?`?(\w+)/i', $this->withoutLeadingComments($statement), $matches)
+                && \in_array($matches[1], $created, true)) {
+                continue;
+            }
+
+            $this->execute($statement);
+        }
+    }
+
+    /**
+     * What the last backup, restore or update script could not do without stopping.
+     *
+     * @return list<string>
+     */
+    public function getWarnings(): array
+    {
+        return $this->warnings;
+    }
+
+    private function createdTriggerName(string $statement): ?string
+    {
+        return 1 === preg_match('/^CREATE\s+TRIGGER\s+`?(\w+)/i', $this->withoutLeadingComments($statement), $matches) ? $matches[1] : null;
+    }
+
+    private function withoutLeadingComments(string $statement): string
+    {
+        return preg_replace('/\A(?:\s+|--[^\n]*+|\/\*.*?\*\/)++/s', '', $statement) ?? $statement;
+    }
+
+    private function hasTrigger(string $name): bool
+    {
+        $statement = $this->execute('SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE() AND TRIGGER_NAME = ?', [$name]);
+        $count = (int) $statement->fetchColumn();
+        $statement->closeCursor();
+
+        return 0 < $count;
+    }
+
+    private function createTrigger(string $name, string $sql): void
+    {
+        try {
+            $this->execute($sql);
+        } catch (\Throwable $throwable) {
+            $this->warnings[] = \sprintf(
+                "The trigger %s could not be created: %s\nAsk whoever administers the database to run:\n%s",
+                $name,
+                $throwable->getMessage(),
+                trim($this->withoutLeadingComments($sql)),
+            );
         }
     }
 
@@ -182,6 +271,7 @@ class Database
      */
     public function backupDb(string $filename, string|array $tables = '*'): void
     {
+        $this->warnings = [];
         $tables = $this->tablesToBackup($tables);
 
         $file = fopen($filename, 'w');
@@ -207,6 +297,8 @@ class Database
 
                 $this->dumpTable($file, (string) $table);
             }
+
+            $this->dumpTriggers($file, $tables);
 
             $this->write($file, self::DUMP_TERMINATOR);
         } catch (\Throwable $throwable) {
@@ -277,6 +369,66 @@ class Database
         });
 
         $this->write($file, "\n\n\n");
+    }
+
+    /**
+     * DROP TABLE takes the triggers of a table with it. They are written after every
+     * row, so that none of them fires while the rows go back in, and without their
+     * DEFINER: recreating a trigger for another account takes a privilege a shared
+     * host does not give.
+     *
+     * @param resource      $file
+     * @param array<string> $tables
+     */
+    private function dumpTriggers($file, array $tables): void
+    {
+        $definitions = [];
+        $found = [];
+
+        try {
+            $statement = $this->execute('SHOW TRIGGERS');
+            $triggers = $statement->fetchAll(\PDO::FETCH_ASSOC);
+            $statement->closeCursor();
+        } catch (\Throwable $throwable) {
+            $this->warnings[] = \sprintf('The triggers could not be read, the backup does not hold them: %s', $throwable->getMessage());
+
+            return;
+        }
+
+        foreach ($triggers as $trigger) {
+            if (!\in_array($trigger['Table'], $tables, true)) {
+                continue;
+            }
+
+            if ('' === trim((string) $trigger['Statement'])) {
+                $this->warnings[] = \sprintf('The trigger %s could not be read, the backup does not hold it.', $trigger['Trigger']);
+
+                continue;
+            }
+
+            $found[] = $trigger['Trigger'];
+            $definitions[] = \sprintf(
+                "DELIMITER $$\nCREATE TRIGGER `%s` %s %s ON `%s` FOR EACH ROW %s\n$$\nDELIMITER ;\n",
+                str_replace('`', '``', $trigger['Trigger']),
+                $trigger['Timing'],
+                $trigger['Event'],
+                str_replace('`', '``', $trigger['Table']),
+                $trigger['Statement'],
+            );
+        }
+
+        // Without the TRIGGER privilege the server lists no trigger and raises nothing.
+        if (\in_array(self::SHIPPED_TRIGGER_TABLE, $tables, true) && !\in_array(self::SHIPPED_TRIGGER, $found, true)) {
+            $this->warnings[] = \sprintf(
+                'The backup does not hold the trigger %s of the table %s: it is missing, or this database user lacks the TRIGGER privilege.',
+                self::SHIPPED_TRIGGER,
+                self::SHIPPED_TRIGGER_TABLE,
+            );
+        }
+
+        if ([] !== $definitions) {
+            $this->write($file, self::DUMP_TRIGGERS_MARKER."\n".implode('', $definitions));
+        }
     }
 
     /**
@@ -359,10 +511,27 @@ class Database
      */
     public function restoreDb(string $filename): void
     {
-        $statements = $this->prepareSql($this->readCompleteDump($filename));
+        $this->warnings = [];
+        $dump = $this->readCompleteDump($filename);
+        $triggers = [];
+        $section = strrpos($dump, "\n".self::DUMP_TRIGGERS_MARKER."\n");
+
+        // Cut off before the rest is split: a row that merely holds the word DELIMITER
+        // would otherwise be read together with the block of a trigger.
+        if (false !== $section) {
+            preg_match_all('/^DELIMITER \$\$\n(.*?)\n\$\$\nDELIMITER ;$/ms', substr($dump, $section), $matches);
+            $triggers = $matches[1];
+            $dump = substr($dump, 0, $section);
+        }
+
+        $statements = $this->prepareSql($dump);
 
         try {
             $this->replay($statements);
+
+            foreach ($triggers as $trigger) {
+                $this->createTrigger($this->createdTriggerName($trigger) ?? 'of the backup', $trigger);
+            }
         } finally {
             // A dump turns foreign key checks off so it can be replayed in any order,
             // and turns them back on at its end. A restore that stops before that must
