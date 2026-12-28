@@ -7,7 +7,8 @@ import { ddevMysql } from '../../helpers/db';
  * translator (`bo-symfony-translations`): search, "missing only" filter, changed rows only in
  * the request, and the check of the variables and plural forms.
  *
- * The save request is answered by the test (204, the page stays), so nothing is written to the shop.
+ * The save request is answered by the test (204, the page stays), so nothing is written to the shop,
+ * except by the "missing only" test which needs one translated text and empties it afterwards.
  */
 const SAVE_PATH = '**/admin/configuration/translations/framework';
 
@@ -32,8 +33,12 @@ test.describe('Back-office — theme translations (BO Twig)', () => {
       await route.fulfill({ status: 204 });
     });
 
-    // Spanish lacks part of the Flexy texts, so the list holds both missing and translated rows.
-    const languageId = await ddevMysql("SELECT id FROM lang WHERE locale = 'es_ES'");
+    await openScreen(page);
+  });
+
+  /** Flexy ships no Czech catalogue, so the list holds texts that miss a translation. */
+  async function openScreen(page: Page): Promise<void> {
+    const languageId = await ddevMysql("SELECT id FROM lang WHERE locale = 'cs_CZ'");
     await page.goto(`/admin/configuration/translations?item_to_translate=fo&item_name=flexy&edit_language_id=${languageId}`);
     await expect(allRows(page).first()).toBeVisible();
 
@@ -59,7 +64,15 @@ test.describe('Back-office — theme translations (BO Twig)', () => {
         document.body.dataset.submitBlocked = String(event.defaultPrevented);
       });
     });
-  });
+  }
+
+  /** Writes one translation in the shop, the only save of this file that reaches the server. */
+  async function saveInShop(page: Page, row: Row, translation: string): Promise<void> {
+    await page.unroute(SAVE_PATH);
+    await field(page, row).fill(translation);
+    await Promise.all([page.waitForEvent('load'), save(page)]);
+    await openScreen(page);
+  }
 
   test('the search narrows the rows to the texts and translations that hold it', async ({ page }) => {
     const target = plainRows()[0];
@@ -88,22 +101,32 @@ test.describe('Back-office — theme translations (BO Twig)', () => {
   });
 
   test('"missing only" shows the missing rows and combines with the search', async ({ page }) => {
-    const missing = rows.filter((row) => row.missing);
-    const translated = rows.find((row) => !row.missing);
-    expect(missing.length).toBeGreaterThan(0);
-    expect(translated).toBeDefined();
+    // Each language the shop holds is either complete or empty: translate one text to get both.
+    const target = plainRows()[0];
+    await saveInShop(page, target, 'Playwright translation');
 
-    await page.getByTestId('framework-translations-missing-only').check();
+    try {
+      const missing = rows.filter((row) => row.missing);
+      const translated = rows.find((row) => !row.missing);
+      expect(missing.length).toBeGreaterThan(0);
+      expect(translated?.id).toBe(target.id);
 
-    await expect(visibleRows(page)).toHaveCount(missing.length);
-    await expect(shownCount(page)).toHaveText(String(missing.length));
-    await expect(page.locator('[data-testid="framework-translation-row"][data-missing="0"]:visible')).toHaveCount(0);
+      await page.getByTestId('framework-translations-missing-only').check();
 
-    await search(page).fill(translated!.id);
-    await expect(allRows(page).nth(translated!.index)).toBeHidden();
+      await expect(visibleRows(page)).toHaveCount(missing.length);
+      await expect(shownCount(page)).toHaveText(String(missing.length));
+      await expect(page.locator('[data-testid="framework-translation-row"][data-missing="0"]:visible')).toHaveCount(0);
 
-    await page.getByTestId('framework-translations-missing-only').uncheck();
-    await expect(allRows(page).nth(translated!.index)).toBeVisible();
+      await search(page).fill(translated!.id);
+      await expect(allRows(page).nth(translated!.index)).toBeHidden();
+
+      await page.getByTestId('framework-translations-missing-only').uncheck();
+      await expect(allRows(page).nth(translated!.index)).toBeVisible();
+    } finally {
+      await search(page).fill('');
+      await page.getByTestId('framework-translations-missing-only').uncheck();
+      await saveInShop(page, rows.find((row) => row.id === target.id)!, '');
+    }
   });
 
   test('the save sends the changed rows only, hidden ones included', async ({ page }) => {

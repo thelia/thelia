@@ -19,15 +19,15 @@ export class CustomerListTwigPage extends BaseAdminPage {
   }
 
   get searchInput(): Locator {
-    return this.page.getByTestId('customers-search-input');
+    return this.page.getByTestId('customer-search-input');
   }
 
   get searchSubmit(): Locator {
-    return this.page.getByTestId('customers-search-submit');
+    return this.page.getByTestId('customer-search-submit');
   }
 
   get searchClear(): Locator {
-    return this.page.getByTestId('customers-search-clear');
+    return this.page.getByTestId('customer-reset');
   }
 
   get createButton(): Locator {
