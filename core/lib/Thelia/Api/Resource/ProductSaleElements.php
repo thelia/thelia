@@ -106,7 +106,7 @@ use Thelia\Model\ProductSaleElementsQuery;
 #[QueryParameter(key: 'promo', filter: PromotionFilter::class, property: 'promo')]
 #[QueryParameter(key: 'order[ref]', filter: OrderFilter::class, property: 'ref')]
 #[QueryParameter(key: 'order[position]', filter: OrderFilter::class, property: 'position')]
-class ProductSaleElements implements PropelResourceInterface
+class ProductSaleElements implements PropelResourceInterface, KeepsUnsentPropertiesInterface
 {
     use PropelResourceTrait;
 
@@ -404,7 +404,7 @@ class ProductSaleElements implements PropelResourceInterface
         Product::GROUP_ADMIN_READ_SINGLE,
     ])]
     #[ApiProperty(
-        description: 'Unit cost of the combination, in the currency of the shop accounts. Null: not entered, which is not a cost of zero. Never exposed to the front. Needs the right on the purchase prices.',
+        description: 'Unit cost of the combination, in the currency of the shop accounts. Null: not entered, which is not a cost of zero. Left out of a write, it stays as it is. Never exposed to the front. Needs the right on the purchase prices.',
         security: 'is_granted("'.PurchasePriceVoter::VIEW.'")',
         securityPostDenormalize: 'is_granted("'.PurchasePriceVoter::UPDATE.'")',
     )]
@@ -412,6 +412,8 @@ class ProductSaleElements implements PropelResourceInterface
     // DECIMAL(16,6) holds ten digits before the point, as the amounts of a supplier.
     #[LessThan(value: SupplierAmount::LIMIT, groups: [self::GROUP_ADMIN_WRITE, Product::GROUP_ADMIN_WRITE])]
     public ?float $purchasePrice = null;
+
+    private bool $purchasePriceWasGiven = false;
 
     #[Relation(targetResource: Brand::class, relationAlias: 'ManufacturerBrand')]
     #[Groups([
@@ -823,8 +825,17 @@ class ProductSaleElements implements PropelResourceInterface
     public function setPurchasePrice(?float $purchasePrice): self
     {
         $this->purchasePrice = $purchasePrice;
+        $this->purchasePriceWasGiven = true;
 
         return $this;
+    }
+
+    /**
+     * An integration that knows nothing of the purchase price, or may not read it, never empties it.
+     */
+    public function keepsStoredValueOf(string $property): bool
+    {
+        return 'purchasePrice' === $property && !$this->purchasePriceWasGiven;
     }
 
     public function getManufacturerBrand(): ?Brand
