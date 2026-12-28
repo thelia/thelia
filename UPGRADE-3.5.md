@@ -6,7 +6,7 @@ These changes ship in a minor release, which departs from `BC-PROMISE.md`. Each 
 
 ### Before the update
 
-- **Encryption key.** Generate a key with `php Thelia thelia:secrets:generate-key`, declare it as `THELIA_ENCRYPTION_KEY`, update, then run `php Thelia thelia:secrets:encrypt` once. Without the key the shop runs and reads the secrets stored in clear, but saving a secret raises `EncryptionKeyException` and no payment method can be stored.
+- **Encryption key.** Generate a key with `openssl rand -base64 32`, declare it as `THELIA_ENCRYPTION_KEY`, update, then run `php Thelia thelia:secrets:encrypt` once. The `thelia:secrets:*` commands arrive with 3.5 and cannot run before the update. Without the key the shop runs and reads the secrets stored in clear, but saving a secret raises `EncryptionKeyException` and no payment method can be stored.
 - **LiipImagineBundle.** A project created before 3.5 sets `templating: false` under `liip_imagine` in `config/packages/liip_imagine.yaml`, or runs `composer recipes:update liip/imagine-bundle`.
 
 ### Back office and installation
