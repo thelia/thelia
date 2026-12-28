@@ -21,6 +21,7 @@ use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Credit\Event\SettlementEvent;
 use Thelia\Domain\Credit\Exception\InvalidSettlementException;
+use Thelia\Domain\Payment\Service\CurrencyMinorUnit;
 use Thelia\Model\Admin;
 use Thelia\Model\Map\OrderSettlementTableMap;
 use Thelia\Model\Map\OrderTableMap;
@@ -108,10 +109,7 @@ final readonly class SettlementService
             $this->assertOrderIsOpen($stored, $statusId);
 
             $balance = $this->outstandingCalculator->balanceOfOrder($orderId, $connection);
-
-            if (CreditAmount::compare($amount, $balance) > 0) {
-                throw InvalidSettlementException::amountExceedsTheBalance(CreditAmount::normalize($amount), $balance, $orderId);
-            }
+            $amount = $this->amountToSettle($amount, $balance, $stored);
 
             $settlement = $this->enter($stored, $amount, $paidAt, $method, $reference, $note, $admin, null, $connection);
 
@@ -230,10 +228,7 @@ final readonly class SettlementService
 
             // What the order owes once the settlement replaced no longer counts, checked before anything is written.
             $balance = CreditAmount::add($this->outstandingCalculator->balanceOfOrder($orderId, $connection), (string) $replaced->getAmount());
-
-            if (CreditAmount::compare($amount, $balance) > 0) {
-                throw InvalidSettlementException::amountExceedsTheBalance(CreditAmount::normalize($amount), $balance, $orderId);
-            }
+            $amount = $this->amountToSettle($amount, $balance, $stored);
 
             $replaced
                 ->setCancelledAt(new \DateTimeImmutable())
@@ -345,6 +340,32 @@ final readonly class SettlementService
         $settlement->save($connection);
 
         return $settlement;
+    }
+
+    /**
+     * A balance may hold a fraction of the smallest coin (an old order, an old settlement): the amount
+     * a screen shows for it, rounded, settles the whole of it.
+     *
+     * @throws InvalidSettlementException
+     */
+    private function amountToSettle(string $amount, string $balance, Order $order): string
+    {
+        $currencyCode = (string) $order->getCurrency()->getCode();
+        $decimals = CurrencyMinorUnit::decimalsOf($currencyCode);
+
+        if (0 === CreditAmount::compare($amount, $balance) || 0 === CreditAmount::compare($amount, CreditAmount::round($balance, $decimals))) {
+            return $balance;
+        }
+
+        if (CreditAmount::compare($amount, $balance) > 0) {
+            throw InvalidSettlementException::amountExceedsTheBalance(CreditAmount::normalize($amount), $balance, (int) $order->getId());
+        }
+
+        if (!CurrencyMinorUnit::fits($amount, $currencyCode)) {
+            throw InvalidSettlementException::amountIsTooPrecise($amount, $currencyCode, $decimals);
+        }
+
+        return $amount;
     }
 
     private function payOrderWhenSettled(Order $order, string $amount, string $balance): void

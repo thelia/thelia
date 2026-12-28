@@ -23,9 +23,12 @@ use Thelia\Domain\Credit\Exception\InvalidSettlementException;
 use Thelia\Domain\Credit\Service\SettlementService;
 use Thelia\Domain\Order\Exception\OrderStatusTransitionRefusedException;
 use Thelia\Domain\Payment\Enum\OrderPaymentPartState;
+use Thelia\Model\Currency;
+use Thelia\Model\CurrencyQuery;
 use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\Order;
 use Thelia\Model\OrderQuery;
+use Thelia\Model\OrderSettlement;
 use Thelia\Model\OrderSettlementQuery;
 use Thelia\Model\OrderStatus;
 use Thelia\Model\OrderStatusQuery;
@@ -85,6 +88,98 @@ final class SettlementServiceTest extends CreditTestCase
 
         self::assertSame(OrderStatus::CODE_PAID, $this->statusCodeOf($order));
         self::assertSame('0.000000', $this->calculator()->outstandingWithoutMemo((int) $customer->getId()));
+    }
+
+    #[DataProvider('amountsAndCurrencies')]
+    public function testAnAmountMorePreciseThanTheCurrencyIsRefused(string $currencyCode, string $refused, string $accepted): void
+    {
+        $order = $this->orderOf($this->customer(), '800');
+        $order->setCurrencyId($this->currencyId($currencyCode))->save($this->getPropelConnection());
+        $admin = $this->fixtures->admin();
+        $settlement = $this->service()->record($order, $accepted, new \DateTimeImmutable('2026-06-10'), 'transfer', null, null, $admin);
+
+        foreach ([
+            fn () => $this->service()->record($order, $refused, new \DateTimeImmutable('2026-06-10'), 'transfer', null, null, $admin),
+            fn () => $this->service()->replace($settlement, 'typo', $refused, new \DateTimeImmutable('2026-06-10'), 'transfer', null, null, $admin),
+        ] as $write) {
+            try {
+                $write();
+                self::fail('An amount no one can pay is refused.');
+            } catch (InvalidSettlementException $refusal) {
+                self::assertStringContainsString('more precise than', $refusal->getMessage());
+            }
+        }
+
+        self::assertSame(1, OrderSettlementQuery::create()->filterByOrderId($order->getId())->filterByCancelledAt(null)->count());
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function amountsAndCurrencies(): iterable
+    {
+        yield 'two decimals' => ['EUR', '10.555', '10.55'];
+        yield 'none' => ['JPY', '10.5', '10'];
+        yield 'three' => ['KWD', '10.5555', '10.555'];
+    }
+
+    #[DataProvider('balancesWithAFractionOfACent')]
+    public function testABalanceHoldingAFractionOfACentIsSettledByTheAmountTheScreenShows(string $settledBefore, string $amount): void
+    {
+        $order = $this->orderOf($this->customer(), '3705.90');
+        $this->oldSettlementOf($order, $settledBefore);
+
+        $this->service()->record($order, $amount, new \DateTimeImmutable('2026-06-10'), 'transfer', null, null, $this->fixtures->admin());
+
+        self::assertSame('0.000000', $this->calculator()->balanceOfOrder((int) $order->getId()));
+        self::assertSame(OrderStatus::CODE_PAID, $this->statusCodeOf($order));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function balancesWithAFractionOfACent(): iterable
+    {
+        yield 'rounded up' => ['10.555', '3695.35'];
+        yield 'rounded down' => ['10.556', '3695.34'];
+        yield 'exact, as the field of the form holds it' => ['10.555', '3695.345'];
+    }
+
+    public function testACentMoreThanARoundedBalanceIsStillRefused(): void
+    {
+        $order = $this->orderOf($this->customer(), '3705.90');
+        $this->oldSettlementOf($order, '10.555');
+
+        $this->expectException(InvalidSettlementException::class);
+        $this->service()->record($order, '3695.36', new \DateTimeImmutable('2026-06-10'), 'transfer', null, null, $this->fixtures->admin());
+    }
+
+    /**
+     * Written before the service refused such an amount.
+     */
+    private function oldSettlementOf(Order $order, string $amount): void
+    {
+        (new OrderSettlement())
+            ->setOrderId((int) $order->getId())
+            ->setCurrencyId((int) $order->getCurrencyId())
+            ->setAmount($amount)
+            ->setPaidAt('2026-06-01')
+            ->setMethod('transfer')
+            ->setAdminId((int) $this->fixtures->admin()->getId())
+            ->setAdminLogin('accountant')
+            ->save($this->getPropelConnection());
+    }
+
+    private function currencyId(string $code): int
+    {
+        $currency = CurrencyQuery::create()->findOneByCode($code);
+
+        if (null === $currency) {
+            $currency = (new Currency())->setCode($code)->setRate(1.0)->setVisible(1);
+            $currency->save($this->getPropelConnection());
+        }
+
+        return (int) $currency->getId();
     }
 
     public function testAGiftCardNeverTakenIsLeftToSettleAndTheSettlementThatPaysItPaysTheOrder(): void

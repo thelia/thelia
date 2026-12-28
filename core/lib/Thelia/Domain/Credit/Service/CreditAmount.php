@@ -49,6 +49,18 @@ final class CreditAmount
     }
 
     /**
+     * Rounded half away from zero to the decimals a currency counts.
+     */
+    public static function round(string $amount, int $decimals): string
+    {
+        $millionths = self::toMillionths($amount);
+        $coin = 10 ** (6 - max(0, min(6, $decimals)));
+        $rounded = intdiv(abs($millionths) + intdiv($coin, 2), $coin) * $coin;
+
+        return self::fromMillionths($millionths < 0 ? -$rounded : $rounded);
+    }
+
+    /**
      * Normalised to six decimals, the way the database returns the column.
      */
     public static function normalize(string $amount): string
