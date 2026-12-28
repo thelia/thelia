@@ -19,6 +19,9 @@ use Thelia\Domain\Accounting\AccountingChart;
 use Thelia\Domain\DataTransfer\Exception\JobRefusedException;
 use Thelia\Domain\DataTransfer\Export\AbstractExport;
 use Thelia\Domain\DataTransfer\Export\Type\DuePaymentsExport;
+use Thelia\Domain\DataTransfer\Export\Type\MarginByCategoryExport;
+use Thelia\Domain\DataTransfer\Export\Type\MarginByProductExport;
+use Thelia\Domain\DataTransfer\Export\Type\MarginBySupplierExport;
 use Thelia\Domain\DataTransfer\Export\Type\SalesByProductExport;
 use Thelia\Domain\DataTransfer\Export\Type\SalesJournalExport;
 use Thelia\Domain\DataTransfer\Export\Type\TaxSummaryExport;
@@ -202,6 +205,25 @@ final class SalesRepExportScopeTest extends ActionIntegrationTestCase
 
         $export->restrictToPortfolioOf((int) $this->rep->getId());
         self::assertSame(['MINE'], array_values(array_intersect(array_column($this->rowsOf($export), 'reference'), ['MINE', 'THEIRS'])));
+    }
+
+    public function testTheMarginExportsOfARepresentativeCountItsPortfolioOnly(): void
+    {
+        $revenueFor = function (MarginByProductExport|MarginByCategoryExport|MarginBySupplierExport $export, ?int $adminId): float {
+            $export->restrictToPortfolioOf($adminId);
+            $rows = $this->rowsOf($export);
+
+            return (float) end($rows)['revenue_without_cost'];
+        };
+
+        foreach ([MarginByProductExport::class, MarginByCategoryExport::class, MarginBySupplierExport::class] as $class) {
+            // The same export run for one then for the other: the rows kept for the summary never serve another portfolio.
+            $export = new $class();
+
+            self::assertSame(200.0, $revenueFor($export, null), $class);
+            self::assertSame(100.0, $revenueFor($export, (int) $this->rep->getId()), $class);
+            self::assertSame(200.0, $revenueFor($export, (int) $this->plainAdmin->getId()), $class);
+        }
     }
 
     public function testTheSalesJournalAndTheTaxSummaryOfARepresentativeBookItsPortfolioOnly(): void
