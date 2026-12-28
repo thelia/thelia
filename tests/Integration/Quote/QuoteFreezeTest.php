@@ -353,6 +353,21 @@ final class QuoteFreezeTest extends QuoteDomainTestCase
         self::assertSame(1, $this->revisionOf($quote, 1)->getReverseCharge(), 'what the buyer was told is not rewritten');
     }
 
+    public function testTheDocumentStatesTheTaxOfTheLinesAndOfThePostageAsOneAmount(): void
+    {
+        $scenario = $this->quotedScenarioWithCarrier();
+        $revision = $this->revisionOf($scenario['quote'], 2);
+        $totals = $this->quotes->totals($revision);
+        $format = $this->getService(\Thelia\Core\Template\Helper\FormatService::class);
+
+        $context = $this->getService(QuoteDocumentContext::class)->build($scenario['quote'], $revision, 'en_US');
+
+        self::assertSame(
+            $format->money(number_format((float) $totals->itemsTax + (float) $totals->postageTax, 6, '.', ''), (int) $scenario['quote']->getCurrencyId(), 'en_US'),
+            $context['total_tax'],
+        );
+    }
+
     public function testTheDocumentSaysWhetherTheBuyerOwesTheVatHimself(): void
     {
         $this->configureReverseCharge();

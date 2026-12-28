@@ -72,6 +72,8 @@ final readonly class QuoteDocumentContext
             'items_tax' => $this->money($totals->itemsTax, $currencyId, $locale),
             'postage_untaxed' => $this->money($totals->postageUntaxed, $currencyId, $locale),
             'postage_tax' => $this->money($totals->postageTax, $currencyId, $locale),
+            // A document states one tax total: a template is handed formatted amounts and cannot add them.
+            'total_tax' => $this->money(number_format((float) $totals->itemsTax + (float) $totals->postageTax, 6, '.', ''), $currencyId, $locale),
             'has_postage' => (float) $totals->postageUntaxed > 0.0,
             'discount' => $this->money($totals->discount, $currencyId, $locale),
             'has_discount' => $discount > 0.0,
