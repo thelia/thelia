@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Domain\Checkout;
 
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Domain\Checkout\Service\CheckoutPaymentService;
@@ -123,14 +124,13 @@ final class CheckoutPaymentCancelTest extends IntegrationTestCase
      * not something a tracking link may do, and a tracking link stays valid for a month
      * after the order was paid. An order on hold for capture is not paid yet, but its
      * amount is reserved on the buyer's card: the payment did go through.
-     *
-     * @testWith ["paid"]
-     *           ["awaiting_capture"]
-     *           ["processing"]
-     *           ["sent"]
-     *           ["canceled"]
-     *           ["refunded"]
      */
+    #[TestWith(['paid'])]
+    #[TestWith(['awaiting_capture'])]
+    #[TestWith(['processing'])]
+    #[TestWith(['sent'])]
+    #[TestWith(['canceled'])]
+    #[TestWith(['refunded'])]
     public function testAnOrderThatIsNoLongerWaitingForItsPaymentCannotBeCancelledWithItsToken(string $statusCode): void
     {
         $factory = $this->createFixtureFactory();
