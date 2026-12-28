@@ -6,6 +6,7 @@ import { auditPage, expectContentFitsViewport } from '../helpers/a11y';
 import { loginAdmin } from '../helpers/admin';
 import {
   LEGAL_IDENTIFIERS,
+  giveBillingAddress,
   newCompanyName,
   orderThroughTunnel,
   purgeCompanyData,
@@ -113,6 +114,8 @@ test.describe('Companies: layout and accessibility of the screens', () => {
       ],
       LEGAL_IDENTIFIERS,
     );
+
+    await giveBillingAddress(backOffice, companyId, admin.email);
 
     const signed = await signedInAs(browser, buyer, { width: 1440, height: 900 });
     try {
