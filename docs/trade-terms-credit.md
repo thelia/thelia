@@ -378,6 +378,11 @@ The step is a `CheckoutStepProviderInterface`, see [checkout-steps.md](checkout-
 - The free delivery threshold is read when the postage is quoted: it is not computed again after a coupon is applied.
 - The change to paid at a zero balance happens in the transaction of the settlement: a listener of `ORDER_UPDATE_STATUS`
   that fails rolls the settlement back.
+  An e-mail that listener sent before the failure is not taken back.
+- The limit and the outstanding are counted per customer, not per company: two buyers of the same company each have the
+  whole limit of its terms.
+- A return refunded on an order on account does not lower the outstanding by itself: record a settlement of the amount of
+  the credit note on the order.
 - The early payment discount is informative: stored and shown, never applied.
 
 ## Test map
