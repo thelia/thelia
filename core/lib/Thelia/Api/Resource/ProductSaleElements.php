@@ -58,6 +58,7 @@ use Thelia\Model\ProductSaleElementsQuery;
     operations: [
         new Post(
             uriTemplate: '/admin/product_sale_elements',
+            securityMessage: self::PURCHASE_PRICE_REFUSED,
         ),
         new GetCollection(
             uriTemplate: '/admin/product_sale_elements',
@@ -68,10 +69,12 @@ use Thelia\Model\ProductSaleElementsQuery;
         ),
         new Put(
             uriTemplate: '/admin/product_sale_elements/{id}',
+            securityMessage: self::PURCHASE_PRICE_REFUSED,
             processor: ProductSaleElementsStockProcessor::class,
         ),
         new Patch(
             uriTemplate: '/admin/product_sale_elements/{id}',
+            securityMessage: self::PURCHASE_PRICE_REFUSED,
             processor: ProductSaleElementsStockProcessor::class,
         ),
         new Delete(
@@ -109,6 +112,9 @@ use Thelia\Model\ProductSaleElementsQuery;
 class ProductSaleElements implements PropelResourceInterface, KeepsUnsentPropertiesInterface
 {
     use PropelResourceTrait;
+
+    /** What a write refused for its purchase price answers: no other property of the resource refuses one. */
+    private const PURCHASE_PRICE_REFUSED = 'Writing the purchase price needs the update right on the purchase prices.';
 
     public const GROUP_ADMIN_READ = 'admin:product_sale_elements:read';
     public const GROUP_ADMIN_READ_SINGLE = 'admin:product_sale_elements:read:single';
