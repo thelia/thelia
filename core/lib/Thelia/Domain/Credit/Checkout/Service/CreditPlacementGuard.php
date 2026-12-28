@@ -145,7 +145,7 @@ final readonly class CreditPlacementGuard
         $rate = (float) $order->getCurrencyRate();
         $amount = number_format((float) $this->outstandingCalculator->balanceLeftOnAccount((int) $order->getId(), $connection) / ($rate > 0 ? $rate : 1.0), 6, '.', '');
 
-        if (CreditAmount::compare($amount, $position->available) > 0) {
+        if (CreditAmount::compare($amount, '0') > 0 && CreditAmount::compare($amount, $position->available) > 0) {
             throw new CreditLimitExceededException();
         }
     }

@@ -224,7 +224,7 @@ it takes no payment when the order is placed: the core, not the module, flags th
 |-------------------|------|
 | `not_entitled` | A visitor, a guest, no terms, or terms with no credit limit. |
 | `blocked` | The account is blocked. Checked before the amount. |
-| `over_limit` | The amount exceeds what is left of the limit and no overrun is running. |
+| `over_limit` | The amount exceeds what is left of the limit and no overrun is running. An amount of zero never does. |
 | `available` | None of the above. |
 
 The decision carries the payment delay of the terms (`paymentDelayDays`, `paymentDelayStart`) and no amount, limit or

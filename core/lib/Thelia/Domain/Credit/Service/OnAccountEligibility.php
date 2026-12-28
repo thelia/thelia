@@ -66,7 +66,10 @@ final readonly class OnAccountEligibility
             return new OnAccountDecision(OnAccountStatus::Blocked, $delayDays, $delayStart);
         }
 
-        if (!$position->overrideActive && null !== $position->available
+        // Nothing added to the outstanding: a limit already exceeded is not a reason to refuse it.
+        $addsNothing = null !== $amount && CreditAmount::compare($amount, '0') <= 0;
+
+        if (!$addsNothing && !$position->overrideActive && null !== $position->available
             && CreditAmount::compare(CreditAmount::normalize($amount ?? '0'), $position->available) > 0) {
             return new OnAccountDecision(OnAccountStatus::OverLimit, $delayDays, $delayStart);
         }
