@@ -1500,6 +1500,8 @@ SET @statement := IF(@create_table, 'CREATE TABLE `order_approval_request`
     `gift_wrapping` TEXT COMMENT \'JSON copy of the gift wrapping line as frozen: code, title, description, price without taxes, tax rule, taxes\',
     `delivery_date` DATE,
     `delivery_slot_id` INTEGER COMMENT \'the delivery slot the cart named, a plain column\',
+    `quote_id` INTEGER COMMENT \'the quote the cart carried, which the order is the order of; NULL for an ordinary cart\',
+    `quote_revision` INTEGER COMMENT \'the number of the accepted revision of the quote\',
     `expires_at` DATETIME NOT NULL COMMENT \'a pending request is expired from this moment on, whether or not the expiry command ran\',
     `reminded_at` DATETIME COMMENT \'when the approvers were reminded, NULL while they were not\',
     `decided_at` DATETIME,
@@ -1519,6 +1521,7 @@ SET @statement := IF(@create_table, 'CREATE TABLE `order_approval_request`
     INDEX `idx_order_approval_request_payment_module_id` (`payment_module_id`),
     INDEX `idx_order_approval_request_decided_by_customer_id` (`decided_by_customer_id`),
     INDEX `idx_order_approval_request_decided_by_admin_id` (`decided_by_admin_id`),
+    INDEX `idx_order_approval_request_quote_id` (`quote_id`),
     CONSTRAINT `fk_order_approval_request_company_id`
         FOREIGN KEY (`company_id`)
         REFERENCES `company` (`id`)
@@ -1558,6 +1561,11 @@ SET @statement := IF(@create_table, 'CREATE TABLE `order_approval_request`
         FOREIGN KEY (`order_id`)
         REFERENCES `order` (`id`)
         ON UPDATE RESTRICT
+        ON DELETE SET NULL,
+    CONSTRAINT `fk_order_approval_request_quote_id`
+        FOREIGN KEY (`quote_id`)
+        REFERENCES `quote` (`id`)
+        ON UPDATE RESTRICT
         ON DELETE SET NULL
 ) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC;', 'DO 0');
 PREPARE create_table_statement FROM @statement;
@@ -1569,6 +1577,30 @@ SET @statement := IF(@add_column, 'ALTER TABLE `order_approval_request` ADD COLU
 PREPARE add_column_statement FROM @statement;
 EXECUTE add_column_statement;
 DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_approval_request' AND `COLUMN_NAME` = 'quote_id');
+SET @statement := IF(@add_column, 'ALTER TABLE `order_approval_request` ADD COLUMN `quote_id` INTEGER COMMENT ''the quote the cart carried, which the order is the order of; NULL for an ordinary cart'' AFTER `delivery_slot_id`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_approval_request' AND `COLUMN_NAME` = 'quote_revision');
+SET @statement := IF(@add_column, 'ALTER TABLE `order_approval_request` ADD COLUMN `quote_revision` INTEGER COMMENT ''the number of the accepted revision of the quote'' AFTER `quote_id`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_index := (SELECT COUNT(*) = 0 FROM `information_schema`.`STATISTICS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_approval_request' AND `INDEX_NAME` = 'idx_order_approval_request_quote_id');
+SET @statement := IF(@add_index, 'ALTER TABLE `order_approval_request` ADD INDEX `idx_order_approval_request_quote_id` (`quote_id`)', 'DO 0');
+PREPARE add_index_statement FROM @statement;
+EXECUTE add_index_statement;
+DEALLOCATE PREPARE add_index_statement;
+
+SET @add_foreign_key := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLE_CONSTRAINTS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_approval_request' AND `CONSTRAINT_NAME` = 'fk_order_approval_request_quote_id');
+SET @statement := IF(@add_foreign_key, 'ALTER TABLE `order_approval_request` ADD CONSTRAINT `fk_order_approval_request_quote_id` FOREIGN KEY (`quote_id`) REFERENCES `quote` (`id`) ON UPDATE RESTRICT ON DELETE SET NULL', 'DO 0');
+PREPARE add_foreign_key_statement FROM @statement;
+EXECUTE add_foreign_key_statement;
+DEALLOCATE PREPARE add_foreign_key_statement;
 
 SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_approval_request_item');
 SET @statement := IF(@create_table, 'CREATE TABLE `order_approval_request_item`
@@ -1589,11 +1621,13 @@ SET @statement := IF(@create_table, 'CREATE TABLE `order_approval_request_item`
     `bundle_composition` TEXT,
     `price_list_id` INTEGER COMMENT \'the price list the cart line was priced by, a plain column\',
     `subscription_plan_id` INTEGER COMMENT \'the subscription plan of the cart line, a plain column\',
+    `quote_item_id` INTEGER COMMENT \'the line of the quote the cart line carried the price of; NULL for an ordinary line\',
     `position` INTEGER DEFAULT 0 NOT NULL,
     PRIMARY KEY (`id`),
     INDEX `idx_order_approval_request_item_request_id` (`order_approval_request_id`),
     INDEX `idx_order_approval_request_item_product_id` (`product_id`),
     INDEX `idx_order_approval_request_item_pse_id` (`product_sale_elements_id`),
+    INDEX `idx_order_approval_request_item_quote_item_id` (`quote_item_id`),
     CONSTRAINT `fk_order_approval_request_item_request_id`
         FOREIGN KEY (`order_approval_request_id`)
         REFERENCES `order_approval_request` (`id`)
@@ -1608,11 +1642,34 @@ SET @statement := IF(@create_table, 'CREATE TABLE `order_approval_request_item`
         FOREIGN KEY (`product_sale_elements_id`)
         REFERENCES `product_sale_elements` (`id`)
         ON UPDATE RESTRICT
+        ON DELETE SET NULL,
+    CONSTRAINT `fk_order_approval_request_item_quote_item_id`
+        FOREIGN KEY (`quote_item_id`)
+        REFERENCES `quote_item` (`id`)
+        ON UPDATE RESTRICT
         ON DELETE SET NULL
 ) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC;', 'DO 0');
 PREPARE create_table_statement FROM @statement;
 EXECUTE create_table_statement;
 DEALLOCATE PREPARE create_table_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_approval_request_item' AND `COLUMN_NAME` = 'quote_item_id');
+SET @statement := IF(@add_column, 'ALTER TABLE `order_approval_request_item` ADD COLUMN `quote_item_id` INTEGER COMMENT ''the line of the quote the cart line carried the price of; NULL for an ordinary line'' AFTER `subscription_plan_id`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_index := (SELECT COUNT(*) = 0 FROM `information_schema`.`STATISTICS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_approval_request_item' AND `INDEX_NAME` = 'idx_order_approval_request_item_quote_item_id');
+SET @statement := IF(@add_index, 'ALTER TABLE `order_approval_request_item` ADD INDEX `idx_order_approval_request_item_quote_item_id` (`quote_item_id`)', 'DO 0');
+PREPARE add_index_statement FROM @statement;
+EXECUTE add_index_statement;
+DEALLOCATE PREPARE add_index_statement;
+
+SET @add_foreign_key := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLE_CONSTRAINTS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_approval_request_item' AND `CONSTRAINT_NAME` = 'fk_order_approval_request_item_quote_item_id');
+SET @statement := IF(@add_foreign_key, 'ALTER TABLE `order_approval_request_item` ADD CONSTRAINT `fk_order_approval_request_item_quote_item_id` FOREIGN KEY (`quote_item_id`) REFERENCES `quote_item` (`id`) ON UPDATE RESTRICT ON DELETE SET NULL', 'DO 0');
+PREPARE add_foreign_key_statement FROM @statement;
+EXECUTE add_foreign_key_statement;
+DEALLOCATE PREPARE add_foreign_key_statement;
 
 SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_approval_request_event');
 SET @statement := IF(@create_table, 'CREATE TABLE `order_approval_request_event`
