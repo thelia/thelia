@@ -18,6 +18,7 @@ use Propel\Runtime\ActiveQuery\Criteria;
 use Psr\Clock\ClockInterface;
 use Thelia\Domain\Company\CompanyPermission;
 use Thelia\Domain\Company\Service\CompanyPermissionChecker;
+use Thelia\Domain\OrderApproval\DTO\OrderApprovalCharges;
 use Thelia\Domain\OrderApproval\DTO\OrderApprovalEventView;
 use Thelia\Domain\OrderApproval\DTO\OrderApprovalListFilter;
 use Thelia\Domain\OrderApproval\DTO\OrderApprovalPage;
@@ -87,6 +88,8 @@ final readonly class OrderApprovalReader
         $requester = $request->getRequester();
         $deliveryModule = $request->getDeliveryModule();
         $paymentModule = $request->getPaymentModule();
+        $lines = $this->lineInspector->linesOf($request);
+        $charges = OrderApprovalCharges::of($request, $lines);
 
         return new OrderApprovalView(
             (int) $request->getId(),
@@ -117,8 +120,11 @@ final readonly class OrderApprovalReader
             null === $request->getDecidedByAdminId() ? null : (int) $request->getDecidedByAdminId(),
             $request->getDecisionReason(),
             null === $request->getOrderId() ? null : (int) $request->getOrderId(),
-            $this->lineInspector->linesOf($request),
+            $lines,
             $this->eventsOf((int) $request->getId()),
+            $charges->deliveryAmount,
+            $charges->giftWrappingAmount,
+            $charges->giftWrappingTitle,
         );
     }
 
