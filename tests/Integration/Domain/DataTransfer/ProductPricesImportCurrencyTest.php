@@ -21,6 +21,7 @@ use Thelia\Domain\DataTransfer\Import\Type\ProductPricesImport;
 use Thelia\Model\Currency;
 use Thelia\Model\Map\ProductPriceTableMap;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
+use Thelia\Model\ProductPrice;
 use Thelia\Model\ProductPriceQuery;
 use Thelia\Model\ProductSaleElements;
 use Thelia\Model\ProductSaleElementsQuery;
@@ -85,6 +86,27 @@ final class ProductPricesImportCurrencyTest extends IntegrationTestCase
         self::assertNotNull($written);
         self::assertSame(55.0, (float) $written->getPrice());
         self::assertSame(10.0, $this->defaultCurrencyPrice());
+    }
+
+    public function testAPriceGivenInAnotherCurrencyIsTheOneSoldAndNoLongerTheConvertedOne(): void
+    {
+        $other = $this->createFixtureFactory()->currency(['code' => 'ZZQ', 'symbol' => 'Q', 'rate' => 2.0]);
+
+        self::assertNull($this->import(['price' => '55', 'currency' => 'ZZQ']));
+        self::assertSame(55.0, $this->soldPrice($other), 'A currency without a price yet.');
+
+        $this->follow($other, '20.000000');
+        self::assertSame(20.0, $this->soldPrice($other), 'Converted from the default currency.');
+
+        self::assertNull($this->import(['price' => '20', 'currency' => 'ZZQ']));
+        self::assertSame(1, (int) $this->priceIn($other)->getFromDefaultCurrency(), 'A line left as exported keeps following the default currency.');
+
+        self::assertNull($this->import(['price' => '33', 'currency' => 'ZZQ']));
+        self::assertSame(33.0, $this->soldPrice($other));
+
+        $this->follow($other, '33.000000');
+        self::assertNull($this->import(['price' => '33', 'promo_price' => '30', 'currency' => 'ZZQ']));
+        self::assertSame(0, (int) $this->priceIn($other)->getFromDefaultCurrency(), 'A promo price of its own counts as well.');
     }
 
     #[DataProvider('promoSwitches')]
@@ -152,6 +174,30 @@ final class ProductPricesImportCurrencyTest extends IntegrationTestCase
         ProductSaleElementsTableMap::clearInstancePool();
 
         return ProductSaleElementsQuery::create()->findPk($this->combination->getId());
+    }
+
+    /**
+     * Makes the price of the currency follow the default one again, whatever amount the row holds.
+     */
+    private function follow(Currency $currency, string $amount): void
+    {
+        $this->priceIn($currency)->setPrice($amount)->setFromDefaultCurrency(1)->save();
+    }
+
+    private function priceIn(Currency $currency): ProductPrice
+    {
+        ProductPriceTableMap::clearInstancePool();
+
+        return ProductPriceQuery::create()
+            ->filterByProductSaleElementsId($this->combination->getId())
+            ->findOneByCurrencyId($currency->getId()) ?? self::fail('No price in this currency.');
+    }
+
+    private function soldPrice(Currency $currency): float
+    {
+        ProductPriceTableMap::clearInstancePool();
+
+        return (float) $this->reloaded()->getPricesByCurrency($currency)->getPrice();
     }
 
     private function defaultCurrencyPrice(): float
