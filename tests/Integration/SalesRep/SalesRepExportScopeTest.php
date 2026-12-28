@@ -165,6 +165,20 @@ final class SalesRepExportScopeTest extends ActionIntegrationTestCase
     }
 
     /**
+     * The shop declares its VAT as a whole: a representative gets no figure of it, everyone else the invoices of all.
+     */
+    public function testTheVatByCountryIsRefusedToARepresentativeOnly(): void
+    {
+        foreach ([null, (int) $this->plainAdmin->getId()] as $adminId) {
+            self::assertNotEmpty($this->handlerRows('thelia.export.vat_by_country', $adminId));
+        }
+
+        $this->expectException(JobRefusedException::class);
+
+        $this->handlerRows('thelia.export.vat_by_country', (int) $this->rep->getId());
+    }
+
+    /**
      * A back office job always names its administrator: one who is not marked keeps the funnel.
      */
     public function testTheConversionFunnelJobOfAnAdministratorNotMarkedIsRun(): void

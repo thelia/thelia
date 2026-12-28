@@ -55,7 +55,8 @@ A console export or a scheduled report has no administrator and stays unbounded.
 conversion funnel counts carts, most of them anonymous, and no portfolio narrows it: it is
 hidden from a sales representative, like the scheduled reports. Its export implements
 `ShopWideExportInterface`, which `ExportHandler::export()` refuses when a portfolio bounds
-the export.
+the export. The VAT by country export is refused in the same way: the shop declares its VAT
+as a whole.
 
 ## Acting on behalf of a customer
 
