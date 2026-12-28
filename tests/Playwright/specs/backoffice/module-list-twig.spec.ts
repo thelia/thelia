@@ -18,10 +18,13 @@ test.describe('Back-office — modules + module hooks (BO Twig)', () => {
     await expect(page.getByTestId('module-install-form')).toBeVisible();
   });
 
-  test('module hooks page loads with create form and table', async ({ page }) => {
+  test('module hooks page loads with its hooks, and offers the create form', async ({ page }) => {
     await page.goto('/admin/module-hooks');
     await expect(page.getByTestId('module-hooks-page')).toBeVisible();
+    await expect(page.locator('[data-testid^="module-hook-group-"]:visible').first()).toBeVisible();
+
+    // The form lives in a dialog: what the page offers is the button that opens it.
+    await page.getByTestId('module-hook-add-btn').click();
     await expect(page.getByTestId('module-hook-create-form')).toBeVisible();
-    await expect(page.getByTestId('module-hooks-table')).toBeVisible();
   });
 });

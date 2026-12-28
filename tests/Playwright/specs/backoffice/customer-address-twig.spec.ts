@@ -16,8 +16,8 @@ test.describe('Back-office — customer addresses (BO Twig)', () => {
 
     const section = page.getByTestId('customer-addresses-section');
     await expect(section).toBeVisible();
-    await expect(page.getByTestId('customer-addresses-table')).toBeVisible();
-    await expect(page.getByTestId('customer-address-row').first()).toBeVisible();
+    await expect(section.getByTestId('datatable-customer-addresses-table')).toBeVisible();
+    await expect(section.getByTestId('datatable-customer-addresses-row').first()).toBeVisible();
   });
 
   test('address edit page loads from customer edit', async ({ page }) => {

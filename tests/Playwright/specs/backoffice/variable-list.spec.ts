@@ -28,8 +28,25 @@ test.describe('Back-office — variable list (BO Twig)', () => {
   test('update-values form wraps the datatable', async ({ page }) => {
     const list = new VariableListPage(page);
     await list.goto();
-    await expect(list.updateValuesForm).toBeVisible();
     await expect(list.updateValuesSubmit).toBeVisible();
+
+    // The form itself is empty, the grid holding its own sort form: the values and the
+    // save button belong to it through their `form` attribute.
+    await expect(list.updateValuesForm).toBeAttached();
+    await expect(page.locator('[data-testid^="variable-inline-value-"]').first()).toBeVisible();
+    const attached = await list.updateValuesForm.evaluate((element) => {
+      const form = element as HTMLFormElement;
+      const fields = [...document.querySelectorAll<HTMLInputElement>('[data-testid^="variable-inline-value-"]')];
+      const submit = document.querySelector<HTMLButtonElement>('[data-testid="variable-update-values-submit"]');
+
+      return {
+        orphans: fields.filter((field) => field.form !== form).length,
+        unsent: fields.filter((field) => !new FormData(form).has(field.name)).length,
+        submit: submit?.form === form,
+        token: new FormData(form).has('_token'),
+      };
+    });
+    expect(attached).toEqual({ orphans: 0, unsent: 0, submit: true, token: true });
   });
 
   test('create button opens the create modal', async ({ page }) => {
