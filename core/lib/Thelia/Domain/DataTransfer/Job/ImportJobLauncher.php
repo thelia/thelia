@@ -66,7 +66,7 @@ final readonly class ImportJobLauncher
         }
 
         try {
-            $this->lifecycle->dispatch($job, new RunImportJob($job->getId()));
+            $this->lifecycle->dispatch($job, new RunImportJob($job->getId(), adminId: $adminId));
         } catch (\Throwable $exception) {
             // The queue refused the job: the row is failed, and the file goes with it.
             if (is_file($stored->getPathname())) {

@@ -83,7 +83,7 @@ final readonly class ExportJobLauncher
             ->setFilters($this->filtersToKeep($export, $filters));
         $job->save();
 
-        $this->lifecycle->dispatch($job, new RunExportJob($job->getId()));
+        $this->lifecycle->dispatch($job, new RunExportJob($job->getId(), adminId: $adminId));
 
         return $job;
     }

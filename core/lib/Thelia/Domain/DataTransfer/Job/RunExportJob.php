@@ -20,8 +20,10 @@ use Thelia\Messenger\Message\ReplayableJob;
 /**
  * Runs the export described by one export_job row.
  *
- * Only the id travels: what to export and how is read from the row when the job
- * runs, so a job replayed from the failure transport runs on the row as it is then.
+ * What to export and how is read from the row when the job runs, so a job replayed from
+ * the failure transport runs on the row as it is then. The administrator who asked for it
+ * travels too: the row forgets one who is deleted, and would then read as a job of the
+ * console, which has every right.
  */
 final readonly class RunExportJob implements DataTransferJobMessage, DescribedJob, ReplayableJob
 {
@@ -30,6 +32,7 @@ final readonly class RunExportJob implements DataTransferJobMessage, DescribedJo
     public function __construct(
         public int $exportJobId,
         public int $postponements = 0,
+        public ?int $adminId = null,
     ) {
     }
 
