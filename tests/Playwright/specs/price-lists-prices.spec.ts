@@ -315,7 +315,9 @@ test.describe('Price lists: prices', () => {
       await addCurrentProductToCart(clientPage);
       await gotoCart(clientPage);
       await expectCartItemCount(clientPage, 1);
-      await expect(clientPage.locator('.CartItem').first()).toContainText(/\b9\b/);
+      // A line that can be changed says its quantity in its stepper only.
+      const quantity = clientPage.locator('.CartItem').first().getByLabel('Quantity', { exact: true });
+      await expect(quantity).toHaveValue('9');
       expect(await cartLineAmount(clientPage, /owen/i)).toBe(taxed(10));
 
       await changeCartItemQuantity(clientPage, 0, 'plus');
@@ -323,6 +325,7 @@ test.describe('Price lists: prices', () => {
       // The same figure after a reload: it is the cart of the shop that holds it, not the page.
       await gotoCart(clientPage);
       expect(await cartLineAmount(clientPage, /owen/i)).toBe(taxed(9));
+      await expect(quantity).toHaveValue('10');
     });
   });
   // Last of the file: a red here (the catalog price of a closed combination) must not hide the tiers above.

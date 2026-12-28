@@ -356,10 +356,10 @@ test.describe('Price lists: journeys of the quantity tiers', () => {
 
       await loginAdmin(view);
       await view.goto('/admin/pricing/price-lists');
-      await expect(view.locator('tr', { hasText: list.code })).toContainText(/\bAll\b|\bTous\b/);
+      await expect(view.getByTestId('datatable-price-lists-row').filter({ hasText: list.code })).toContainText(/\bAll\b|\bTous\b/);
       await capture(view, `bo-tier-rule-${size}`, view.locator('form:has(#price-list-tier-policy-lowest)').first());
       // The audience column of the list is hidden below the "lg" breakpoint of the theme: the badge is then read on the sheet of the list.
-      const row = view.locator('tr', { hasText: list.code });
+      const row = view.getByTestId('datatable-price-lists-row').filter({ hasText: list.code });
       await capture(view, `bo-price-list-all-buyers-badge-${size}`, row);
       await view.goto(`/admin/pricing/price-lists/${list.id}`);
       await expect(view.locator('main')).toContainText(/All buyers|Tous les acheteurs/);
