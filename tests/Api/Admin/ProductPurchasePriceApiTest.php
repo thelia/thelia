@@ -131,6 +131,50 @@ final class ProductPurchasePriceApiTest extends ApiTestCase
         self::assertSame(12.5, (float) $read['purchasePrice']);
     }
 
+    public function testAPutThatLeavesThePurchasePriceOutKeepsIt(): void
+    {
+        $combination = $this->combination();
+        $combination->setPurchasePrice('12.5')->save();
+        $withoutTheRight = $this->authenticateAsAdmin($this->createFixtureFactory()->restrictedAdmin([AdminResources::PRODUCT => self::ALL_ACCESSES]));
+
+        foreach (['with the right' => $this->authenticateAsAdmin(), 'without the right' => $withoutTheRight] as $who => $token) {
+            $response = $this->jsonRequest('PUT', '/api/admin/product_sale_elements/'.$combination->getId(), $this->putBody($combination), $token);
+
+            self::assertJsonResponseSuccessful($response);
+            self::assertSame('12.500000', $this->storedPurchasePrice($combination), $who);
+        }
+    }
+
+    public function testAPutWithANullPurchasePriceErasesIt(): void
+    {
+        $combination = $this->combination();
+        $combination->setPurchasePrice('12.5')->save();
+
+        $response = $this->jsonRequest('PUT', '/api/admin/product_sale_elements/'.$combination->getId(), ['purchasePrice' => null] + $this->putBody($combination), $this->authenticateAsAdmin());
+
+        self::assertJsonResponseSuccessful($response);
+        self::assertNull($this->storedPurchasePrice($combination));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function putBody(ProductSaleElements $combination): array
+    {
+        return [
+            'product' => '/api/admin/products/'.$combination->getProductId(),
+            'ref' => (string) $combination->getRef(),
+            'quantity' => 7,
+        ];
+    }
+
+    private function storedPurchasePrice(ProductSaleElements $combination): ?string
+    {
+        ProductSaleElementsTableMap::clearInstancePool();
+
+        return ProductSaleElementsQuery::create()->findPk($combination->getId())?->getPurchasePrice();
+    }
+
     private function combination(): ProductSaleElements
     {
         $factory = $this->createFixtureFactory();
