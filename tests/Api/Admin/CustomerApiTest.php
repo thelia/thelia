@@ -412,6 +412,14 @@ final class CustomerApiTest extends ApiTestCase
         self::assertTrue(password_verify('Changed-password-1!', (string) CustomerQuery::create()->findPk($customer->getId())?->getPassword()));
     }
 
+    public function testANameLongerThanItsColumnIsRefusedOnItsField(): void
+    {
+        $response = $this->jsonRequest('POST', '/api/admin/customers', ['lastname' => str_repeat('a', 256)] + $this->customerPayload('long-name@example.com'), $this->authenticateAsAdmin());
+
+        self::assertSame(422, $response->getStatusCode(), $response->getContent());
+        self::assertSame(['lastname'], array_column(json_decode((string) $response->getContent(), true)['violations'], 'propertyPath'));
+    }
+
     public function testABlankReferenceIsRefused(): void
     {
         $response = $this->jsonRequest('POST', '/api/admin/customers', $this->customerPayload('ref-blank@example.com') + ['ref' => ' '], $this->authenticateAsAdmin());
