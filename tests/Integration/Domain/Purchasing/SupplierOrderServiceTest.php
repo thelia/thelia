@@ -614,6 +614,58 @@ final class SupplierOrderServiceTest extends IntegrationTestCase
         }
     }
 
+    public function testAMovedExpectedDateMovesTheLinesTheSupplierDidNotDateAndTheirRestockDate(): void
+    {
+        [$confirmed, $awaited] = $this->saleElements($this->factory, 2);
+        $this->preorderable($confirmed, null);
+        $this->preorderable($awaited, null);
+        $order = $this->service->createDraft($this->supplier(['leadTimeDays' => 5])->getId());
+        $confirmedLine = $this->service->addLine($order->getId(), $confirmed->getId(), 1.0, 'en_US');
+        $awaitedLine = $this->service->addLine($order->getId(), $awaited->getId(), 1.0, 'en_US');
+        $this->service->markSent($order->getId(), new \DateTimeImmutable('2027-01-04'));
+        $this->service->setUpdatesRestockDate($order->getId(), true);
+        $this->service->confirm($order->getId(), new SupplierAcknowledgement(null, null, [$confirmedLine->getId() => ['date' => new \DateTimeImmutable('2027-01-15')]]));
+
+        $this->service->setExpectedOn($order->getId(), new \DateTimeImmutable('2027-02-20'));
+
+        self::assertSame('2027-02-20', $this->freshLine($awaitedLine)->getExpectedOn()?->format('Y-m-d'));
+        self::assertSame('2027-02-20', $this->restockDateOf($awaited));
+        self::assertSame('2027-01-15', $this->restockDateOf($confirmed), 'the supplier gave this date');
+
+        // An acknowledgement that dates nothing keeps the date entered.
+        $this->service->confirm($order->getId(), new SupplierAcknowledgement(new \DateTimeImmutable('2027-01-06'), 'AR-1'));
+        self::assertSame('2027-02-20', $this->freshOrder($order)->getExpectedOn()?->format('Y-m-d'));
+    }
+
+    public function testTheSameExpectedDateSavedAgainLeavesEachLineItsOwnDate(): void
+    {
+        [$fast, $slow] = $this->saleElements($this->factory, 2);
+        $supplier = $this->supplier(['leadTimeDays' => 10]);
+        $this->link($supplier, $fast, ['leadTimeDays' => 3]);
+        $order = $this->service->createDraft($supplier->getId());
+        $fastLine = $this->service->addLine($order->getId(), $fast->getId(), 1.0, 'en_US');
+        $this->service->addLine($order->getId(), $slow->getId(), 1.0, 'en_US');
+        $this->service->markSent($order->getId(), new \DateTimeImmutable('2027-01-04'));
+
+        // The back office posts the date with the restock checkbox, changed or not.
+        $this->service->setExpectedOn($order->getId(), new \DateTimeImmutable('2027-01-14'));
+
+        self::assertSame('2027-01-07', $this->freshLine($fastLine)->getExpectedOn()?->format('Y-m-d'));
+    }
+
+    public function testTheDateEnteredOnADraftIsKeptWhenItIsSent(): void
+    {
+        [$saleElements] = $this->saleElements($this->factory);
+        $order = $this->service->createDraft($this->supplier(['leadTimeDays' => 5])->getId());
+        $line = $this->service->addLine($order->getId(), $saleElements->getId(), 1.0, 'en_US');
+        $this->service->setExpectedOn($order->getId(), new \DateTimeImmutable('2027-02-20'));
+
+        $this->service->markSent($order->getId(), new \DateTimeImmutable('2027-01-04'));
+
+        self::assertSame('2027-02-20', $this->freshOrder($order)->getExpectedOn()?->format('Y-m-d'));
+        self::assertSame('2027-02-20', $this->freshLine($line)->getExpectedOn()?->format('Y-m-d'));
+    }
+
     private function sentOrder(int $supplierId, int $productSaleElementsId, float $quantity = 1.0, string $sentOn = '2026-12-01'): SupplierOrder
     {
         $order = $this->service->createDraft($supplierId);
