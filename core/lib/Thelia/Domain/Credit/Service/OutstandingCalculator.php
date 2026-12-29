@@ -257,9 +257,7 @@ final class OutstandingCalculator implements ResetInterface
         return 'SELECT
                 counted.due_date,
                 GREATEST(CAST('.OrderAmountSql::orderTotal('counted', 'counted.items_total').' AS DECIMAL(16,6)) - counted.settled, 0)
-                    -- currency_rate is a FLOAT: read as stored, 0.85 is 0.8500000238..., which the checkout,
-                    -- reading the rate as 0.85, would not judge alike.
-                    / CASE WHEN counted.currency_rate > 0 THEN CAST(counted.currency_rate AS DECIMAL(16,6)) ELSE 1 END AS amount
+                    / CASE WHEN counted.currency_rate > 0 THEN '.OrderAmountSql::exchangeRate('counted.currency_rate').' ELSE 1 END AS amount
             FROM counted';
     }
 
