@@ -25,6 +25,8 @@ use Thelia\Model\Order;
  * Assigns the legal invoice number (order.invoice_ref) from a gapless yearly
  * sequence, as required for French invoices (CGI, ann. II, art. 242 nonies A:
  * chronological, continuous numbering — distinct yearly series are allowed).
+ * A format without the year has one series that never restarts: a yearly one
+ * would give the numbers of the year before again.
  *
  * The order ref identifies the order; the invoice ref numbers the invoice.
  * Keeping them separate lets the order series absorb business hazards while
@@ -40,6 +42,9 @@ readonly class InvoiceRefAllocator
 
     public const SEQUENCE_PREFIX = 'invoice_ref_';
 
+    /** The series of a format that does not print the year. */
+    public const CONTINUOUS_SEQUENCE = 'invoice_ref';
+
     public function __construct(
         private GaplessSequenceGenerator $sequenceGenerator,
     ) {
@@ -51,7 +56,7 @@ readonly class InvoiceRefAllocator
     }
 
     /**
-     * Allocates the next invoice number of the current yearly series and
+     * Allocates the next invoice number of the current series and
      * persists it on the order. Runs in its own (possibly nested) transaction
      * so the counter increment commits or rolls back with the invoice ref.
      */
@@ -73,7 +78,7 @@ readonly class InvoiceRefAllocator
             }
 
             $year = ($order->getInvoiceDate() ?? new \DateTime())->format('Y');
-            $number = $this->sequenceGenerator->next(self::SEQUENCE_PREFIX.$year, $connection);
+            $number = $this->nextNumber($year, $connection);
 
             $order
                 ->setInvoiceRef($this->format($year, $number))
@@ -105,14 +110,58 @@ readonly class InvoiceRefAllocator
         return \is_string($invoiceRef) && '' !== $invoiceRef ? $invoiceRef : null;
     }
 
+    private function nextNumber(string $year, ConnectionInterface $connection): int
+    {
+        $format = $this->configuredFormat();
+
+        if (str_contains($format, '%year%')) {
+            return $this->sequenceGenerator->next(self::SEQUENCE_PREFIX.$year, $connection);
+        }
+
+        if (null !== $this->sequenceGenerator->current(self::CONTINUOUS_SEQUENCE, $connection)) {
+            return $this->sequenceGenerator->next(self::CONTINUOUS_SEQUENCE, $connection);
+        }
+
+        // The first number of the series follows what the yearly ones already gave.
+        return $this->sequenceGenerator->next(self::CONTINUOUS_SEQUENCE, $connection, max(
+            $this->highestNumberUsed($format, $connection),
+            (int) $this->sequenceGenerator->current(self::SEQUENCE_PREFIX.$year, $connection),
+        ));
+    }
+
+    private function highestNumberUsed(string $format, ConnectionInterface $connection): int
+    {
+        $around = explode('%number%', $format);
+
+        if (2 !== \count($around)) {
+            return 0;
+        }
+
+        [$prefix, $suffix] = $around;
+        $number = 'SUBSTRING(`invoice_ref`, :prefix_length + 1, CHAR_LENGTH(`invoice_ref`) - :affixes_length)';
+        $statement = $connection->prepare(
+            'SELECT MAX(CAST('.$number.' AS UNSIGNED)) FROM `order`
+             WHERE `invoice_ref` LIKE :pattern AND '.$number." REGEXP '^[0-9]{1,9}$'"
+        );
+        $statement->bindValue(':prefix_length', mb_strlen($prefix), \PDO::PARAM_INT);
+        $statement->bindValue(':affixes_length', mb_strlen($prefix.$suffix), \PDO::PARAM_INT);
+        $statement->bindValue(':pattern', addcslashes($prefix, '%_\\').'%'.addcslashes($suffix, '%_\\'), \PDO::PARAM_STR);
+        $statement->execute();
+
+        return (int) $statement->fetchColumn();
+    }
+
+    private function configuredFormat(): string
+    {
+        return ConfigQuery::read(self::CONFIG_FORMAT, self::DEFAULT_FORMAT) ?: self::DEFAULT_FORMAT;
+    }
+
     private function format(string $year, int $number): string
     {
-        $format = ConfigQuery::read(self::CONFIG_FORMAT, self::DEFAULT_FORMAT) ?: self::DEFAULT_FORMAT;
-
         return str_replace(
             ['%year%', '%number%'],
             [$year, str_pad((string) $number, 6, '0', \STR_PAD_LEFT)],
-            $format,
+            $this->configuredFormat(),
         );
     }
 }

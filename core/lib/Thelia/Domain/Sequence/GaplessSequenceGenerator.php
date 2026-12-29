@@ -28,7 +28,10 @@ use Propel\Runtime\Connection\ConnectionInterface;
  */
 final readonly class GaplessSequenceGenerator
 {
-    public function next(string $sequenceName, ConnectionInterface $connection): int
+    /**
+     * @param int $startAfter the last number already used elsewhere, for a counter that does not exist yet
+     */
+    public function next(string $sequenceName, ConnectionInterface $connection, int $startAfter = 0): int
     {
         // Counter creation and increment must be a single statement. A separate
         // INSERT IGNORE hitting the existing row would take a shared lock
@@ -37,13 +40,27 @@ final readonly class GaplessSequenceGenerator
         // upsert takes the exclusive lock directly. LAST_INSERT_ID(expr) makes
         // the incremented value readable on this session without another read.
         $statement = $connection->prepare(
-            'INSERT INTO `order_sequence` (`name`, `current_value`) VALUES (:name, LAST_INSERT_ID(1))
+            'INSERT INTO `order_sequence` (`name`, `current_value`) VALUES (:name, LAST_INSERT_ID(:first))
              ON DUPLICATE KEY UPDATE `current_value` = LAST_INSERT_ID(`current_value` + 1)'
         );
         $statement->bindValue(':name', $sequenceName, \PDO::PARAM_STR);
+        $statement->bindValue(':first', $startAfter + 1, \PDO::PARAM_INT);
         $statement->execute();
 
         return (int) $connection->lastInsertId();
+    }
+
+    /**
+     * The last number the counter gave, null while it does not exist.
+     */
+    public function current(string $sequenceName, ConnectionInterface $connection): ?int
+    {
+        $statement = $connection->prepare('SELECT `current_value` FROM `order_sequence` WHERE `name` = :name');
+        $statement->bindValue(':name', $sequenceName, \PDO::PARAM_STR);
+        $statement->execute();
+        $value = $statement->fetchColumn();
+
+        return is_numeric($value) ? (int) $value : null;
     }
 
     /**

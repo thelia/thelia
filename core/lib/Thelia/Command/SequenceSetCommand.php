@@ -27,7 +27,8 @@ use Thelia\Model\Map\OrderTableMap;
 /**
  * Positions a gapless sequence counter, typically when taking over an
  * externally managed numbering series (e.g. switching invoice numbering from
- * a module to the core: set invoice_ref_<year> to the last emitted number).
+ * a module to the core: set invoice_ref_<year> to the last emitted number, or
+ * invoice_ref when invoice_ref_format does not print the year).
  */
 #[AsCommand(
     name: 'sequence:set',
