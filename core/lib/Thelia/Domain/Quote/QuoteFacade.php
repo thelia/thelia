@@ -20,6 +20,7 @@ use Propel\Runtime\Propel;
 use Psr\Clock\ClockInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Domain\Addressing\Service\AddressAccess;
 use Thelia\Domain\Catalog\Quantity\QuantityPolicy;
 use Thelia\Domain\Catalog\Quantity\QuantityRefusedException;
 use Thelia\Domain\Catalog\Quantity\SaleElementsDecimals;
@@ -127,6 +128,7 @@ final readonly class QuoteFacade
         private QuoteRevisionGuard $revisionGuard,
         private QuoteRevisionFreezer $revisionFreezer,
         private QuoteSellability $sellability,
+        private AddressAccess $addressAccess,
         private ?QuoteAcceptance $acceptance = null,
         private QuantityPolicy $quantityPolicy = new QuantityPolicy(),
     ) {
@@ -173,7 +175,7 @@ final readonly class QuoteFacade
             throw QuoteRequestRefusedException::neededByPast();
         }
 
-        $invoiceAddressId = $this->addressOf($buyer, $input->invoiceAddressId);
+        $invoiceAddressId = $this->invoiceAddressIdFor($buyer, $this->addressOf($buyer, $input->invoiceAddressId));
         $deliveryAddressId = $this->addressOf($buyer, $input->deliveryAddressId);
 
         $quote = $this->inTransaction(function (ConnectionInterface $connection) use ($cart, $buyer, $input, $invoiceAddressId, $deliveryAddressId): Quote {
@@ -959,7 +961,7 @@ final readonly class QuoteFacade
             ->setState(QuoteState::Draft->value)
             ->setCurrentRevision(1)
             ->setCurrencyId($currencyId)
-            ->setInvoiceAddressId($invoiceAddressId)
+            ->setInvoiceAddressId($this->invoiceAddressIdFor($customer, $invoiceAddressId))
             ->setDeliveryAddressId($deliveryAddressId);
         $quote->save($connection);
 
@@ -1035,6 +1037,15 @@ final readonly class QuoteFacade
         }
 
         return $addressId;
+    }
+
+    /**
+     * A buyer of a company that has a billing address is invoiced there, whatever was chosen: the
+     * quote says so, and its taxes are worked out on it.
+     */
+    private function invoiceAddressIdFor(Customer $customer, ?int $chosenAddressId): ?int
+    {
+        return $this->addressAccess->billingAddressImposedOn($customer)?->getId() ?? $chosenAddressId;
     }
 
     /**
