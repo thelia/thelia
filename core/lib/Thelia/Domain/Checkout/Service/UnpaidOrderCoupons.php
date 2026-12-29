@@ -113,12 +113,16 @@ final readonly class UnpaidOrderCoupons
      * The order is about to be presented to its payment module again: its codes leave the session, as they
      * do when an order is placed, and are given back if the buyer has to try once more. Before the module
      * is asked, which may take the cart out of the session.
+     *
+     * The cart of a quote or of an approved request holds no code: those of the session wait there for
+     * the ordinary cart that was set aside.
      */
     public function takeAwayFrom(Cart $cart): void
     {
         $session = $this->sessionHolding($cart);
 
-        if (null === $session || [] === ($session->getConsumedCoupons() ?? [])) {
+        if (null === $session || [] === ($session->getConsumedCoupons() ?? [])
+            || null !== $cart->getQuoteId() || null !== $cart->getOrderApprovalRequestId()) {
             return;
         }
 
