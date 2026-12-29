@@ -695,6 +695,28 @@ final class SupplierOrderServiceTest extends IntegrationTestCase
         self::assertSame('4.100000', $this->service->updateLine($line->getId(), 10.0, '4.10')->getUnitPrice(), 'two more than ordered were received');
     }
 
+    public function testAPackIsNotOrderedFromASupplier(): void
+    {
+        [$pack, $article] = [$this->saleElements($this->factory)[0], $this->saleElements($this->factory)[0]];
+        $pack->getProduct()->setIsBundle(1)->save($this->getPropelConnection());
+        $supplier = $this->supplier();
+        $order = $this->service->createDraft($supplier->getId());
+
+        foreach ([
+            fn () => $this->service->addLine($order->getId(), $pack->getId(), 5.0, 'en_US'),
+            fn () => $this->service->createDrafts([$supplier->getId() => [$article->getId() => 1.0, $pack->getId() => 5.0]], 'en_US'),
+        ] as $ordering) {
+            try {
+                $ordering();
+                self::fail('The stock of a pack is the one of its components.');
+            } catch (SupplierOrderRefusedException $refused) {
+                self::assertSame('bundle_not_ordered', $refused->getReason());
+            }
+        }
+
+        self::assertSame(0, SupplierOrderLineQuery::create()->filterByProductSaleElementsId([$pack->getId(), $article->getId()])->count());
+    }
+
     private function sentOrder(int $supplierId, int $productSaleElementsId, float $quantity = 1.0, string $sentOn = '2026-12-01'): SupplierOrder
     {
         $order = $this->service->createDraft($supplierId);
