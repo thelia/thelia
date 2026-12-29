@@ -16,6 +16,8 @@ use Thelia\Core\HttpFoundation\RequestSecretMasker;
 use Thelia\Domain\Order\Enum\OrderHistoryActorType;
 use Thelia\Domain\Payment\Enum\PaymentTransactionState;
 use Thelia\Domain\Payment\Enum\PaymentTransactionType;
+use Thelia\Model\Map\OrderPaymentPartTableMap;
+use Thelia\Model\Map\OrderPaymentTransactionTableMap;
 use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\OrderPaymentPartQuery;
 use Thelia\Model\OrderPaymentTransaction;
@@ -126,5 +128,8 @@ do {
             ->save();
     }
 
+    // The rows of a batch are not read again: kept, they would fill the memory on a long history.
     OrderTableMap::clearInstancePool();
+    OrderPaymentPartTableMap::clearInstancePool();
+    OrderPaymentTransactionTableMap::clearInstancePool();
 } while ($orderIds !== []);
