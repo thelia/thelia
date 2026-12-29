@@ -16,6 +16,7 @@ use Thelia\Core\HttpFoundation\RequestSecretMasker;
 use Thelia\Domain\Order\Enum\OrderHistoryActorType;
 use Thelia\Domain\Payment\Enum\PaymentTransactionState;
 use Thelia\Domain\Payment\Enum\PaymentTransactionType;
+use Thelia\Domain\Payment\Service\PaymentRefundService;
 use Thelia\Model\Map\OrderPaymentPartTableMap;
 use Thelia\Model\Map\OrderPaymentTransactionTableMap;
 use Thelia\Model\Map\OrderTableMap;
@@ -172,3 +173,53 @@ do {
     OrderPaymentPartTableMap::clearInstancePool();
     OrderPaymentTransactionTableMap::clearInstancePool();
 } while ($orderIds !== []);
+
+// A return settled before 3.5.0 gave its money back without a line in the journal, which knew no
+// refund made by the merchant: the order would be refundable in full again. Each of them gets its
+// refund, never more than what is left of what was captured. A return settled by an exchange gave
+// nothing back, and an order whose module already wrote a refund tells its own story.
+$settledReturns = $pdo->query(sprintf(
+    "SELECT r.`id`, r.`ref`, r.`order_id`, r.`refund_amount`, r.`updated_at`, o.`currency_id`, o.`payment_module_id`
+       FROM `order_return` r
+      INNER JOIN `order` o ON o.`id` = r.`order_id` AND o.`outstanding` = 0 AND o.`status_id` IN (%s)
+      INNER JOIN `order_return_status` s ON s.`id` = r.`status_id`
+      WHERE (CASE WHEN s.`protected_status` = 1 THEN s.`code` ELSE COALESCE(NULLIF(s.`equivalent_code`, ''), s.`code`) END) = 'settled'
+        AND COALESCE(r.`expected_resolution`, '') <> 'exchange'
+        AND r.`refund_amount` > 0
+        AND NOT EXISTS (SELECT 1 FROM `order_payment_transaction` t
+            WHERE t.`order_id` = r.`order_id` AND t.`type` = 'refund' AND t.`state` <> 'failed' AND (t.`psp_reference` IS NULL OR t.`psp_reference` NOT LIKE 'return-%%'))
+        AND NOT EXISTS (SELECT 1 FROM `order_payment_transaction` t
+            WHERE t.`order_id` = r.`order_id` AND t.`type` = 'refund' AND t.`psp_reference` = CONCAT('return-', r.`id`))
+      ORDER BY r.`id`",
+    implode(', ', $paidStatusIds),
+))->fetchAll(PDO::FETCH_ASSOC);
+
+$leftOf = $pdo->prepare("SELECT MAX(CASE WHEN `type` = 'capture' THEN `id` END) AS `capture_id`, SUM(CASE WHEN `type` = 'capture' THEN `amount` ELSE -`amount` END) AS `amount`
+    FROM `order_payment_transaction` WHERE `order_id` = ? AND `type` IN ('capture', 'refund') AND `state` = 'succeeded'");
+
+foreach ($settledReturns as $return) {
+    $leftOf->execute([$return['order_id']]);
+    $left = $leftOf->fetch(PDO::FETCH_ASSOC);
+
+    if ($left['capture_id'] === null || (float) $left['amount'] <= 0) {
+        continue;
+    }
+
+    (new OrderPaymentTransaction())
+        ->setOrderId((int) $return['order_id'])
+        ->setType(PaymentTransactionType::REFUND->value)
+        ->setState(PaymentTransactionState::SUCCEEDED->value)
+        ->setAmount((float) $return['refund_amount'] < (float) $left['amount'] ? $return['refund_amount'] : $left['amount'])
+        ->setCurrencyId((int) $return['currency_id'])
+        ->setPspReference('return-'.$return['id'])
+        ->setParentId((int) $left['capture_id'])
+        ->setPaymentModuleId($return['payment_module_id'])
+        ->setActorType(OrderHistoryActorType::SYSTEM->value)
+        ->setActorLabel('Thelia 3.5.0 update')
+        ->setErrorCode(PaymentRefundService::ERROR_CODE_OFFLINE)
+        ->setErrorMessage(sprintf('Return %s, settled before the update.', $return['ref'] ?? '#'.$return['id']))
+        ->setCreatedAt($return['updated_at'])
+        ->save();
+
+    OrderPaymentTransactionTableMap::clearInstancePool();
+}
