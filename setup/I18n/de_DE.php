@@ -1198,6 +1198,7 @@ return [
     'Days a quote stays valid after it is sent (30 when invalid)' => 'Tage, die ein Angebot nach dem Versand gültig bleibt (30, wenn ungültig)',
     'Format of the reference of a quote, a printf pattern for its sequence number (QUO%08d when invalid)' => 'Format der Referenz eines Angebots, ein printf-Muster für die Folgenummer (QUO%08d, wenn ungültig)',
     'Days a return request waits for an answer of the merchant before it expires by itself, counted from its last change (0 = never)' => 'Tage, die eine Rücksendeanfrage auf die Antwort des Händlers wartet, bevor sie von selbst abläuft, gezählt ab ihrer letzten Änderung (0 = nie)',
+    'How the total of an order line is rounded (1 = the price of one unit multiplied by the quantity, 2 = the total of the line)' => 'Rundung des Gesamtbetrags einer Bestellzeile (1 = der Preis einer Einheit multipliziert mit der Menge, 2 = der Gesamtbetrag der Zeile)',
     'Message sent to the shop managers when a buyer asks for a quote' => 'Nachricht an die Shop-Verantwortlichen, wenn ein Käufer ein Angebot anfragt',
     'New quote request {{ quote_ref }} on {{ config("store_name") }}' => 'Neue Angebotsanfrage {{ quote_ref }} bei {{ config("store_name") }}',
     'Message sent to the customer when the shop sends a quote' => 'Nachricht an den Kunden, wenn der Shop ein Angebot sendet',

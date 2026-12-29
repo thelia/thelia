@@ -42,6 +42,13 @@ final class OrderProductUnitAmountRoundingTest extends IntegrationTestCase
 
     private const ORDER_ID = 4242;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // The figures of this class are the ones of the historical rounding, not of a new shop.
+        ConfigQuery::write('order_rounding_mode', (string) ConfigQuery::ROUNDING_MODE_SUM_OF_ROUNDINGS);
+    }
+
     protected function tearDown(): void
     {
         // ConfigQuery caches in a static array the transaction rollback cannot

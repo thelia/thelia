@@ -471,6 +471,7 @@ return [
     'Days a quote stays valid after it is sent (30 when invalid)' => 'Giorni di validità di un preventivo dopo l\'invio (30 se non valido)',
     'Format of the reference of a quote, a printf pattern for its sequence number (QUO%08d when invalid)' => 'Formato del riferimento di un preventivo, un modello printf per il suo numero di sequenza (QUO%08d se non valido)',
     'Days a return request waits for an answer of the merchant before it expires by itself, counted from its last change (0 = never)' => 'Giorni in cui una richiesta di reso attende la risposta del commerciante prima di scadere da sola, contati dalla sua ultima modifica (0 = mai)',
+    'How the total of an order line is rounded (1 = the price of one unit multiplied by the quantity, 2 = the total of the line)' => 'Arrotondamento del totale di una riga d\'ordine (1 = il prezzo di un\'unità moltiplicato per la quantità, 2 = il totale della riga)',
     'Message sent to the shop managers when a buyer asks for a quote' => 'Messaggio inviato ai gestori del negozio quando un acquirente richiede un preventivo',
     'New quote request {{ quote_ref }} on {{ config("store_name") }}' => 'Nuova richiesta di preventivo {{ quote_ref }} su {{ config("store_name") }}',
     'Message sent to the customer when the shop sends a quote' => 'Messaggio inviato al cliente quando il negozio gli invia un preventivo',
