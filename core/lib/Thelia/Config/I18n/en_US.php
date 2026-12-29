@@ -1230,4 +1230,5 @@ return [
     'Top category' => 'Top category',
     'Top product' => 'Top product',
     'Top customer' => 'Top customer',
+    'This report holds the figures of the whole shop and was saved by an administrator restricted to some sale units: an administrator who is not restricted must save it again.' => 'This report holds the figures of the whole shop and was saved by an administrator restricted to some sale units: an administrator who is not restricted must save it again.',
 ];

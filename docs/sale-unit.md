@@ -190,6 +190,11 @@ units only: the orders and their lines, the sales reports, the returns, the sale
 journal, the tax summary and the conversion funnel
 (`SaleUnitScopedExportInterface`).
 
+The scheduled report mailings count the whole shop: the back office keeps them from
+a restricted administrator, and a mailing one of them saved is not sent until an
+administrator who is not restricted saves it again (`ReportMailingAuthorGuard`, read
+from the administration log).
+
 A unit some administrator is restricted to cannot be deleted
 (`SaleUnitStillAssignedException`, 409 on the API, a `RESTRICT` key in the
 database): the administrator would be left with no row, which reads as every unit.

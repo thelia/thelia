@@ -1271,4 +1271,5 @@ return [
     'Top category' => 'Première catégorie',
     'Top product' => 'Premier produit',
     'Top customer' => 'Premier client',
+    'This report holds the figures of the whole shop and was saved by an administrator restricted to some sale units: an administrator who is not restricted must save it again.' => 'Ce rapport porte sur toute la boutique et a été enregistré par un administrateur limité à certaines unités de vente : un administrateur sans restriction doit l\'enregistrer de nouveau.',
 ];
