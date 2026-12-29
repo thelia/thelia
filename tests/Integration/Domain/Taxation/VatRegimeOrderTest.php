@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Domain\Taxation;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\Order\OrderPaymentEvent;
@@ -21,6 +22,9 @@ use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Domain\Checkout\Service\CheckoutPaymentService;
 use Thelia\Domain\Checkout\Service\GiftWrappingProvider;
+use Thelia\Domain\Order\DTO\AddedOrderLine;
+use Thelia\Domain\Order\DTO\OrderEdit;
+use Thelia\Domain\Order\Service\OrderEditor;
 use Thelia\Domain\Taxation\Enum\VatExemptionMode;
 use Thelia\Domain\Taxation\Enum\VatRegime;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorFactoryInterface;
@@ -36,6 +40,7 @@ use Thelia\Model\Order;
 use Thelia\Model\OrderProductQuery;
 use Thelia\Model\OrderProductTax;
 use Thelia\Model\OrderProductTaxQuery;
+use Thelia\Model\OrderQuery;
 use Thelia\Model\Product;
 use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Model\State;
@@ -210,6 +215,44 @@ final class VatRegimeOrderTest extends ActionIntegrationTestCase
         $order = $this->checkout($fixtures);
 
         self::assertSame([['19.0000', 'DE'], ['19.0000', 'DE']], $this->taxTraceOf($order), 'The wrapping line and the product line.');
+    }
+
+    /**
+     * The order is open when the shop changes its regime: its lines and its postage stay taxed in the
+     * one country it froze.
+     */
+    #[DataProvider('regimeChanges')]
+    public function testAnOrderEditedAfterTheRegimeChangedStaysTaxedInItsCountry(VatRegime $placedUnder, VatRegime $changedTo, string $rate, string $country, string $taxedPostage): void
+    {
+        $this->configure($placedUnder);
+        ConfigQuery::write('invoice_ref_auto', '0');
+        ConfigQuery::write('taxrule_id_delivery_module', (string) $this->taxRule()->getId());
+        $fixtures = $this->cartDeliveredTo('DE');
+        $this->addLine($fixtures['cart'], $this->product(virtual: false), '50.00');
+        $order = $this->checkout($fixtures);
+        self::assertSame([[$rate, $country], [$rate, $country]], $this->taxTraceOf($order));
+
+        $this->configure($changedTo);
+        $order = OrderQuery::create()->findPk($order->getId()) ?? self::fail('The order is gone.');
+        $line = OrderProductQuery::create()->filterByOrderId($order->getId())->orderByPrice()->findOne();
+        $this->getService(OrderEditor::class)->edit($order, new OrderEdit(
+            addedLines: [new AddedOrderLine((int) $this->product(virtual: false)->getDefaultSaleElements()->getId(), 1.0, '70.00')],
+            unitPrices: [(int) $line?->getId() => '9.00'],
+            untaxedPostage: '10.00',
+        ));
+
+        self::assertSame([[$rate, $country], [$rate, $country], [$rate, $country]], $this->taxTraceOf($order));
+        self::assertSame($country, $order->getTaxCountry());
+        self::assertEqualsWithDelta((float) $taxedPostage, (float) $order->getPostage(), 0.0001);
+    }
+
+    /**
+     * @return iterable<string, array{VatRegime, VatRegime, string, string, string}>
+     */
+    public static function regimeChanges(): iterable
+    {
+        yield 'from the national regime to the one-stop shop' => [VatRegime::NATIONAL, VatRegime::ONE_STOP_SHOP, '20.0000', 'FR', '12.00'];
+        yield 'from the one-stop shop to the national regime' => [VatRegime::ONE_STOP_SHOP, VatRegime::NATIONAL, '19.0000', 'DE', '11.90'];
     }
 
     public function testARateChangedAfterTheOrderLeavesItsTraceAsItWas(): void
