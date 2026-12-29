@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Api\SalesRep;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Domain\Sales\Service\SalesRepPortfolioService;
@@ -21,6 +22,9 @@ use Thelia\Model\AddressQuery;
 use Thelia\Model\Admin;
 use Thelia\Model\CountryQuery;
 use Thelia\Model\Customer;
+use Thelia\Model\Map\AddressTableMap;
+use Thelia\Model\Map\OrderTableMap;
+use Thelia\Model\OrderQuery;
 use Thelia\Model\QuoteQuery;
 use Thelia\Tests\Api\Quote\QuoteApiTestCase;
 
@@ -137,6 +141,70 @@ final class SalesRepPortfolioAdminApiTest extends QuoteApiTestCase
         self::assertSame(400, $this->jsonRequest('POST', '/api/admin/addresses', $address($this->theirs), $token)->getStatusCode());
         self::assertSame(0, AddressQuery::create()->filterByCustomerId($this->theirs->getId())->filterByLabel('Home')->count());
         self::assertSame(201, $this->jsonRequest('POST', '/api/admin/addresses', $address($this->mine), $token)->getStatusCode());
+    }
+
+    public function testASalesRepCannotWriteTheAddressOfAnotherCustomerThroughTheirOwn(): void
+    {
+        $address = $this->fixtures->address($this->theirs);
+        $country = CountryQuery::create()->findOneByIsoalpha3('FRA');
+        self::assertNotNull($country);
+        $body = static fn (?int $id): array => ['addresses' => [array_filter(['id' => $id]) + [
+            'label' => 'Moved',
+            'firstname' => 'John',
+            'lastname' => 'Doe',
+            'address1' => '1 Main Street',
+            'city' => 'Springfield',
+            'zipcode' => '12345',
+            'country' => '/api/admin/countries/'.$country->getId(),
+            'customerTitle' => '/api/admin/customer_titles/'.$address->getTitleId(),
+        ]]];
+        $token = $this->authenticateAsAdmin($this->salesRep());
+        $uri = '/api/admin/customers/'.$this->mine->getId();
+
+        self::assertSame(400, $this->jsonRequest('PATCH', $uri, $body((int) $address->getId()), $token, 'merge-patch+json')->getStatusCode());
+        AddressTableMap::clearInstancePool();
+        $stored = AddressQuery::create()->findPk($address->getId());
+        self::assertSame($this->theirs->getId(), $stored?->getCustomerId());
+        self::assertNotSame('Moved', $stored->getLabel());
+
+        $own = $this->fixtures->address($this->mine);
+        $accepted = $this->jsonRequest('PATCH', $uri, $body((int) $own->getId()), $token, 'merge-patch+json');
+        self::assertSame(200, $accepted->getStatusCode(), (string) $accepted->getContent());
+        AddressTableMap::clearInstancePool();
+        self::assertSame('Moved', AddressQuery::create()->findPk($own->getId())?->getLabel());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function relationsOfAnOrder(): iterable
+    {
+        yield 'its customer' => ['customer'];
+        yield 'its invoice address' => ['invoiceOrderAddress'];
+        yield 'its delivery address' => ['deliveryOrderAddress'];
+    }
+
+    #[DataProvider('relationsOfAnOrder')]
+    public function testAnOrderIsNotTiedToWhatIsOutOfThePortfolio(string $relation): void
+    {
+        $order = $this->fixtures->order($this->mine);
+        $this->fixtures->orderProduct($order);
+        $foreign = $this->fixtures->order($this->theirs);
+        $id = match ($relation) {
+            'customer' => (int) $this->theirs->getId(),
+            'invoiceOrderAddress' => (int) $foreign->getInvoiceOrderAddressId(),
+            'deliveryOrderAddress' => (int) $foreign->getDeliveryOrderAddressId(),
+        };
+
+        $response = $this->jsonRequest('PATCH', '/api/admin/orders/'.$order->getId(), [$relation => ['id' => $id]], $this->authenticateAsAdmin($this->salesRep()), 'merge-patch+json');
+
+        self::assertSame(400, $response->getStatusCode(), (string) $response->getContent());
+        OrderTableMap::clearInstancePool();
+        $stored = OrderQuery::create()->findPk($order->getId());
+        self::assertSame(
+            [$this->mine->getId(), $order->getInvoiceOrderAddressId(), $order->getDeliveryOrderAddressId()],
+            [$stored?->getCustomerId(), $stored?->getInvoiceOrderAddressId(), $stored?->getDeliveryOrderAddressId()],
+        );
     }
 
     private function profiledAdmin(): Admin
