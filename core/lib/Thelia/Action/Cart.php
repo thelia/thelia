@@ -1359,8 +1359,8 @@ class Cart extends BaseAction implements EventSubscriberInterface
         // catalog) and never handed back to a session that did not ask for it: a buyer who left it,
         // or never ordered it, signs in on their own cart, the one that was set aside for the quote
         // or else an empty one. The quote stays accepted, and its cart is built again when the buyer
-        // goes back to pay it.
-        if ($this->quoteCartGuard?->isQuoteCart($cart)) {
+        // goes back to pay it. Nor is the cart rebuilt from an approved request, whose link gives it again.
+        if (null !== $cart->getOrderApprovalRequestId() || $this->quoteCartGuard?->isQuoteCart($cart)) {
             $buyer = $this->getSession()->getCustomerUser();
             $setAside = $buyer instanceof CustomerModel && $cart->getCustomerId() === $buyer->getId()
                 ? $this->quoteCartSwitcher?->restoreSetAside(null, $cart)

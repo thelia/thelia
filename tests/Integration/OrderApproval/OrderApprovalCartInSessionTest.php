@@ -14,13 +14,17 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\OrderApproval;
 
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Thelia\Core\Event\Cart\CartRestoreEvent;
 use Thelia\Core\Event\DefaultActionEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Domain\Quote\Cart\QuoteCartSwitcher;
 use Thelia\Model\Cart;
+use Thelia\Model\CartItemQuery;
 use Thelia\Model\CartQuery;
+use Thelia\Model\ConfigQuery;
 use Thelia\Model\Customer;
 use Thelia\Model\Map\CartTableMap;
 use Thelia\Model\OrderStatus;
@@ -80,6 +84,40 @@ final class OrderApprovalCartInSessionTest extends OrderApprovalTestCase
         self::assertSame($own->getId(), $session->get(Session::SESSION_CART_ID_NAME));
         self::assertNull($session->getCustomerUser(), 'Signed out all the same.');
         self::assertNull($this->reread($rebuilt)->getSetAsideCartId());
+    }
+
+    /**
+     * A new visit: the cookie names the approved cart, whose copy would be an ordinary cart at the prices
+     * of the catalog.
+     */
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testTheApprovedCartNamedByTheCookieIsNeitherCopiedNorLost(bool $hasACartSetAside): void
+    {
+        [$buyer, $rebuilt, $own, $session] = $this->rebuiltCartOverTheCartOfTheBuyer();
+        $lines = CartItemQuery::create()->filterByCartId($rebuilt->getId())->count();
+
+        if ($hasACartSetAside) {
+            $this->switcher()->putInSession($rebuilt, $session);
+        }
+
+        $session->remove(Session::SESSION_CART_ID_NAME);
+        $this->getService(RequestStack::class)->getMainRequest()?->cookies->set(ConfigQuery::read('cart.cookie_name', 'thelia_cart'), (string) $rebuilt->getToken());
+        $event = new CartRestoreEvent();
+        $this->dispatcher->dispatch($event, TheliaEvents::CART_RESTORE_CURRENT);
+        $restored = $event->getCart() ?? self::fail('No cart was restored.');
+
+        self::assertNotNull(CartQuery::create()->findPk($rebuilt->getId()), 'The approved cart is still there.');
+        self::assertSame($lines, CartItemQuery::create()->filterByCartId($rebuilt->getId())->count());
+        self::assertNotNull($this->reread($rebuilt)->getOrderApprovalRequestId());
+        self::assertNotSame($rebuilt->getId(), $restored->getId());
+        self::assertSame($buyer->getId(), $restored->getCustomerId());
+
+        if ($hasACartSetAside) {
+            self::assertSame($own->getId(), $restored->getId());
+        } else {
+            self::assertSame(0, $restored->countCartItems(), 'No copy at the prices of the catalog.');
+        }
     }
 
     public function testTheCartOfAnApprovedOrderIsNeverTheOneSetAside(): void
