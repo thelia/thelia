@@ -31,6 +31,7 @@ use Thelia\Domain\Purchasing\Enum\SupplierSendingMode;
 use Thelia\Domain\Purchasing\SupplierOrder\Exception\SupplierOrderRefusedException;
 use Thelia\Domain\Purchasing\SupplierOrder\SaleTriggeredSupplierOrders;
 use Thelia\Domain\Purchasing\SupplierOrder\SaleTriggeredSupplierOrdersListener;
+use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderReceiver;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderRefAllocator;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
 use Thelia\Domain\Sequence\GaplessSequenceGenerator;
@@ -674,6 +675,47 @@ final class SaleTriggeredSupplierOrdersTest extends ActionIntegrationTestCase
         self::assertSame(0.0, $this->stockOf($saleElements));
         self::assertSame(SupplierOrderState::Cancelled->value, $this->onlySupplierOrderOf($first, $supplier)->getState());
         self::assertSame(SupplierOrderState::Cancelled->value, $this->onlySupplierOrderOf($second, $supplier)->getState(), 'Nothing is short any more: no draft left open.');
+    }
+
+    public function testARefundAfterTheGoodsWereReceivedLeavesNoAlert(): void
+    {
+        $supplier = $this->supplier();
+        $order = $this->orderOf([[$this->orderedFromSupplier($supplier, 0.0), 1.0]]);
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+        $supplierOrderId = (int) $this->onlySupplierOrderOf($order, $supplier)->getId();
+        $this->getService(SupplierOrderService::class)->markSent($supplierOrderId, new \DateTimeImmutable());
+        $this->getService(SupplierOrderReceiver::class)->receiveAll($supplierOrderId, null);
+
+        $event = (new OrderEvent($order))->forceStatusTransition();
+        $event->setStatus($this->orderStatus(OrderStatus::CODE_REFUNDED)->getId());
+        $this->dispatch($event, TheliaEvents::ORDER_UPDATE_STATUS);
+
+        $received = $this->onlySupplierOrderOf($order, $supplier);
+        self::assertSame(SupplierOrderState::Received->value, $received->getState());
+        self::assertNull($received->getAlert(), 'A received order can neither be cancelled nor closed.');
+    }
+
+    public function testTheCancelledAlertGoesOnceTheGoodsAreInOrTheCustomerOrderIsPaidAgain(): void
+    {
+        $supplier = $this->supplier();
+        $sales = [];
+
+        foreach (['received', 'paid again'] as $case) {
+            $order = $this->orderOf([[$this->orderedFromSupplier($supplier, 0.0), 1.0]]);
+            $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+            $this->getService(SupplierOrderService::class)->markSent((int) $this->onlySupplierOrderOf($order, $supplier)->getId(), new \DateTimeImmutable());
+            $this->moveOrderTo($order, OrderStatus::CODE_CANCELED);
+            self::assertSame(SupplierOrderAlert::SourceOrderCancelled->value, $this->onlySupplierOrderOf($order, $supplier)->getAlert(), $case);
+            $sales[$case] = $order;
+        }
+
+        $this->getService(SupplierOrderReceiver::class)->receiveAll((int) $this->onlySupplierOrderOf($sales['received'], $supplier)->getId(), null);
+        $event = (new OrderEvent($sales['paid again']))->forceStatusTransition();
+        $event->setStatus($this->orderStatus(OrderStatus::CODE_PAID)->getId());
+        $this->dispatch($event, TheliaEvents::ORDER_UPDATE_STATUS);
+
+        self::assertNull($this->onlySupplierOrderOf($sales['received'], $supplier)->getAlert());
+        self::assertNull($this->onlySupplierOrderOf($sales['paid again'], $supplier)->getAlert());
     }
 
     private function orderedFor(Order $order): float
