@@ -33,6 +33,7 @@ use Thelia\Model\OrderPostageTax;
 use Thelia\Model\OrderProduct;
 use Thelia\Model\OrderProductTax;
 use Thelia\Model\OrderStatus;
+use Thelia\Model\OrderStatusQuery;
 use Thelia\Test\ActionIntegrationTestCase;
 
 /**
@@ -248,6 +249,27 @@ final class OneStopShopLedgerTest extends ActionIntegrationTestCase
         $crossed = $ledger->threshold(self::YEAR, 'en_US');
         self::assertSame(ThresholdState::CROSSED, $crossed->state());
         self::assertSame(0, $crossed->remainingCents());
+    }
+
+    public function testTheThresholdCountsThePaidOrdersThatHaveNoInvoiceNumber(): void
+    {
+        ConfigQuery::write(OneStopShopThreshold::CONFIG_KEY, '100');
+
+        foreach ([60.0, 70.0] as $amount) {
+            $order = $this->invoicedOrder('DE');
+            $order->setInvoiceRef(null)->save();
+            $this->line($order, $amount, 1, '19', 'DE');
+        }
+
+        $canceled = $this->invoicedOrder('DE');
+        $canceled->setInvoiceRef(null)->setStatusId(OrderStatusQuery::create()->findOneByCode(OrderStatus::CODE_CANCELED)->getId())->save();
+        $this->line($canceled, 500.0, 1, '19', 'DE');
+
+        $threshold = (new OneStopShopLedger())->threshold(self::YEAR, 'en_US');
+
+        self::assertSame(13000, $threshold->salesCents);
+        self::assertSame(ThresholdState::CROSSED, $threshold->state());
+        self::assertSame([], $this->read()->totals, 'The return is the journal of the numbered invoices.');
     }
 
     public function testAnInvalidThresholdFallsBackOnTenThousand(): void
