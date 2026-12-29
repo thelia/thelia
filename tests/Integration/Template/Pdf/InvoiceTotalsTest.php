@@ -98,6 +98,27 @@ final class InvoiceTotalsTest extends IntegrationTestCase
         self::assertStringContainsString('Postage tax amount 20 %', $html);
         self::assertStringContainsString('Postage tax amount 5.5 %', $html);
         self::assertStringNotContainsString('12.8 %', $html);
+        self::assertStringNotContainsString('Of which fixed taxes', $html);
+    }
+
+    public function testTheTaxTableSaysHowMuchOfItsBaseIsATaxOfAFixedAmount(): void
+    {
+        $this->skipUnlessTheInvoiceReads('order_tax_breakdown');
+
+        $order = $this->order(1, '0');
+        $this->taxedLine($order, '100', '20', '21.60');
+        $lines = $order->getOrderProducts(null, $this->getPropelConnection());
+        (new OrderProductTax())
+            ->setOrderProductId($lines->getLast()->getId())
+            ->setTitle('Eco-contribution')
+            ->setAmount('8')
+            ->setPromoAmount('8')
+            ->save($this->getPropelConnection());
+
+        $html = $this->html($order, 'invoice');
+
+        self::assertMatchesRegularExpression('#20 %</p></td>\s*<td class="align-right"><p>208\.00 €</p></td>\s*<td class="align-right"><p>41\.60 €#', $html);
+        self::assertMatchesRegularExpression('#Of which fixed taxes</p></td>\s*<td class="align-right"><p>8\.00 €#', $html, 'the items are 200.00 without tax');
     }
 
     public function testTheInvoiceStatesTheTaxRateOfEachLine(): void
