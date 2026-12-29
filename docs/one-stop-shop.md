@@ -112,6 +112,9 @@ the euro area enters in `oss_threshold` the equivalent of 10,000 euros itself.
 - Exempt sales to businesses (`order_address.vat_exempted`) are not counted.
 - `state()` is `below`, `approaching` from 80% of the threshold
   (`APPROACHING_SHARE`), or `crossed` above it.
+- The sales must stay under the threshold in the current year and in the previous
+  one: crossed last year, it stays `crossed` until the end of this one, and
+  `isCrossedByLastYearOnly()` says so.
 
 Crossing the threshold changes no VAT by itself: the regime stays the one the
 merchant chose.
