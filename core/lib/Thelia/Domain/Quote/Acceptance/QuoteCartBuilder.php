@@ -77,7 +77,7 @@ final readonly class QuoteCartBuilder
             ->find($connection);
 
         foreach ($carts as $cart) {
-            if ($this->hasALiveOrder($cart, $connection)) {
+            if ($this->hasALiveOrder($cart, $connection) || !$this->discount->isTheOneOf($cart, $revision)) {
                 continue;
             }
 
