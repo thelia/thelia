@@ -21,6 +21,7 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Thelia\Core\Event\OrderReturn\OrderReturnEvent;
 use Thelia\Core\Event\ProductSaleElement\StockLevelChange;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Domain\Catalog\Quantity\QuantityScale;
 use Thelia\Domain\Catalog\Stock\CallerTransaction;
 use Thelia\Domain\Catalog\Stock\StockLevelAnnouncer;
 use Thelia\Domain\OrderReturn\EventListener\SendOrderReturnStatusEmailListener;
@@ -36,11 +37,13 @@ use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Mailer\MailerFactory;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Customer;
+use Thelia\Model\Map\OrderProductTableMap;
 use Thelia\Model\Map\OrderReturnLineTableMap;
 use Thelia\Model\Map\OrderReturnTableMap;
 use Thelia\Model\MessageQuery;
 use Thelia\Model\Order;
 use Thelia\Model\OrderProduct;
+use Thelia\Model\OrderProductQuery;
 use Thelia\Model\OrderQuery;
 use Thelia\Model\OrderReturn as OrderReturnModel;
 use Thelia\Model\OrderReturnLineQuery;
@@ -541,19 +544,64 @@ class OrderReturn extends BaseAction implements EventSubscriberInterface
             $orderProduct = $line->getOrderProduct();
 
             if ($orderProduct instanceof OrderProduct && $orderProduct->isBundleLine()) {
-                array_push($quantities, ...$this->stockIncrementer->componentsOfBundle($orderProduct, $quantity, $connection));
+                foreach ($this->stockIncrementer->componentLinesOfBundle($orderProduct, $quantity, $connection) as [$componentLine, $componentQuantity]) {
+                    $back = $this->takeFromTheLine($componentLine, $componentQuantity, $connection);
+
+                    if ($back > 0.0) {
+                        $quantities[] = [(int) $componentLine->getProductSaleElementsId(), $back];
+                    }
+                }
 
                 continue;
             }
 
             $productSaleElementsId = $line->getProductSaleElementsId();
 
-            if (null !== $productSaleElementsId) {
-                $quantities[] = [(int) $productSaleElementsId, $quantity];
+            if (null !== $productSaleElementsId && $orderProduct instanceof OrderProduct) {
+                $back = $this->takeFromTheLine($orderProduct, $quantity, $connection);
+
+                if ($back > 0.0) {
+                    $quantities[] = [(int) $productSaleElementsId, $back];
+                }
             }
         }
 
         return $this->stockIncrementer->incrementInAscendingId($quantities, $connection, $saleUnitId);
+    }
+
+    /**
+     * What a returned quantity may still put back in stock of an order line, once what a change
+     * of order status gave back and the earlier returns are counted, and writes it on the line.
+     * The line is read again with a lock: a status change writes it too.
+     *
+     * Units the status gave back already move no stock, but are the return's from now on: an
+     * order paid again does not take them a second time.
+     */
+    private function takeFromTheLine(OrderProduct $orderProduct, float $quantity, ConnectionInterface $connection): float
+    {
+        OrderProductTableMap::removeInstanceFromPool((string) $orderProduct->getId());
+
+        $line = OrderProductQuery::create()->filterById($orderProduct->getId())->lockForUpdate()->findOne($connection);
+
+        if (null === $line) {
+            return 0.0;
+        }
+
+        $released = (float) $line->getQuantityReleased();
+        $restocked = (float) $line->getQuantityRestocked();
+        $returned = round(max(0.0, min($quantity, (float) $line->getQuantity() - $restocked)), QuantityScale::MAXIMUM_DECIMALS);
+        $held = round(max(0.0, min($quantity, (float) $line->getQuantity() - $released - $restocked)), QuantityScale::MAXIMUM_DECIMALS);
+
+        if ($returned > 0.0) {
+            $line
+                ->setQuantityRestocked(round($restocked + $returned, QuantityScale::MAXIMUM_DECIMALS))
+                ->setQuantityReleased(round(max(0.0, $released - ($returned - $held)), QuantityScale::MAXIMUM_DECIMALS))
+                ->save($connection);
+        }
+
+        // Beyond what the line sold, the units replaced a returned one (order_return_cumulative_quantity
+        // turned off): neither the status nor an earlier return gave them back.
+        return round($held + ($quantity - $returned), QuantityScale::MAXIMUM_DECIMALS);
     }
 
     public static function getSubscribedEvents(): array

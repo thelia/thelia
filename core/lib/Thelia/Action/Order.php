@@ -678,14 +678,26 @@ class Order extends BaseAction implements EventSubscriberInterface
                 continue;
             }
 
+            // What the returns of the line put back already is neither given back nor taken again.
+            $quantity = round((float) $orderProduct->getQuantity() - (float) $orderProduct->getQuantityRestocked(), QuantityScale::MAXIMUM_DECIMALS);
+
+            if ($quantity <= 0.0) {
+                continue;
+            }
+
             $productSaleElementsId = $orderProduct->getProductSaleElementsId();
             $reserved = $reservedByOtherCarts[(int) $productSaleElementsId] ?? 0.0;
 
             $movement = $this->movesSaleUnitStock($order, $productSaleElementsId)
-                ? $this->updateSaleUnitQuantity($order, $orderProduct, $operationEvent, $reserved)
-                : $this->updateNationalQuantity($orderProduct, $operationEvent, $checkAvailableStock, $reserved);
+                ? $this->updateSaleUnitQuantity($order, $orderProduct, $quantity, $operationEvent, $reserved)
+                : $this->updateNationalQuantity($orderProduct, $quantity, $operationEvent, $checkAvailableStock, $reserved);
 
             $movements[] = $movement;
+
+            // A return received afterwards must not put back what the status gave back already.
+            if (null !== $movement) {
+                $orderProduct->setQuantityReleased($decreasing ? 0.0 : $quantity)->save();
+            }
 
             // The stock taken is what the order froze as a preorder, unless the order froze it
             // when it was placed: a line is marked once, by the take that goes below zero.
@@ -727,6 +739,7 @@ class Order extends BaseAction implements EventSubscriberInterface
      */
     private function updateNationalQuantity(
         OrderProduct $orderProduct,
+        float $quantity,
         GetStockUpdateOperationOnOrderStatusChangeEvent $operationEvent,
         bool $checkAvailableStock,
         float $reservedByOtherCarts,
@@ -737,7 +750,6 @@ class Order extends BaseAction implements EventSubscriberInterface
             return null;
         }
 
-        $quantity = (float) $orderProduct->getQuantity();
         $before = (float) $productSaleElements->getQuantity();
         $policy = OutOfStockPolicy::fromStored($productSaleElements->getOutOfStockPolicy());
         $decreasing = $operationEvent->getOperation() === $operationEvent::DECREASE_STOCK;
@@ -845,11 +857,11 @@ class Order extends BaseAction implements EventSubscriberInterface
     private function updateSaleUnitQuantity(
         ModelOrder $order,
         OrderProduct $orderProduct,
+        float $quantity,
         GetStockUpdateOperationOnOrderStatusChangeEvent $operationEvent,
         float $reservedByOtherCarts,
     ): ?StockMovement {
         $productSaleElementsId = (int) $orderProduct->getProductSaleElementsId();
-        $quantity = (float) $orderProduct->getQuantity();
         $connection = Propel::getConnection(ProductSaleElementsTableMap::DATABASE_NAME);
 
         if ($operationEvent->getOperation() === $operationEvent::INCREASE_STOCK) {
