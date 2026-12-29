@@ -17,6 +17,7 @@ namespace Thelia\Tests\Integration\Action;
 use Thelia\Action\CatalogPriceRuleCatalogSync;
 use Thelia\Core\Event\Brand\BrandDeleteEvent;
 use Thelia\Core\Event\Category\CategoryUpdateEvent;
+use Thelia\Core\Event\Currency\CurrencyUpdateEvent;
 use Thelia\Core\Event\Product\ProductAddCategoryEvent;
 use Thelia\Core\Event\Product\ProductDeleteCategoryEvent;
 use Thelia\Core\Event\ProductSaleElement\ProductSaleElementUpdateEvent;
@@ -165,6 +166,22 @@ final class CatalogPriceRuleCatalogSyncTest extends ActionIntegrationTestCase
 
         self::assertTrue((bool) CatalogPriceRuleQuery::create()->findPk($rule->getId())->getDirty());
         self::assertFalse((bool) CatalogPriceRuleQuery::create()->findPk($off->getId())->getDirty(), 'a rule turned off owes nothing');
+    }
+
+    public function testACurrencyMadeVisibleGetsTheRulePrices(): void
+    {
+        $hidden = $this->factory->currency(['code' => 'QQV', 'symbol' => 'V', 'rate' => 2.0, 'visible' => 0]);
+        $this->winterRule();
+        $product = $this->product($this->winter);
+        $pse = $this->defaultPseFor($product);
+        self::assertSame([], $this->reader->currentPrices([$pse->getId()], $hidden), 'a hidden currency is not priced');
+
+        $event = new CurrencyUpdateEvent($hidden->getId());
+        $event->setVisible(1);
+        $this->dispatch($event, TheliaEvents::CURRENCY_SET_VISIBLE);
+        $this->repricer->repriceDirtyRules();
+
+        self::assertEqualsWithDelta(160.0, $this->reader->currentPrices([$pse->getId()], $hidden)[$pse->getId()]->untaxedPrice, 0.000001);
     }
 
     private function winterRule(): CatalogPriceRule
