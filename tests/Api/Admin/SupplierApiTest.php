@@ -109,6 +109,19 @@ final class SupplierApiTest extends ApiTestCase
         self::assertSame('12.340000', $stored?->getPrice());
     }
 
+    public function testAnUnknownSendingModeIsAValidationErrorAndKeepsTheMode(): void
+    {
+        $token = $this->authenticateAsAdmin();
+        $created = $this->jsonRequest('POST', '/api/admin/suppliers', ['name' => 'On its own', 'orderEmail' => 'orders@supplier.example', 'sendingMode' => 'automatic'], $token);
+        self::assertJsonResponseSuccessful($created);
+        $id = json_decode((string) $created->getContent(), true)['id'];
+
+        $response = $this->jsonRequest('PATCH', '/api/admin/suppliers/'.$id, ['sendingMode' => 'Automatic'], $token, 'merge-patch+json');
+
+        self::assertSame(422, $response->getStatusCode(), (string) $response->getContent());
+        self::assertSame('automatic', SupplierQuery::create()->findPk($id)?->getSendingMode());
+    }
+
     public function testWithoutTheSupplierRightNothingIsReachable(): void
     {
         $supplier = $this->supplier('Hidden');
