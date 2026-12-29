@@ -14,8 +14,12 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Order\Service;
 
+use Propel\Runtime\ActiveQuery\Criteria;
 use Thelia\Model\AttributeAvI18n;
+use Thelia\Model\AttributeAvI18nQuery;
 use Thelia\Model\AttributeI18n;
+use Thelia\Model\AttributeI18nQuery;
+use Thelia\Model\Lang;
 use Thelia\Model\ProductI18n;
 use Thelia\Model\TaxRuleI18n;
 use Thelia\Tools\I18n;
@@ -43,13 +47,33 @@ class TranslationProvider
     {
         $key = "attribute:$locale:$attributeId";
 
-        return $this->cache[$key] ??= I18n::forceI18nRetrieving($locale, 'Attribute', $attributeId);
+        return $this->cache[$key] ??= $this->titledTranslation(AttributeI18nQuery::create()->filterById($attributeId), $locale)
+            ?? (new AttributeI18n())->setId($attributeId)->setTitle('DEFAULT TITLE');
     }
 
     public function getAttributeAvTranslation(string $locale, int $attributeAvId): AttributeAvI18n
     {
         $key = "attributeav:$locale:$attributeAvId";
 
-        return $this->cache[$key] ??= I18n::forceI18nRetrieving($locale, 'AttributeAv', $attributeAvId);
+        return $this->cache[$key] ??= $this->titledTranslation(AttributeAvI18nQuery::create()->filterById($attributeAvId), $locale)
+            ?? (new AttributeAvI18n())->setId($attributeAvId)->setTitle('DEFAULT TITLE');
+    }
+
+    /**
+     * The translation in the asked language or else the default one, or else any language it
+     * has a title in: a translation may exist without a title, which an order line cannot be
+     * written with.
+     */
+    private function titledTranslation(AttributeI18nQuery|AttributeAvI18nQuery $translations, string $locale): AttributeI18n|AttributeAvI18n|null
+    {
+        foreach ([$locale, Lang::getDefaultLanguage()->getLocale()] as $candidate) {
+            $translation = (clone $translations)->filterByLocale($candidate)->findOne();
+
+            if (null !== $translation && '' !== (string) $translation->getTitle()) {
+                return $translation;
+            }
+        }
+
+        return $translations->filterByTitle('', Criteria::GREATER_THAN)->orderByLocale()->findOne();
     }
 }
