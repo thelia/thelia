@@ -32,6 +32,7 @@ use Thelia\Core\Event\Coupon\CouponDeleteEvent;
 use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\HttpFoundation\Session\Session;
+use Thelia\Domain\Checkout\Service\UnpaidOrderCoupons;
 use Thelia\Domain\OrderApproval\Exception\OrderApprovalCouponRefusedException;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalPlacement;
 use Thelia\Domain\Pricing\MoneyRounding;
@@ -665,6 +666,24 @@ class Coupon extends BaseAction implements EventSubscriberInterface
         return null;
     }
 
+    /**
+     * The codes given back to the buyer of an unpaid order are for the cart of that order: they do
+     * not follow the buyer to the next one, once the order is paid or its cart let go.
+     */
+    public function leaveTheCodesOfAnUnpaidOrder(): void
+    {
+        $session = $this->getSession();
+        $givenBack = $session?->get(UnpaidOrderCoupons::GIVEN_BACK_SESSION_KEY);
+
+        if (null === $givenBack) {
+            return;
+        }
+
+        $session->setConsumedCoupons(array_diff($session->getConsumedCoupons() ?? [], $givenBack['codes']));
+        $session->remove(UnpaidOrderCoupons::GIVEN_BACK_SESSION_KEY);
+        $this->couponManager->invalidateCurrentCoupons();
+    }
+
     public static function getSubscribedEvents(): array
     {
         return [
@@ -674,6 +693,8 @@ class Coupon extends BaseAction implements EventSubscriberInterface
             TheliaEvents::COUPON_CONSUME => ['consume', 128],
             TheliaEvents::COUPON_CLEAR_ALL => ['clearAllCoupons', 128],
             TheliaEvents::COUPON_CONDITION_UPDATE => ['updateCondition', 128],
+            // After Action\Cart::createEmptyCart() (128): the session holds the next cart.
+            TheliaEvents::CART_CREATE_NEW => ['leaveTheCodesOfAnUnpaidOrder', 10],
             TheliaEvents::ORDER_SET_POSTAGE => ['forceFreePostage', 132],
             TheliaEvents::CART_SET_POSTAGE => ['forceFreePostage', 132],
             // Before Action\Order::orderBeforePayment (128): an order refused for a
