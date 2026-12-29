@@ -206,35 +206,40 @@ class CouponManager implements ResetInterface
         }
 
         $coupons = [];
-        $codesToRemove = [];
+        $keptCodes = [];
 
         foreach ($couponCodes as $couponCode) {
             // Only valid coupons are returned
             try {
                 if (false !== $couponInterface = $this->couponFactory->buildCouponFromCode($couponCode)) {
-                    $coupons[] = $couponInterface;
+                    // One coupon may stand there under several spellings (case, trailing space): it applies once.
+                    $code = $couponInterface->getCode();
+                    $coupons[$code] ??= $couponInterface;
+                    $keptCodes[$code] = $code;
                 }
             } catch (CouponExpiredException|InactiveCouponException|CouponNoUsageLeftException $ex) {
                 // The coupon can no longer become valid again in this session: remove it from the cart
                 // instead of leaving it there silently ignored on every calculation.
-                $codesToRemove[] = $couponCode;
-
                 Tlog::getInstance()->warning(
                     \sprintf('Coupon %s removed from cart, exception occurred: %s', $couponCode, $ex->getMessage()),
                 );
             } catch (\Exception $ex) {
                 // Just ignore the coupon and log the problem, just in case someone realize it.
+                $keptCodes[$couponCode] = $couponCode;
+
                 Tlog::getInstance()->warning(
                     \sprintf('Coupon %s ignored, exception occurred: %s', $couponCode, $ex->getMessage()),
                 );
             }
         }
 
-        if ([] !== $codesToRemove) {
-            $session->setConsumedCoupons(array_values(array_diff($couponCodes, $codesToRemove)));
+        $keptCodes = array_values($keptCodes);
+
+        if ($keptCodes !== array_values($couponCodes)) {
+            $session->setConsumedCoupons($keptCodes);
         }
 
-        return $coupons;
+        return array_values($coupons);
     }
 
     /**
@@ -251,7 +256,7 @@ class CouponManager implements ResetInterface
     private function getAutomaticCoupons(array $sessionCoupons): array
     {
         $sessionCodes = array_map(
-            static fn (CouponInterface $coupon): string => $coupon->getCode(),
+            static fn (CouponInterface $coupon): string => self::readCode($coupon->getCode()),
             $sessionCoupons,
         );
 
@@ -276,7 +281,7 @@ class CouponManager implements ResetInterface
 
         foreach ($models as $model) {
             if (null !== $model->getSaleUnitId() && null !== $model->getCode() && '' !== $model->getCode()) {
-                $codesOfTheSaleUnit[] = $model->getCode();
+                $codesOfTheSaleUnit[] = self::readCode($model->getCode());
             }
         }
 
@@ -284,7 +289,7 @@ class CouponManager implements ResetInterface
 
         /** @var Coupon $model */
         foreach ($models as $model) {
-            $code = $model->getCode();
+            $code = null === $model->getCode() ? null : self::readCode($model->getCode());
 
             if (null !== $code && '' !== $code && \in_array($code, $sessionCodes, true)) {
                 continue;
@@ -364,6 +369,12 @@ class CouponManager implements ResetInterface
         $session = $request->getSession();
 
         return $session instanceof Session ? $session : null;
+    }
+
+    /** A code as the database compares it: whatever its case and the space after it. */
+    public static function readCode(string $code): string
+    {
+        return mb_strtolower(rtrim($code));
     }
 
     public function pushCouponInSession($code): void
