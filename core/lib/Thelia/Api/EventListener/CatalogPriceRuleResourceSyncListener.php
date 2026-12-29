@@ -19,11 +19,15 @@ use Thelia\Api\Bridge\Propel\Event\ResourcePersistedEvent;
 use Thelia\Domain\Pricing\PricingActivityChecker;
 use Thelia\Domain\Pricing\Rule\RuleRepricer;
 use Thelia\Model\AttributeCombination;
+use Thelia\Model\Currency;
 use Thelia\Model\FeatureProduct;
 use Thelia\Model\Product;
 use Thelia\Model\ProductCategory;
 use Thelia\Model\ProductPrice;
 use Thelia\Model\ProductSaleElements;
+use Thelia\Model\Tax;
+use Thelia\Model\TaxRule;
+use Thelia\Model\TaxRuleCountry;
 
 /**
  * Keeps the catalog price rules in step with the catalog writes made through the
@@ -43,13 +47,23 @@ class CatalogPriceRuleResourceSyncListener implements EventSubscriberInterface
 
     public function afterPersist(ResourcePersistedEvent $event): void
     {
+        // A rate or a tax moves the prices of the whole catalog: the command recomputes them,
+        // as after the same change made in the back office.
+        if ($this->movesEveryPrice($event->getModel())) {
+            if ($this->hasRules()) {
+                $this->repricer->markAllDirty();
+            }
+
+            return;
+        }
+
         $productId = $this->productIdOf($event);
 
         if (null === $productId) {
             return;
         }
 
-        if (!$this->activityChecker->hasActivePublicRule() && !$this->activityChecker->hasActiveNamedRule()) {
+        if (!$this->hasRules()) {
             return;
         }
 
@@ -59,6 +73,16 @@ class CatalogPriceRuleResourceSyncListener implements EventSubscriberInterface
     public static function getSubscribedEvents(): array
     {
         return [ResourcePersistedEvent::class => 'afterPersist'];
+    }
+
+    private function hasRules(): bool
+    {
+        return $this->activityChecker->hasActivePublicRule() || $this->activityChecker->hasActiveNamedRule();
+    }
+
+    private function movesEveryPrice(object $model): bool
+    {
+        return $model instanceof Currency || $model instanceof Tax || $model instanceof TaxRule || $model instanceof TaxRuleCountry;
     }
 
     private function productIdOf(ResourcePersistedEvent $event): ?int
