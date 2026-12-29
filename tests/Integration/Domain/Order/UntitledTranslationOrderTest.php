@@ -14,6 +14,9 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Domain\Order;
 
+use Thelia\Condition\ConditionCollection;
+use Thelia\Condition\ConditionFactory;
+use Thelia\Condition\Implementation\MatchForEveryone;
 use Thelia\Core\Event\Cart\CartEvent;
 use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\TheliaEvents;
@@ -24,6 +27,7 @@ use Thelia\Model\AttributeAv;
 use Thelia\Model\LangQuery;
 use Thelia\Model\ModuleQuery;
 use Thelia\Model\Order;
+use Thelia\Model\OrderCouponQuery;
 use Thelia\Model\OrderProductAttributeCombination;
 use Thelia\Model\OrderProductAttributeCombinationQuery;
 use Thelia\Model\OrderProductQuery;
@@ -71,6 +75,23 @@ final class UntitledTranslationOrderTest extends ActionIntegrationPromotionTestC
 
         self::assertSame('DEFAULT TITLE', $combination->getAttributeTitle());
         self::assertSame('DEFAULT TITLE', $combination->getAttributeAvTitle());
+    }
+
+    public function testACouponNotWrittenInTheLanguageOfTheOrderKeepsItsWording(): void
+    {
+        $conditions = new ConditionCollection();
+        $conditions[] = $this->getService(MatchForEveryone::class);
+        $coupon = $this->factory->coupon([
+            'title' => 'Welcome',
+            'locale' => 'en_US',
+            'conditions' => $this->getService(ConditionFactory::class)->serializeConditionCollection($conditions),
+        ]);
+        $this->session()->setLang(LangQuery::create()->findOneByLocale('fr_FR'));
+        $this->session()->setConsumedCoupons([$coupon->getCode()]);
+
+        $order = $this->placeFrenchOrderOf(...$this->colour('en_US'));
+
+        self::assertSame('Welcome', OrderCouponQuery::create()->filterByOrderId($order->getId())->findOne()?->getTitle());
     }
 
     /**
