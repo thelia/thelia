@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Tests\Integration\Company;
 
 use Thelia\Domain\Catalog\DTO\ReferenceQuantityLines;
+use Thelia\Domain\Company\CompanyRoleCode;
 use Thelia\Domain\CustomerList\Exception\PurchaseListAccessDeniedException;
 use Thelia\Domain\CustomerList\Exception\PurchaseListNotFoundException;
 use Thelia\Domain\CustomerList\PurchaseListFacade;
@@ -91,6 +92,31 @@ final class PurchaseListSharingTest extends AddressTestCase
         self::assertNotContains($list->getId(), $this->visibleIds($world['colleague']));
         self::assertFalse($this->policy()->canRead($world['colleague'], $list));
         self::assertSame([$list->getId()], $this->visibleIds($world['creator']));
+    }
+
+    public function testAListSharedInACompanyIsNotSharedWithTheNextOneItsOwnerJoins(): void
+    {
+        $world = $this->twoCompanies();
+        $list = $this->listOf($world['creator'], 'Shared by Acme', true);
+
+        $this->facade->detach($world['creator']);
+        $this->facade->attach($world['second'], $world['creator'], CompanyRoleCode::BUYER, null, null, null);
+
+        self::assertNotContains($list->getId(), $this->visibleIds($world['buyerOfSecond']));
+        self::assertFalse($this->policy()->canRead($world['buyerOfSecond'], $this->reload($list)));
+        self::assertSame([$list->getId()], $this->visibleIds($world['creator']));
+        self::assertTrue($this->policy()->canShare($world['creator'], $list), 'Its owner may share it again.');
+    }
+
+    public function testAListSharedInADeletedCompanyIsNotSharedWithTheNextOneItsOwnerJoins(): void
+    {
+        $world = $this->twoCompanies();
+        $list = $this->listOf($world['creator'], 'Shared by Acme', true);
+
+        $this->facade->delete($world['first']);
+        $this->facade->attach($world['second'], $world['creator'], CompanyRoleCode::BUYER, null, null, null);
+
+        self::assertNotContains($list->getId(), $this->visibleIds($world['buyerOfSecond']));
     }
 
     public function testOnlyTheOwnerChangesASharedList(): void

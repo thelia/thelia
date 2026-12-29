@@ -53,9 +53,11 @@ use Thelia\Model\CompanyQuery;
 use Thelia\Model\CompanyRole;
 use Thelia\Model\CompanyRoleQuery;
 use Thelia\Model\Customer;
+use Thelia\Model\CustomerListQuery;
 use Thelia\Model\Map\AddressTableMap;
 use Thelia\Model\Map\CompanyCustomerTableMap;
 use Thelia\Model\Map\CompanyTableMap;
+use Thelia\Model\Map\CustomerListTableMap;
 use Thelia\Model\OrderQuery;
 
 /**
@@ -209,6 +211,10 @@ final readonly class CompanyFacade
             $buyer->setPeriodLimit($periodLimit);
             $buyer->setPeriod($period);
             $buyer->save($connection);
+
+            // A list still marked as shared was shared with a company the customer left.
+            CustomerListQuery::create()->filterByCustomerId($customerId)->filterByShared(1)->update(['Shared' => 0], $connection);
+            CustomerListTableMap::clearInstancePool();
 
             return $buyer;
         });
