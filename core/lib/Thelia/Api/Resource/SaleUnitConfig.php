@@ -30,6 +30,7 @@ use Symfony\Component\Validator\Constraints\NotNull;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 use Thelia\Api\Bridge\Propel\Attribute\Relation;
 use Thelia\Api\Bridge\Propel\Filter\SearchFilter;
+use Thelia\Api\Security\SaleUnitScopeVoter;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Map\SaleUnitConfigTableMap;
 use Thelia\Model\SaleUnitConfigQuery;
@@ -43,6 +44,7 @@ use Thelia\Model\SaleUnitConfigQuery;
     operations: [
         new Post(
             uriTemplate: '/admin/sale_unit_configs',
+            securityPostDenormalize: 'is_granted("'.SaleUnitScopeVoter::SCOPE.'", object)',
         ),
         new GetCollection(
             uriTemplate: '/admin/sale_unit_configs',
@@ -53,9 +55,11 @@ use Thelia\Model\SaleUnitConfigQuery;
         ),
         new Put(
             uriTemplate: '/admin/sale_unit_configs/{id}',
+            securityPostDenormalize: 'is_granted("'.SaleUnitScopeVoter::SCOPE.'", object)',
         ),
         new Patch(
             uriTemplate: '/admin/sale_unit_configs/{id}',
+            securityPostDenormalize: 'is_granted("'.SaleUnitScopeVoter::SCOPE.'", object)',
         ),
         new Delete(
             uriTemplate: '/admin/sale_unit_configs/{id}',

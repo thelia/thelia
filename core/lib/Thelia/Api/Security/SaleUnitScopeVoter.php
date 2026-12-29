@@ -19,6 +19,8 @@ use Symfony\Component\Security\Core\Authorization\Voter\Vote;
 use Symfony\Component\Security\Core\Authorization\Voter\Voter;
 use Thelia\Api\Resource\Order;
 use Thelia\Api\Resource\SaleUnit;
+use Thelia\Api\Resource\SaleUnitConfig;
+use Thelia\Api\Resource\SaleUnitModuleConfig;
 use Thelia\Api\Resource\SaleUnitProductPrice;
 use Thelia\Api\Resource\SaleUnitProductSaleElements;
 use Thelia\Domain\SaleUnit\Access\AdminSaleUnitScope;
@@ -26,7 +28,7 @@ use Thelia\Model\Admin;
 
 /**
  * Whether the administrator may write what belongs to a sale unit: an order, a
- * unit price, a unit stock, the unit itself.
+ * unit price, a unit stock, a setting of a unit, the unit itself.
  *
  * Reading is narrowed by AdminSaleUnitScopeExtension, which leaves an item out of
  * reach before any write can load it. This vote is what the write operations ask
@@ -56,6 +58,8 @@ final class SaleUnitScopeVoter extends Voter
         return self::SCOPE === $attribute
             && ($subject instanceof Order
                 || $subject instanceof SaleUnit
+                || $subject instanceof SaleUnitConfig
+                || $subject instanceof SaleUnitModuleConfig
                 || $subject instanceof SaleUnitProductPrice
                 || $subject instanceof SaleUnitProductSaleElements);
     }
@@ -85,7 +89,10 @@ final class SaleUnitScopeVoter extends Voter
             return $subject->getId();
         }
 
-        if (($subject instanceof SaleUnitProductPrice || $subject instanceof SaleUnitProductSaleElements)
+        if (($subject instanceof SaleUnitConfig
+                || $subject instanceof SaleUnitModuleConfig
+                || $subject instanceof SaleUnitProductPrice
+                || $subject instanceof SaleUnitProductSaleElements)
             && isset($subject->saleUnit)) {
             return $subject->saleUnit->getId();
         }
