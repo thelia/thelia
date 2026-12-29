@@ -115,6 +115,14 @@ final class OrderExportsSaleUnitTest extends IntegrationTestCase
         self::assertSame(JobStatus::DONE, $this->runFor('vat_by_country', $this->unrestricted)->getJobStatus());
     }
 
+    public function testTheConversionFunnelOfARestrictedAdministratorCountsTheirUnitsOnly(): void
+    {
+        $today = ['start' => new \DateTime('today'), 'end' => new \DateTime('today 23:59:59')];
+
+        self::assertSame([1, 1], $this->cartsAndOrdersCountedIn($this->runFor('conversion_funnel', $this->restricted, $today)));
+        self::assertGreaterThanOrEqual(3, $this->cartsAndOrdersCountedIn($this->runFor('conversion_funnel', $this->unrestricted, $today))[1]);
+    }
+
     private function admin(): Admin
     {
         return $this->factory->restrictedAdmin(array_fill_keys(
@@ -134,6 +142,7 @@ final class OrderExportsSaleUnitTest extends IntegrationTestCase
             ->setInvoiceDate(new \DateTime('2001-06-15 12:00:00'))
             ->save($this->getPropelConnection());
         $line = $this->factory->orderProduct($order, ['title' => 'Article '.$ref]);
+        $this->factory->cart()->setSaleUnitId($saleUnit?->getId())->save($this->getPropelConnection());
 
         $return = (new OrderReturn())
             ->setOrderId($order->getId())
@@ -148,18 +157,33 @@ final class OrderExportsSaleUnitTest extends IntegrationTestCase
             ->save($this->getPropelConnection());
     }
 
-    private function runFor(string $export, Admin $admin): ExportJob
+    /**
+     * @param array{start: \DateTime, end: \DateTime}|null $period
+     */
+    private function runFor(string $export, Admin $admin, ?array $period = null): ExportJob
     {
         $job = $this->getService(ExportJobLauncher::class)->launch(
             ExportQuery::create()->findOneByRef('thelia.export.'.$export),
             'thelia.csv',
             language: LangQuery::create()->findOneByLocale('en_US'),
-            rangeDate: ['start' => new \DateTime('2001-06-01 00:00:00'), 'end' => new \DateTime('2001-06-30 23:59:59')],
+            rangeDate: $period ?? ['start' => new \DateTime('2001-06-01 00:00:00'), 'end' => new \DateTime('2001-06-30 23:59:59')],
             adminId: $admin->getId(),
         );
         $this->files[] = (string) $job->getFilePath();
 
         return $job;
+    }
+
+    /**
+     * @return array{int, int}
+     */
+    private function cartsAndOrdersCountedIn(ExportJob $job): array
+    {
+        self::assertSame(JobStatus::DONE, $job->getJobStatus(), (string) $job->getError());
+        $lines = array_map(static fn (string $line): array => str_getcsv($line, ',', '"', ''), file((string) $job->getFilePath(), \FILE_IGNORE_NEW_LINES) ?: []);
+        $row = array_combine($lines[0], $lines[1]);
+
+        return [(int) $row['carts_created'], (int) $row['orders_created']];
     }
 
     /**
