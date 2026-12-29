@@ -43,6 +43,8 @@ class ProductPricesImport extends AbstractImport implements ExportFileImportInte
         'exchange_rate',
     ];
 
+    private bool $purchasePriceToldIgnored = false;
+
     /** @var array<int, array{float, float}> price and promo price in the default currency before this file changed them, by product sale element */
     private array $defaultPricesBefore = [];
 
@@ -157,6 +159,14 @@ class ProductPricesImport extends AbstractImport implements ExportFileImportInte
         }
 
         ++$this->importedRows;
+
+        // The export has this column: said once, whatever the amount, which only an administrator with the
+        // right on the purchase prices may compare with the stored one.
+        if (!$this->purchasePriceToldIgnored && '' !== trim(self::cellText($data['purchase_price'] ?? null))) {
+            $this->purchasePriceToldIgnored = true;
+
+            return new TranslatableMessage('The purchase_price column was not imported: this import writes the selling prices only. The other columns were imported.');
+        }
 
         return null;
     }

@@ -354,6 +354,7 @@ return [
     '%products cannot be ordered with this invoice address. Remove them from your cart or choose another invoice address.' => '%products non possono essere ordinati con questo indirizzo di fatturazione. Rimuovili dal carrello o scegli un altro indirizzo di fatturazione.',
     '%product cannot be shipped to your address.' => '%product non può essere spedito al tuo indirizzo.',
     'The value "%value" of the column %column is not a number (product sale element id %id)' => 'Il valore "%value" della colonna %column non è un numero (id della variante di prodotto %id)',
+    'The purchase_price column was not imported: this import writes the selling prices only. The other columns were imported.' => 'La colonna purchase_price non è stata importata: questa importazione scrive solo i prezzi di vendita. Le altre colonne sono state importate.',
     'This product is not available.' => 'Questo prodotto non è disponibile.',
     '%products is no longer available to you. Remove it from your cart to complete your order.' => '%products non è più disponibile per lei. Lo rimuova dal carrello per completare l\'ordine.',
     '%products are no longer available to you. Remove them from your cart to complete your order.' => '%products non sono più disponibili per lei. Li rimuova dal carrello per completare l\'ordine.',

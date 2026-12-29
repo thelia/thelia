@@ -16,6 +16,7 @@ namespace Thelia\Tests\Integration\Domain\DataTransfer;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\Translation\TranslatableMessage;
 use Thelia\Domain\DataTransfer\Export\AbstractExport;
 use Thelia\Domain\DataTransfer\Export\Type\ProductPricesExport;
 use Thelia\Domain\DataTransfer\Export\Type\ProductTaxedPricesExport;
@@ -198,6 +199,23 @@ final class ProductPricesRoundTripTest extends IntegrationTestCase
         $lines = $this->exportedLines(new ProductTaxedPricesExport(), $combination);
 
         self::assertEqualsWithDelta(10.0, (float) $lines[0]['price'], 0.000001);
+    }
+
+    public function testAPurchasePriceOfTheFileIsSaidNotToBeImportedOnce(): void
+    {
+        $combination = $this->combination();
+        $this->storePrice($combination, $this->factory->currency(), '10.000000');
+        $import = new ProductPricesImport();
+        $row = ['id' => $combination->getId(), 'price' => '12', 'purchase_price' => ''];
+
+        self::assertNull($import->importData($row));
+        $notice = $import->importData(['purchase_price' => '6'] + $row);
+        self::assertInstanceOf(TranslatableMessage::class, $notice);
+        self::assertStringContainsString('purchase_price', $notice->getMessage());
+        self::assertNull($import->importData(['purchase_price' => '6'] + $row));
+
+        self::assertSame(3, $import->getImportedRows());
+        self::assertSame('12.000000', $this->storedPrices($combination)[0]);
     }
 
     /**

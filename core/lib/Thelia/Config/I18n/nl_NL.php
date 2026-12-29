@@ -70,4 +70,5 @@ return [
     'This shop is not asking for the consent "%consent".' => 'Deze winkel vraagt niet om de toestemming "%consent".',
     'You must accept "%consent" to place this order.' => 'U moet "%consent" accepteren om deze bestelling te plaatsen.',
     'The value "%value" of the column %column is not a number (product sale element id %id)' => 'De waarde "%value" van de kolom %column is geen getal (id van productvariant %id)',
+    'The purchase_price column was not imported: this import writes the selling prices only. The other columns were imported.' => 'De kolom purchase_price is niet geïmporteerd: deze import schrijft alleen de verkoopprijzen. De andere kolommen zijn geïmporteerd.',
 ];
