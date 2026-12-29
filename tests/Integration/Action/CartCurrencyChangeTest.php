@@ -19,12 +19,15 @@ use Thelia\Core\Event\Currency\CurrencyChangeEvent;
 use Thelia\Core\Event\Delivery\DeliveryPostageEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\HttpFoundation\Session\Session;
+use Thelia\Domain\Checkout\Service\GiftWrappingProvider;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorFactoryInterface;
 use Thelia\Domain\Taxation\TaxEngine\TaxType\FixAmountTaxType;
 use Thelia\Model\Cart;
 use Thelia\Model\Country;
 use Thelia\Model\Currency;
+use Thelia\Model\GiftWrapping;
 use Thelia\Model\OrderPostage;
+use Thelia\Model\OrderProductQuery;
 use Thelia\Model\TaxRuleCountry;
 use Thelia\Tests\Integration\Quote\Cart\QuoteCartTestCase;
 
@@ -121,6 +124,27 @@ final class CartCurrencyChangeTest extends QuoteCartTestCase
         $order->getTotalAmount($orderTax, false);
 
         self::assertSame(6.0, $orderTax);
+    }
+
+    public function testTheGiftWrappingIsChargedInTheCurrencyOfTheCart(): void
+    {
+        $wrapping = (new GiftWrapping())->setCode('box')->setPrice('5.000000')->setActive(1)->setTaxRuleId($this->vatRule()->getId())->setLocale('en_US')->setTitle('Box');
+        $wrapping->save($this->getPropelConnection());
+        $provider = $this->getService(GiftWrappingProvider::class);
+        $provider->forgetCache();
+        $cart = $this->ordinaryCart();
+        $cart->setGiftWrappingId($wrapping->getId())->save($this->getPropelConnection());
+
+        $cart = $this->afterTheChange($cart);
+        $country = Country::getDefaultCountry();
+
+        self::assertSame(10.0, $cart->getUntaxedGiftWrapping());
+        self::assertSame(12.0, $cart->getTaxedGiftWrapping($country));
+        self::assertSame(12.0, $provider->taxedPrice($wrapping, $country, null, $cart->getCurrency()), 'What the choice shows is what the summary adds.');
+
+        $line = OrderProductQuery::create()->filterByOrderId($this->pay($cart)->getId())->findOneByProductRef('box');
+
+        self::assertSame(10.0, (float) $line?->getPrice());
     }
 
     private function afterTheChange(Cart $cart): Cart

@@ -19,8 +19,10 @@ use Propel\Runtime\Exception\PropelException;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Pricing\MoneyRounding;
+use Thelia\Domain\Taxation\TaxEngine\Calculator;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorFactoryInterface;
 use Thelia\Model\Country;
+use Thelia\Model\Currency;
 use Thelia\Model\GiftWrapping;
 use Thelia\Model\GiftWrappingI18nQuery;
 use Thelia\Model\GiftWrappingQuery;
@@ -144,10 +146,12 @@ final class GiftWrappingProvider implements EventSubscriberInterface
      * What the buyer is charged for the service without tax: the figure of
      * {@see Cart::getUntaxedGiftWrapping()}, which the cart total is built from, so that a theme
      * showing prices without tax needs no model of its own to read it.
+     *
+     * @param Currency|null $currency the one the buyer pays in, the default one when null
      */
-    public function untaxedPrice(GiftWrapping $giftWrapping): float
+    public function untaxedPrice(GiftWrapping $giftWrapping, ?Currency $currency = null): float
     {
-        return $giftWrapping->getUntaxedPrice();
+        return $giftWrapping->getUntaxedPrice($currency);
     }
 
     /**
@@ -158,22 +162,23 @@ final class GiftWrappingProvider implements EventSubscriberInterface
      * added to the summary and the figure frozen on the order line are the same figure.
      * Nothing the browser sends is read here.
      *
+     * @param Currency|null $currency the one the buyer pays in, the default one when null
+     *
      * @throws PropelException
      */
-    public function taxedPrice(GiftWrapping $giftWrapping, ?Country $country = null, ?State $state = null): float
+    public function taxedPrice(GiftWrapping $giftWrapping, ?Country $country = null, ?State $state = null, ?Currency $currency = null): float
     {
-        $untaxedPrice = (float) $giftWrapping->getPrice();
+        $untaxedPrice = $giftWrapping->getPriceIn($currency);
         $taxRule = $giftWrapping->getTaxRule();
 
         // No country to tax against yet — a cart with no delivery address — and the service
         // reads at its bare price until there is one.
         if (!$country instanceof Country || !$taxRule instanceof TaxRule) {
-            return $this->untaxedPrice($giftWrapping);
+            return $this->untaxedPrice($giftWrapping, $currency);
         }
 
         return MoneyRounding::toTheCent(
-            $this->taxCalculatorFactory
-                ->createTaxCalculator()
+            Calculator::forCurrency($this->taxCalculatorFactory->createTaxCalculator(), $currency)
                 ->loadTaxRuleWithoutProduct($taxRule, $country, $state)
                 ->getTaxedPrice($untaxedPrice),
         );
