@@ -717,6 +717,18 @@ final class SupplierOrderServiceTest extends IntegrationTestCase
         self::assertSame(0, SupplierOrderLineQuery::create()->filterByProductSaleElementsId([$pack->getId(), $article->getId()])->count());
     }
 
+    public function testARefusedQuantityOfALotOfDraftsNamesItsArticle(): void
+    {
+        [$sound, $refusedOne] = $this->saleElements($this->factory, 2);
+
+        try {
+            $this->service->createDrafts([$this->supplier()->getId() => [$sound->getId() => 3.0, $refusedOne->getId() => 7.5]], 'en_US');
+            self::fail('Half a piece is not ordered.');
+        } catch (SupplierOrderRefusedException $refused) {
+            self::assertStringStartsWith($refusedOne->getRef().': ', $refused->getMessage());
+        }
+    }
+
     private function sentOrder(int $supplierId, int $productSaleElementsId, float $quantity = 1.0, string $sentOn = '2026-12-01'): SupplierOrder
     {
         $order = $this->service->createDraft($supplierId);

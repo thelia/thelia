@@ -84,9 +84,9 @@ final class SupplierOrderRefusedException extends \DomainException
     }
 
     /** 2.5 of a combination sold by the piece: the message is the one the product sheet gives. */
-    public static function quantityDoesNotFit(QuantityRefusedException|UnreadableQuantityException $refusal): self
+    public static function quantityDoesNotFit(QuantityRefusedException|UnreadableQuantityException $refusal, ?string $reference = null): self
     {
-        return new self(self::TOO_MANY_DECIMALS, $refusal->getMessage(), $refusal);
+        return new self(self::TOO_MANY_DECIMALS, (null === $reference ? '' : $reference.': ').$refusal->getMessage(), $refusal);
     }
 
     public static function invalidPrice(string $price): self
