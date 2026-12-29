@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Api\Resource;
 
+use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -148,15 +149,11 @@ class Cart implements PropelResourceInterface
     // which is an estimate over every carrier that could serve the cart. Read-only for
     // the same reason the discount is: a body able to name the postage is a body able to
     // choose what the delivery costs.
-    /**
-     * The postage of the cart, taxes included.
-     */
+    #[ApiProperty(description: 'The postage of the carrier chosen, taxes included. Null until a carrier is chosen.')]
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_FRONT_READ_SINGLE])]
     public ?float $postage = null;
 
-    /**
-     * The part of the postage that is tax.
-     */
+    #[ApiProperty(description: 'The part of `postage` that is tax.')]
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_FRONT_READ_SINGLE])]
     public ?float $postageTax = null;
 
@@ -166,20 +163,29 @@ class Cart implements PropelResourceInterface
     #[Groups([self::GROUP_ADMIN_READ_SINGLE, self::GROUP_FRONT_READ_SINGLE])]
     public ?\DateTime $updatedAt = null;
 
+    #[ApiProperty(description: 'The lines excluding taxes, the discount taken off, the postage and the gift wrapping left out.')]
     #[Groups([self::GROUP_FRONT_READ_SINGLE])]
     public ?float $totalWithoutTax = null;
 
+    #[ApiProperty(description: 'The part of `delivery` that is tax.')]
     #[Groups([self::GROUP_FRONT_READ_SINGLE])]
     public ?float $deliveryTax = null;
 
+    #[ApiProperty(description: 'The taxes of the lines, before the discount, without the tax of the postage nor of the gift wrapping.')]
     #[Groups([self::GROUP_FRONT_READ_SINGLE])]
     public ?float $taxes = null;
 
+    #[ApiProperty(description: 'The postage, taxes included: the one of the carrier chosen, else the cheapest one the shop estimates.')]
     #[Groups([self::GROUP_FRONT_READ_SINGLE])]
     public ?float $delivery = null;
 
+    #[ApiProperty(description: 'The lines, taxes included, before the discount and without the postage nor the gift wrapping. What the customer pays is `amountToPay`.')]
     #[Groups([self::GROUP_FRONT_READ_SINGLE])]
     public ?float $total = null;
+
+    #[ApiProperty(description: 'What the customer pays, taxes included: the lines less the discount, plus the postage of the carrier chosen and the gift wrapping. Without a carrier, no postage is counted.')]
+    #[Groups([self::GROUP_FRONT_READ_SINGLE])]
+    public ?float $amountToPay = null;
 
     #[Groups([self::GROUP_FRONT_READ_SINGLE])]
     public ?bool $virtual = null;
@@ -393,6 +399,18 @@ class Cart implements PropelResourceInterface
     public function setTotal(?float $total): self
     {
         $this->total = $total;
+
+        return $this;
+    }
+
+    public function getAmountToPay(): ?float
+    {
+        return $this->amountToPay;
+    }
+
+    public function setAmountToPay(?float $amountToPay): self
+    {
+        $this->amountToPay = $amountToPay;
 
         return $this;
     }
