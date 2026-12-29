@@ -38,5 +38,10 @@ interface SearchEngineInterface
 
     public function purge(string $family): void;
 
+    /**
+     * An empty result is an answer: the shopper is told that nothing matches. An engine whose index
+     * was never built for the locale of the query (a language activated since the last reindexing)
+     * throws instead, and the database answers.
+     */
     public function search(SearchQuery $query): SearchResult;
 }
