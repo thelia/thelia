@@ -14,10 +14,14 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Domain\Checkout;
 
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\Order\OrderPaymentEvent;
+use Thelia\Core\Event\Order\OrderPayTotalEvent;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Core\Translation\Translator;
 use Thelia\Domain\Checkout\DTO\OrderPaymentRequest;
 use Thelia\Domain\Checkout\Exception\InvalidPaymentException;
 use Thelia\Domain\Checkout\Service\CheckoutPaymentService;
@@ -36,6 +40,9 @@ use Thelia\Module\BaseModule;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\IntegrationTestCase;
 use Thelia\Tests\Support\Order\RetryingPaymentModule;
+use Thelia\Tests\Support\Payment\BalanceChargingTestPaymentModule;
+use Thelia\Tests\Support\Payment\InstantTestPaymentModule;
+use Thelia\Tests\Support\Payment\UsesInstantPaymentModules;
 
 /**
  * A second payment attempt on a cart that already carries an unpaid order.
@@ -47,6 +54,9 @@ use Thelia\Tests\Support\Order\RetryingPaymentModule;
  */
 final class PaymentRetryTest extends IntegrationTestCase
 {
+    use ClockSensitiveTrait;
+    use UsesInstantPaymentModules;
+
     private FixtureFactory $factory;
 
     /** @var list<array{0: string, 1: callable}> */
@@ -73,6 +83,7 @@ final class PaymentRetryTest extends IntegrationTestCase
             $this->dispatcher()->removeListener($eventName, $listener);
         }
         $this->registeredListeners = [];
+        $this->uninstallThePaymentModules(static::getContainer());
 
         parent::tearDown();
     }
@@ -236,16 +247,171 @@ final class PaymentRetryTest extends IntegrationTestCase
         $this->assertThePreviousOrderWasReplaced($cart, $first, $this->pay($cart));
     }
 
+    /**
+     * The payment step shows the cart, which never heard of the edit: nothing is charged above it
+     * before its buyer has been given the new total.
+     */
+    #[DataProvider('paymentModulesAnUnpaidOrderIsPresentedTo')]
+    public function testAnOrderTheShopRaisedIsNotChargedBeforeItsBuyerIsTold(string $paymentModuleCode): void
+    {
+        [$cart] = $this->cartReadyToPay($paymentModuleCode);
+        $first = $this->pay($cart);
+        $raised = $this->setThePriceOf($first, '1000');
+
+        $refusal = $this->refusalOfTheNextPayment($cart);
+
+        self::assertStringContainsString($this->formatted($raised), $refusal->getMessage());
+        self::assertSame(1, $this->modulePayDispatches, 'The payment module is not asked.');
+        self::assertCount(1, $this->ordersOf($cart));
+
+        $this->letTheBuyerRead();
+        $second = $this->pay($cart);
+
+        self::assertSame($first->getId(), $second->getId(), 'The same call goes through next.');
+        self::assertSame($raised, $second->getTotalAmount());
+        self::assertSame(2, $this->modulePayDispatches);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function paymentModulesAnUnpaidOrderIsPresentedTo(): iterable
+    {
+        yield 'a module that takes the same order twice' => [RetryingPaymentModule::getModuleCode()];
+        yield 'an edited order of another module' => ['Cheque'];
+    }
+
+    public function testAButtonPressedTwiceDoesNotChargeATotalNobodyRead(): void
+    {
+        $clock = self::mockTime();
+        [$cart] = $this->cartReadyToPay(RetryingPaymentModule::getModuleCode());
+        $first = $this->pay($cart);
+        $raised = $this->setThePriceOf($first, '1000');
+        $this->refusalOfTheNextPayment($cart);
+
+        $clock->sleep(1);
+
+        self::assertStringContainsString($this->formatted($raised), $this->refusalOfTheNextPayment($cart)->getMessage());
+        self::assertSame(1, $this->modulePayDispatches);
+
+        $clock->sleep(2);
+
+        self::assertSame($first->getId(), $this->pay($cart)->getId(), 'The buyer had the time to read the total.');
+        self::assertSame(2, $this->modulePayDispatches);
+    }
+
+    public function testATotalRaisedAgainIsToldAgain(): void
+    {
+        [$cart] = $this->cartReadyToPay(RetryingPaymentModule::getModuleCode());
+        $first = $this->pay($cart);
+        $this->setThePriceOf($first, '1000');
+        $this->refusalOfTheNextPayment($cart);
+        $raisedAgain = $this->setThePriceOf($first, '2000');
+
+        self::assertStringContainsString($this->formatted($raisedAgain), $this->refusalOfTheNextPayment($cart)->getMessage());
+        self::assertSame(1, $this->modulePayDispatches);
+    }
+
+    /**
+     * The admin API writes the postage of an order without going through the order editor.
+     */
+    public function testAPostageRaisedOutsideTheOrderEditorIsToldToo(): void
+    {
+        [$cart] = $this->cartReadyToPay(RetryingPaymentModule::getModuleCode());
+        $first = $this->pay($cart);
+        $order = OrderQuery::create()->findPk($first->getId(), $this->getPropelConnection()) ?? self::fail('The order is gone.');
+        $order->setPostage('50')->save($this->getPropelConnection());
+
+        $this->refusalOfTheNextPayment($cart);
+
+        self::assertSame(1, $this->modulePayDispatches);
+    }
+
+    /**
+     * With a part already paid another way, what is compared is what the provider would be charged.
+     */
+    public function testARaisedOrderPaidInPartByAnInstantMeansTellsWhatWouldBeCharged(): void
+    {
+        $this->installPaymentModule(InstantTestPaymentModule::class, static::getContainer(), $this->getPropelConnection());
+        $this->installPaymentModule(BalanceChargingTestPaymentModule::class, static::getContainer(), $this->getPropelConnection());
+        InstantTestPaymentModule::$appliedAmount = '5.00';
+        [$cart] = $this->cartReadyToPay(BalanceChargingTestPaymentModule::getModuleCode());
+        $first = $this->pay($cart);
+        $raised = $this->setThePriceOf($first, '1000');
+
+        $refusal = $this->refusalOfTheNextPayment($cart);
+
+        self::assertStringContainsString($this->formatted($raised - 5.0), $refusal->getMessage());
+        $this->letTheBuyerRead();
+        self::assertSame($first->getId(), $this->pay($cart)->getId());
+    }
+
+    /**
+     * The shop changed nothing: the fee was asked for at the first attempt already.
+     */
+    public function testAFeeAModuleAddsToEveryPaymentIsNotARaiseOfTheShop(): void
+    {
+        $this->listen(TheliaEvents::ORDER_PAY_GET_TOTAL, static fn (OrderPayTotalEvent $event) => $event->setTotal($event->getTotal() + 2.5), priority: 60);
+        [$cart] = $this->cartReadyToPay(RetryingPaymentModule::getModuleCode());
+        $first = $this->pay($cart);
+
+        self::assertSame($first->getId(), $this->pay($cart)->getId());
+
+        $raised = $this->setThePriceOf($first, '1000');
+
+        self::assertStringContainsString($this->formatted($raised + 2.5), $this->refusalOfTheNextPayment($cart)->getMessage());
+        $this->letTheBuyerRead();
+        self::assertSame($first->getId(), $this->pay($cart)->getId());
+    }
+
+    public function testAnAmountAModuleTakesOffDoesNotHideARaise(): void
+    {
+        [$cart] = $this->cartReadyToPay(RetryingPaymentModule::getModuleCode());
+        $first = $this->pay($cart);
+        $raised = $this->setThePriceOf($first, '1000');
+        $this->listen(TheliaEvents::ORDER_PAY_GET_TOTAL, static fn (OrderPayTotalEvent $event) => $event->setTotal($event->getTotal() - ($raised - 1.0)), priority: 60);
+
+        self::assertStringContainsString($this->formatted(1.0), $this->refusalOfTheNextPayment($cart)->getMessage());
+    }
+
+    private function letTheBuyerRead(): void
+    {
+        self::mockTime('+5 seconds');
+    }
+
+    private function refusalOfTheNextPayment(Cart $cart): InvalidPaymentException
+    {
+        try {
+            $this->pay($cart);
+        } catch (InvalidPaymentException $refusal) {
+            return $refusal;
+        }
+
+        self::fail('The order was charged above what the cart shows.');
+    }
+
+    private function formatted(float $amount): string
+    {
+        return (string) (new \NumberFormatter(Translator::getInstance()->getLocale(), \NumberFormatter::CURRENCY))
+            ->formatCurrency($amount, 'EUR');
+    }
+
     private function lowerThePriceOf(Order $order): float
     {
-        $order = OrderQuery::create()->findPk($order->getId(), $this->getPropelConnection()) ?? self::fail('The order is gone.');
-        $before = $order->getTotalAmount();
-        $line = OrderProductQuery::create()->filterByOrderId($order->getId())->findOne();
-        $this->getService(OrderEditor::class)->edit($order, new OrderEdit(unitPrices: [(int) $line?->getId() => '1']));
-        $after = (OrderQuery::create()->findPk($order->getId(), $this->getPropelConnection()) ?? $order)->getTotalAmount();
+        $before = (OrderQuery::create()->findPk($order->getId(), $this->getPropelConnection()) ?? $order)->getTotalAmount();
+        $after = $this->setThePriceOf($order, '1');
         self::assertLessThan($before, $after);
 
         return $after;
+    }
+
+    private function setThePriceOf(Order $order, string $unitPrice): float
+    {
+        $order = OrderQuery::create()->findPk($order->getId(), $this->getPropelConnection()) ?? self::fail('The order is gone.');
+        $line = OrderProductQuery::create()->filterByOrderId($order->getId())->findOne();
+        $this->getService(OrderEditor::class)->edit($order, new OrderEdit(unitPrices: [(int) $line?->getId() => $unitPrice]));
+
+        return (OrderQuery::create()->findPk($order->getId(), $this->getPropelConnection()) ?? $order)->getTotalAmount();
     }
 
     private function assertThePreviousOrderWasReplaced(Cart $cart, Order $first, Order $second): void

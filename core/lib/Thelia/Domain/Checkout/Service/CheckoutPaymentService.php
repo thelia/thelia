@@ -36,6 +36,7 @@ use Thelia\Domain\Checkout\DTO\OrderPaymentRequest;
 use Thelia\Domain\Checkout\Exception\GuestCheckoutNotAllowedException;
 use Thelia\Domain\Checkout\Exception\InvalidPaymentException;
 use Thelia\Domain\Checkout\Exception\OrderApprovalRequestedException;
+use Thelia\Domain\Checkout\Exception\OrderTotalRaisedException;
 use Thelia\Domain\Checkout\Exception\QuoteDeliveryImposedException;
 use Thelia\Domain\Checkout\Exception\QuoteRequiredException;
 use Thelia\Domain\Customer\Service\CustomerGroupPaymentPolicy;
@@ -94,10 +95,12 @@ readonly class CheckoutPaymentService
         private ?CartPostageGuard $cartPostageGuard = null,
         private ?OrderApprovalGate $approvalGate = null,
         private ?UnpaidOrderCoupons $unpaidOrderCoupons = null,
+        private ?RaisedOrderTotalGuard $raisedOrderTotalGuard = null,
     ) {
     }
 
     /**
+     * @throws OrderTotalRaisedException               when the shop raised the total of the unpaid order above what the cart shows: the same call goes through next
      * @throws CartPostageChangedException             when the free delivery a coupon offered is gone: the postage is quoted again, nothing else is written, and the same call goes through next
      * @throws GuestCheckoutNotAllowedException        when the shop stopped allowing this cart to be ordered without an account
      * @throws StoredMethodPaymentRateLimitedException when the customer already paid with a stored method too often this hour
@@ -133,6 +136,7 @@ readonly class CheckoutPaymentService
      * @throws CartLineUnavailableException            when the cart holds a product the buyer no longer sees (a restriction written since, a sign-in as a customer of another group)
      * @throws CartPostageChangedException             when the free delivery a coupon offered is gone: the postage is quoted again, nothing else is written, and the same call goes through next
      * @throws CartPricesChangedException              when a line of the cart is no longer at the price its buyer is owed: the lines are priced again, nothing else is written, and the same call goes through next
+     * @throws OrderTotalRaisedException               when the unpaid order would be charged above what the cart shows: nothing is charged or written, and the same call goes through next
      * @throws InvalidPaymentException                 when an unpaid order is presented again to a payment module its customer's group is now shut out of, an order the shop edited cannot be presented again, or a subscription is paid with a module that cannot charge its installments
      * @throws StoredMethodPaymentRateLimitedException when the customer already paid with a stored method too often this hour
      * @throws PaymentCompositionRefusedException      when the instant payment means of the cart and the payment module chosen cannot make up one payment
@@ -200,7 +204,7 @@ readonly class CheckoutPaymentService
         $unpaidOrder = $this->orderFacade->findUnpaidOrderOf($cart);
 
         if ($unpaidOrder instanceof Order && $this->mayBePresentedAgain($unpaidOrder, $cart, $request, $composition)) {
-            return $this->payAgain($unpaidOrder, $cart);
+            return $this->payAgain($unpaidOrder, $cart, $composition);
         }
 
         if ($unpaidOrder instanceof Order && $this->wasEditedByTheShop($unpaidOrder) && $this->isTheSamePurchase($unpaidOrder, $cart, $request, $composition)) {
@@ -208,7 +212,7 @@ readonly class CheckoutPaymentService
                 throw new InvalidPaymentException(Translator::getInstance()->trans('The shop changed this order after it was placed, and it can no longer be paid here. Contact the shop to pay it.'));
             }
 
-            return $this->payAgain($unpaidOrder, $cart);
+            return $this->payAgain($unpaidOrder, $cart, $composition);
         }
 
         // The company of the buyer may want an approver to see this order first: the cart, priced
@@ -386,12 +390,15 @@ readonly class CheckoutPaymentService
      * MODULE_PAY is the same event the placement raises, so a stored payment method
      * chosen on the cart pays this attempt the way it paid the first.
      */
-    private function payAgain(Order $unpaidOrder, Cart $cart): OrderPaymentOutcome
+    private function payAgain(Order $unpaidOrder, Cart $cart, PaymentComposition $composition): OrderPaymentOutcome
     {
         // ORDER_PAY is not raised, so the refusal Action\Order::create makes for a new
         // placement is not reached: a group shut out of the module since the order was
         // written is refused here, before the module is asked again.
         $this->customerGroupPaymentPolicy->refuseUnlessAllowedForCart((int) $unpaidOrder->getPaymentModuleId(), $cart);
+
+        // The order may have moved since its buyer confirmed it, while the payment step shows the cart.
+        $this->raisedOrderTotalGuard?->refuseToChargeMoreThanShown($unpaidOrder, $cart, $composition);
 
         $this->unpaidOrderCoupons?->takeAwayFrom($cart);
 

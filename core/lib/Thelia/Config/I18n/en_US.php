@@ -676,6 +676,7 @@ return [
     'The service id that will handle the hook (defined in the config.xml file of the module).' => 'The service id that will handle the hook (defined in the config.xml file of the module).',
     'The SIREN of this VAT number does not match the first 9 digits of the SIRET number.' => 'The SIREN of this VAT number does not match the first 9 digits of the SIRET number.',
     'The shop changed this order after it was placed, and it can no longer be paid here. Contact the shop to pay it.' => 'The shop changed this order after it was placed, and it can no longer be paid here. Contact the shop to pay it.',
+    'The shop changed your order: the amount to pay is now %amount. Pay again to accept it.' => 'The shop changed your order: the amount to pay is now %amount. Pay again to accept it.',
     'The stock does not cover some lines of this quote, so it cannot be accepted for the moment.' => 'The stock does not cover some lines of this quote, so it cannot be accepted for the moment.',
     'The store fax number.' => 'The store fax number.',
     'The store phone number.' => 'The store phone number.',
