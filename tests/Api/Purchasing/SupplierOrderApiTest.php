@@ -350,6 +350,28 @@ final class SupplierOrderApiTest extends ApiTestCase
         }
     }
 
+    public function testAConfirmationThatLeavesTheAcknowledgementOutKeepsIt(): void
+    {
+        $this->client->disableReboot();
+        [$orderId, [$lineId]] = $this->sentOrderToReceive();
+        $token = $this->authenticateAsAdmin();
+        $url = '/api/admin/supplier_orders/'.$orderId.'/confirm';
+
+        self::assertSame(200, $this->jsonRequest('POST', $url, ['acknowledgedOn' => '2026-12-12', 'acknowledgementRef' => 'AR-1'], $token, 'json')->getStatusCode());
+        $confirmed = $this->jsonRequest('POST', $url, ['lines' => [['lineId' => $lineId, 'confirmedQuantity' => 1]]], $token, 'json');
+        self::assertSame(200, $confirmed->getStatusCode(), (string) $confirmed->getContent());
+        self::forgetPooledModels();
+        $stored = SupplierOrderQuery::create()->findPk($orderId);
+        self::assertSame('AR-1', $stored?->getAcknowledgementRef());
+        self::assertSame('2026-12-12', $stored?->getAcknowledgedOn()?->format('Y-m-d'));
+
+        self::assertSame(200, $this->jsonRequest('POST', $url, ['acknowledgedOn' => null, 'acknowledgementRef' => null], $token, 'json')->getStatusCode());
+        self::forgetPooledModels();
+        $stored = SupplierOrderQuery::create()->findPk($orderId);
+        self::assertNull($stored?->getAcknowledgementRef(), 'a null given takes it off');
+        self::assertNull($stored?->getAcknowledgedOn());
+    }
+
     #[DataProvider('theWaysToAskForThePurchasePrice')]
     public function testAReceptionWithoutTheRightOnPurchasePricesNeverWritesThem(bool $explicit): void
     {
