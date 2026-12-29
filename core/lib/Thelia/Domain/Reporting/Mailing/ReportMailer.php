@@ -38,7 +38,8 @@ use Thelia\Model\ReportMailing;
  * The file travels attached when it is small enough, and otherwise stays on the server
  * behind a signed link that expires. An empty period still gets its e-mail, which says so.
  * The mail is handed to the server at once: the queue would carry the whole file inside
- * the message.
+ * the message. A mailing saved by an administrator restricted to some sale units is refused
+ * (ReportMailingAuthorGuard).
  */
 final readonly class ReportMailer
 {
@@ -51,6 +52,7 @@ final readonly class ReportMailer
         private MailerFactory $mailerFactory,
         private ReportMailingSettings $settings,
         private ReportDownloadLinkGenerator $linkGenerator,
+        private ReportMailingAuthorGuard $authorGuard,
     ) {
     }
 
@@ -62,6 +64,8 @@ final readonly class ReportMailer
      */
     public function send(ReportMailing $mailing, \DateTimeImmutable $reference, ?array $onlyRecipients = null, ?\Closure $onServed = null): ReportMailingResult
     {
+        $this->authorGuard->assertMaySend($mailing);
+
         $export = $this->exportHandler->getExportByRef((string) $mailing->getExportRef(), true);
         $period = ReportPeriod::from((string) $mailing->getPeriod())->resolve($reference);
         $locale = (string) $mailing->getLocale();
