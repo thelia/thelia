@@ -14,7 +14,10 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Credit;
 
+use PHPUnit\Framework\Attributes\DataProvider;
+use Thelia\Domain\Credit\DTO\DuePaymentsFilter;
 use Thelia\Domain\Credit\Service\CreditAmount;
+use Thelia\Domain\Credit\Service\DuePaymentsReader;
 use Thelia\Domain\Credit\Service\OutstandingCalculator;
 use Thelia\Domain\Payment\Enum\OrderPaymentPartState;
 use Thelia\Model\ConfigQuery;
@@ -151,6 +154,35 @@ final class OutstandingCalculatorTest extends CreditTestCase
         $this->orderOf($customer, '1000', ['currencyRate' => 0.85]);
 
         self::assertSame('1176.470588', $this->calculator()->outstandingWithoutMemo((int) $customer->getId()));
+    }
+
+    /**
+     * @return iterable<string, array{float, string, string}> the rate, a price, what it is worth
+     */
+    public static function exchangeRates(): iterable
+    {
+        yield 'a rate near one' => [1.1, '1100.000000', '1000.000000'];
+        yield 'a very weak rate' => [0.0000351, '35.100000', '1000000.000000'];
+        yield 'a weak rate of five digits' => [0.0061234, '6123.400000', '1000000.000000'];
+        yield 'a strong rate, read back as 16543.2' => [16543.21, '16543200.000000', '1000.000000'];
+        yield 'a quotient in tens of millions' => [0.0000351, '1000.000000', '28490028.490028'];
+    }
+
+    /**
+     * currency_rate is a FLOAT: the outstanding and the due payments divide by the figure PHP reads.
+     */
+    #[DataProvider('exchangeRates')]
+    public function testTheOutstandingAndTheDuePaymentsConvertAtTheWholeRate(float $rate, string $price, string $worth): void
+    {
+        $customer = $this->customer();
+        $this->orderOf($customer, $price, ['currencyRate' => $rate]);
+
+        self::assertSame($worth, $this->calculator()->outstandingOf($customer));
+
+        $page = (new DuePaymentsReader($this->calculator()))->page(new DuePaymentsFilter(customerId: (int) $customer->getId()), 1, 10);
+
+        self::assertSame($worth, $page->remainingTotal);
+        self::assertSame($worth, $page->rows[0]->remaining);
     }
 
     public function testAnOrderEditedDownUnderWhatWasSettledDoesNotLendToTheOthers(): void
