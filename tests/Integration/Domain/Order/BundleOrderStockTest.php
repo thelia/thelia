@@ -293,6 +293,27 @@ final class BundleOrderStockTest extends ActionIntegrationTestCase
         self::assertSame([6.0, 3.0, 8.0], $this->stocksOf($example));
     }
 
+    public function testAnOrderGivenUpAfterTheReturnOfAPackGivesBackTheOtherPacksOnly(): void
+    {
+        $this->manageTheStockWhenTheOrderIsPlaced();
+        [$example, $order, $customer] = $this->orderOfThePlan(withCustomer: true);
+        $this->payTheOrder($order);
+        [$bundleLine] = $this->linesOf($order);
+
+        $return = $this->pendingReturn($customer, $order, $bundleLine, 1.0);
+        $this->dispatch(new OrderReturnEvent($return), TheliaEvents::ORDER_RETURN_CREATE);
+        $return->setOrderReturnStatus(OrderReturnStatusQuery::create()->findOneByCode(OrderReturnStatus::CODE_ACCEPTED))->save();
+        $line = $return->getOrderReturnLines()->getFirst();
+        $this->dispatch(
+            (new OrderReturnEvent($return))->setReceivedLines([(int) $line->getId() => ['quantity' => 1.0, 'resellable' => true]]),
+            TheliaEvents::ORDER_RETURN_RECEIVE,
+        );
+
+        $this->moveOrderTo($order, OrderStatus::CODE_REFUNDED);
+
+        self::assertSame([7.0, 5.0, 10.0], $this->stocksOf($example), 'The components are back to what they were, once.');
+    }
+
     public function testCancellingAnOrderGivesTheStockBackInTheAscendingIdOfTheSaleElements(): void
     {
         $this->manageTheStockWhenTheOrderIsPlaced();

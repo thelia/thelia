@@ -20,6 +20,7 @@ use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Thelia\Core\Event\Order\OrderEditEvent;
+use Thelia\Core\Event\OrderReturn\OrderReturnEvent;
 use Thelia\Core\Event\PdfEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Order\DTO\AddedOrderLine;
@@ -41,6 +42,10 @@ use Thelia\Model\OrderProductQuery;
 use Thelia\Model\OrderProductTax;
 use Thelia\Model\OrderProductTaxQuery;
 use Thelia\Model\OrderQuery;
+use Thelia\Model\OrderReturn;
+use Thelia\Model\OrderReturnLine;
+use Thelia\Model\OrderReturnStatus;
+use Thelia\Model\OrderReturnStatusQuery;
 use Thelia\Model\OrderShipment;
 use Thelia\Model\OrderShipmentItem;
 use Thelia\Model\OrderStatus;
@@ -955,6 +960,31 @@ final class OrderEditorTest extends IntegrationTestCase
 
         $this->expectRefusal(OrderEditRefusal::LineInUse);
         $this->editor->edit($this->order, new OrderEdit(quantities: [(int) $this->line->getId() => 5.0]));
+    }
+
+    public function testALineWithAReturnIsLeftAlone(): void
+    {
+        $return = (new OrderReturn())->setOrder($this->order)->setCustomer($this->order->getCustomer())->setCreatedByAdmin(true);
+        $return->addOrderReturnLine((new OrderReturnLine())->setOrderProduct($this->line)->setQuantity(1.0));
+        $dispatcher = $this->getService(EventDispatcherInterface::class);
+        $dispatcher->dispatch(new OrderReturnEvent($return), TheliaEvents::ORDER_RETURN_CREATE);
+        $return->setOrderReturnStatus(OrderReturnStatusQuery::create()->findOneByCode(OrderReturnStatus::CODE_ACCEPTED))->save();
+        $dispatcher->dispatch(
+            (new OrderReturnEvent($return))->setReceivedLines([(int) $return->getOrderReturnLines()->getFirst()->getId() => ['quantity' => 1.0, 'resellable' => true]]),
+            TheliaEvents::ORDER_RETURN_RECEIVE,
+        );
+        $stock = $this->stockOf($this->pse);
+
+        foreach ([new OrderEdit(quantities: [(int) $this->line->getId() => 1.0]), new OrderEdit(removedLines: [(int) $this->line->getId()])] as $edit) {
+            try {
+                $this->editor->edit($this->order, $edit);
+                self::fail('The line of a return may not be edited.');
+            } catch (OrderEditRefusedException $refusal) {
+                self::assertStringContainsString('('.OrderEditRefusal::LineInUse->value.')', $refusal->getMessage());
+            }
+        }
+
+        self::assertSame($stock, $this->stockOf($this->pse));
     }
 
     public function testTheEditNeedsNeitherARequestNorASession(): void

@@ -87,6 +87,19 @@ readonly class StockIncrementer
      */
     public function componentsOfBundle(OrderProduct $bundleLine, float $returnedQuantity, ConnectionInterface $connection): array
     {
+        return array_map(
+            static fn (array $component): array => [(int) $component[0]->getProductSaleElementsId(), $component[1]],
+            $this->componentLinesOfBundle($bundleLine, $returnedQuantity, $connection),
+        );
+    }
+
+    /**
+     * The same components as componentsOfBundle(), each with its line of the order.
+     *
+     * @return list<array{0: OrderProduct, 1: float}> component line and quantity
+     */
+    public function componentLinesOfBundle(OrderProduct $bundleLine, float $returnedQuantity, ConnectionInterface $connection): array
+    {
         $boughtQuantity = (float) $bundleLine->getQuantity();
 
         if ($returnedQuantity <= 0 || $boughtQuantity <= 0) {
@@ -101,13 +114,11 @@ readonly class StockIncrementer
             ->filterByLineType(OrderProduct::LINE_TYPE_BUNDLE_COMPONENT)
             ->orderById()
             ->find($connection) as $componentLine) {
-            $productSaleElementsId = $componentLine->getProductSaleElementsId();
-
-            if (null === $productSaleElementsId) {
+            if (null === $componentLine->getProductSaleElementsId()) {
                 continue;
             }
 
-            $quantities[] = [(int) $productSaleElementsId, round((float) $componentLine->getQuantity() * $returnedQuantity / $boughtQuantity, 6)];
+            $quantities[] = [$componentLine, round((float) $componentLine->getQuantity() * $returnedQuantity / $boughtQuantity, 6)];
         }
 
         return $quantities;

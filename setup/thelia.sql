@@ -2042,6 +2042,8 @@ CREATE TABLE `order_product`
     `unit_cost` DECIMAL(16,6) COMMENT 'unit cost excluding taxes of the line in the default currency, frozen when the order is placed; NULL: unknown, never zero; set on product and bundle lines only',
     `unit_code` VARCHAR(16) COMMENT 'the unit of measure of the combination, copied when the order is placed so the documents keep the unit sold',
     `quantity_decimals` TINYINT DEFAULT 0 NOT NULL COMMENT 'the decimals the quantity of the combination carried when the order was placed',
+    `quantity_restocked` DOUBLE DEFAULT 0 NOT NULL COMMENT 'how much of the line the returns received on the order put back in stock',
+    `quantity_released` DOUBLE DEFAULT 0 NOT NULL COMMENT 'how much of the line a change of order status put back in stock and has not taken again',
     `tax_rule_title` VARCHAR(255),
     `tax_rule_description` LONGTEXT,
     `parent` INTEGER COMMENT 'on the line of a bundle component, the id of the bundle line (line_type bundle) that brought it; null on every other line. A component line carries the stock and the weight of one component, never a price',
