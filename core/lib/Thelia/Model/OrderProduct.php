@@ -18,6 +18,7 @@ use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Exception\PropelException;
 use Thelia\Core\Event\Order\OrderProductEvent;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Domain\Catalog\Quantity\QuantityScale;
 use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Model\Base\OrderProduct as BaseOrderProduct;
 
@@ -105,6 +106,18 @@ class OrderProduct extends BaseOrderProduct
     public function movesStockOfItsOwn(): bool
     {
         return !$this->isBundleLine();
+    }
+
+    /**
+     * What of the line no return brought back, neither to the stock nor unfit for sale: all a
+     * change of order status may still give back or take.
+     */
+    public function getQuantityNotReturned(): float
+    {
+        return round(
+            max(0.0, (float) $this->getQuantity() - (float) $this->getQuantityRestocked() - (float) $this->getQuantityWrittenOff()),
+            QuantityScale::MAXIMUM_DECIMALS,
+        );
     }
 
     /**

@@ -2044,6 +2044,7 @@ CREATE TABLE `order_product`
     `quantity_decimals` TINYINT DEFAULT 0 NOT NULL COMMENT 'the decimals the quantity of the combination carried when the order was placed',
     `quantity_restocked` DOUBLE DEFAULT 0 NOT NULL COMMENT 'how much of the line the returns received on the order put back in stock',
     `quantity_released` DOUBLE DEFAULT 0 NOT NULL COMMENT 'how much of the line a change of order status put back in stock and has not taken again',
+    `quantity_written_off` DOUBLE DEFAULT 0 NOT NULL COMMENT 'how much of the line came back unfit for sale: it never goes back in stock',
     `tax_rule_title` VARCHAR(255),
     `tax_rule_description` LONGTEXT,
     `parent` INTEGER COMMENT 'on the line of a bundle component, the id of the bundle line (line_type bundle) that brought it; null on every other line. A component line carries the stock and the weight of one component, never a price',

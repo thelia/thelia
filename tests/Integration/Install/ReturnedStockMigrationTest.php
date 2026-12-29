@@ -67,25 +67,29 @@ final class ReturnedStockMigrationTest extends IntegrationTestCase
     }
 
     /**
-     * @return iterable<string, array{string, float}>
+     * @return iterable<string, array{string, float, float}>
      */
     public static function restockModes(): iterable
     {
-        yield 'every unit' => ['auto', 1.0];
-        yield 'the resellable ones' => ['resellable', 0.0];
-        yield 'none' => ['never', 0.0];
+        yield 'every unit' => ['auto', 1.0, 0.0];
+        yield 'the resellable ones' => ['resellable', 0.0, 1.0];
+        yield 'none' => ['never', 0.0, 0.0];
     }
 
     #[DataProvider('restockModes')]
-    public function testAUnitNotMarkedResellableIsCountedWhenTheShopRestocksThemAll(string $mode, float $restocked): void
+    public function testAUnitNotMarkedResellableIsCountedAsTheShopRestocks(string $mode, float $restocked, float $writtenOff): void
     {
         ConfigQuery::write('order_return_restock_mode', $mode);
         $paid = $this->orderWithLine(OrderStatus::CODE_PAID, 3.0);
         $this->returnOf($paid, 1.0, OrderReturnStatus::CODE_RECEIVED, resellable: false);
+        $refunded = $this->orderWithLine(OrderStatus::CODE_REFUNDED, 3.0);
+        $this->returnOf($refunded, 1.0, OrderReturnStatus::CODE_SETTLED, resellable: false);
 
         $this->backfill();
 
         self::assertSame([$restocked, 0.0], $this->backInStock($paid));
+        self::assertSame([$restocked, 3.0 - $restocked - $writtenOff], $this->backInStock($refunded));
+        self::assertSame($writtenOff, (float) OrderProductQuery::create()->findPk($paid->getId())->getQuantityWrittenOff());
     }
 
     protected function tearDown(): void
@@ -153,7 +157,7 @@ final class ReturnedStockMigrationTest extends IntegrationTestCase
             }
         }
 
-        self::assertSame(12, $ran, \sprintf('%s does not count what the existing returns put back.', self::SCRIPT));
+        self::assertSame(20, $ran, \sprintf('%s does not count what the existing returns put back.', self::SCRIPT));
     }
 
     /**

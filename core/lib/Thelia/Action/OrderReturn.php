@@ -530,12 +530,10 @@ class OrderReturn extends BaseAction implements EventSubscriberInterface
                 continue;
             }
 
-            if (self::RESTOCK_MODE_RESELLABLE === $mode && !$line->getResellable()) {
-                continue;
-            }
+            $fitForSale = self::RESTOCK_MODE_RESELLABLE !== $mode || (bool) $line->getResellable();
 
             // What goes back to the stock is sold again: the margins read on the line whether its cost came back.
-            if (!$line->getResellable()) {
+            if ($fitForSale && !$line->getResellable()) {
                 $line->setResellable(true)->save($connection);
             }
 
@@ -545,11 +543,7 @@ class OrderReturn extends BaseAction implements EventSubscriberInterface
 
             if ($orderProduct instanceof OrderProduct && $orderProduct->isBundleLine()) {
                 foreach ($this->stockIncrementer->componentLinesOfBundle($orderProduct, $quantity, $connection) as [$componentLine, $componentQuantity]) {
-                    $back = $this->takeFromTheLine($componentLine, $componentQuantity, $connection);
-
-                    if ($back > 0.0) {
-                        $quantities[] = [(int) $componentLine->getProductSaleElementsId(), $back];
-                    }
+                    $quantities[] = [(int) $componentLine->getProductSaleElementsId(), $this->bringBack($componentLine, $componentQuantity, $fitForSale, $connection)];
                 }
 
                 continue;
@@ -558,26 +552,26 @@ class OrderReturn extends BaseAction implements EventSubscriberInterface
             $productSaleElementsId = $line->getProductSaleElementsId();
 
             if (null !== $productSaleElementsId && $orderProduct instanceof OrderProduct) {
-                $back = $this->takeFromTheLine($orderProduct, $quantity, $connection);
-
-                if ($back > 0.0) {
-                    $quantities[] = [(int) $productSaleElementsId, $back];
-                }
+                $quantities[] = [(int) $productSaleElementsId, $this->bringBack($orderProduct, $quantity, $fitForSale, $connection)];
             }
         }
 
-        return $this->stockIncrementer->incrementInAscendingId($quantities, $connection, $saleUnitId);
+        $quantities = array_values(array_filter($quantities, static fn (array $move): bool => 0.0 !== $move[1]));
+
+        return $this->stockIncrementer->moveInAscendingId($quantities, $connection, $saleUnitId);
     }
 
     /**
-     * What a returned quantity may still put back in stock of an order line, once what a change
-     * of order status gave back and the earlier returns are counted, and writes it on the line.
+     * Writes a returned quantity on the line of the order and answers what it moves in stock,
+     * once what a change of order status gave back and the earlier returns are counted: what
+     * goes back when it is fit for sale, and, below zero, what leaves the stock when it is not
+     * and the status had put it back already.
      * The line is read again with a lock: a status change writes it too.
      *
-     * Units the status gave back already move no stock, but are the return's from now on: an
-     * order paid again does not take them a second time.
+     * Units the status gave back are the return's from now on: an order paid again does not
+     * take them a second time, and given up again does not give them back.
      */
-    private function takeFromTheLine(OrderProduct $orderProduct, float $quantity, ConnectionInterface $connection): float
+    private function bringBack(OrderProduct $orderProduct, float $quantity, bool $fitForSale, ConnectionInterface $connection): float
     {
         OrderProductTableMap::removeInstanceFromPool((string) $orderProduct->getId());
 
@@ -588,20 +582,28 @@ class OrderReturn extends BaseAction implements EventSubscriberInterface
         }
 
         $released = (float) $line->getQuantityReleased();
-        $restocked = (float) $line->getQuantityRestocked();
-        $returned = round(max(0.0, min($quantity, (float) $line->getQuantity() - $restocked)), QuantityScale::MAXIMUM_DECIMALS);
-        $held = round(max(0.0, min($quantity, (float) $line->getQuantity() - $released - $restocked)), QuantityScale::MAXIMUM_DECIMALS);
+        $notReturned = $line->getQuantityNotReturned();
+        $returned = round(min($quantity, $notReturned), QuantityScale::MAXIMUM_DECIMALS);
+        $stillOut = round(max(0.0, min($returned, $notReturned - $released)), QuantityScale::MAXIMUM_DECIMALS);
+        $alreadyBack = round($returned - $stillOut, QuantityScale::MAXIMUM_DECIMALS);
 
         if ($returned > 0.0) {
+            $fitForSale
+                ? $line->setQuantityRestocked(round((float) $line->getQuantityRestocked() + $returned, QuantityScale::MAXIMUM_DECIMALS))
+                : $line->setQuantityWrittenOff(round((float) $line->getQuantityWrittenOff() + $returned, QuantityScale::MAXIMUM_DECIMALS));
+
             $line
-                ->setQuantityRestocked(round($restocked + $returned, QuantityScale::MAXIMUM_DECIMALS))
-                ->setQuantityReleased(round(max(0.0, $released - ($returned - $held)), QuantityScale::MAXIMUM_DECIMALS))
+                ->setQuantityReleased(round(max(0.0, $released - $alreadyBack), QuantityScale::MAXIMUM_DECIMALS))
                 ->save($connection);
+        }
+
+        if (!$fitForSale) {
+            return -$alreadyBack;
         }
 
         // Beyond what the line sold, the units replaced a returned one (order_return_cumulative_quantity
         // turned off): neither the status nor an earlier return gave them back.
-        return round($held + ($quantity - $returned), QuantityScale::MAXIMUM_DECIMALS);
+        return round($stillOut + ($quantity - $returned), QuantityScale::MAXIMUM_DECIMALS);
     }
 
     public static function getSubscribedEvents(): array

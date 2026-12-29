@@ -1782,6 +1782,7 @@
     <column defaultValue="0" description="the decimals the quantity of the combination carried when the order was placed" name="quantity_decimals" required="true" type="TINYINT" />
     <column defaultValue="0" description="how much of the line the returns received on the order put back in stock" name="quantity_restocked" required="true" type="DOUBLE" />
     <column defaultValue="0" description="how much of the line a change of order status put back in stock and has not taken again" name="quantity_released" required="true" type="DOUBLE" />
+    <column defaultValue="0" description="how much of the line came back unfit for sale: it never goes back in stock" name="quantity_written_off" required="true" type="DOUBLE" />
     <column name="tax_rule_title" size="255" type="VARCHAR" />
     <column name="tax_rule_description" type="CLOB" />
     <column description="on the line of a bundle component, the id of the bundle line (line_type bundle) that brought it; null on every other line. A component line carries the stock and the weight of one component, never a price" name="parent" type="INTEGER" />
