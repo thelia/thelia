@@ -138,6 +138,78 @@ final class ProductPricesImportCurrencyTest extends IntegrationTestCase
         yield 'the zero stored by a price that follows' => [['promo_price' => '0.000000', 'promo' => '1'], true];
     }
 
+    /**
+     * @param array<string, string> $row
+     */
+    #[DataProvider('rowsWithoutAPromoPriceInTheDefaultCurrency')]
+    public function testAProductPutOnSaleIsNeverSoldAtZeroInTheDefaultCurrency(array $row, ?string $storedPromoPrice): void
+    {
+        $default = $this->createFixtureFactory()->currency();
+        $this->reloaded()->setPromo(0)->save();
+        $stored = $this->priceIn($default);
+        null === $storedPromoPrice ? $stored->delete() : $stored->setPromoPrice($storedPromoPrice)->save();
+
+        self::assertNull($this->import(['price' => '12', 'promo' => '1'] + $row));
+
+        self::assertTrue((bool) $this->reloaded()->getPromo());
+        self::assertSame(12.0, $this->soldPromoPrice($default));
+    }
+
+    /**
+     * @return iterable<string, array{array<string, string>, string|null}>
+     */
+    public static function rowsWithoutAPromoPriceInTheDefaultCurrency(): iterable
+    {
+        yield 'no promo price, none stored' => [[], '0.000000'];
+        yield 'no promo price, no price stored' => [[], null];
+        yield 'zero, none stored' => [['promo_price' => '0.000000'], '0.000000'];
+        yield 'zero, a promo price stored' => [['promo_price' => '0'], '8.000000'];
+        yield 'zero, no price stored' => [['promo_price' => '0'], null];
+    }
+
+    public function testACombinationGivenAwayByAnOperationStaysSoWhenItsExportedLineIsImported(): void
+    {
+        $default = $this->createFixtureFactory()->currency();
+        $this->reloaded()->setPromo(1)->save();
+        $this->priceIn($default)->setPromoPrice('0.000000')->save();
+
+        self::assertNull($this->import(['price' => '10.000000', 'promo_price' => '0.000000', 'promo' => '1']));
+
+        self::assertSame(0.0, $this->soldPromoPrice($default));
+    }
+
+    public function testACombinationNotOnSaleKeepsItsStoredZeroWhenItsExportedLineIsImported(): void
+    {
+        $default = $this->createFixtureFactory()->currency();
+        $this->reloaded()->setPromo(0)->save();
+        $this->priceIn($default)->setPromoPrice('0.000000')->save();
+
+        self::assertNull($this->import(['price' => '10.000000', 'promo_price' => '0.000000', 'promo' => '0']));
+
+        self::assertSame(0.0, (float) $this->priceIn($default)->getPromoPrice());
+    }
+
+    /**
+     * The row of the first currency puts the combination on sale: the one of the second must not
+     * take it for a combination that was already given away.
+     */
+    public function testACombinationPutOnSaleInTwoCurrenciesIsSoldAtZeroInNeither(): void
+    {
+        $default = $this->createFixtureFactory()->currency();
+        $other = $this->createFixtureFactory()->currency(['code' => 'ZZQ', 'symbol' => 'Q', 'rate' => 2.0]);
+        $this->reloaded()->setPromo(0)->save();
+        $this->importInOneFile([['price' => '24', 'currency' => 'ZZQ', 'promo' => '0']]);
+        $this->priceIn($default)->setPromoPrice('0.000000')->save();
+        $this->priceIn($other)->setPromoPrice('0.000000')->save();
+
+        $this->importInOneFile([
+            ['price' => '12', 'promo_price' => '0', 'promo' => '1'],
+            ['price' => '24', 'promo_price' => '0', 'promo' => '1', 'currency' => 'ZZQ'],
+        ]);
+
+        self::assertSame([12.0, 24.0], [$this->soldPromoPrice($default), $this->soldPromoPrice($other)]);
+    }
+
     public function testAPromoPriceAloneKeepsTheConvertedPrice(): void
     {
         $other = $this->createFixtureFactory()->currency(['code' => 'ZZQ', 'symbol' => 'Q', 'rate' => 2.0]);
