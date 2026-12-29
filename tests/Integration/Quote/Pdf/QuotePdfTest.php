@@ -111,6 +111,21 @@ final class QuotePdfTest extends QuoteDomainTestCase
         self::assertMatchesRegularExpression('/\b30[.,]00/', $text, 'the discount');
     }
 
+    public function testADiscountedQuoteStatesTheTaxThatIsReallyDue(): void
+    {
+        $this->skipUnlessTheDocumentHas('tax_due');
+
+        $quote = $this->sent();
+        $revision = $this->revisionOf($quote, 2);
+        $totals = $this->quotes->totals($revision);
+        $due = number_format((float) $totals->totalTaxed - (float) $totals->totalUntaxed, 2, '.', '');
+
+        $text = $this->textOf($quote);
+
+        self::assertGreaterThan(0, (float) $totals->discount);
+        self::assertMatchesRegularExpression('/Of which tax[^0-9]{0,10}'.str_replace('.', '[.,]', $due).'/', $text);
+    }
+
     public function testTheValidityIsPrinted(): void
     {
         $quote = $this->sent();
