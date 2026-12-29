@@ -235,6 +235,9 @@ final readonly class SupplierOrderService
         return $this->write(function (ConnectionInterface $connection) use ($quantitiesBySupplier, $suppliers, $saleElements, $locale): array {
             $drafts = [];
             $events = [];
+            // The articles before the reference numbers, as an order at a sale takes them: the other way
+            // round, the two wait for each other and one of them is lost.
+            self::lockSaleElements(array_keys($saleElements), $connection);
 
             foreach ($quantitiesBySupplier as $supplierId => $quantities) {
                 $order = new SupplierOrder();
@@ -255,6 +258,18 @@ final readonly class SupplierOrderService
 
             return [$drafts, array_keys($saleElements), $events];
         });
+    }
+
+    /**
+     * In the ascending id the sales lock them in.
+     *
+     * @param list<int> $productSaleElementsIds
+     */
+    private static function lockSaleElements(array $productSaleElementsIds, ConnectionInterface $connection): void
+    {
+        $ids = array_map(intval(...), $productSaleElementsIds);
+        sort($ids);
+        $connection->prepare('SELECT `id` FROM `product_sale_elements` WHERE `id` IN ('.implode(',', $ids).') ORDER BY `id` FOR UPDATE')->execute();
     }
 
     /**

@@ -94,8 +94,8 @@ final class SupplierOrderReceptionConcurrencyTest extends IntegrationTestCase
 
             $this->mainConnection->exec('SET SESSION innodb_lock_wait_timeout = '.(int) $this->previousLockWaitTimeout);
 
-            if (null !== $this->orderId) {
-                SupplierOrderQuery::create()->filterById($this->orderId)->delete();
+            if (null !== $this->supplierId) {
+                SupplierOrderQuery::create()->filterBySupplierId($this->supplierId)->delete();
             }
 
             if (null !== $this->productId) {
@@ -321,6 +321,24 @@ final class SupplierOrderReceptionConcurrencyTest extends IntegrationTestCase
         });
 
         self::assertSame('sent', $this->otherSession->query('SELECT `state` FROM `supplier_order` WHERE `id` = '.$orderId)->fetchColumn());
+    }
+
+    public function testTheReplenishmentDraftsWaitForASaleHoldingTheArticleInsteadOfDeadlockingWithIt(): void
+    {
+        [$service, , , $saleElementsId] = $this->committedOrder();
+
+        // A paid sale holds the article, then takes the number of its supplier order.
+        $this->mainConnection->exec('SET SESSION innodb_lock_wait_timeout = 20');
+        $this->startCompetingRequest(
+            (int) $this->mainConnection->query('SELECT CONNECTION_ID()')->fetchColumn(),
+            [['lock', 'product_sale_elements', $saleElementsId]],
+            [['sql', "INSERT INTO `order_sequence` (`name`, `current_value`) VALUES ('supplier_order_ref', LAST_INSERT_ID(1)) ON DUPLICATE KEY UPDATE `current_value` = LAST_INSERT_ID(`current_value` + 1)"]],
+        );
+
+        $drafts = $service->createDrafts([(int) $this->supplierId => [$saleElementsId => 2.0]], 'en_US');
+
+        $this->finishCompetingRequest();
+        self::assertCount(1, $drafts);
     }
 
     private function committedProduct(): Product
