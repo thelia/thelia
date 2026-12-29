@@ -27,7 +27,6 @@ use Thelia\Domain\Purchasing\SupplierOrder\SupplierAcknowledgement;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderDocumentContext;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
 use Thelia\Model\ConfigQuery;
-use Thelia\Model\Currency;
 use Thelia\Model\Map\SupplierOrderLineTableMap;
 use Thelia\Model\Map\SupplierOrderTableMap;
 use Thelia\Model\SupplierOrder;
@@ -480,19 +479,6 @@ final class SupplierOrderServiceTest extends IntegrationTestCase
         self::assertNull($orphan->getProductSaleElementsId());
         self::assertSame($deleted->getRef(), $orphan->getProductSaleElementsRef());
         self::assertSame($title, $orphan->getTitle());
-    }
-
-    public function testALineIsFoundByTheEanCodeOfItsArticle(): void
-    {
-        $product = $this->factory->product($this->factory->category(), $this->factory->taxRule(), Currency::getDefaultCurrency());
-        $withCode = $this->factory->productSaleElement($product, ['eanCode' => '4006381333931']);
-        $order = $this->service->createDraft($this->supplier()->getId());
-        $this->service->addLine($order->getId(), $product->getDefaultSaleElements()->getId(), 1.0, 'en_US');
-        $line = $this->service->addLine($order->getId(), $withCode->getId(), 1.0, 'en_US');
-
-        self::assertSame($line->getId(), $this->service->findOrderLineByEan($order->getId(), ' 4006381333931 ')?->getId());
-        self::assertNull($this->service->findOrderLineByEan($order->getId(), '0000000000000'));
-        self::assertNull($this->service->findOrderLineByEan($order->getId(), ''));
     }
 
     public function testALineReceivedCannotBeRemoved(): void

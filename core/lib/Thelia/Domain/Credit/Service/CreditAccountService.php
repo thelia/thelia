@@ -73,14 +73,6 @@ final readonly class CreditAccountService
         );
     }
 
-    /**
-     * The limit less the outstanding, null when the customer has no right to pay on account.
-     */
-    public function availableOf(Customer $customer): ?string
-    {
-        return $this->positionOf($customer)->available;
-    }
-
     public function block(Customer $customer, Admin $admin): void
     {
         $this->write($customer, $admin, static fn (Customer $stored) => $stored->setCreditBlocked(1), TheliaEvents::CREDIT_ACCOUNT_BLOCK);

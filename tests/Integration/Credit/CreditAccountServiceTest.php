@@ -58,7 +58,6 @@ final class CreditAccountServiceTest extends CreditTestCase
         self::assertFalse($position->hasCreditRight());
         self::assertNull($position->limit);
         self::assertNull($position->available);
-        self::assertNull($this->service()->availableOf($customer));
         self::assertSame('100.000000', $position->outstanding);
         self::assertNull($position->tradeTermsId);
     }
@@ -99,7 +98,7 @@ final class CreditAccountServiceTest extends CreditTestCase
         $this->assignToCustomer($this->terms('small', ['CreditLimit' => '500']), $customer);
         $this->orderOf($customer, '800');
 
-        self::assertSame('-300.000000', $this->service()->availableOf($customer));
+        self::assertSame('-300.000000', $this->service()->positionOf($customer)->available);
     }
 
     public function testBlockingAndUnblockingAreWrittenWithTheirAuthorAndAnnounced(): void
