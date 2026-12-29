@@ -267,7 +267,7 @@ final readonly class OneStopShopLedger
                 'taxCountry' => $order['taxCountry'] ?? $order['delivery'] ?? $countryWithoutOrder,
                 'destination' => $order['delivery'] ?? $countryWithoutOrder,
                 'exempted' => $order['exempted'] ?? false,
-                'reconstituted' => null === ($order['taxCountry'] ?? null),
+                'reconstituted' => null !== $order && null === $order['taxCountry'],
                 'role' => $entry->role,
                 'rate' => $entry->rateKey,
                 'cents' => $entry->creditCents - $entry->debitCents,
