@@ -17,6 +17,7 @@ namespace Thelia\Tests\Integration\Quote\Acceptance;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Domain\Catalog\Stock\OutOfStockPolicy;
 use Thelia\Domain\Checkout\DTO\CheckoutPlacementRequest;
 use Thelia\Domain\Checkout\Enum\CheckoutViolationCode;
 use Thelia\Domain\Checkout\Exception\CheckoutRefusedException;
@@ -39,10 +40,12 @@ use Thelia\Model\Country;
 use Thelia\Model\CountryQuery;
 use Thelia\Model\Customer;
 use Thelia\Model\Map\OrderTableMap;
+use Thelia\Model\Map\ProductSaleElementsTableMap;
 use Thelia\Model\OrderProductQuery;
 use Thelia\Model\OrderProductTaxQuery;
 use Thelia\Model\OrderQuery;
 use Thelia\Model\OrderStatusQuery;
+use Thelia\Model\Product;
 use Thelia\Model\Quote;
 
 /**
@@ -333,6 +336,38 @@ final class QuoteOrderFlowTest extends QuoteAcceptanceTestCase
         self::assertSame([], $this->eventsOf(TheliaEvents::QUOTE_ORDERED));
     }
 
+    public function testAQuoteTheStockCannotServeIsNotAcceptedUntilItCan(): void
+    {
+        $scenario = $this->quotedScenario();
+        $quote = $scenario['quote'];
+        $this->setTheStockOf($scenario['c'], 0, OutOfStockPolicy::Refuse);
+
+        try {
+            $this->quotes->accept($quote, $scenario['buyer'], 2);
+            self::fail('A quote that cannot be ordered was accepted.');
+        } catch (QuoteLinesUnavailableException $refusal) {
+            self::assertSame('quote_stock_shortage', $refusal->reason());
+            self::assertSame([['reference' => $scenario['c']->getRef(), 'title' => 'Product C']], $refusal->lines());
+        }
+
+        self::assertSame(QuoteState::Quoted->value, $this->reread($quote)->getState(), 'The buyer may still ask for something else.');
+
+        $this->setTheStockOf($scenario['c'], 100, OutOfStockPolicy::Refuse);
+        $this->quotes->accept($quote, $scenario['buyer'], 2);
+
+        self::assertSame(QuoteState::Accepted->value, $this->reread($quote)->getState());
+    }
+
+    public function testAQuoteOfAProductSoldOutOfStockIsAccepted(): void
+    {
+        $scenario = $this->quotedScenario();
+        $this->setTheStockOf($scenario['c'], 0, OutOfStockPolicy::Unlimited);
+
+        $this->quotes->accept($scenario['quote'], $scenario['buyer'], 2);
+
+        self::assertSame(QuoteState::Accepted->value, $this->reread($scenario['quote'])->getState());
+    }
+
     public function testTheCheckoutAnswersAQuoteThatCannotBeOrderedAnyMoreLikeItAnswersEveryRefusal(): void
     {
         $scenario = $this->quotedScenario();
@@ -531,5 +566,16 @@ final class QuoteOrderFlowTest extends QuoteAcceptanceTestCase
         $this->quotes->send($quote, null);
 
         return [$quote, $buyer, $invoiceAddress];
+    }
+
+    private function setTheStockOf(Product $product, int $quantity, OutOfStockPolicy $policy): void
+    {
+        $this->getPropelConnection()->exec(\sprintf(
+            'UPDATE `product_sale_elements` SET `quantity` = %d, `out_of_stock_policy` = %d WHERE `product_id` = %d',
+            $quantity,
+            $policy->value,
+            $product->getId(),
+        ));
+        ProductSaleElementsTableMap::clearInstancePool();
     }
 }
