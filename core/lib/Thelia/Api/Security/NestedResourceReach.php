@@ -19,6 +19,7 @@ use ApiPlatform\Metadata\Operation;
 use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Api\Bridge\Propel\Attribute\Relation;
 use Thelia\Api\Bridge\Propel\Extension\AdminSaleUnitScopeExtension;
+use Thelia\Api\Bridge\Propel\Extension\SalesRepPortfolioExtension;
 use Thelia\Api\Resource\PropelResourceInterface;
 
 /**
@@ -29,6 +30,7 @@ use Thelia\Api\Resource\PropelResourceInterface;
 final readonly class NestedResourceReach
 {
     public function __construct(
+        private SalesRepPortfolioExtension $portfolio,
         private AdminSaleUnitScopeExtension $saleUnitScope,
     ) {
     }
@@ -89,6 +91,7 @@ final readonly class NestedResourceReach
         /** @var class-string<ModelCriteria> $queryClass */
         $queryClass = $tableMap->getClassName().'Query';
         $query = $queryClass::create();
+        $this->portfolio->applyToItem($query, $nested::class, $operation);
         $this->saleUnitScope->applyToItem($query, $nested::class, $operation);
 
         return [] === $query->getMap() || $query->filterByPrimaryKey($id)->exists();
