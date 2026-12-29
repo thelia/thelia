@@ -195,6 +195,9 @@ restriction by customer group, which stays what it is.
 - A `deny` always closes the module.
 - Once the set has an `allow` for at least one module of a kind (payment or delivery), only the modules of that kind it
   allows stay open. The other kind is left alone.
+- Deleting the last module of a kind a set allows does not open the others: `trade_terms.restricts_payment_modules` or
+  `trade_terms.restricts_delivery_modules` goes to 1 and the kind stays closed, until the set allows a module of that kind
+  again. Taking the last `allow` off by hand on the sheet opens the kind, as before.
 - `VirtualProductDelivery`, which the shop sets by itself on a cart of virtual products, stays open next to an `allow`
   on another carrier. Only a `deny` closes it.
 - A customer with no terms, a visitor and a guest are not restricted.

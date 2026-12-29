@@ -564,6 +564,8 @@ SET @statement := IF(@create_table, 'CREATE TABLE `trade_terms`
     `credit_limit` DECIMAL(16,6) COMMENT \'the outstanding the customers of these terms may reach by paying on account, in the currency of the shop; NULL for no right to pay on account\',
     `priority` INTEGER DEFAULT 100 NOT NULL COMMENT \'the order in which the sets are looked up for a customer, lowest first, a tie goes to the set assigned to the customer, then to their company, then to their group, then to the oldest set\',
     `active` TINYINT DEFAULT 1 NOT NULL COMMENT \'a set turned off applies to nobody, and is kept with its assignments\',
+    `restricts_payment_modules` TINYINT DEFAULT 0 NOT NULL COMMENT \'1 once the last payment module these terms allowed was deleted: every payment module they do not allow stays closed; back to 0 when one is allowed again\',
+    `restricts_delivery_modules` TINYINT DEFAULT 0 NOT NULL COMMENT \'1 once the last delivery module these terms allowed was deleted: every delivery module they do not allow stays closed; back to 0 when one is allowed again\',
     `created_at` TIMESTAMP NULL,
     `updated_at` TIMESTAMP NULL,
     PRIMARY KEY (`id`),
