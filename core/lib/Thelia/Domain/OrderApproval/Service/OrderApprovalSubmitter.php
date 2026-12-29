@@ -113,6 +113,7 @@ final readonly class OrderApprovalSubmitter
             ->setPostageTax(OrderApprovalAmount::normalize($cart->getPostageTax()))
             ->setPostageTaxRuleTitle($cart->getPostageTaxRuleTitle())
             ->setDiscount(OrderApprovalAmount::normalize($cart->getDiscount()))
+            ->setVatExempted($cart->isVatExempted() ? 1 : 0)
             ->setDeliveryAddress(self::snapshot($cart->getCartAddressRelatedByAddressDeliveryId()))
             ->setInvoiceAddress(self::snapshot($cart->getCartAddressRelatedByAddressInvoiceId()))
             ->setDeliveryModuleId($cart->getDeliveryModuleId())

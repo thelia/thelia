@@ -20,6 +20,7 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Action\Coupon as CouponAction;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Checkout\Exception\OrderApprovalRequestedException;
+use Thelia\Domain\Company\Checkout\Service\CompanyBillingAddressImposer;
 use Thelia\Model\Cart;
 use Thelia\Model\CartQuery;
 
@@ -40,6 +41,7 @@ final readonly class OrderApprovalGate
         private OrderApprovalPlacement $placement,
         private ?CouponAction $couponAction = null,
         private ?EventDispatcherInterface $dispatcher = null,
+        private ?CompanyBillingAddressImposer $companyBillingAddress = null,
     ) {
     }
 
@@ -53,7 +55,15 @@ final readonly class OrderApprovalGate
      */
     public function releaseAChangedCart(Cart $cart): bool
     {
-        if (null === $cart->getOrderApprovalRequestId() || $this->placement->isStillApproved($cart)) {
+        if (null === $cart->getOrderApprovalRequestId()) {
+            return false;
+        }
+
+        // The order is invoiced to the billing address of the company as it is now: whether the buyer
+        // is still under the VAT regime of the request is read off that one.
+        $this->companyBillingAddress?->imposeOn($cart, (int) $cart->getCustomerId());
+
+        if ($this->placement->isStillApproved($cart)) {
             return false;
         }
 
@@ -86,11 +96,15 @@ final readonly class OrderApprovalGate
             return;
         }
 
+        // The request is frozen under the VAT regime of the address the order is invoiced to, as the order is.
+        $wasVatExempted = $cart->isVatExempted();
+        $this->companyBillingAddress?->imposeOn($cart, (int) $cart->getCustomerId());
+
         // Before the cart is frozen, the last pricing of the promotions the order would get on
         // ORDER_PAY: a coupon used up, expired or disabled since the cart was priced gives no
         // discount to the request, and the rules judge again the amount the order would have.
         // Asked only once a rule triggered: any other cart is priced on ORDER_PAY as before.
-        if ($this->repriceThePromotions($cart)) {
+        if ($this->repriceThePromotions($cart) || $wasVatExempted !== $cart->isVatExempted()) {
             $triggers = $this->evaluator->evaluate($cart, $replacedOrderId);
 
             if ([] === $triggers) {
