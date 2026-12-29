@@ -536,10 +536,7 @@ class ProductSaleElement extends BaseAction implements EventSubscriberInterface
          * @var ProductSaleElements $originalProductPSE
          */
         foreach ($originalProductPSEs as $key => $originalProductPSE) {
-            $currencyId = ProductPriceQuery::create()
-                ->filterByProductSaleElementsId($originalProductPSE->getId())
-                ->select('CURRENCY_ID')
-                ->findOne();
+            $currencyId = ProductPriceQuery::findReferencePrice((int) $originalProductPSE->getId())?->getCurrencyId();
 
             // The default PSE, created at the same time as the clone product, is overwritten
             $clonedProductPSEId = $this->createClonePSE($event, $originalProductPSE, $currencyId);
@@ -551,6 +548,7 @@ class ProductSaleElement extends BaseAction implements EventSubscriberInterface
             ProductSaleElementsQuery::create()->findPk($clonedProductPSEId)?->setOutOfStockPolicy($originalProductPSE->getOutOfStockPolicy())->save();
 
             $this->updateClonePSE($event, $clonedProductPSEId, $originalProductPSE, $key);
+            self::clonePrices((int) $originalProductPSE->getId(), $clonedProductPSEId);
 
             // PSE associated images
             $originalProductPSEImages = ProductSaleElementsProductImageQuery::create()
@@ -714,10 +712,32 @@ class ProductSaleElement extends BaseAction implements EventSubscriberInterface
         }
     }
 
+    /**
+     * The clone sells in every currency at what the original sells at: a price typed in a
+     * currency stays typed, one that follows the exchange rate keeps following it.
+     */
+    private static function clonePrices(int $originalProductSaleElementsId, int $clonedProductSaleElementsId): void
+    {
+        foreach (ProductPriceQuery::create()->filterByProductSaleElementsId($originalProductSaleElementsId)->find() as $price) {
+            $copy = ProductPriceQuery::create()
+                ->filterByProductSaleElementsId($clonedProductSaleElementsId)
+                ->filterByCurrencyId($price->getCurrencyId())
+                ->findOne()
+                ?? (new ProductPrice())
+                    ->setProductSaleElementsId($clonedProductSaleElementsId)
+                    ->setCurrencyId($price->getCurrencyId());
+
+            $copy
+                ->setPrice($price->getPrice())
+                ->setPromoPrice($price->getPromoPrice())
+                ->setFromDefaultCurrency($price->getFromDefaultCurrency())
+                ->save();
+        }
+    }
+
     public function updateClonePSE(ProductCloneEvent $event, $clonedProductPSEId, ProductSaleElements $originalProductPSE, $key): void
     {
-        $originalProductPSEPrice = ProductPriceQuery::create()
-            ->findOneByProductSaleElementsId($originalProductPSE->getId());
+        $originalProductPSEPrice = ProductPriceQuery::findReferencePrice((int) $originalProductPSE->getId());
 
         if (null === $originalProductPSEPrice) {
             return;
