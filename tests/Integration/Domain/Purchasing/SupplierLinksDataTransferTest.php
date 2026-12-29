@@ -49,6 +49,32 @@ final class SupplierLinksDataTransferTest extends IntegrationTestCase
         self::assertSame(AdminResources::PURCHASE_PRICE, (new SupplierLinksExport())->requiredResource());
     }
 
+    public function testTheExportDoesNotHoldEveryLinkInMemory(): void
+    {
+        [$supplier, $sizes] = $this->tShirt();
+        $productId = (int) $sizes[0]->getProductId();
+        $connection = $this->getPropelConnection();
+        $connection->exec('INSERT INTO product_sale_elements (product_id, ref, quantity) VALUES '.implode(', ', array_map(
+            static fn (int $number): string => \sprintf("(%d, 'MANY-%d', 1)", $productId, $number),
+            range(1, 2000),
+        )));
+        $connection->exec(\sprintf("INSERT INTO product_sale_elements_supplier (product_sale_elements_id, supplier_id, price) SELECT id, %d, 1.5 FROM product_sale_elements WHERE ref LIKE 'MANY-%%'", $supplier->getId()));
+
+        $export = new SupplierLinksExport();
+        $export->setLang(Lang::getDefaultLanguage());
+        gc_collect_cycles();
+        memory_reset_peak_usage();
+        $before = memory_get_usage();
+        $rows = 0;
+
+        foreach ($export as $row) {
+            $rows += (int) ($row['supplier_id'] ?? 0) === (int) $supplier->getId() ? 1 : 0;
+        }
+
+        self::assertSame(2003, $rows);
+        self::assertLessThan(10_000_000, memory_get_peak_usage() - $before, 'The memory of the export does not follow the number of links.');
+    }
+
     public function testExportingThenImportingTheSameFileChangesNothing(): void
     {
         [$supplier, $sizes] = $this->tShirt();
