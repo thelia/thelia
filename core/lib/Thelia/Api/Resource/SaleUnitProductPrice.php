@@ -207,7 +207,7 @@ class SaleUnitProductPrice implements PropelResourceInterface
 
     public function getPromoPrice(): float
     {
-        return $this->promoPrice;
+        return $this->promoPrice ?? 0.0;
     }
 
     public function setPromoPrice(float $promoPrice): self
