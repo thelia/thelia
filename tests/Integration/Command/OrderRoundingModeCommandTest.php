@@ -28,6 +28,16 @@ use Thelia\Test\IntegrationTestCase;
  */
 final class OrderRoundingModeCommandTest extends IntegrationTestCase
 {
+    /**
+     * A shop installed before the variable came with the install data.
+     */
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        ConfigQuery::create()->findOneByName('order_rounding_mode')?->delete();
+    }
+
     protected function tearDown(): void
     {
         // ConfigQuery caches in a static array the transaction rollback cannot

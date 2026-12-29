@@ -25,8 +25,14 @@ final readonly class SearchLogStatistics
     public const int MAX_PAGE = 100000;
 
     private const string DATE_FORMAT = 'Y-m-d H:i:s';
+    // A redirected search is not logged: a term redirected since its last search without results
+    // is answered too. A redirection that stops playing logs the search again, and the term returns.
     private const string STILL_WITHOUT_RESULTS = 'MAX(CASE WHEN `result_count` = 0 THEN `created_at` END)'
-        .' > COALESCE(MAX(CASE WHEN `result_count` > 0 THEN `created_at` END), \'1000-01-01\')';
+        .' > COALESCE(MAX(CASE WHEN `result_count` > 0 THEN `created_at` END), \'1000-01-01\')'
+        .' AND MAX(CASE WHEN `result_count` = 0 THEN `created_at` END)'
+        .' > COALESCE((SELECT MAX(`updated_at`) FROM `search_term_redirect` AS `redirection`'
+        .' WHERE `redirection`.`active` = 1 AND `redirection`.`lang_id` = `search_log`.`lang_id`'
+        .' AND `redirection`.`term` = `search_log`.`term`), \'1000-01-01\')';
 
     /**
      * @return SearchLogPage<SearchedTerm>

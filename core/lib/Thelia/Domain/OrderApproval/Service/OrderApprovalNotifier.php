@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Domain\OrderApproval\Service;
 
 use Thelia\Core\Template\Helper\FormatService;
+use Thelia\Domain\Catalog\Quantity\LineQuantityFormatter;
 use Thelia\Domain\OrderApproval\DTO\OrderApprovalCharges;
 use Thelia\Domain\OrderApproval\DTO\OrderApprovalLineView;
 use Thelia\Domain\OrderApproval\OrderApprovalStatus;
@@ -48,6 +49,8 @@ final readonly class OrderApprovalNotifier
         private OrderApprovalLineInspector $lineInspector,
         private OrderApprovalExpiry $expiry,
         private FormatService $format,
+        private OrderApprovalReasons $reasons,
+        private LineQuantityFormatter $lineQuantity = new LineQuantityFormatter(),
     ) {
     }
 
@@ -111,6 +114,8 @@ final readonly class OrderApprovalNotifier
         $currencyId = (int) $request->getCurrencyId();
         $requester = $request->getRequester();
         $charges = OrderApprovalCharges::of($request, $lines);
+        $triggers = $this->reasons->of($request, $locale);
+        $saleElements = $this->lineQuantity->saleElementsOf(array_map(static fn (OrderApprovalLineView $line): ?int => $line->productSaleElementsId, $lines));
         // An amount of zero is not a line of the order: it is left out.
         $amount = fn (?string $value): ?string => null === $value || OrderApprovalAmount::isZero($value)
             ? null
@@ -127,15 +132,15 @@ final readonly class OrderApprovalNotifier
             'discount' => $amount(OrderApprovalAmount::normalize($request->getDiscount())),
             'gift_wrapping' => $amount($charges->giftWrappingAmount),
             'gift_wrapping_title' => $charges->giftWrappingTitle,
-            'triggers' => array_map(static fn (OrderApprovalTrigger $trigger): string => $trigger->message, OrderApprovalReader::triggersOf($request)),
-            'trigger_codes' => array_map(static fn (OrderApprovalTrigger $trigger): string => $trigger->code, OrderApprovalReader::triggersOf($request)),
+            'triggers' => array_map(static fn (OrderApprovalTrigger $trigger): string => $trigger->message, $triggers),
+            'trigger_codes' => array_map(static fn (OrderApprovalTrigger $trigger): string => $trigger->code, $triggers),
             'buyer_comment' => $request->getBuyerComment(),
             'created_at' => $this->format->date($request->getCreatedAt(), null, 'datetime', $locale),
             'expires_at' => $this->format->date($request->getExpiresAt(), null, 'datetime', $locale),
             'lines' => array_map(fn (OrderApprovalLineView $line): array => [
                 'title' => $line->title,
                 'product_ref' => $line->productRef,
-                'quantity' => $line->quantity,
+                'quantity' => $this->lineQuantity->format($line->quantity, $saleElements[(int) $line->productSaleElementsId] ?? null, $locale),
                 'unit_price' => $this->format->price($line->frozenTaxedUnitPrice, $currencyId, $locale),
                 'total' => $this->format->price($line->frozenTaxedTotal, $currencyId, $locale),
             ], $lines),

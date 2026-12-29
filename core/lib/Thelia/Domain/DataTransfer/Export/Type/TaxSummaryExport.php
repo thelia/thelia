@@ -27,6 +27,7 @@ use Thelia\Domain\DataTransfer\Export\MailableReportInterface;
 use Thelia\Domain\DataTransfer\Export\ReportingExportInterface;
 use Thelia\Domain\DataTransfer\Export\ReportSummaryLine;
 use Thelia\Domain\DataTransfer\Export\ResourceRestrictedExportInterface;
+use Thelia\Domain\DataTransfer\Export\SaleUnitScopedExportInterface;
 use Thelia\Model\Lang;
 
 /**
@@ -34,7 +35,7 @@ use Thelia\Model\Lang;
  * invoice and per rate: the amount taxed, the tax and the number of pieces. Read from the pieces of the sales
  * journal, so that both say the same thing to the cent.
  */
-class TaxSummaryExport extends ArrayAbstractExport implements ReportingExportInterface, MailableReportInterface, CustomerPortfolioScopedExportInterface, ResourceRestrictedExportInterface
+class TaxSummaryExport extends ArrayAbstractExport implements ReportingExportInterface, MailableReportInterface, CustomerPortfolioScopedExportInterface, ResourceRestrictedExportInterface, SaleUnitScopedExportInterface
 {
     public const FILE_NAME = 'tax_summary';
     public const USE_RANGE_DATE = true;
@@ -68,6 +69,14 @@ class TaxSummaryExport extends ArrayAbstractExport implements ReportingExportInt
         $this->portfolioOfAdminId = $adminId;
     }
 
+    /** @var list<int>|null the sale units whose orders bound the file (null: every order) */
+    private ?array $saleUnitIds = null;
+
+    public function restrictToSaleUnits(?array $saleUnitIds): void
+    {
+        $this->saleUnitIds = null === $saleUnitIds ? null : array_values(array_unique(array_map('intval', $saleUnitIds)));
+    }
+
     public function report(): ExportReport
     {
         return $this->report;
@@ -83,7 +92,7 @@ class TaxSummaryExport extends ArrayAbstractExport implements ReportingExportInt
     {
         $locale = $this->locale();
         $translator = Translator::getInstance();
-        $totals = (new SalesJournal($this->portfolioOfAdminId))->totals(AccountingChart::fromSettings(), $this->rangeDate['start'] ?? null, $this->rangeDate['end'] ?? null, $locale);
+        $totals = (new SalesJournal($this->portfolioOfAdminId, $this->saleUnitIds))->totals(AccountingChart::fromSettings(), $this->rangeDate['start'] ?? null, $this->rangeDate['end'] ?? null, $locale);
 
         return [
             ReportSummaryLine::money($translator->trans('Taxable amount', [], 'core', $locale), $totals->taxableCents / 100, $locale),
@@ -98,7 +107,7 @@ class TaxSummaryExport extends ArrayAbstractExport implements ReportingExportInt
     protected function getData(): array|string|ModelCriteria
     {
         $locale = $this->locale();
-        $pieces = (new SalesJournal($this->portfolioOfAdminId))->pieces(AccountingChart::fromSettings(), $this->rangeDate['start'] ?? null, $this->rangeDate['end'] ?? null, $this->report, $locale);
+        $pieces = (new SalesJournal($this->portfolioOfAdminId, $this->saleUnitIds))->pieces(AccountingChart::fromSettings(), $this->rangeDate['start'] ?? null, $this->rangeDate['end'] ?? null, $this->report, $locale);
         $totals = [];
 
         foreach ($pieces as $piece) {

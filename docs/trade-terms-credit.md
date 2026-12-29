@@ -162,7 +162,8 @@ invoice date, not the reference, so it does not depend on the reference numberin
   against the balance the order would have without the old one, and the outstanding follows it.
 - The payment journal of an order on account gets its capture when the balance reaches zero, not when the order ships, even
   if it was shipped long before (see [payment-transactions.md](payment-transactions.md)). Marking the order paid by hand
-  while a balance is left writes no capture: record the settlement.
+  while a balance is left writes no capture: record the settlement. The capture holds what was settled, and follows the
+  settlements made, cancelled or replaced afterwards, so a cheque that bounced is no longer refundable.
 - `CREDIT_SETTLEMENT_RECORD` and `CREDIT_SETTLEMENT_CANCEL` (`SettlementEvent`) are dispatched after the commit, both of them
   for a replacement.
 
@@ -194,6 +195,11 @@ restriction by customer group, which stays what it is.
 - A `deny` always closes the module.
 - Once the set has an `allow` for at least one module of a kind (payment or delivery), only the modules of that kind it
   allows stay open. The other kind is left alone.
+- Deleting the last module of a kind a set allows does not open the others: `trade_terms.restricts_payment_modules` or
+  `trade_terms.restricts_delivery_modules` goes to 1 and the kind stays closed, until the set allows a module of that kind
+  again. Taking the last `allow` off by hand on the sheet opens the kind, as before.
+- `VirtualProductDelivery`, which the shop sets by itself on a cart of virtual products, stays open next to an `allow`
+  on another carrier. Only a `deny` closes it.
 - A customer with no terms, a visitor and a guest are not restricted.
 
 Payment: `TradeTermsPaymentOfferListener` listens to `MODULE_PAYMENT_IS_VALID` at priority 1024. It refuses a closed

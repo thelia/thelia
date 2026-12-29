@@ -61,6 +61,8 @@ use Thelia\Domain\Shipping\ProductRule\ShippingSurchargeMode;
 use Thelia\Model\Accessory;
 use Thelia\Model\AccessoryQuery;
 use Thelia\Model\AttributeTemplateQuery;
+use Thelia\Model\CatalogRestriction;
+use Thelia\Model\CatalogRestrictionQuery;
 use Thelia\Model\Currency as CurrencyModel;
 use Thelia\Model\FeatureAvI18n;
 use Thelia\Model\FeatureAvI18nQuery;
@@ -80,6 +82,8 @@ use Thelia\Model\ProductAssociationType;
 use Thelia\Model\ProductAssociationTypeQuery;
 use Thelia\Model\ProductCategory;
 use Thelia\Model\ProductCategoryQuery;
+use Thelia\Model\ProductDestinationRestriction;
+use Thelia\Model\ProductDestinationRestrictionQuery;
 use Thelia\Model\ProductDocument;
 use Thelia\Model\ProductExcludedDeliveryModule;
 use Thelia\Model\ProductExcludedDeliveryModuleQuery;
@@ -173,8 +177,7 @@ class Product extends BaseAction implements EventSubscriberInterface
                     ->findOneById($originalProduct->getId());
             }
 
-            $originalProductDefaultPrice = ProductPriceQuery::create()
-                ->findOneByProductSaleElementsId($originalProduct->getDefaultSaleElements()->getId());
+            $originalProductDefaultPrice = ProductPriceQuery::findReferencePrice((int) $originalProduct->getDefaultSaleElements()->getId());
 
             // Cloning process
 
@@ -186,6 +189,7 @@ class Product extends BaseAction implements EventSubscriberInterface
 
             $this->cloneAssociatedContent($event);
             $this->cloneDeliveryModuleExclusions($event);
+            $this->cloneSaleRestrictions($event);
             $this->cloneBundleItems($event);
 
             $this->cloneAccessories($event);
@@ -342,6 +346,37 @@ class Product extends BaseAction implements EventSubscriberInterface
                 new ProductDeliveryModuleExclusionEvent($event->getClonedProduct(), (int) $exclusion->getModuleId()),
                 TheliaEvents::PRODUCT_EXCLUDE_DELIVERY_MODULE,
             );
+        }
+    }
+
+    /**
+     * Who may see and buy the clone, and where it may be sent, is what it was for the original:
+     * a clone put online is never more open than its source.
+     */
+    private function cloneSaleRestrictions(ProductCloneEvent $event): void
+    {
+        $original = $event->getOriginalProduct();
+        $clone = $event->getClonedProduct();
+
+        $clone
+            ->setPriceDisplayMode($original->getPriceDisplayMode())
+            ->setGuestCheckoutForbidden($original->getGuestCheckoutForbidden())
+            ->save();
+
+        foreach (ProductDestinationRestrictionQuery::create()->filterByProductId($original->getId())->find() as $link) {
+            (new ProductDestinationRestriction())
+                ->setProductId($clone->getId())
+                ->setDestinationRestrictionId($link->getDestinationRestrictionId())
+                ->save();
+        }
+
+        foreach (CatalogRestrictionQuery::create()->filterByProductId($original->getId())->orderById()->find() as $rule) {
+            (new CatalogRestriction())
+                ->setProductId($clone->getId())
+                ->setCustomerGroupId($rule->getCustomerGroupId())
+                ->setCustomerId($rule->getCustomerId())
+                ->setMode($rule->getMode())
+                ->save();
         }
     }
 

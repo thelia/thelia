@@ -29,8 +29,10 @@ use Thelia\Domain\Reporting\Mailing\ImmediateReportSender;
 use Thelia\Domain\Reporting\Mailing\ReportDownloadLinkGenerator;
 use Thelia\Domain\Reporting\Mailing\ReportDueResolver;
 use Thelia\Domain\Reporting\Mailing\ReportMailer;
+use Thelia\Domain\Reporting\Mailing\ReportMailingAuthorGuard;
 use Thelia\Domain\Reporting\Mailing\ReportMailingLock;
 use Thelia\Domain\Reporting\Mailing\ReportMailingSettings;
+use Thelia\Domain\SaleUnit\Access\AdminSaleUnitScope;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\ReportMailing;
 use Thelia\Model\ReportMailingQuery;
@@ -64,6 +66,22 @@ final class ReportSendDueCommandTest extends ReportMailingTestCase
         self::assertSame((new \DateTimeImmutable('yesterday'))->format('Y-m-d'), $reloaded->getLastPeriodEnd('Y-m-d'));
         self::assertNull($reloaded->getPendingRecipients());
         self::assertNotNull($reloaded->getLastSentAt());
+    }
+
+    public function testAMailingSavedByARestrictedAdministratorIsNotSentAndDoesNotHoldBackTheOthers(): void
+    {
+        $this->orderYesterday();
+        $refused = $this->mailing(['restricted@example.com']);
+        $this->savedBy($refused, $this->restrictedToASaleUnit());
+        $sent = $this->mailing(['one@example.com']);
+
+        $run = $this->runSendDue();
+
+        self::assertSame(1, $run->getStatusCode(), $run->getDisplay());
+        self::assertStringContainsString(\sprintf('Mailing #%d could not be sent (This report holds the figures of the whole shop', $refused->getId()), $run->getDisplay());
+        self::assertStringContainsString(\sprintf('Mailing #%d: 1 sent, 0 failed, 0 rejected.', $sent->getId()), $run->getDisplay());
+        self::assertEmailCount(1);
+        self::assertSame('one@example.com', $this->sentEmail(0)->getTo()[0]->getAddress());
     }
 
     public function testADisabledMailingIsLeftAlone(): void
@@ -436,6 +454,7 @@ final class ReportSendDueCommandTest extends ReportMailingTestCase
             $this->mailerFactory(),
             new ReportMailingSettings(),
             $this->getService(ReportDownloadLinkGenerator::class),
+            new ReportMailingAuthorGuard($this->getService(AdminSaleUnitScope::class)),
         );
     }
 

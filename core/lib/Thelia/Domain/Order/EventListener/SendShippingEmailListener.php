@@ -22,8 +22,12 @@ use Thelia\Domain\Order\Service\OrderTrackingUrlResolver;
 use Thelia\Mailer\MailerFactory;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\MessageQuery;
+use Thelia\Model\Module;
 use Thelia\Model\ModuleI18nQuery;
+use Thelia\Model\ModuleQuery;
 use Thelia\Model\Order;
+use Thelia\Model\OrderShipment;
+use Thelia\Model\OrderShipmentQuery;
 use Thelia\Model\OrderStatus;
 
 /**
@@ -79,14 +83,44 @@ final readonly class SendShippingEmailListener
         }
 
         $trackingNumber = trim((string) $order->getDeliveryRef());
+        $locale = $customer->getCustomerLang()->getLocale();
+
+        $parcels = $this->parcelsOf($order, $locale);
 
         $this->mailer->sendEmailToCustomer(self::MESSAGE_CODE, $customer, [
             'order_id' => $order->getId(),
             'order_ref' => $order->getRef(),
             'delivery_ref' => '' === $trackingNumber ? null : $trackingNumber,
             'tracking_url' => $this->trackingUrlResolver->resolve($order),
-            'carrier' => $this->carrierOf($order, $customer->getCustomerLang()->getLocale()),
+            'carrier' => $this->carrierOf($order->getModuleRelatedByDeliveryModuleId(), $order->getDeliveryModuleTitle(), $locale),
+            // The order carries the number of its first parcel only: with several, each one is named.
+            // Always given: the mail parser keeps what an earlier mail of the same process assigned.
+            'parcels' => \count($parcels) > 1 ? $parcels : [],
         ]);
+    }
+
+    /**
+     * @return list<array{carrier: ?string, delivery_ref: ?string, tracking_url: ?string}>
+     */
+    private function parcelsOf(Order $order, string $locale): array
+    {
+        $parcels = [];
+
+        foreach (OrderShipmentQuery::create()->filterByOrderId($order->getId())->filterByStatus(OrderShipment::STATUS_SHIPPED)->orderById()->find() as $shipment) {
+            $number = trim((string) $shipment->getDeliveryRef());
+            $moduleId = $shipment->getDeliveryModuleId();
+
+            $parcel = [
+                'carrier' => $this->carrierOf(null === $moduleId ? null : ModuleQuery::create()->findPk($moduleId), $shipment->getDeliveryModuleTitle(), $locale),
+                'delivery_ref' => '' === $number ? null : $number,
+                'tracking_url' => $this->trackingUrlResolver->resolveShipment($shipment),
+            ];
+
+            // What left when the order was marked sent by hand repeats the number of the order.
+            $parcels[serialize($parcel)] = $parcel;
+        }
+
+        return array_values($parcels);
     }
 
     private function entersTheSentStatus(OrderEvent $event): bool
@@ -108,17 +142,16 @@ final readonly class SendShippingEmailListener
     /**
      * The carrier name in the language of the customer: the title of the delivery
      * module (its code when it has no title in that language), or the title the
-     * order kept when that module was uninstalled.
+     * order or the parcel kept when that module was uninstalled.
      */
-    private function carrierOf(Order $order, string $locale): ?string
+    private function carrierOf(?Module $module, ?string $keptTitle, string $locale): ?string
     {
-        $module = $order->getModuleRelatedByDeliveryModuleId();
         // Read from the i18n table: setLocale(), and getTranslation() too through
         // addModuleI18n(), would leave the shared module instance in the customer's
         // language for the rest of the request.
         $title = null !== $module
             ? (ModuleI18nQuery::create()->filterById($module->getId())->filterByLocale($locale)->findOne()?->getTitle() ?: $module->getCode())
-            : $order->getDeliveryModuleTitle();
+            : $keptTitle;
         $title = trim((string) $title);
 
         return '' === $title ? null : $title;

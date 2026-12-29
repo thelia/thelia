@@ -15,7 +15,9 @@ declare(strict_types=1);
 namespace Thelia\Tests\Api\Admin;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use Thelia\Model\Map\ProductPriceTableMap;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
+use Thelia\Model\ProductPriceQuery;
 use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Test\ApiTestCase;
 
@@ -48,6 +50,42 @@ final class ProductSaleElementsApiTest extends ApiTestCase
         $reloaded = ProductSaleElementsQuery::create()->findPk($pse->getId());
         self::assertNotNull($reloaded, 'the sale element holding the reference was replaced instead of updated');
         self::assertEqualsWithDelta(42, $reloaded->getQuantity(), 0.001);
+    }
+
+    /**
+     * @param array<string, int|null> $sent
+     */
+    #[DataProvider('promoPricesThatSayNone')]
+    public function testAPriceSentWithoutAPromoPriceIsItsPromoPriceToo(array $sent): void
+    {
+        $token = $this->authenticateAsAdmin();
+        $factory = $this->createFixtureFactory();
+        $currency = $factory->currency();
+        $product = $factory->product($factory->category(), $factory->taxRule(), $currency);
+
+        $response = $this->jsonRequest('POST', '/api/admin/product_sale_elements', [
+            'product' => '/api/admin/products/'.$product->getId(),
+            'ref' => 'PROMO-'.uniqid(),
+            'quantity' => 3,
+            'promo' => true,
+            'productPrices' => [['currency' => '/api/admin/currencies/'.$currency->getId(), 'price' => 12.0] + $sent],
+        ], $token);
+
+        self::assertSame(201, $response->getStatusCode(), (string) $response->getContent());
+        ProductPriceTableMap::clearInstancePool();
+        $id = json_decode((string) $response->getContent(), true, flags: \JSON_THROW_ON_ERROR)['id'];
+        $price = ProductPriceQuery::create()->filterByProductSaleElementsId($id)->filterByCurrencyId($currency->getId())->findOne();
+        self::assertEqualsWithDelta(12.0, (float) $price?->getPromoPrice(), 0.0001);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, int|null>}>
+     */
+    public static function promoPricesThatSayNone(): iterable
+    {
+        yield 'unsent' => [[]];
+        yield 'null' => [['promoPrice' => null]];
+        yield 'zero' => [['promoPrice' => 0]];
     }
 
     /**

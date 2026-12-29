@@ -43,10 +43,12 @@ use Thelia\Model\SupplierOrderLineQuery;
 use Thelia\Model\SupplierOrderQuery;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\IntegrationTestCase;
+use Thelia\Test\Trait\RecordsSqlQueries;
 
 final class ReplenishmentCalculatorTest extends IntegrationTestCase
 {
     use PurchasingFixtures;
+    use RecordsSqlQueries;
 
     private FixtureFactory $factory;
 
@@ -70,6 +72,13 @@ final class ReplenishmentCalculatorTest extends IntegrationTestCase
         ConfigQuery::resetCache();
 
         parent::tearDown();
+    }
+
+    public function testAPackRecordedWithDecimalsTheStockNoLongerCountsIsProposedInWholeUnits(): void
+    {
+        self::assertSame(10.0, ReplenishmentCalculator::proposedQuantity(0.0, 0.0, 0.0, 5.0, null, 2.5, 0), 'three packs of 2.5 make half a piece: four');
+        self::assertSame(5.0, ReplenishmentCalculator::proposedQuantity(5.0, 0.0, 0.0, 0.0, null, 2.5, 0));
+        self::assertSame(3.0, ReplenishmentCalculator::proposedQuantity(2.0, 0.0, 0.0, 0.0, null, 0.333, 0), 'no reasonable number of packs is whole');
     }
 
     public function testAnItemAtItsThresholdIsToOrderUntilWhatIsExpectedCoversIt(): void
@@ -450,20 +459,43 @@ final class ReplenishmentCalculatorTest extends IntegrationTestCase
         $offline->getProduct()?->setVisible(0)->save($this->getPropelConnection());
         $atEachSale = $this->stocked(-4.0);
         $atEachSale->setOutOfStockPolicy(OutOfStockPolicy::OrderFromSupplier->value)->save($this->getPropelConnection());
+        $this->link($this->supplier(), $atEachSale, ['isMain' => 1]);
         $notAgain = $this->stocked(0.0);
         $this->link($this->supplier(), $notAgain, ['isMain' => 1, 'doNotReorder' => 1]);
         $inactiveThenNotAgain = $this->stocked(0.0);
         $this->link($this->supplier(['active' => 0]), $inactiveThenNotAgain, ['isMain' => 1]);
         $this->link($this->supplier(), $inactiveThenNotAgain, ['position' => 1, 'doNotReorder' => 1]);
         $kept = $this->stocked(0.0);
+        $hidden = $this->stocked(0.0);
+        $hidden->setVisible(0)->save($this->getPropelConnection());
 
         $plan = $this->plan();
 
         self::assertNull($plan->item($offline->getId()), 'a product off line');
+        self::assertNull($plan->item($hidden->getId()), 'a combination hidden from the shop');
         self::assertNull($plan->item($atEachSale->getId()), 'ordered at each sale: its stock below zero is expected');
         self::assertNull($plan->item($notAgain->getId()), 'its only supplier is not ordered from again');
         self::assertContains($inactiveThenNotAgain->getId(), $this->idsOf($plan, null), 'an inactive main supplier and the other one not ordered from again: listed without a supplier');
         self::assertNotNull($plan->item($kept->getId()), 'no supplier at all: listed without one');
+    }
+
+    public function testACombinationOrderedAtEachSaleLeftWithNoSupplierIsListedWithWhatItLacks(): void
+    {
+        $sold = $this->stocked(-3.0);
+        $sold->setOutOfStockPolicy(OutOfStockPolicy::OrderFromSupplier->value)->save($this->getPropelConnection());
+        $nothingShort = $this->stocked(0.0);
+        $nothingShort->setOutOfStockPolicy(OutOfStockPolicy::OrderFromSupplier->value)->save($this->getPropelConnection());
+
+        $plan = $this->plan();
+
+        self::assertContains($sold->getId(), $this->idsOf($plan, null), 'no supplier order can be created at its sales: the merchant is told here');
+        self::assertSame(3.0, $plan->item($sold->getId())?->proposedQuantity);
+        self::assertNull($plan->item($nothingShort->getId()), 'nothing is short');
+
+        ConfigQuery::write(ReplenishmentSettings::SAFETY_DAYS, '3');
+        ConfigQuery::resetCache();
+        $item = $this->plan()->item($sold->getId());
+        self::assertSame([3.0, 0], [$item?->proposedQuantity, $item?->safetyDays], 'the safety days of the shop do not count there');
     }
 
     public function testOnlyTheItemsOfTheSupplierAsked(): void
@@ -479,6 +511,24 @@ final class ReplenishmentCalculatorTest extends IntegrationTestCase
         self::assertNotNull($plan->item($mine->getId()));
         self::assertNull($plan->item($other->getId()));
         self::assertCount(1, $plan->groups);
+    }
+
+    public function testTheNumberOfQueriesDoesNotGrowWithTheNumberOfSuppliers(): void
+    {
+        $queries = [];
+        // What a first computation reads once for the whole process is not counted.
+        $this->stocked(0.0);
+        $this->plan();
+
+        foreach ([1, 4] as $suppliers) {
+            for ($i = 0; $i < $suppliers; ++$i) {
+                $this->link($this->supplier(), $this->stocked(0.0), ['isMain' => 1]);
+            }
+
+            $queries[$suppliers] = \count($this->recordSqlQueries(fn (): ReplenishmentPlan => $this->plan()));
+        }
+
+        self::assertSame($queries[1], $queries[4]);
     }
 
     public function testAGroupAddsUpItsLinesAndWhatIsLeftForFreeShipping(): void

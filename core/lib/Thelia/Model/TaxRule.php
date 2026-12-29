@@ -22,14 +22,14 @@ class TaxRule extends BaseTaxRule
 {
     use TaxCalculatorResolverTrait;
 
-    public function getTaxDetail(Product $product, Country $country, $untaxedAmount, $untaxedPromoAmount, $askedLocale = null): OrderProductTaxCollection
+    public function getTaxDetail(Product $product, Country $country, $untaxedAmount, $untaxedPromoAmount, $askedLocale = null, ?State $state = null, ?Currency $currency = null): OrderProductTaxCollection
     {
-        $taxCalculator = $this->createTaxCalculator();
+        $taxCalculator = $this->createTaxCalculator($currency);
 
         $taxCollection = new OrderProductTaxCollection();
-        $taxCalculator->loadTaxRule($this, $country, $product)->getTaxedPrice((float) $untaxedAmount, $taxCollection, $askedLocale);
+        $taxCalculator->loadTaxRule($this, $country, $product, $state)->getTaxedPrice((float) $untaxedAmount, $taxCollection, $askedLocale);
         $promoTaxCollection = new OrderProductTaxCollection();
-        $taxCalculator->loadTaxRule($this, $country, $product)->getTaxedPrice((float) $untaxedPromoAmount, $promoTaxCollection, $askedLocale);
+        $taxCalculator->loadTaxRule($this, $country, $product, $state)->getTaxedPrice((float) $untaxedPromoAmount, $promoTaxCollection, $askedLocale);
 
         foreach ($taxCollection as $index => $tax) {
             $tax->setPromoAmount($promoTaxCollection->getKey($index)->getAmount());

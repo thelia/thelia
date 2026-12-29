@@ -28,6 +28,8 @@ final readonly class CreditNoteRecord
 
     /**
      * @param list<CreditNoteLine> $lines
+     * @param float|null           $totalWithoutTax    null when it is not known
+     * @param float|null           $discountWithoutTax null when it is not known
      */
     public function __construct(
         public int $id,
@@ -42,6 +44,9 @@ final readonly class CreditNoteRecord
         public float $totalWithTax,
         public float $discountWithTax,
         public array $lines,
+        public ?int $orderId = null,
+        public ?float $totalWithoutTax = null,
+        public ?float $discountWithoutTax = null,
     ) {
     }
 

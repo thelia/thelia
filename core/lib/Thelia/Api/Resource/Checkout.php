@@ -280,7 +280,8 @@ final class Checkout
         'discount' => 0,
         'totalWithoutTax' => 100.0,
         'taxes' => 20.0,
-        'total' => 127.5,
+        'total' => 120.0,
+        'amountToPay' => 127.5,
         'virtual' => false,
     ];
 

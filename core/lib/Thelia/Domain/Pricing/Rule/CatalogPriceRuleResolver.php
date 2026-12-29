@@ -124,7 +124,7 @@ class CatalogPriceRuleResolver implements CatalogPriceResolverInterface
         }
 
         $basePrices = $this->basePriceLoader->load(array_keys($namedCovered), (int) $currency->getId());
-        $taxCalculators = $this->taxCalculatorLoader->forBasePrices($basePrices);
+        $taxCalculators = $this->taxCalculatorLoader->forBasePrices($basePrices, $currency);
         $effectsByRuleId = $this->ruleEffectFactory->effectsIn($rules, $currency);
         $currencyId = (int) $currency->getId();
         $resolved = [];

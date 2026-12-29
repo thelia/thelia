@@ -33,6 +33,7 @@ use Thelia\Model\Currency;
 use Thelia\Model\Product;
 use Thelia\Model\ProductQuery;
 use Thelia\Model\ProductSaleElementsQuery;
+use Thelia\Model\State;
 use Thelia\Model\Tax;
 use Thelia\Model\TaxRule;
 use Thelia\Model\TaxRuleQuery;
@@ -44,7 +45,7 @@ use Thelia\Model\TaxRuleQuery;
  * The price is the one the product card shows: what the visitor pays for the default
  * combination - the price of their group, the promotional price, the one a catalog price rule
  * or a reserved sale gives, then the discounts of their group and their own - in the currency
- * the shop is browsed in, taxes of the visitor's delivery country included unless their group
+ * the shop is browsed in, taxes of the visitor's delivery country and state included unless their group
  * is shown untaxed prices. The front API serves the card the same way (ProductPriceCurrencyListener
  * picks the currency, EffectivePriceListener the price), and this filter asks the same service.
  * A slider drawn on untaxed prices would keep, between 0 and 50, a card reading 55.
@@ -72,7 +73,7 @@ final class PriceFilter implements TheliaFilterInterface, TheliaAggregatedFilter
 
     public const UPPER_BOUND = 2;
 
-    /** @var array<string, array<int, float|null>> displayed price of each product priced so far (null: none to show), per currency, country and customer */
+    /** @var array<string, array<int, float|null>> displayed price of each product priced so far (null: none to show), per currency, country, state and customer */
     private array $catalogue = [];
 
     public function __construct(
@@ -229,8 +230,9 @@ final class PriceFilter implements TheliaFilterInterface, TheliaAggregatedFilter
     {
         $currency = $this->currencyResolver->currentCurrency();
         $country = $this->taxEngine->getDeliveryCountry();
+        $state = $this->taxEngine->getDeliveryState();
         $customer = $this->visitorPriceReader->currentCustomer();
-        $key = $currency->getId().'-'.$country->getId().'-'.($customer?->getId() ?? 0);
+        $key = $currency->getId().'-'.$country->getId().'-'.($state?->getId() ?? 0).'-'.($customer?->getId() ?? 0);
 
         $missing = array_values(array_filter(
             $productIds,
@@ -238,7 +240,7 @@ final class PriceFilter implements TheliaFilterInterface, TheliaAggregatedFilter
         ));
 
         if ($missing !== []) {
-            $computed = $this->computeDisplayedPrices($missing, $currency, $country);
+            $computed = $this->computeDisplayedPrices($missing, $currency, $country, $state);
 
             foreach ($missing as $productId) {
                 $this->catalogue[$key][$productId] = $computed[$productId] ?? null;
@@ -263,7 +265,7 @@ final class PriceFilter implements TheliaFilterInterface, TheliaAggregatedFilter
      *
      * @return array<int, float>
      */
-    private function computeDisplayedPrices(array $productIds, Currency $currency, Country $country): array
+    private function computeDisplayedPrices(array $productIds, Currency $currency, Country $country, ?State $state): array
     {
         // The tax rule of the product comes along with its default sale element, in one statement.
         /** @var array<int, array{Id: int, ProductId: int, 'Product.TaxRuleId': int|null}> $rows */
@@ -327,7 +329,7 @@ final class PriceFilter implements TheliaFilterInterface, TheliaAggregatedFilter
                 continue;
             }
 
-            $calculator = $calculatorByTaxRule[$taxRuleId] ??= $this->productIndependentCalculator($taxRule, $country);
+            $calculator = $calculatorByTaxRule[$taxRuleId] ??= $this->productIndependentCalculator($taxRule, $country, $state, $currency);
 
             if (false === $calculator) {
                 $pricedOneByOne[] = $productId;
@@ -354,7 +356,7 @@ final class PriceFilter implements TheliaFilterInterface, TheliaAggregatedFilter
                 ->filterById($pricedOneByOne, Criteria::IN)
                 ->find() as $product
             ) {
-                $displayed[(int) $product->getId()] = MoneyRounding::toTheCent((float) $product->getTaxedPrice($country, $untaxedByProduct[(int) $product->getId()]));
+                $displayed[(int) $product->getId()] = MoneyRounding::toTheCent((float) $product->getTaxedPrice($country, $untaxedByProduct[(int) $product->getId()], $state, $currency));
             }
         }
 
@@ -391,21 +393,21 @@ final class PriceFilter implements TheliaFilterInterface, TheliaAggregatedFilter
      * products to hand each its own. A calculator a module supplies, or a tax that reads the product (a
      * feature amount, a type a module adds), answers false: those products are priced one by one.
      */
-    private function productIndependentCalculator(TaxRule $taxRule, Country $country): Calculator|false
+    private function productIndependentCalculator(TaxRule $taxRule, Country $country, ?State $state, Currency $currency): Calculator|false
     {
-        $calculator = $this->createTaxCalculator();
+        $calculator = $this->createTaxCalculator($currency);
 
         if (!$calculator instanceof Calculator || Calculator::class !== $calculator::class) {
             return false;
         }
 
         /** @var Tax $tax */
-        foreach ((new TaxRuleQuery())->getTaxCalculatorCollection($taxRule, $country) as $tax) {
+        foreach ((new TaxRuleQuery())->getTaxCalculatorCollection($taxRule, $country, $state) as $tax) {
             if (!\in_array($tax->getTypeInstance()::class, Calculator::PRODUCT_INDEPENDENT_TAX_TYPES, true)) {
                 return false;
             }
         }
 
-        return $calculator->loadTaxRuleWithoutProduct($taxRule, $country);
+        return $calculator->loadTaxRuleWithoutProduct($taxRule, $country, $state);
     }
 }

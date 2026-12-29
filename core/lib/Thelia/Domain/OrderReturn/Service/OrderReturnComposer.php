@@ -22,6 +22,7 @@ use Thelia\Model\Order;
 use Thelia\Model\OrderProduct;
 use Thelia\Model\OrderProductQuery;
 use Thelia\Model\OrderReturn;
+use Thelia\Model\OrderReturnLine;
 use Thelia\Model\OrderReturnReason;
 use Thelia\Model\OrderReturnReasonI18nQuery;
 use Thelia\Model\OrderReturnStatus;
@@ -123,6 +124,30 @@ final readonly class OrderReturnComposer
      */
     public function repriceReturn(OrderReturn $return, bool $useReceivedQuantity, ?ConnectionInterface $connection = null): float
     {
+        $priced = $this->priceWrittenReturn($return, $useReceivedQuantity, $connection);
+
+        foreach ($priced['return_lines'] as $index => $returnLine) {
+            $returnLine->setRefundAmount(number_format($priced['lines'][$index], 6, '.', ''));
+        }
+
+        return $priced['total'];
+    }
+
+    /**
+     * What a written return refunds, the postage included, on the received
+     * quantities or on the requested ones. The figure to show: it is capped as
+     * repriceReturn() caps it, and nothing is changed on the return.
+     */
+    public function refundOf(OrderReturn $return, bool $useReceivedQuantity = false): float
+    {
+        return $this->priceWrittenReturn($return, $useReceivedQuantity)['total'];
+    }
+
+    /**
+     * @return array{return_lines: list<OrderReturnLine>, lines: list<float>, total: float}
+     */
+    private function priceWrittenReturn(OrderReturn $return, bool $useReceivedQuantity, ?ConnectionInterface $connection = null): array
+    {
         $returnLines = [];
         $lines = [];
 
@@ -148,10 +173,6 @@ final readonly class OrderReturnComposer
             $this->orderRefundLeft($order, (int) $return->getId(), $connection),
         );
 
-        foreach ($returnLines as $index => $returnLine) {
-            $returnLine->setRefundAmount(number_format($priced['lines'][$index], 6, '.', ''));
-        }
-
         $total = $priced['total'];
 
         if ($return->getIncludePostage()) {
@@ -159,7 +180,7 @@ final readonly class OrderReturnComposer
             $total += (float) $order->getPostage();
         }
 
-        return $total;
+        return ['return_lines' => $returnLines, 'lines' => $priced['lines'], 'total' => $total];
     }
 
     /**

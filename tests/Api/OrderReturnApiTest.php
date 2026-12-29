@@ -47,6 +47,8 @@ final class OrderReturnApiTest extends ApiTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // The figures of this class are the ones of the historical rounding, not of a new shop.
+        ConfigQuery::write('order_rounding_mode', (string) ConfigQuery::ROUNDING_MODE_SUM_OF_ROUNDINGS);
         $this->factory = $this->createFixtureFactory();
 
         // The whole returns surface is off on a shop that did not turn the
@@ -197,6 +199,21 @@ final class OrderReturnApiTest extends ApiTestCase
                 token: $token,
             ),
         );
+    }
+
+    public function testTheVisibleFilterOfTheReasonsReadsItsWords(): void
+    {
+        $visible = $this->reason(true);
+        $hidden = $this->reason(false);
+        $token = $this->authenticateAsAdmin();
+
+        foreach (['visible=true' => [true, false], 'visible=1' => [true, false], 'visible=false' => [false, true], 'visible[]=true' => [true, false], 'visible[]=true&visible[]=false' => [true, true]] as $query => [$listsVisible, $listsHidden]) {
+            $response = $this->jsonRequest('GET', '/api/admin/order_return_reasons?itemsPerPage=100&'.$query, token: $token);
+            $codes = array_column($this->decodeMembers($response), 'code');
+
+            self::assertSame($listsVisible, \in_array($visible->getCode(), $codes, true), $query);
+            self::assertSame($listsHidden, \in_array($hidden->getCode(), $codes, true), $query);
+        }
     }
 
     public function testAnAdminMovesAReturnThroughItsCycle(): void

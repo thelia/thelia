@@ -25,6 +25,18 @@ use Thelia\Model\Base\ProductPriceQuery as BaseProductPriceQuery;
  */
 class ProductPriceQuery extends BaseProductPriceQuery
 {
+    /**
+     * The price of a combination a single price stands for: the one in the default currency,
+     * whatever the order the currencies were created in, or else any of its prices.
+     */
+    public static function findReferencePrice(int $productSaleElementsId): ?ProductPrice
+    {
+        return self::create()
+            ->filterByProductSaleElementsId($productSaleElementsId)
+            ->filterByCurrencyId(Currency::getDefaultCurrency()->getId())
+            ->findOne()
+            ?? self::create()->findOneByProductSaleElementsId($productSaleElementsId);
+    }
 }
 
 // ProductPriceQuery

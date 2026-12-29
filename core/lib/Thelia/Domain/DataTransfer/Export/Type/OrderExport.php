@@ -126,7 +126,7 @@ class OrderExport extends JsonFileAbstractExport implements MailableReportInterf
     {
         $paidStatuses = implode(',', array_map('intval', OrderStatusQuery::getPaidStatusIdList()));
         $isPaid = '' === $paidStatuses ? '0' : 'summarized.order_status_id IN ('.$paidStatuses.')';
-        $amount = 'CASE WHEN summarized.order_currency_rate > 0 THEN summarized.order_total_with_taxes_shipping_discount / summarized.order_currency_rate ELSE summarized.order_total_with_taxes_shipping_discount END';
+        $amount = 'CASE WHEN summarized.order_currency_rate > 0 THEN summarized.order_total_with_taxes_shipping_discount / '.OrderAmountSql::exchangeRate('summarized.order_currency_rate').' ELSE summarized.order_total_with_taxes_shipping_discount END';
 
         $stmt = $this->statement('SELECT COUNT(*) AS orders_count, COALESCE(SUM(CASE WHEN '.$isPaid.' THEN 1 ELSE 0 END), 0) AS paid_orders_count, COALESCE(SUM(CASE WHEN '.$isPaid.' THEN '.$amount.' ELSE 0 END), 0) AS revenue FROM ('.$this->rowsSql().') AS summarized');
         $stmt->execute();

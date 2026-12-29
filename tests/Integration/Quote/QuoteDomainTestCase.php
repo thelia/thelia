@@ -19,6 +19,7 @@ use Propel\Runtime\Propel;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Domain\Addressing\Service\AddressAccess;
 use Thelia\Domain\Quote\Acceptance\QuoteSellability;
 use Thelia\Domain\Quote\DTO\QuoteDraftInput;
 use Thelia\Domain\Quote\DTO\QuoteDraftLine;
@@ -59,6 +60,8 @@ abstract class QuoteDomainTestCase extends CompanyDomainTestCase
 
     protected QuoteAccess $quoteAccess;
 
+    protected AddressAccess $addressAccess;
+
     protected MockClock $clock;
 
     /** @var array<string, list<array{event: object, transactionLevel: int}>> the quote events heard, by name */
@@ -77,6 +80,7 @@ abstract class QuoteDomainTestCase extends CompanyDomainTestCase
 
         $this->clock = new MockClock('2026-12-01 09:00:00');
         $this->quoteAccess = new QuoteAccess($this->checker, $this->reader);
+        $this->addressAccess = new AddressAccess($this->checker, $this->reader);
         $dispatcher = $this->getService(EventDispatcherInterface::class);
 
         $this->quotes = new QuoteFacade(
@@ -92,6 +96,7 @@ abstract class QuoteDomainTestCase extends CompanyDomainTestCase
             new QuoteRevisionGuard(),
             $this->getService(QuoteRevisionFreezer::class),
             $this->getService(QuoteSellability::class),
+            $this->addressAccess,
         );
 
         $this->quoteEvents = [];

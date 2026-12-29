@@ -27,7 +27,6 @@ use Thelia\Domain\Purchasing\SupplierOrder\SupplierAcknowledgement;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderDocumentContext;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
 use Thelia\Model\ConfigQuery;
-use Thelia\Model\Currency;
 use Thelia\Model\Map\SupplierOrderLineTableMap;
 use Thelia\Model\Map\SupplierOrderTableMap;
 use Thelia\Model\SupplierOrder;
@@ -482,19 +481,6 @@ final class SupplierOrderServiceTest extends IntegrationTestCase
         self::assertSame($title, $orphan->getTitle());
     }
 
-    public function testALineIsFoundByTheEanCodeOfItsArticle(): void
-    {
-        $product = $this->factory->product($this->factory->category(), $this->factory->taxRule(), Currency::getDefaultCurrency());
-        $withCode = $this->factory->productSaleElement($product, ['eanCode' => '4006381333931']);
-        $order = $this->service->createDraft($this->supplier()->getId());
-        $this->service->addLine($order->getId(), $product->getDefaultSaleElements()->getId(), 1.0, 'en_US');
-        $line = $this->service->addLine($order->getId(), $withCode->getId(), 1.0, 'en_US');
-
-        self::assertSame($line->getId(), $this->service->findOrderLineByEan($order->getId(), ' 4006381333931 ')?->getId());
-        self::assertNull($this->service->findOrderLineByEan($order->getId(), '0000000000000'));
-        self::assertNull($this->service->findOrderLineByEan($order->getId(), ''));
-    }
-
     public function testALineReceivedCannotBeRemoved(): void
     {
         [$saleElements] = $this->saleElements($this->factory);
@@ -611,6 +597,121 @@ final class SupplierOrderServiceTest extends IntegrationTestCase
             SupplierOrderTableMap::clearInstancePool();
             SupplierOrderLineTableMap::clearInstancePool();
             Propel::disableInstancePooling();
+        }
+    }
+
+    public function testAMovedExpectedDateMovesTheLinesTheSupplierDidNotDateAndTheirRestockDate(): void
+    {
+        [$confirmed, $awaited] = $this->saleElements($this->factory, 2);
+        $this->preorderable($confirmed, null);
+        $this->preorderable($awaited, null);
+        $order = $this->service->createDraft($this->supplier(['leadTimeDays' => 5])->getId());
+        $confirmedLine = $this->service->addLine($order->getId(), $confirmed->getId(), 1.0, 'en_US');
+        $awaitedLine = $this->service->addLine($order->getId(), $awaited->getId(), 1.0, 'en_US');
+        $this->service->markSent($order->getId(), new \DateTimeImmutable('2027-01-04'));
+        $this->service->setUpdatesRestockDate($order->getId(), true);
+        $this->service->confirm($order->getId(), new SupplierAcknowledgement(null, null, [$confirmedLine->getId() => ['date' => new \DateTimeImmutable('2027-01-15')]]));
+
+        $this->service->setExpectedOn($order->getId(), new \DateTimeImmutable('2027-02-20'));
+
+        self::assertSame('2027-02-20', $this->freshLine($awaitedLine)->getExpectedOn()?->format('Y-m-d'));
+        self::assertSame('2027-02-20', $this->restockDateOf($awaited));
+        self::assertSame('2027-01-15', $this->restockDateOf($confirmed), 'the supplier gave this date');
+
+        // An acknowledgement that dates nothing keeps the date entered.
+        $this->service->confirm($order->getId(), new SupplierAcknowledgement(new \DateTimeImmutable('2027-01-06'), 'AR-1'));
+        self::assertSame('2027-02-20', $this->freshOrder($order)->getExpectedOn()?->format('Y-m-d'));
+    }
+
+    public function testAnOrderSentByEmailDatesTheRestockOfItsArticles(): void
+    {
+        [$saleElements] = $this->saleElements($this->factory);
+        $this->preorderable($saleElements, null);
+        $order = $this->service->createDraft($this->supplier(['leadTimeDays' => 5])->getId());
+        $this->service->addLine($order->getId(), $saleElements->getId(), 1.0, 'en_US');
+        $this->service->setUpdatesRestockDate($order->getId(), true);
+
+        $this->service->markSent($order->getId(), new \DateTimeImmutable('2027-01-04'), true, 'Hello', static function (): void {
+        });
+
+        self::assertSame('2027-01-09', $this->restockDateOf($saleElements));
+    }
+
+    public function testTheSameExpectedDateSavedAgainLeavesEachLineItsOwnDate(): void
+    {
+        [$fast, $slow] = $this->saleElements($this->factory, 2);
+        $supplier = $this->supplier(['leadTimeDays' => 10]);
+        $this->link($supplier, $fast, ['leadTimeDays' => 3]);
+        $order = $this->service->createDraft($supplier->getId());
+        $fastLine = $this->service->addLine($order->getId(), $fast->getId(), 1.0, 'en_US');
+        $this->service->addLine($order->getId(), $slow->getId(), 1.0, 'en_US');
+        $this->service->markSent($order->getId(), new \DateTimeImmutable('2027-01-04'));
+
+        // The back office posts the date with the restock checkbox, changed or not.
+        $this->service->setExpectedOn($order->getId(), new \DateTimeImmutable('2027-01-14'));
+
+        self::assertSame('2027-01-07', $this->freshLine($fastLine)->getExpectedOn()?->format('Y-m-d'));
+    }
+
+    public function testTheDateEnteredOnADraftIsKeptWhenItIsSent(): void
+    {
+        [$saleElements] = $this->saleElements($this->factory);
+        $order = $this->service->createDraft($this->supplier(['leadTimeDays' => 5])->getId());
+        $line = $this->service->addLine($order->getId(), $saleElements->getId(), 1.0, 'en_US');
+        $this->service->setExpectedOn($order->getId(), new \DateTimeImmutable('2027-02-20'));
+
+        $this->service->markSent($order->getId(), new \DateTimeImmutable('2027-01-04'));
+
+        self::assertSame('2027-02-20', $this->freshOrder($order)->getExpectedOn()?->format('Y-m-d'));
+        self::assertSame('2027-02-20', $this->freshLine($line)->getExpectedOn()?->format('Y-m-d'));
+    }
+
+    public function testThePriceOfALineIsCorrectedWithoutTouchingItsQuantity(): void
+    {
+        [$saleElements] = $this->saleElements($this->factory);
+        $supplier = $this->supplier();
+        $link = $this->link($supplier, $saleElements, ['price' => '4.5']);
+        $order = $this->sentOrder($supplier->getId(), $saleElements->getId(), 10.0);
+        $line = SupplierOrderLineQuery::create()->findOneBySupplierOrderId($order->getId());
+
+        $link->setPackQuantity(12.0)->save($this->getPropelConnection());
+        self::assertSame(10.0, $this->service->updateLine($line->getId(), 10.0, '4.20')->getQuantity(), 'the pack changed since: what was ordered stays');
+
+        $this->freshLine($line)->setReceivedQuantity(12.0)->save($this->getPropelConnection());
+        self::assertSame('4.100000', $this->service->updateLine($line->getId(), 10.0, '4.10')->getUnitPrice(), 'two more than ordered were received');
+    }
+
+    public function testAPackIsNotOrderedFromASupplier(): void
+    {
+        [$pack, $article] = [$this->saleElements($this->factory)[0], $this->saleElements($this->factory)[0]];
+        $pack->getProduct()->setIsBundle(1)->save($this->getPropelConnection());
+        $supplier = $this->supplier();
+        $order = $this->service->createDraft($supplier->getId());
+
+        foreach ([
+            fn () => $this->service->addLine($order->getId(), $pack->getId(), 5.0, 'en_US'),
+            fn () => $this->service->createDrafts([$supplier->getId() => [$article->getId() => 1.0, $pack->getId() => 5.0]], 'en_US'),
+        ] as $ordering) {
+            try {
+                $ordering();
+                self::fail('The stock of a pack is the one of its components.');
+            } catch (SupplierOrderRefusedException $refused) {
+                self::assertSame('bundle_not_ordered', $refused->getReason());
+            }
+        }
+
+        self::assertSame(0, SupplierOrderLineQuery::create()->filterByProductSaleElementsId([$pack->getId(), $article->getId()])->count());
+    }
+
+    public function testARefusedQuantityOfALotOfDraftsNamesItsArticle(): void
+    {
+        [$sound, $refusedOne] = $this->saleElements($this->factory, 2);
+
+        try {
+            $this->service->createDrafts([$this->supplier()->getId() => [$sound->getId() => 3.0, $refusedOne->getId() => 7.5]], 'en_US');
+            self::fail('Half a piece is not ordered.');
+        } catch (SupplierOrderRefusedException $refused) {
+            self::assertStringStartsWith($refusedOne->getRef().': ', $refused->getMessage());
         }
     }
 

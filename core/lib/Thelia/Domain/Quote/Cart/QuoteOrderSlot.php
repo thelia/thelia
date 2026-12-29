@@ -14,9 +14,11 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Quote\Cart;
 
+use Propel\Runtime\Propel;
+use Thelia\Domain\Order\Sql\OrderStatusSql;
 use Thelia\Model\Cart;
 use Thelia\Model\Map\OrderTableMap;
-use Thelia\Model\OrderQuery;
+use Thelia\Model\OrderStatus;
 
 /**
  * A quote gives one order at most (the order names it, once), and an order that was cancelled is
@@ -33,19 +35,16 @@ final readonly class QuoteOrderSlot
             return;
         }
 
-        $cancelledIds = [];
+        // The status is judged by the write itself: an order that comes back to life meanwhile keeps the quote.
+        $release = Propel::getWriteConnection(OrderTableMap::DATABASE_NAME)->prepare(
+            'UPDATE `order` INNER JOIN `order_status` ON `order_status`.`id` = `order`.`status_id` '
+            .'SET `order`.`quote_id` = NULL '
+            .'WHERE `order`.`quote_id` = :quote AND '.OrderStatusSql::effectiveCode('`order_status`').' = :cancelled',
+        );
+        $release->bindValue(':quote', $quoteId, \PDO::PARAM_INT);
+        $release->bindValue(':cancelled', OrderStatus::CODE_CANCELED);
+        $release->execute();
 
-        foreach (OrderQuery::create()->filterByQuoteId($quoteId)->find() as $order) {
-            if ($order->isCancelled()) {
-                $cancelledIds[] = $order->getId();
-            }
-        }
-
-        if ([] === $cancelledIds) {
-            return;
-        }
-
-        OrderQuery::create()->filterById($cancelledIds)->update(['QuoteId' => null]);
         OrderTableMap::clearInstancePool();
     }
 }

@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Promotion\Coupon\Type;
 
-use Thelia\Core\Translation\Translator;
+use Thelia\Domain\Promotion\Coupon\BaseFacade;
 use Thelia\Model\CartItem;
 
 /**
@@ -38,12 +38,12 @@ trait PercentageCouponTrait
 
     public function setFieldsValue(array $effects): void
     {
-        $this->percentage = $effects[$this->getPercentageFieldName()];
+        $this->percentage = (float) self::withADecimalPoint($effects[$this->getPercentageFieldName()]);
     }
 
     public function getCartItemDiscount(CartItem $cartItem): float
     {
-        return $cartItem->getTotalRealTaxedPrice($this->facade->getDeliveryCountry()) * ($this->percentage / 100);
+        return $cartItem->getTotalRealTaxedPrice($this->facade->getDeliveryCountry(), BaseFacade::deliveryStateOf($this->facade)) * ($this->percentage / 100);
     }
 
     public function callDrawBackOfficeInputs($templateName): string
@@ -64,11 +64,14 @@ trait PercentageCouponTrait
         $this->checkBaseCouponFieldValue($fieldName, $fieldValue);
 
         if ($fieldName === $this->getPercentageFieldName()) {
-            $pcent = (float) $fieldValue;
+            $percentage = self::withADecimalPoint($fieldValue);
+            $pcent = (float) $percentage;
 
-            if ($pcent <= 0 || $pcent > 100) {
-                throw new \InvalidArgumentException(Translator::getInstance()->trans('Value %val for Percent Discount is invalid. Please enter a positive value between 1 and 100.', ['%val' => $fieldValue]));
+            if (!is_numeric($percentage) || $pcent <= 0 || $pcent > 100) {
+                throw new \InvalidArgumentException($this->translator->trans('Value %val for Percent Discount is invalid. Please enter a positive value between 1 and 100.', ['%val' => $fieldValue]));
             }
+
+            return $percentage;
         }
 
         return $fieldValue;

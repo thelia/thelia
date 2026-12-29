@@ -18,7 +18,7 @@ use Thelia\Core\HttpFoundation\Session\Session;
 
 final readonly class DeliverySessionStorage
 {
-    private const string SESSION_PREFIX = 'thelia.delivery.';
+    public const string SESSION_PREFIX = 'thelia.delivery.';
 
     public function __construct(private Session $session)
     {
@@ -36,13 +36,11 @@ final readonly class DeliverySessionStorage
 
     public function getAllDeliveryData(): array
     {
-        $allKeys = array_keys($_SESSION ?? []);
         $deliveryData = [];
 
-        foreach ($allKeys as $key) {
-            if (str_starts_with($key, self::SESSION_PREFIX)) {
-                $cleanKey = str_replace(self::SESSION_PREFIX, '', $key);
-                $deliveryData[$cleanKey] = $this->session->get($key);
+        foreach ($this->session->all() as $key => $value) {
+            if (str_starts_with((string) $key, self::SESSION_PREFIX)) {
+                $deliveryData[substr((string) $key, \strlen(self::SESSION_PREFIX))] = $value;
             }
         }
 
@@ -51,11 +49,8 @@ final readonly class DeliverySessionStorage
 
     public function clearDeliveryData(): void
     {
-        $allKeys = array_keys($_SESSION ?? []);
-        foreach ($allKeys as $key) {
-            if (str_starts_with($key, self::SESSION_PREFIX)) {
-                $this->session->remove($key);
-            }
+        foreach (array_keys($this->getAllDeliveryData()) as $key) {
+            $this->session->remove(self::SESSION_PREFIX.$key);
         }
     }
 }

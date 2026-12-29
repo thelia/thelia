@@ -141,6 +141,7 @@ return [
     'Current Password' => 'Geçerli Şifre',
     'Customer' => 'Customer',
     'Customer is %op% <strong>%customer_list%</strong>' => 'Müşteri %op% <strong>%customer_list%</strong> olduğunu',
+    '%count% customer(s) outside your portfolio' => 'portföyünüz dışında %count% müşteri',
     'Customer title' => 'Başlık',
     'Customers' => 'müşteriler',
     'Dashboard' => 'Kontrol paneli',

@@ -21,13 +21,13 @@ use Thelia\Condition\ConditionFactory;
 use Thelia\Condition\Operators;
 use Thelia\Core\Event\Coupon\CouponConsumeEvent;
 use Thelia\Core\HttpFoundation\Session\Session;
+use Thelia\Domain\OrderApproval\Exception\OrderApprovalCouponRefusedException;
 use Thelia\Model\Cart;
 use Thelia\Model\CartQuery;
 use Thelia\Model\Coupon;
 use Thelia\Model\Customer;
 use Thelia\Model\Order;
 use Thelia\Model\OrderApprovalRequest;
-use Thelia\Model\OrderApprovalRequestCouponQuery;
 use Thelia\Model\OrderCouponQuery;
 
 /**
@@ -53,33 +53,22 @@ final class OrderApprovalRebuiltCartDiscountTest extends OrderApprovalTestCase
         );
     }
 
-    public function testACouponTypedOnTheRebuiltCartReleasesItFromTheApprovedRequest(): void
+    public function testACouponTypedOnTheRebuiltCartIsRefusedAndTheApprovalKept(): void
     {
         [$buyer, , $rebuilt, $approved] = $this->rebuiltCartInTheSession();
-
         $other = $this->coupon('OTHER-', 7.0);
-        $consume = new CouponConsumeEvent($other->getCode());
-        $this->getService(CouponAction::class)->consume($consume, 'test.consume', $this->dispatcher);
-        self::assertTrue($consume->getIsValid());
+        $refused = false;
 
-        // The discount changed since the approver decided: the cart is judged again, like any other.
-        $again = $this->submit(CartQuery::create()->findPk($rebuilt->getId()) ?? $rebuilt, $buyer);
+        try {
+            $this->getService(CouponAction::class)->consume(new CouponConsumeEvent($other->getCode()), 'test.consume', $this->dispatcher);
+        } catch (OrderApprovalCouponRefusedException) {
+            $refused = true;
+        }
 
-        self::assertNotSame((int) $approved->getId(), (int) $again->getId());
-        self::assertNull($this->fresh($approved)->getOrderId(), 'The approved request is not ordered with a discount the approver did not see.');
+        self::assertTrue($refused, 'The code is refused instead of undoing the approval in silence.');
 
-        /** @var array<string, string> $frozen */
-        $frozen = OrderApprovalRequestCouponQuery::create()
-            ->filterByOrderApprovalRequestId((int) $again->getId())
-            ->find()
-            ->toKeyValue('Code', 'Amount');
-        self::assertArrayHasKey($other->getCode(), $frozen, 'The coupon the new request uses is frozen with it.');
-        self::assertEqualsWithDelta(
-            array_sum(array_map(floatval(...), $frozen)),
-            (float) $again->getDiscount(),
-            0.001,
-            'The discount of the new request is the one its frozen coupons give.',
-        );
+        $order = $this->place(CartQuery::create()->findPk($rebuilt->getId()) ?? $rebuilt, $buyer);
+        self::assertSame((int) $order->getId(), (int) $this->fresh($approved)->getOrderId());
     }
 
     /**

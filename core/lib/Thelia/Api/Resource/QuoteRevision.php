@@ -23,6 +23,8 @@ use ApiPlatform\OpenApi\Model\Operation as OpenApiOperation;
 use ApiPlatform\OpenApi\Model\Response as OpenApiResponse;
 use Propel\Runtime\ActiveQuery\Criteria;
 use Symfony\Component\Serializer\Annotation\Groups;
+use Symfony\Component\Serializer\Attribute\Context;
+use Symfony\Component\Serializer\Normalizer\DateTimeNormalizer;
 use Thelia\Api\State\Provider\QuoteFrontRevisionProvider;
 use Thelia\Api\State\Provider\QuoteRevisionProvider;
 use Thelia\Domain\Quote\Enum\QuoteRevisionAddressKind;
@@ -191,6 +193,8 @@ final class QuoteRevision
      * The last day the revision can be accepted; on a draft, the day the shop chose for it.
      */
     #[Groups([Quote::GROUP_ADMIN_READ_SINGLE, Quote::GROUP_FRONT_READ_SINGLE, self::GROUP_ADMIN_LIST, self::GROUP_FRONT_LIST])]
+    #[Context(normalizationContext: [DateTimeNormalizer::FORMAT_KEY => 'Y-m-d'])]
+    #[ApiProperty(schema: ['type' => ['string', 'null'], 'format' => 'date'])]
     public ?\DateTimeInterface $validUntil = null;
 
     /**

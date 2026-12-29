@@ -41,8 +41,32 @@ final readonly class TaxationCountryResolver
 
     public static function fromShopConfiguration(): self
     {
+        return self::ofTheShopUnder(VatRegimeScope::current() ?? VatRegime::fromShopConfiguration());
+    }
+
+    /**
+     * The regime an order was placed under, told by the country it froze: the one of the shop
+     * today unless that one would tax the order in another country.
+     */
+    public static function regimeOfPlacedOrder(?string $taxCountry, Country $deliveryCountry): VatRegime
+    {
         $regime = VatRegime::fromShopConfiguration();
 
+        if (null === $taxCountry || '' === $taxCountry) {
+            return $regime;
+        }
+
+        foreach ([$regime, VatRegime::NATIONAL, VatRegime::ONE_STOP_SHOP] as $candidate) {
+            if ($taxCountry === self::ofTheShopUnder($candidate)->placeFor($deliveryCountry)->country->getIsoalpha2()) {
+                return $candidate;
+            }
+        }
+
+        return $regime;
+    }
+
+    private static function ofTheShopUnder(VatRegime $regime): self
+    {
         if (!$regime->followsTheUnionRules()) {
             return new self($regime);
         }

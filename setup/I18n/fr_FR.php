@@ -1651,6 +1651,7 @@ return [
     'Days a quote stays valid after it is sent (30 when invalid)' => 'Jours de validité d\'un devis après son envoi (30 si invalide)',
     'Format of the reference of a quote, a printf pattern for its sequence number (QUO%08d when invalid)' => 'Format de la référence d\'un devis, un motif printf pour son numéro de séquence (QUO%08d si invalide)',
     'Days a return request waits for an answer of the merchant before it expires by itself, counted from its last change (0 = never)' => 'Jours pendant lesquels une demande de retour attend la réponse du marchand avant d\'expirer d\'elle-même, comptés depuis sa dernière modification (0 = jamais)',
+    'How the total of an order line is rounded (1 = the price of one unit multiplied by the quantity, 2 = the total of the line)' => 'Arrondi du total d\'une ligne de commande (1 = le prix d\'une unité multiplié par la quantité, 2 = le total de la ligne)',
     'Message sent to the shop managers when a buyer asks for a quote' => 'Message envoyé aux gestionnaires de la boutique quand un acheteur demande un devis',
     'New quote request {{ quote_ref }} on {{ config("store_name") }}' => 'Nouvelle demande de devis {{ quote_ref }} sur {{ config("store_name") }}',
     'Message sent to the customer when the shop sends a quote' => 'Message envoyé au client quand la boutique lui envoie un devis',
@@ -1696,4 +1697,6 @@ return [
     'Reminder sent to the customer of an unpaid order' => 'Relance envoyée au client d\'une commande impayée',
     'Your order {{ order_ref }} on {{ config("store_name") }} is waiting for its payment' => 'Votre commande {{ order_ref }} sur {{ config("store_name") }} attend son paiement',
     'Minimum number of characters of a customer password' => 'Nombre minimal de caractères d\'un mot de passe client',
+    'Configuration states' => 'Configuration des états / provinces',
+    'Newsletter sign-ups' => 'Inscriptions à la newsletter',
 ];

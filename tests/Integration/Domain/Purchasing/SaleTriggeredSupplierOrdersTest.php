@@ -34,11 +34,15 @@ use Thelia\Domain\Purchasing\Replenishment\ReplenishmentSettings;
 use Thelia\Domain\Purchasing\SupplierOrder\Exception\SupplierOrderRefusedException;
 use Thelia\Domain\Purchasing\SupplierOrder\SaleTriggeredSupplierOrders;
 use Thelia\Domain\Purchasing\SupplierOrder\SaleTriggeredSupplierOrdersListener;
+use Thelia\Domain\Purchasing\SupplierOrder\SupplierAcknowledgement;
+use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderReceiver;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderRefAllocator;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
 use Thelia\Domain\Sequence\GaplessSequenceGenerator;
 use Thelia\Model\ConfigQuery;
+use Thelia\Model\Map\OrderProductTableMap;
 use Thelia\Model\Map\OrderTableMap;
+use Thelia\Model\Map\ProductSaleElementsSupplierTableMap;
 use Thelia\Model\Map\SupplierOrderTableMap;
 use Thelia\Model\Order;
 use Thelia\Model\OrderProduct;
@@ -615,6 +619,306 @@ final class SaleTriggeredSupplierOrdersTest extends ActionIntegrationTestCase
         $this->getService(SaleTriggeredSupplierOrders::class)->createFor(OrderQuery::create()->findPk($first->getId()));
 
         self::assertSame(8.0, $this->orderedFor($first), 'A recall of the first orders what the stock still lacks: its 3 and the 5 of the second, whether its draft is open or sent (grouping is #634).');
+    }
+
+    public function testAPieceArticleWithAFractionalStockIsOrderedInWholePieces(): void
+    {
+        $supplier = $this->supplier();
+        $saleElements = $this->orderedFromSupplier($supplier, 0.75);
+        $order = $this->orderOf([[$saleElements, 1.0]]);
+
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+
+        self::assertSame(-0.25, $this->stockOf($saleElements));
+        self::assertSame([(int) $saleElements->getId() => 1.0], $this->linesOf($this->onlySupplierOrderOf($order, $supplier)));
+    }
+
+    public function testCancellingCutsTheDraftOfAPieceArticleWithAFractionalStockInWholePieces(): void
+    {
+        $supplier = $this->supplier();
+        $saleElements = $this->orderedFromSupplier($supplier, 0.5);
+        $first = $this->orderOf([[$saleElements, 3.0]]);
+        $second = $this->orderOf([[$saleElements, 2.0]]);
+        $this->moveOrderTo($first, OrderStatus::CODE_PAID);
+        $this->moveOrderTo($second, OrderStatus::CODE_PAID);
+
+        $this->moveOrderTo($first, OrderStatus::CODE_CANCELED);
+
+        self::assertSame(-1.5, $this->stockOf($saleElements));
+        self::assertSame([(int) $saleElements->getId() => 2.0], $this->linesOf($this->onlySupplierOrderOf($first, $supplier)));
+    }
+
+    public function testCancellingAnOrderKeepsTheLinesTheMerchantAddedToItsDraft(): void
+    {
+        $supplier = $this->supplier();
+        $sold = $this->orderedFromSupplier($supplier, 0.0);
+        $added = $this->orderedFromSupplier($supplier, 0.0);
+        $order = $this->orderOf([[$sold, 1.0]]);
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+        $draft = $this->onlySupplierOrderOf($order, $supplier);
+        $this->getService(SupplierOrderService::class)->addLine((int) $draft->getId(), (int) $added->getId(), 40.0, 'en_US');
+
+        $this->moveOrderTo($order, OrderStatus::CODE_CANCELED);
+
+        $draft = $this->onlySupplierOrderOf($order, $supplier);
+        self::assertSame(SupplierOrderState::Draft->value, $draft->getState(), 'The merchant still orders what they added.');
+        self::assertSame([(int) $added->getId() => 40.0], $this->linesOf($draft));
+    }
+
+    public function testADraftKeptForAnotherOrderIsGivenUpWhenThatOrderIsCancelledToo(): void
+    {
+        $supplier = $this->supplier();
+        $saleElements = $this->orderedFromSupplier($supplier, 0.0);
+        $first = $this->orderOf([[$saleElements, 1.0]]);
+        $second = $this->orderOf([[$saleElements, 1.0]]);
+        $this->moveOrderTo($first, OrderStatus::CODE_PAID);
+        $this->moveOrderTo($second, OrderStatus::CODE_PAID);
+        $this->moveOrderTo($second, OrderStatus::CODE_CANCELED);
+        self::assertSame([(int) $saleElements->getId() => 1.0], $this->linesOf($this->onlySupplierOrderOf($second, $supplier)), 'precondition: kept for the first order');
+
+        $this->moveOrderTo($first, OrderStatus::CODE_CANCELED);
+
+        self::assertSame(0.0, $this->stockOf($saleElements));
+        self::assertSame(SupplierOrderState::Cancelled->value, $this->onlySupplierOrderOf($first, $supplier)->getState());
+        self::assertSame(SupplierOrderState::Cancelled->value, $this->onlySupplierOrderOf($second, $supplier)->getState(), 'Nothing is short any more: no draft left open.');
+    }
+
+    public function testARefundAfterTheGoodsWereReceivedLeavesNoAlert(): void
+    {
+        $supplier = $this->supplier();
+        $order = $this->orderOf([[$this->orderedFromSupplier($supplier, 0.0), 1.0]]);
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+        $supplierOrderId = (int) $this->onlySupplierOrderOf($order, $supplier)->getId();
+        $this->getService(SupplierOrderService::class)->markSent($supplierOrderId, new \DateTimeImmutable());
+        $this->getService(SupplierOrderReceiver::class)->receiveAll($supplierOrderId, null);
+
+        $event = (new OrderEvent($order))->forceStatusTransition();
+        $event->setStatus($this->orderStatus(OrderStatus::CODE_REFUNDED)->getId());
+        $this->dispatch($event, TheliaEvents::ORDER_UPDATE_STATUS);
+
+        $received = $this->onlySupplierOrderOf($order, $supplier);
+        self::assertSame(SupplierOrderState::Received->value, $received->getState());
+        self::assertNull($received->getAlert(), 'A received order can neither be cancelled nor closed.');
+    }
+
+    public function testTheCancelledAlertGoesOnceTheGoodsAreInOrTheCustomerOrderIsPaidAgain(): void
+    {
+        $supplier = $this->supplier();
+        $sales = [];
+
+        foreach (['received', 'paid again'] as $case) {
+            $order = $this->orderOf([[$this->orderedFromSupplier($supplier, 0.0), 1.0]]);
+            $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+            $this->getService(SupplierOrderService::class)->markSent((int) $this->onlySupplierOrderOf($order, $supplier)->getId(), new \DateTimeImmutable());
+            $this->moveOrderTo($order, OrderStatus::CODE_CANCELED);
+            self::assertSame(SupplierOrderAlert::SourceOrderCancelled->value, $this->onlySupplierOrderOf($order, $supplier)->getAlert(), $case);
+            $sales[$case] = $order;
+        }
+
+        $this->getService(SupplierOrderReceiver::class)->receiveAll((int) $this->onlySupplierOrderOf($sales['received'], $supplier)->getId(), null);
+        $event = (new OrderEvent($sales['paid again']))->forceStatusTransition();
+        $event->setStatus($this->orderStatus(OrderStatus::CODE_PAID)->getId());
+        $this->dispatch($event, TheliaEvents::ORDER_UPDATE_STATUS);
+
+        self::assertNull($this->onlySupplierOrderOf($sales['received'], $supplier)->getAlert());
+        self::assertNull($this->onlySupplierOrderOf($sales['paid again'], $supplier)->getAlert());
+    }
+
+    public function testAPaidOrderLoweredCutsItsDraftToWhatIsStillShort(): void
+    {
+        ConfigQuery::write(InvoiceRefAllocator::CONFIG_ENABLED, '0');
+        ConfigQuery::resetCache();
+        $supplier = $this->supplier();
+        $saleElements = $this->orderedFromSupplier($supplier, 0.0);
+        $kept = $this->orderedFromSupplier($supplier, 0.0);
+        $order = $this->orderOf([[$saleElements, 5.0], [$kept, 2.0]]);
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+        $line = OrderProductQuery::create()->filterByOrderId($order->getId())->filterByProductSaleElementsId($saleElements->getId())->findOne();
+
+        $this->getService(OrderEditor::class)->edit(OrderQuery::create()->findPk($order->getId()), new OrderEdit(quantities: [(int) $line?->getId() => 1.0]));
+
+        self::assertSame([(int) $saleElements->getId() => 1.0, (int) $kept->getId() => 2.0], $this->linesOf($this->onlySupplierOrderOf($order, $supplier)));
+    }
+
+    public function testAPaidOrderLoweredFlagsTheSupplierOrderAlreadySentUntilItIsRaisedAgain(): void
+    {
+        ConfigQuery::write(InvoiceRefAllocator::CONFIG_ENABLED, '0');
+        ConfigQuery::resetCache();
+        $supplier = $this->supplier();
+        $saleElements = $this->orderedFromSupplier($supplier, 0.0);
+        $order = $this->orderOf([[$saleElements, 5.0]]);
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+        $this->getService(SupplierOrderService::class)->markSent((int) $this->onlySupplierOrderOf($order, $supplier)->getId(), new \DateTimeImmutable());
+        $lineId = (int) OrderProductQuery::create()->filterByOrderId($order->getId())->findOne()?->getId();
+        $editor = $this->getService(OrderEditor::class);
+
+        $editor->edit(OrderQuery::create()->findPk($order->getId()), new OrderEdit(quantities: [$lineId => 1.0]));
+
+        self::assertSame('source_order_reduced', $this->onlySupplierOrderOf($order, $supplier)->getAlert());
+
+        $editor->edit(OrderQuery::create()->findPk($order->getId()), new OrderEdit(quantities: [$lineId => 5.0]));
+
+        self::assertNull($this->onlySupplierOrderOf($order, $supplier)->getAlert(), 'What is on its way is needed again.');
+    }
+
+    public function testAPaidOrderWhoseLineIsRemovedCancelsTheDraftThatOnlyHeldIt(): void
+    {
+        ConfigQuery::write(InvoiceRefAllocator::CONFIG_ENABLED, '0');
+        ConfigQuery::resetCache();
+        $supplier = $this->supplier();
+        $removed = $this->orderedFromSupplier($supplier, 0.0);
+        $other = $this->supplier();
+        $kept = $this->orderedFromSupplier($other, 0.0);
+        $order = $this->orderOf([[$removed, 1.0], [$kept, 1.0]]);
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+        $lineId = (int) OrderProductQuery::create()->filterByOrderId($order->getId())->filterByProductSaleElementsId($removed->getId())->findOne()?->getId();
+
+        $this->getService(OrderEditor::class)->edit(OrderQuery::create()->findPk($order->getId()), new OrderEdit(removedLines: [$lineId]));
+
+        self::assertSame(SupplierOrderState::Cancelled->value, $this->onlySupplierOrderOf($order, $supplier)->getState());
+        self::assertSame(SupplierOrderState::Draft->value, $this->onlySupplierOrderOf($order, $other)->getState());
+    }
+
+    public function testTheReducedAlertStaysWhileAnotherArticleOfTheOrderIsStillInExcess(): void
+    {
+        [$order, $supplier, $lines] = $this->sentOrderOf([5.0, 5.0]);
+        $this->editTo($order, [$lines[0] => 1.0, $lines[1] => 4.0]);
+        self::assertSame('source_order_reduced', $this->onlySupplierOrderOf($order, $supplier)->getAlert());
+
+        $this->editTo($order, [$lines[1] => 5.0]);
+
+        self::assertSame('source_order_reduced', $this->onlySupplierOrderOf($order, $supplier)->getAlert(), 'Four of the first article are still not needed.');
+    }
+
+    public function testALineTakenOffAPaidOrderFlagsTheSupplierOrderAlreadySent(): void
+    {
+        [$order, $supplier, $lines] = $this->sentOrderOf([5.0, 2.0]);
+
+        $this->getService(OrderEditor::class)->edit(OrderQuery::create()->findPk($order->getId()), new OrderEdit(removedLines: [$lines[0]]));
+
+        self::assertSame('source_order_reduced', $this->onlySupplierOrderOf($order, $supplier)->getAlert());
+    }
+
+    public function testAnArticleNoLongerOrderedAtEachSaleIsStillFlagged(): void
+    {
+        [$order, $supplier, $lines] = $this->sentOrderOf([5.0]);
+        ProductSaleElementsQuery::create()->filterById((int) array_key_first($this->linesOf($this->onlySupplierOrderOf($order, $supplier))))->update(['OutOfStockPolicy' => OutOfStockPolicy::Refuse->value]);
+
+        $this->editTo($order, [$lines[0] => 1.0]);
+
+        self::assertSame('source_order_reduced', $this->onlySupplierOrderOf($order, $supplier)->getAlert());
+    }
+
+    public function testAPackTheLoweredOrderStillNeedsWholeIsNotFlagged(): void
+    {
+        [$order, $supplier, $lines] = $this->sentOrderOf([5.0], ['pack' => 10.0]);
+
+        $this->editTo($order, [$lines[0] => 4.0]);
+
+        self::assertNull($this->onlySupplierOrderOf($order, $supplier)->getAlert(), 'One pack of ten is what four call for too.');
+    }
+
+    /**
+     * @param \Closure(self, SupplierOrder): void $settle
+     */
+    #[DataProvider('whatLeavesNothingToTellTheSupplier')]
+    public function testTheReducedAlertGoesOnceTheSupplierOrderBringsNoMoreThanNeeded(\Closure $settle): void
+    {
+        [$order, $supplier, $lines] = $this->sentOrderOf([5.0]);
+        $this->editTo($order, [$lines[0] => 1.0]);
+        $supplierOrder = $this->onlySupplierOrderOf($order, $supplier);
+        self::assertSame('source_order_reduced', $supplierOrder->getAlert());
+
+        $settle($this, $supplierOrder);
+
+        self::assertNull($this->onlySupplierOrderOf($order, $supplier)->getAlert());
+    }
+
+    /**
+     * @return iterable<string, array{\Closure(self, SupplierOrder): void}>
+     */
+    public static function whatLeavesNothingToTellTheSupplier(): iterable
+    {
+        yield 'the merchant lowered the line' => [static function (self $test, SupplierOrder $order): void {
+            $test->getService(SupplierOrderService::class)->updateLine($test->lineIdOf($order), 1.0, null);
+        }];
+        yield 'the supplier confirmed what is needed' => [static function (self $test, SupplierOrder $order): void {
+            $test->getService(SupplierOrderService::class)->confirm((int) $order->getId(), new SupplierAcknowledgement(null, null, [$test->lineIdOf($order) => ['quantity' => 1.0]]));
+        }];
+        yield 'another sale needs the rest' => [static function (self $test, SupplierOrder $order): void {
+            $saleElements = ProductSaleElementsQuery::create()->findPk((int) array_key_first($test->linesOf($order)));
+            $test->moveOrderTo($test->orderOf([[$saleElements, 4.0]]), OrderStatus::CODE_PAID);
+        }];
+    }
+
+    public function testAnOrderSoldByWeightIsOrderedCutAndFlaggedToTheGram(): void
+    {
+        ConfigQuery::write(InvoiceRefAllocator::CONFIG_ENABLED, '0');
+        ConfigQuery::resetCache();
+        $supplier = $this->supplier();
+        $saleElements = $this->orderedFromSupplier($supplier, 0.1);
+        $saleElements->setQuantityDecimals(3)->save();
+        $order = $this->orderOf([[$saleElements, 1.355]]);
+        OrderProductQuery::create()->filterByOrderId($order->getId())->update(['QuantityDecimals' => 3]);
+        OrderProductTableMap::clearInstancePool();
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+        $line = (int) OrderProductQuery::create()->filterByOrderId($order->getId())->findOne()?->getId();
+        self::assertEqualsWithDelta(1.255, $this->orderedFor($order), 1e-9);
+
+        $this->editTo($order, [$line => 0.852]);
+        self::assertEqualsWithDelta(0.752, $this->orderedFor($order), 1e-9, 'The draft is cut to the gram.');
+
+        $this->getService(SupplierOrderService::class)->markSent((int) $this->onlySupplierOrderOf($order, $supplier)->getId(), new \DateTimeImmutable());
+        $this->editTo($order, [$line => 0.851]);
+        self::assertSame('source_order_reduced', $this->onlySupplierOrderOf($order, $supplier)->getAlert(), 'One gram too many.');
+
+        $this->editTo($order, [$line => 0.852]);
+        self::assertNull($this->onlySupplierOrderOf($order, $supplier)->getAlert());
+    }
+
+    public function testAShortfallFinerThanWhatTheArticleIsSoldWithIsNeverRoundedDown(): void
+    {
+        self::assertSame(0.667, SaleTriggeredSupplierOrders::quantityToOrder(-0.6664, 0.0, 3));
+        self::assertSame(1.0, SaleTriggeredSupplierOrders::quantityToOrder(-0.0004, 0.0, 0));
+        self::assertSame(0.3, SaleTriggeredSupplierOrders::quantityToOrder(-(0.1 + 0.2), 0.0, 1), 'The noise of a float orders nothing more.');
+    }
+
+    /**
+     * @param list<float>              $quantities one article each
+     * @param array{pack?: float|null} $link
+     *
+     * @return array{0: Order, 1: Supplier, 2: list<int>} the paid order, its supplier and the ids of its lines, what they lack already sent
+     */
+    private function sentOrderOf(array $quantities, array $link = []): array
+    {
+        ConfigQuery::write(InvoiceRefAllocator::CONFIG_ENABLED, '0');
+        ConfigQuery::resetCache();
+        $supplier = $this->supplier();
+        $order = $this->orderOf(array_map(fn (float $quantity): array => [$this->orderedFromSupplier($supplier, 0.0), $quantity], $quantities));
+        ProductSaleElementsSupplierQuery::create()->filterBySupplierId($supplier->getId())->update(['PackQuantity' => $link['pack'] ?? null]);
+        ProductSaleElementsSupplierTableMap::clearInstancePool();
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+        $this->getService(SupplierOrderService::class)->markSent((int) $this->onlySupplierOrderOf($order, $supplier)->getId(), new \DateTimeImmutable());
+        $lines = [];
+
+        foreach (OrderProductQuery::create()->filterByOrderId($order->getId())->orderById()->find() as $line) {
+            $lines[] = (int) $line->getId();
+        }
+
+        return [$order, $supplier, $lines];
+    }
+
+    /**
+     * @param array<int, float> $quantities by order line id
+     */
+    private function editTo(Order $order, array $quantities): void
+    {
+        $this->getService(OrderEditor::class)->edit(OrderQuery::create()->findPk($order->getId()), new OrderEdit(quantities: $quantities));
+    }
+
+    private function lineIdOf(SupplierOrder $supplierOrder): int
+    {
+        return (int) SupplierOrderLineQuery::create()->filterBySupplierOrderId($supplierOrder->getId())->findOne()?->getId();
     }
 
     public function testTheSafetyDaysDoNotChangeTheQuantityOfTheDraft(): void

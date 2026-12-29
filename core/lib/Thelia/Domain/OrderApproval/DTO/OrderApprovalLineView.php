@@ -18,7 +18,7 @@ use Thelia\Domain\OrderApproval\Service\OrderApprovalAmount;
 
 /**
  * A frozen line of a request, as an approver reads it before deciding: what the buyer asked
- * for at the frozen price, what the catalog asks for it now, and whether it can still be ordered.
+ * for at the frozen price, what they would pay for it now, and whether it can still be ordered.
  *
  * Amounts are DECIMAL strings in the currency of the request. The prices compared are the unit
  * prices without taxes (the promotional one when the line was frozen on a promotion); the taxed

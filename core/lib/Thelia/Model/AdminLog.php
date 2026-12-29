@@ -16,6 +16,7 @@ namespace Thelia\Model;
 
 use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 use Thelia\Core\HttpFoundation\Request as TheliaRequest;
+use Thelia\Core\HttpFoundation\RequestSecretMasker;
 use Thelia\Core\Security\User\UserInterface;
 use Thelia\Log\Tlog;
 use Thelia\Model\Base\AdminLog as BaseAdminLog;
@@ -23,7 +24,8 @@ use Thelia\Model\Base\AdminLog as BaseAdminLog;
 class AdminLog extends BaseAdminLog
 {
     /**
-     * A simple helper to insert an entry in the admin log.
+     * A simple helper to insert an entry in the admin log. The passwords, the keys and the
+     * tokens of the request are never written in it.
      */
     public static function append(
         string $resource,
@@ -47,7 +49,7 @@ class AdminLog extends BaseAdminLog
             ->setResourceId($resourceId)
             ->setAction($action)
             ->setMessage($message)
-            ->setRequest($request->toString($withRequestContent));
+            ->setRequest(RequestSecretMasker::mask($request->toString($withRequestContent)));
 
         try {
             $log->save();

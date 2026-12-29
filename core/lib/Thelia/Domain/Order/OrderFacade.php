@@ -207,6 +207,10 @@ readonly class OrderFacade
 
         if (null !== $approved) {
             $currency = $approved->currency;
+        } elseif (null !== $cart->getQuoteId()) {
+            // The amounts of a quote are those of the currency it was written in, whatever the
+            // buyer reads the shop in since they accepted it.
+            $currency = $cart->getCurrency() ?? $currency;
         }
 
         $connection = $this->orderTransactionManager->begin();
@@ -279,11 +283,13 @@ readonly class OrderFacade
 
             // The country whose rules tax the shipped goods and the postage is kept on the
             // order, and a line that is not shipped is taxed where the order is invoiced:
-            // a declaration made months later reads them instead of today's rules.
+            // a declaration made months later reads them instead of today's rules. An exempt
+            // sale follows no regime: the buyer accounts for the tax in their own country.
             $taxationCountryResolver = TaxationCountryResolver::fromShopConfiguration();
-            $placedOrder->setTaxCountry($taxationCountryResolver->placeFor($taxCountry)->country->getIsoalpha2());
-            $invoiceCountry = $taxationCountryResolver->regime()->followsTheUnionRules()
-                ? OrderAddressQuery::create()->findPk($placedOrder->getInvoiceOrderAddressId())?->getCountry()
+            $placedOrder->setTaxCountry(($vatExempted ? $taxCountry : $taxationCountryResolver->placeFor($taxCountry)->country)->getIsoalpha2());
+            $taxState = OrderAddressQuery::create()->findPk($placedOrder->getDeliveryOrderAddressId())?->getState();
+            $invoiceAddress = $taxationCountryResolver->regime()->followsTheUnionRules()
+                ? OrderAddressQuery::create()->findPk($placedOrder->getInvoiceOrderAddressId())
                 : null;
 
             $quotedPostageTax = (float) $placedOrder->getPostageTax();
@@ -408,16 +414,16 @@ readonly class OrderFacade
                 // lines worth zero: the totals are read back from those rows, so their
                 // absence is what keeps the amounts as invoiced once the buyer's number
                 // is revoked or the shop turns the setting off.
-                $lineTaxCountry = null === $invoiceCountry
-                    ? $taxCountry
-                    : $taxationCountryResolver->placeForLine(1 !== (int) $product->getVirtual(), $taxCountry, null, $invoiceCountry, null)->country;
+                $linePlace = $taxationCountryResolver->placeForLine(1 !== (int) $product->getVirtual(), $taxCountry, $taxState, $invoiceAddress?->getCountry(), $invoiceAddress?->getState());
 
                 $taxDetails = $vatExempted ? [] : $approved?->taxesOf($cartItem) ?? $this->taxProvider->computeTaxesForCartItem(
                     $product,
-                    $lineTaxCountry,
+                    $linePlace->country,
                     (float) $cartItem->getPrice(),
                     (float) $cartItem->getPromoPrice(),
-                    $lang->getLocale()
+                    $lang->getLocale(),
+                    $linePlace->state,
+                    $cart->getCurrency(),
                 );
 
                 // Create OrderProduct + taxes + attributes
@@ -484,7 +490,7 @@ readonly class OrderFacade
                     $placedOrder,
                     $cart,
                     $taxCountry,
-                    OrderAddressQuery::create()->findPk($placedOrder->getDeliveryOrderAddressId())?->getState(),
+                    $taxState,
                     (string) $lang->getLocale(),
                     $connection,
                     $vatExempted,

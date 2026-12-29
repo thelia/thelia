@@ -16,6 +16,7 @@ namespace Thelia\Model;
 
 use Thelia\Domain\TradeTerms\PaymentDelayStart;
 use Thelia\Model\Base\TradeTerms as BaseTradeTerms;
+use Thelia\Module\BaseModule;
 
 class TradeTerms extends BaseTradeTerms
 {
@@ -25,5 +26,29 @@ class TradeTerms extends BaseTradeTerms
     public function paymentDelayStart(): PaymentDelayStart
     {
         return PaymentDelayStart::tryFrom((string) $this->getPaymentDelayStart()) ?? PaymentDelayStart::InvoiceDate;
+    }
+
+    /**
+     * Whether the modules of a kind these terms do not allow stay closed although the list of the
+     * allowed ones is empty: the last one was deleted.
+     */
+    public function restrictsModulesOfType(int $moduleType): bool
+    {
+        return 1 === match ($moduleType) {
+            BaseModule::PAYMENT_MODULE_TYPE => (int) $this->getRestrictsPaymentModules(),
+            BaseModule::DELIVERY_MODULE_TYPE => (int) $this->getRestrictsDeliveryModules(),
+            default => 0,
+        };
+    }
+
+    public function restrictModulesOfType(int $moduleType, bool $restricted): static
+    {
+        match ($moduleType) {
+            BaseModule::PAYMENT_MODULE_TYPE => $this->setRestrictsPaymentModules($restricted ? 1 : 0),
+            BaseModule::DELIVERY_MODULE_TYPE => $this->setRestrictsDeliveryModules($restricted ? 1 : 0),
+            default => null,
+        };
+
+        return $this;
     }
 }

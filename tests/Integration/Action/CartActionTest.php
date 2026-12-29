@@ -29,6 +29,7 @@ use Thelia\Model\CartItemQuery;
 use Thelia\Model\CartQuery;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Customer;
+use Thelia\Model\GiftWrapping;
 use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Test\ActionIntegrationTestCase;
 use Thelia\Tests\Integration\Action\Fixture\CartActionOverridingDoAddItem;
@@ -255,6 +256,69 @@ final class CartActionTest extends ActionIntegrationTestCase
         // The discount has to be applied to the items, which requires a fresh cart.
         self::assertNotSame($cart->getId(), $restored->getId());
         self::assertSame($customer->getId(), $restored->getCustomerId());
+    }
+
+    public function testACartTakenOverByAnotherCustomerLeavesTheAddressesOfTheFirstOne(): void
+    {
+        $guest = $this->factory->guestCustomer($this->factory->customerTitle());
+        $country = $this->factory->country();
+        $address = $this->factory->cartAddress($this->factory->address($guest, $country), $country);
+        $cart = $this->anonymousCartWithOneItem();
+        $cart->setCustomerId($guest->getId())->setAddressDeliveryId($address->getId())->setAddressInvoiceId($address->getId())->save();
+
+        $restored = $this->restoreCartAsLoggedInCustomer($this->customerWithDiscount('0.000000'));
+
+        self::assertNotSame($cart->getId(), $restored->getId());
+        self::assertCount(1, $restored->getCartItems());
+        self::assertSame([null, null], [$restored->getAddressDeliveryId(), $restored->getAddressInvoiceId()], 'The order would be sent and billed to the guest.');
+    }
+
+    public function testAVisitorWhoSignsInKeepsTheAddressOfTheCart(): void
+    {
+        $customer = $this->customerWithDiscount('10.000000');
+        $address = $this->factory->cartAddress(null, $this->factory->country());
+        $cart = $this->anonymousCartWithOneItem();
+        $cart->setAddressDeliveryId($address->getId())->setAddressInvoiceId($address->getId())->save();
+
+        $restored = $this->restoreCartAsLoggedInCustomer($customer);
+
+        self::assertNotSame($cart->getId(), $restored->getId());
+        self::assertSame([$address->getId(), $address->getId()], [$restored->getAddressDeliveryId(), $restored->getAddressInvoiceId()]);
+    }
+
+    public function testACartCopiedForItsOwnCustomerKeepsTheAddresses(): void
+    {
+        $customer = $this->customerWithDiscount('10.000000');
+        $country = $this->factory->country();
+        $address = $this->factory->cartAddress($this->factory->address($customer, $country), $country);
+        $cart = $this->anonymousCartWithOneItem();
+        $cart->setCustomerId($customer->getId())->setAddressDeliveryId($address->getId())->setAddressInvoiceId($address->getId())->save();
+
+        $copy = $cart->duplicate('copy-'.uniqid(), $customer, $cart->getCurrency(), $this->getService(EventDispatcherInterface::class), null, null, $this->getService(CartLinePricer::class));
+
+        self::assertInstanceOf(Cart::class, $copy);
+        self::assertSame([$address->getId(), $address->getId()], [$copy->getAddressDeliveryId(), $copy->getAddressInvoiceId()]);
+    }
+
+    public function testTheGiftWrappingAndItsNoteFollowTheCartOfTheirBuyerOnly(): void
+    {
+        $giftWrapping = (new GiftWrapping())->setCode('paper-'.uniqid())->setPrice('3')->setTaxRuleId((int) $this->factory->taxRule()->getId())->setActive(1);
+        $giftWrapping->setLocale('en_US')->setTitle('Paper');
+        $giftWrapping->save($this->getPropelConnection());
+
+        $visitorCart = $this->anonymousCartWithOneItem();
+        $visitorCart->setGiftWrappingId($giftWrapping->getId())->setGiftMessage('Happy birthday')->save();
+        $restored = $this->restoreCartAsLoggedInCustomer($this->customerWithDiscount('10.000000'));
+
+        self::assertNotSame($visitorCart->getId(), $restored->getId());
+        self::assertSame([$giftWrapping->getId(), 'Happy birthday'], [$restored->getGiftWrappingId(), $restored->getGiftMessage()]);
+
+        $guestCart = $this->anonymousCartWithOneItem();
+        $guestCart->setCustomerId($this->factory->guestCustomer($this->factory->customerTitle())->getId())->setGiftWrappingId($giftWrapping->getId())->setGiftMessage('For Alex only')->save();
+        $takenOver = $this->restoreCartAsLoggedInCustomer($this->customerWithDiscount('0.000000'));
+
+        self::assertNotSame($guestCart->getId(), $takenOver->getId());
+        self::assertSame([null, null], [$takenOver->getGiftWrappingId(), $takenOver->getGiftMessage()], 'The note belongs to who wrote it.');
     }
 
     public function testRestoreCurrentCartRealignsItemPricesWithTheCatalog(): void

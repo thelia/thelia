@@ -16,6 +16,7 @@ namespace Thelia\Domain\OrderApproval\Service;
 
 use Propel\Runtime\ActiveQuery\Criteria;
 use Psr\Clock\ClockInterface;
+use Thelia\Core\Translation\Translator;
 use Thelia\Domain\Company\CompanyPermission;
 use Thelia\Domain\Company\Service\CompanyPermissionChecker;
 use Thelia\Domain\OrderApproval\DTO\OrderApprovalCharges;
@@ -49,6 +50,7 @@ final readonly class OrderApprovalReader
         private CompanyPermissionChecker $permissions,
         private OrderApprovalAccess $access,
         private ClockInterface $clock,
+        private OrderApprovalReasons $reasons,
     ) {
     }
 
@@ -99,7 +101,7 @@ final readonly class OrderApprovalReader
             null === $requester ? null : trim($requester->getFirstname().' '.$requester->getLastname()),
             $requester?->getEmail(),
             $this->expiry->statusOf($request),
-            self::triggersOf($request),
+            $this->reasons->of($request, Translator::getInstance()->getLocale()),
             $request->getBuyerComment(),
             (int) $request->getCurrencyId(),
             (string) $request->getCurrency()?->getCode(),
@@ -180,6 +182,8 @@ final readonly class OrderApprovalReader
     }
 
     /**
+     * The reasons as they are kept, in the language the buyer paid in ({@see OrderApprovalReasons} for the one of a reader).
+     *
      * @return list<OrderApprovalTrigger>
      */
     public static function triggersOf(OrderApprovalRequest $request): array

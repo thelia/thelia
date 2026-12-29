@@ -75,7 +75,7 @@ final readonly class PriceTierPublisher
 
                 $previousPrice = $price;
 
-                $taxedPrice = null === $productId ? null : $this->productTaxedPriceResolver->taxedPrice($productId, $price);
+                $taxedPrice = null === $productId ? null : $this->productTaxedPriceResolver->taxedPrice($productId, $price, $currency);
 
                 $published[$productSaleElementsId][] = [
                     'minQuantity' => $tier['minQuantity'],

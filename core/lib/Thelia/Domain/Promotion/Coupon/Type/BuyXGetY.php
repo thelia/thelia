@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Domain\Promotion\Coupon\Type;
 
 use Propel\Runtime\ActiveQuery\Criteria;
+use Thelia\Domain\Promotion\Coupon\BaseFacade;
 use Thelia\Domain\Promotion\Coupon\FacadeInterface;
 use Thelia\Domain\Promotion\Coupon\OfferedLine\OfferedLineProviderInterface;
 use Thelia\Domain\Promotion\Coupon\OfferedLine\OfferedLineRequest;
@@ -160,7 +161,7 @@ class BuyXGetY extends CouponAbstract implements OfferedLineProviderInterface
         $type = (string) ($effects[self::DISCOUNT_TYPE_FIELD] ?? self::DISCOUNT_TYPE_FREE);
         $this->discountType = \in_array($type, $this->discountTypes(), true) ? $type : self::DISCOUNT_TYPE_FREE;
 
-        $this->discountValue = (float) ($effects[self::DISCOUNT_VALUE_FIELD] ?? 0.0);
+        $this->discountValue = (float) self::withADecimalPoint($effects[self::DISCOUNT_VALUE_FIELD] ?? 0.0);
 
         if (self::DISCOUNT_TYPE_PERCENTAGE === $this->discountType) {
             $this->discountValue = min(100.0, max(0.0, $this->discountValue));
@@ -234,6 +235,7 @@ class BuyXGetY extends CouponAbstract implements OfferedLineProviderInterface
     private function eligibleUnitPrices(Cart $cart): array
     {
         $country = $this->facade->getDeliveryCountry();
+        $state = BaseFacade::deliveryStateOf($this->facade);
         $wholeCartIsTheLot = self::TRIGGER_SCOPE_CART === $this->triggerScope;
         $categoryProductIds = self::TRIGGER_SCOPE_CATEGORY === $this->triggerScope
             ? $this->triggerProductIdsInCart($cart)
@@ -265,7 +267,7 @@ class BuyXGetY extends CouponAbstract implements OfferedLineProviderInterface
                 continue;
             }
 
-            $unitPrice = $cartItem->getRealTaxedPrice($country);
+            $unitPrice = $cartItem->getRealTaxedPrice($country, $state);
 
             for ($unit = 0; $unit < (int) $cartItem->getQuantity(); ++$unit) {
                 $unitPrices[] = $unitPrice;
@@ -372,7 +374,7 @@ class BuyXGetY extends CouponAbstract implements OfferedLineProviderInterface
             return 0.0;
         }
 
-        $taxedPrice = $cartItem->getRealTaxedPrice($this->facade->getDeliveryCountry());
+        $taxedPrice = $cartItem->getRealTaxedPrice($this->facade->getDeliveryCountry(), BaseFacade::deliveryStateOf($this->facade));
 
         if ($taxedPrice <= 0.0) {
             return 0.0;
@@ -394,7 +396,7 @@ class BuyXGetY extends CouponAbstract implements OfferedLineProviderInterface
     private function discountCarriedBy(CartItem $cartItem, int $lots): float
     {
         $units = min((int) $cartItem->getQuantity(), $lots * $this->offeredQuantity);
-        $base = $cartItem->getRealTaxedPrice($this->facade->getDeliveryCountry()) * $units;
+        $base = $cartItem->getRealTaxedPrice($this->facade->getDeliveryCountry(), BaseFacade::deliveryStateOf($this->facade)) * $units;
 
         return $this->applyDiscountType($base, $units);
     }
@@ -406,7 +408,7 @@ class BuyXGetY extends CouponAbstract implements OfferedLineProviderInterface
             // setFieldsValue() clamps the percentage to [0, 100]; the min() is the
             // belt keeping the discount within what the offered units cost anyway.
             self::DISCOUNT_TYPE_PERCENTAGE => min($base * $this->discountValue / 100, $base),
-            self::DISCOUNT_TYPE_AMOUNT => min($this->discountValue * $units, $base),
+            self::DISCOUNT_TYPE_AMOUNT => min($this->amountInTheCurrencyOfTheCart($this->discountValue) * $units, $base),
             default => 0.0,
         };
     }
@@ -471,7 +473,9 @@ class BuyXGetY extends CouponAbstract implements OfferedLineProviderInterface
             throw new \InvalidArgumentException($this->translator->trans('Please select the discount type of the offer'));
         }
 
-        $discountValue = (float) ($raw[self::DISCOUNT_VALUE_FIELD] ?? 0.0);
+        $typedValue = self::withADecimalPoint($raw[self::DISCOUNT_VALUE_FIELD] ?? 0.0);
+        // Refused below like a value of zero, unless the offer is free and reads none.
+        $discountValue = is_numeric($typedValue) ? (float) $typedValue : 0.0;
 
         if (self::DISCOUNT_TYPE_PERCENTAGE === $discountType && ($discountValue <= 0 || $discountValue > 100)) {
             throw new \InvalidArgumentException($this->translator->trans('The discount percentage must be between 0 and 100'));

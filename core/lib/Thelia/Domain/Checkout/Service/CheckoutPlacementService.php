@@ -44,7 +44,6 @@ use Thelia\Domain\Quote\Exception\QuoteException;
 use Thelia\Model\CheckoutStep;
 use Thelia\Model\Order;
 use Thelia\Model\OrderQuery;
-use Thelia\Model\OrderStatus;
 
 /**
  * Placing an order for a cart, with nobody at a browser.
@@ -286,13 +285,20 @@ final readonly class CheckoutPlacementService
      */
     private function existingOrderFor(int $cartId): ?Order
     {
-        return OrderQuery::create()
+        $orders = OrderQuery::create()
             ->filterByCartId($cartId)
-            ->useOrderStatusQuery()
-                ->filterByCode(OrderStatus::CODE_CANCELED, Criteria::NOT_EQUAL)
-            ->endUse()
+            ->joinWithOrderStatus()
             ->orderById(Criteria::DESC)
-            ->findOne();
+            ->find();
+
+        // Read on the model: a status of the shop's own may stand for cancelled.
+        foreach ($orders as $order) {
+            if (!$order->isCancelled(false)) {
+                return $order;
+            }
+        }
+
+        return null;
     }
 
     /**

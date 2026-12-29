@@ -42,6 +42,7 @@ final readonly class ReplenishmentCandidate
         public ?float $packQuantity = null,
         public ?float $minimumQuantity = null,
         public ?int $linkLeadTimeDays = null,
+        public bool $orderedAtEachSale = false,
     ) {
     }
 }

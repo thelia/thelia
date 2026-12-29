@@ -20,6 +20,7 @@ use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Thelia\Core\Event\Order\OrderEditEvent;
+use Thelia\Core\Event\OrderReturn\OrderReturnEvent;
 use Thelia\Core\Event\PdfEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Order\DTO\AddedOrderLine;
@@ -41,6 +42,10 @@ use Thelia\Model\OrderProductQuery;
 use Thelia\Model\OrderProductTax;
 use Thelia\Model\OrderProductTaxQuery;
 use Thelia\Model\OrderQuery;
+use Thelia\Model\OrderReturn;
+use Thelia\Model\OrderReturnLine;
+use Thelia\Model\OrderReturnStatus;
+use Thelia\Model\OrderReturnStatusQuery;
 use Thelia\Model\OrderShipment;
 use Thelia\Model\OrderShipmentItem;
 use Thelia\Model\OrderStatus;
@@ -67,6 +72,8 @@ final class OrderEditorTest extends IntegrationTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // The figures of this class are the ones of the historical rounding, not of a new shop.
+        ConfigQuery::write('order_rounding_mode', (string) ConfigQuery::ROUNDING_MODE_SUM_OF_ROUNDINGS);
         $this->editor = $this->getService(OrderEditor::class);
         $this->placeAnOrder(OrderStatus::CODE_PAID);
     }
@@ -955,6 +962,31 @@ final class OrderEditorTest extends IntegrationTestCase
         $this->editor->edit($this->order, new OrderEdit(quantities: [(int) $this->line->getId() => 5.0]));
     }
 
+    public function testALineWithAReturnIsLeftAlone(): void
+    {
+        $return = (new OrderReturn())->setOrder($this->order)->setCustomer($this->order->getCustomer())->setCreatedByAdmin(true);
+        $return->addOrderReturnLine((new OrderReturnLine())->setOrderProduct($this->line)->setQuantity(1.0));
+        $dispatcher = $this->getService(EventDispatcherInterface::class);
+        $dispatcher->dispatch(new OrderReturnEvent($return), TheliaEvents::ORDER_RETURN_CREATE);
+        $return->setOrderReturnStatus(OrderReturnStatusQuery::create()->findOneByCode(OrderReturnStatus::CODE_ACCEPTED))->save();
+        $dispatcher->dispatch(
+            (new OrderReturnEvent($return))->setReceivedLines([(int) $return->getOrderReturnLines()->getFirst()->getId() => ['quantity' => 1.0, 'resellable' => true]]),
+            TheliaEvents::ORDER_RETURN_RECEIVE,
+        );
+        $stock = $this->stockOf($this->pse);
+
+        foreach ([new OrderEdit(quantities: [(int) $this->line->getId() => 1.0]), new OrderEdit(removedLines: [(int) $this->line->getId()])] as $edit) {
+            try {
+                $this->editor->edit($this->order, $edit);
+                self::fail('The line of a return may not be edited.');
+            } catch (OrderEditRefusedException $refusal) {
+                self::assertStringContainsString('('.OrderEditRefusal::LineInUse->value.')', $refusal->getMessage());
+            }
+        }
+
+        self::assertSame($stock, $this->stockOf($this->pse));
+    }
+
     public function testTheEditNeedsNeitherARequestNorASession(): void
     {
         $requests = $this->getService(RequestStack::class);
@@ -1152,6 +1184,43 @@ final class OrderEditorTest extends IntegrationTestCase
         $factory = $this->createFixtureFactory();
 
         return $factory->product($factory->category(), $this->taxRule(), $factory->currency(), $overrides + ['title' => 'Widget', 'baseQuantity' => 10]);
+    }
+
+    public function testANewPostageIsTaxedAtTheRateOfTheStateTheOrderIsDeliveredTo(): void
+    {
+        $this->deliverToAStateTaxedAt('7');
+
+        $this->withDeliveryTaxRule(function (): void {
+            $this->editor->edit($this->order, new OrderEdit(untaxedPostage: '10.000000'));
+
+            self::assertEqualsWithDelta(0.7, (float) OrderQuery::create()->findPk($this->order->getId())->getPostageTax(), 0.0001);
+        });
+    }
+
+    public function testALineRepricedOnAnOrderDeliveredToAStateKeepsTheRateOfTheState(): void
+    {
+        $this->deliverToAStateTaxedAt('7');
+
+        $this->editor->edit($this->order, new OrderEdit(unitPrices: [(int) $this->line->getId() => '100']));
+
+        $taxes = OrderProductTaxQuery::create()->filterByOrderProductId($this->line->getId())->find($this->getPropelConnection());
+        self::assertCount(1, $taxes);
+        self::assertEqualsWithDelta(7.0, (float) $taxes->getFirst()->getPromoAmount(), 0.0001);
+    }
+
+    private function deliverToAStateTaxedAt(string $percent): void
+    {
+        $factory = $this->createFixtureFactory();
+        $state = (new \Thelia\Model\State())->setCountryId($this->country()->getId())->setIsocode('TF')->setVisible(1);
+        $state->save($this->getPropelConnection());
+        (new TaxRuleCountry())
+            ->setTaxRuleId($this->taxRule()->getId())
+            ->setCountryId($this->country()->getId())
+            ->setStateId($state->getId())
+            ->setTaxId($factory->tax(['requirements' => ['percent' => $percent], 'title' => 'State VAT'])->getId())
+            ->setPosition(1)
+            ->save($this->getPropelConnection());
+        OrderAddressQuery::create()->findPk($this->order->getDeliveryOrderAddressId())->setStateId($state->getId())->save();
     }
 
     private function taxRule(): \Thelia\Model\TaxRule

@@ -14,7 +14,6 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\OrderApproval\Service;
 
-use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Exception\PropelException;
 use Propel\Runtime\Map\TableMap;
@@ -36,11 +35,11 @@ use Thelia\Domain\OrderApproval\OrderApprovalStatus;
 use Thelia\Domain\OrderApproval\Rule\OrderApprovalTrigger;
 use Thelia\Domain\Quote\Cart\QuoteCartSwitcher;
 use Thelia\Domain\Taxation\Service\TaxationCountryResolver;
+use Thelia\Model\Address;
 use Thelia\Model\Cart;
 use Thelia\Model\CartAddress;
 use Thelia\Model\CartItem;
 use Thelia\Model\CartItemQuery;
-use Thelia\Model\Country;
 use Thelia\Model\Currency;
 use Thelia\Model\Map\OrderApprovalRequestTableMap;
 use Thelia\Model\OrderApprovalRequest;
@@ -95,7 +94,7 @@ final readonly class OrderApprovalSubmitter
         $taxedFor = $this->checkoutTotal->addressTheCartIsTaxedFor($cart);
         $currency = $cart->getCurrency() ?? Currency::getDefaultCurrency();
         $total = $this->checkoutTotal->of($cart);
-        $lines = $this->linesOf($cart, $taxedFor?->getCountry(), $cart->getCartAddressRelatedByAddressInvoiceId()?->getCountry(), $locale);
+        $lines = $this->linesOf($cart, $taxedFor, $cart->getCartAddressRelatedByAddressInvoiceId(), $locale);
         $giftWrapping = null === $taxedFor?->getCountry() ? null : $this->giftWrappingLineFactory->freeze($cart, $taxedFor->getCountry(), $taxedFor->getState(), $locale, $cart->isVatExempted());
         // The discount of a quote is the one that was agreed: a code the session still holds was typed
         // for the ordinary cart of the buyer, and stays with it.
@@ -114,6 +113,7 @@ final readonly class OrderApprovalSubmitter
             ->setPostageTax(OrderApprovalAmount::normalize($cart->getPostageTax()))
             ->setPostageTaxRuleTitle($cart->getPostageTaxRuleTitle())
             ->setDiscount(OrderApprovalAmount::normalize($cart->getDiscount()))
+            ->setVatExempted($cart->isVatExempted() ? 1 : 0)
             ->setDeliveryAddress(self::snapshot($cart->getCartAddressRelatedByAddressDeliveryId()))
             ->setInvoiceAddress(self::snapshot($cart->getCartAddressRelatedByAddressInvoiceId()))
             ->setDeliveryModuleId($cart->getDeliveryModuleId())
@@ -126,6 +126,7 @@ final readonly class OrderApprovalSubmitter
             ->setDeliverySlotId($cart->getDeliverySlotId())
             ->setQuoteId($cart->getQuoteId())
             ->setQuoteRevision($cart->getQuoteRevision())
+            ->setSaleUnitId($cart->getSaleUnitId())
             ->setExpiresAt($now->modify(\sprintf('+%d days', $this->settings->expiryDays())));
 
         $connection = Propel::getWriteConnection(OrderApprovalRequestTableMap::DATABASE_NAME);
@@ -166,6 +167,30 @@ final readonly class OrderApprovalSubmitter
     }
 
     /**
+     * The cart of a quote whose request is already open: nothing is frozen again, and the buyer is left
+     * as {@see submit()} leaves them.
+     *
+     * @throws PropelException
+     */
+    public function letGoOfTheCart(Cart $cart): void
+    {
+        $connection = Propel::getWriteConnection(OrderApprovalRequestTableMap::DATABASE_NAME);
+        $connection->beginTransaction();
+
+        try {
+            $this->emptyTheCart($cart, $connection);
+            $connection->commit();
+        } catch (\Throwable $throwable) {
+            $connection->rollBack();
+
+            throw $throwable;
+        }
+
+        $cart->clearCartItems();
+        $this->quoteCartSwitcher?->letGoOfTheQuote($cart);
+    }
+
+    /**
      * The copy of an address of the cart a request keeps, as JSON, without its identifiers.
      */
     public static function snapshot(?CartAddress $address): ?string
@@ -187,8 +212,8 @@ final readonly class OrderApprovalSubmitter
     }
 
     /**
-     * The lines the buyer pays for, in the order of the cart. A line a coupon offers is left out:
-     * it is the coupon's, and is offered again when the coupon applies to the rebuilt cart.
+     * The lines of the cart, in its order. A line a promotion offers is one of them: the discount
+     * frozen with the request pays for it, and no promotion is played again on the rebuilt cart.
      *
      * Each line is taxed where the order would tax it: the delivery country for what is shipped,
      * the invoice country for a line that is not under the rules of the Union.
@@ -197,12 +222,11 @@ final readonly class OrderApprovalSubmitter
      *
      * @throws PropelException
      */
-    private function linesOf(Cart $cart, ?Country $taxCountry, ?Country $invoiceCountry, string $locale): array
+    private function linesOf(Cart $cart, Address|CartAddress|null $taxedFor, ?CartAddress $invoiceAddress, string $locale): array
     {
         /** @var list<CartItem> $items */
         $items = [...CartItemQuery::create()
             ->filterByCartId((int) $cart->getId())
-            ->filterByIsOffered(1, Criteria::NOT_EQUAL)
             ->joinWithProduct()
             ->joinWithProductSaleElements()
             ->orderById()
@@ -221,6 +245,7 @@ final readonly class OrderApprovalSubmitter
 
         $vatExempted = $cart->isVatExempted();
         $taxationCountryResolver = TaxationCountryResolver::fromShopConfiguration();
+        $taxCountry = $taxedFor?->getCountry();
         $lines = [];
 
         foreach ($items as $position => $item) {
@@ -231,12 +256,10 @@ final readonly class OrderApprovalSubmitter
             $taxes = [];
 
             if (!$vatExempted && null !== $taxCountry) {
-                $lineTaxCountry = null === $invoiceCountry
-                    ? $taxCountry
-                    : $taxationCountryResolver->placeForLine(1 !== (int) $product->getVirtual(), $taxCountry, null, $invoiceCountry, null)->country;
+                $linePlace = $taxationCountryResolver->placeForLine(1 !== (int) $product->getVirtual(), $taxCountry, $taxedFor->getState(), $invoiceAddress?->getCountry(), $invoiceAddress?->getState());
 
                 /** @var OrderProductTax $tax */
-                foreach ($this->taxProvider->computeTaxesForCartItem($product, $lineTaxCountry, (float) $price, (float) $promoPrice, $locale) ?? [] as $tax) {
+                foreach ($this->taxProvider->computeTaxesForCartItem($product, $linePlace->country, (float) $price, (float) $promoPrice, $locale, $linePlace->state, $cart->getCurrency()) ?? [] as $tax) {
                     $taxes[] = [
                         'title' => $tax->getTitle(),
                         'description' => $tax->getDescription(),
@@ -269,6 +292,8 @@ final readonly class OrderApprovalSubmitter
                 'price_list_id' => $item->getPriceListId(),
                 'subscription_plan_id' => $item->getSubscriptionPlanId(),
                 'quote_item_id' => $item->getQuoteItemId(),
+                'is_offered' => 1 === (int) $item->getIsOffered() ? 1 : 0,
+                'offered_by_coupon_id' => $item->getOfferedByCouponId(),
                 'position' => $position,
             ];
         }
@@ -305,7 +330,8 @@ final readonly class OrderApprovalSubmitter
     }
 
     /**
-     * The cart is free again: no line, no discount, and the stock it held handed back.
+     * The cart is free again: no line, no discount, nothing of what was asked for the delivery of the
+     * frozen order, and the stock it held handed back.
      */
     private function emptyTheCart(Cart $cart, ConnectionInterface $connection): void
     {
@@ -313,6 +339,12 @@ final readonly class OrderApprovalSubmitter
 
         CartItemQuery::create()->filterByCartId((int) $cart->getId())->delete($connection);
 
-        $cart->setDiscount('0')->save($connection);
+        $cart
+            ->setDiscount('0')
+            ->setGiftWrappingId(null)
+            ->setGiftMessage(null)
+            ->setDeliveryDate(null)
+            ->setDeliverySlotId(null)
+            ->save($connection);
     }
 }

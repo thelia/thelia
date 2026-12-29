@@ -171,8 +171,13 @@ the merchant learns it.
 An order on account (`order.outstanding`) ships before it is paid: a paid status
 writes its capture only once nothing is left to settle on it, and the settlement
 that brings the balance to zero writes it on an order already shipped
-(`CREDIT_SETTLEMENT_RECORD`). Its amount is what the order costs by then, edits
-included, less the instant parts that were taken.
+(`CREDIT_SETTLEMENT_RECORD`). Its amount is the sum of the settlements that were not
+cancelled: an order edited down under what was settled can give the excess back.
+From then on the journal follows the settlements: a further one writes a capture of
+its amount, one cancelled (`CREDIT_SETTLEMENT_CANCEL`) or replaced by a lower one a
+`void` of what it took off. Without an authorization, a void comes off the
+captured total, and so off what can be refunded. These lines carry the reference
+`settlement-<id>`.
 
 ## Deferred capture
 

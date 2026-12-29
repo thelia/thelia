@@ -16,11 +16,14 @@ namespace Thelia\Domain\DataTransfer\Export\Type;
 
 use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Propel\Runtime\Propel;
+use Thelia\Domain\DataTransfer\Export\ConvertedPriceSql;
 use Thelia\Domain\DataTransfer\Export\JsonFileAbstractExport;
 use Thelia\Domain\DataTransfer\Export\PurchasePriceScopedExportInterface;
 use Thelia\Domain\DataTransfer\Export\SpreadsheetFormulaGuard;
+use Thelia\Domain\Taxation\TaxEngine\Calculator;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorInterface;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorResolverTrait;
+use Thelia\Model\CurrencyQuery;
 use Thelia\Model\ProductQuery;
 use Thelia\Model\TaxRuleQuery;
 
@@ -93,6 +96,7 @@ class ProductTaxedPricesExport extends JsonFileAbstractExport implements Purchas
     {
         $locale = $this->language->getLocale();
 
+        $convertedPrice = new ConvertedPriceSql();
         $con = Propel::getConnection();
         $query = 'SELECT
                         product_sale_elements.id as "product_sale_elements_id",
@@ -107,17 +111,18 @@ class ProductTaxedPricesExport extends JsonFileAbstractExport implements Purchas
                         ) as "attribute_av_i18n_title",
                         product_sale_elements.ean_code as "product_sale_elements_ean_code",
                         product_sale_elements.mpn as "product_sale_elements_mpn",
-                        product_price.price as "product_price_price",
-                        product_price.promo_price as "product_price_promo_price",
+                        '.$convertedPrice->amount('price').' as "product_price_price",
+                        '.$convertedPrice->amount('promo_price').' as "product_price_promo_price",
                         product_sale_elements.purchase_price as "product_sale_elements_purchase_price",
                         currency.code as "currency_code",
                         product_sale_elements.promo as "product_sale_elements_promo",
-                        tax_rule_i18n.id as "tax_rule_i18n_id",
+                        product.tax_rule_id as "tax_rule_i18n_id",
                         tax_rule_i18n.title as "tax_rule_i18n_title"
                     FROM product_sale_elements
                     LEFT JOIN product ON product.id = product_sale_elements.product_id
                     LEFT JOIN product_i18n ON product_i18n.id = product.id AND product_i18n.locale = :locale
                     LEFT JOIN product_price ON product_price.product_sale_elements_id = product_sale_elements.id
+                    '.$convertedPrice->join().'
                     LEFT JOIN currency ON currency.id = product_price.currency_id
                     LEFT JOIN tax_rule_i18n ON tax_rule_i18n.id = product.tax_rule_id AND tax_rule_i18n.locale = :locale
                     ORDER BY product.id';
@@ -138,7 +143,7 @@ class ProductTaxedPricesExport extends JsonFileAbstractExport implements Purchas
             return $data;
         }
 
-        if (\array_key_exists('tax_rule_i18n_id', $data)) {
+        if (isset($data['tax_rule_i18n_id'])) {
             $taxRule = TaxRuleQuery::create()
                 ->filterById($data['tax_rule_i18n_id'])
                 ->findOne();
@@ -147,6 +152,7 @@ class ProductTaxedPricesExport extends JsonFileAbstractExport implements Purchas
                 ->filterById($data['product_id'])
                 ->findOne();
 
+            Calculator::forCurrency($this->calculator, CurrencyQuery::create()->findOneByCode($data['currency_code']));
             $this->calculator->loadTaxRuleWithoutCountry($taxRule, $product);
 
             $data['product_price_price'] = $this->calculator->getTaxedPrice((float) $data['product_price_price']);

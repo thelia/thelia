@@ -23,6 +23,7 @@ use Thelia\Domain\Catalog\Stock\Exception\StockReservationRefusedException;
 use Thelia\Domain\Catalog\Stock\StockReservationService;
 use Thelia\Domain\Checkout\DTO\CheckoutDTO;
 use Thelia\Domain\Checkout\DTO\OrderPaymentRequest;
+use Thelia\Domain\Checkout\Exception\OrderApprovalRequestedException;
 use Thelia\Domain\Checkout\Service\CheckoutPaymentService;
 use Thelia\Domain\Checkout\Service\CheckoutProgressionService;
 use Thelia\Domain\Checkout\Service\CheckoutResetService;
@@ -227,14 +228,21 @@ final readonly class CheckoutFacade
         $this->validateForOrder($cart);
         $this->expressPaymentGuard->refuseAnOrdinaryPlacementOf($cart);
 
-        $outcome = $this->paymentService->payAndReturnOutcome(new OrderPaymentRequest(
-            $cart,
-            $dto->getDeliveryAddressId(),
-            $dto->getInvoiceAddressId(),
-            $dto->getDeliveryModuleId() ?? $cart->getDeliveryModuleId(),
-            $dto->getPaymentModuleId() ?? $cart->getPaymentModuleId(),
-            customerPaymentMethodId: $cart->getCustomerPaymentMethodId(),
-        ));
+        try {
+            $outcome = $this->paymentService->payAndReturnOutcome(new OrderPaymentRequest(
+                $cart,
+                // The address may have left the address book since: the copy on the cart is what is ordered.
+                $dto->getDeliveryAddressId() ?? (int) $cart->getAddressDeliveryId(),
+                $dto->getInvoiceAddressId() ?? (int) $cart->getAddressInvoiceId(),
+                $dto->getDeliveryModuleId() ?? $cart->getDeliveryModuleId(),
+                $dto->getPaymentModuleId() ?? $cart->getPaymentModuleId(),
+                customerPaymentMethodId: $cart->getCustomerPaymentMethodId(),
+            ));
+        } catch (OrderApprovalRequestedException $approvalRequested) {
+            $this->repeatedPlacement->rememberApprovalRequest($approvalRequested->request);
+
+            throw $approvalRequested;
+        }
 
         $this->repeatedPlacement->remember($cart, $outcome);
 

@@ -132,6 +132,7 @@ return [
     'Currency' => 'Waluta',
     'Current Password' => 'Aktualne hasło',
     'Customer is %op% <strong>%customer_list%</strong>' => 'Klient jest %op% <strong>%customer_list%</strong>',
+    '%count% customer(s) outside your portfolio' => 'klienci spoza Twojego portfela: %count%',
     'Customers' => 'Klienci',
     "Date '%date' is invalid, please enter a valid date using %fmt format" => 'Data \'%date\' jest nieprawidłowa, proszę podać prawidłową datę w formacie %fmt',
     'Debug' => 'Debuguj',

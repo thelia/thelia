@@ -17,7 +17,6 @@ namespace Thelia\Tests\Unit\Domain\Quote\Cart;
 use PHPUnit\Framework\TestCase;
 use Thelia\Domain\Quote\Cart\QuoteCartInspector;
 use Thelia\Model\Cart;
-use Thelia\Model\CartItem;
 
 final class QuoteCartInspectorTest extends TestCase
 {
@@ -27,14 +26,6 @@ final class QuoteCartInspectorTest extends TestCase
 
         self::assertFalse($inspector->isQuoteCart(new Cart()));
         self::assertTrue($inspector->isQuoteCart((new Cart())->setQuoteId(12)));
-    }
-
-    public function testALineThatNamesTheLineOfAQuoteIsFrozen(): void
-    {
-        $inspector = new QuoteCartInspector();
-
-        self::assertFalse($inspector->isFrozenLine(new CartItem()));
-        self::assertTrue($inspector->isFrozenLine((new CartItem())->setQuoteItemId(3)));
     }
 
     public function testACartWithoutAQuoteHasNoQuoteNorRevision(): void

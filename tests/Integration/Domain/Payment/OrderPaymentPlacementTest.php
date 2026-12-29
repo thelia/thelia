@@ -14,11 +14,17 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Domain\Payment;
 
+use PHPUnit\Framework\Attributes\DataProvider;
+use Propel\Runtime\ActiveQuery\Criteria;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Thelia\Core\Event\Delivery\DeliveryPostageEvent;
 use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\Payment\IsValidPaymentEvent;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Core\HttpFoundation\Session\Session;
+use Thelia\Domain\Checkout\CheckoutFacade;
+use Thelia\Domain\Checkout\DTO\CheckoutDTO;
 use Thelia\Domain\Checkout\DTO\OrderPaymentRequest;
 use Thelia\Domain\Checkout\Service\CheckoutPaymentService;
 use Thelia\Domain\Checkout\Service\ConsentProvider;
@@ -237,6 +243,36 @@ final class OrderPaymentPlacementTest extends IntegrationTestCase
             ],
             $this->partsOf($second),
         );
+    }
+
+    /**
+     * @return iterable<string, array{string, string, int}> the amounts applied at the two clicks, and the parts of the order of the second
+     */
+    public static function amountsChangedWithinTheMinute(): iterable
+    {
+        yield 'a gift card applied since' => ['0', '30.000000', 2];
+        yield 'a gift card taken off since' => ['30.000000', '0', 0];
+    }
+
+    #[DataProvider('amountsChangedWithinTheMinute')]
+    public function testAnAmountThatChangedSinceTheFirstClickIsNotAnsweredAsADoubleClick(string $first, string $second, int $parts): void
+    {
+        $cart = $this->cartPaidWith($this->providerModule);
+        $session = $this->getService(RequestStack::class)->getMainRequest()?->getSession();
+        self::assertInstanceOf(Session::class, $session);
+        $session->setCustomerUser($cart->getCustomer());
+        $session->setSessionCart($cart);
+        $facade = $this->getService(CheckoutFacade::class);
+
+        InstantTestPaymentModule::$appliedAmount = $first;
+        $facade->pay(new CheckoutDTO($this->rereadCart($cart)));
+        self::assertTrue($facade->isPlacementRepeated($this->rereadCart($cart)));
+        InstantTestPaymentModule::$appliedAmount = $second;
+        $facade->pay(new CheckoutDTO($this->rereadCart($cart)));
+
+        $order = OrderQuery::create()->filterByCartId($cart->getId())->orderById(Criteria::DESC)->findOne($this->getPropelConnection());
+        self::assertNotNull($order);
+        self::assertCount($parts, $this->partsOf($order));
     }
 
     public function testTheSameAppliedAmountPresentsTheSameOrderAgain(): void

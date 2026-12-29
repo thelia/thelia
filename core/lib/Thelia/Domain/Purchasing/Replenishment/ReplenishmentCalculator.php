@@ -17,6 +17,7 @@ namespace Thelia\Domain\Purchasing\Replenishment;
 use Thelia\Domain\Purchasing\Forecast\SalesForecastInterface;
 use Thelia\Domain\Purchasing\Supplier\LeadTime;
 use Thelia\Domain\Purchasing\Supplier\SupplierCalendar;
+use Thelia\Domain\Purchasing\Supplier\SupplierClosurePeriod;
 use Thelia\Domain\Purchasing\SupplierOrder\ExpectedQuantityReader;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
 use Thelia\Model\Supplier;
@@ -41,8 +42,10 @@ use Thelia\Model\SupplierQuery;
  * added, less the stock and what is expected; at least what brings them back above the threshold. It is raised to
  * the minimum of the supplier, then rounded up to its pack, the need never rounded before.
  *
- * Left out: the products off line, the bundles and the virtual products, the items ordered from
+ * Left out: the products off line, the combinations hidden from the shop, the bundles and the virtual products, the items ordered from
  * the supplier at each sale, and the items whose suppliers are all marked not to order from again.
+ * An item ordered at each sale whose last supplier was removed is listed once its stock is below
+ * zero, with what brings it back to zero.
  * An item with no active supplier still ordered from, or with none at all, goes in the group
  * without a supplier.
  */
@@ -89,8 +92,9 @@ final readonly class ReplenishmentCalculator
         }
 
         $suppliers = $this->suppliers($candidates);
+        $closures = $this->calendar->closuresOfSuppliers(array_keys($suppliers), $today);
         $defaultLeadTimeDays = $this->settings->defaultLeadTimeDays();
-        [$leadTimes, $arrivals] = $this->arrivals($candidates, $suppliers, $today, $defaultLeadTimeDays);
+        [$leadTimes, $arrivals] = $this->arrivals($candidates, $suppliers, $closures, $today, $defaultLeadTimeDays);
 
         $shopSafetyDays = $this->settings->safetyDays();
         $safetyDays = [];
@@ -99,7 +103,8 @@ final readonly class ReplenishmentCalculator
 
         foreach ($arrivals as $id => $arrival) {
             $supplier = $suppliers[$candidates[$id]->supplierId ?? 0] ?? null;
-            $safetyDays[$id] = $supplier?->getSafetyDays() ?? $shopSafetyDays;
+            // Ordered at each sale: only what is short is ordered again, no margin is kept.
+            $safetyDays[$id] = $candidates[$id]->orderedAtEachSale ? 0 : ($supplier?->getSafetyDays() ?? $shopSafetyDays);
             $horizons[$id] = self::daysBetween($today, $arrival) + $coverageDays;
 
             if ($safetyDays[$id] > 0) {
@@ -119,20 +124,32 @@ final readonly class ReplenishmentCalculator
             // lowers the quantity proposed, and the item stays on the screen with its draft.
             $ordered = $candidate->stock + $expected[$id]->ordered();
 
-            if ($ordered > $candidate->threshold
-                && $ordered >= $forecast->perDay * $daysToArrival
-                && $ordered >= $safetyForecast->perDay * ($daysToArrival + $safetyDays[$id])) {
-                continue;
+            if ($candidate->orderedAtEachSale) {
+                if ($ordered >= -ExpectedQuantityReader::NOTHING) {
+                    continue;
+                }
+
+                // Only what the sales took below zero: the floor under the threshold cancels the unit above it.
+                $need = 0.0;
+                $floor = -(10 ** -max(0, $candidate->quantityDecimals));
+            } else {
+                if ($ordered > $candidate->threshold
+                    && $ordered >= $forecast->perDay * $daysToArrival
+                    && $ordered >= $safetyForecast->perDay * ($daysToArrival + $safetyDays[$id])) {
+                    continue;
+                }
+
+                $need = $forecast->perDay * ($daysToArrival + $coverageDays);
+                $safetyNeed = $safetyForecast->perDay * ($daysToArrival + $safetyDays[$id] + $coverageDays);
+
+                // The item carries the forecast its need comes from, the one with the safety days on a tie.
+                if ($safetyNeed >= $need) {
+                    [$need, $forecast] = [$safetyNeed, $safetyForecast];
+                }
+                $floor = $candidate->threshold;
             }
 
-            $need = $forecast->perDay * ($daysToArrival + $coverageDays);
-            $safetyNeed = $safetyForecast->perDay * ($daysToArrival + $safetyDays[$id] + $coverageDays);
-
-            // The item carries the forecast its need comes from, the one with the safety days on a tie.
-            if ($safetyNeed >= $need) {
-                [$need, $forecast] = [$safetyNeed, $safetyForecast];
-            }
-            $quantity = self::proposedQuantity($need, $candidate->stock, $expected[$id]->total, $candidate->threshold, $candidate->minimumQuantity, $candidate->packQuantity, $candidate->quantityDecimals);
+            $quantity = self::proposedQuantity($need, $candidate->stock, $expected[$id]->total, $floor, $candidate->minimumQuantity, $candidate->packQuantity, $candidate->quantityDecimals);
 
             if ($quantity <= ExpectedQuantityReader::NOTHING && $expected[$id]->inDraft <= ExpectedQuantityReader::NOTHING) {
                 continue;
@@ -171,7 +188,7 @@ final readonly class ReplenishmentCalculator
             $today,
             $this->settings->forecastDays(),
             $coverageDays,
-            $this->groups($items, $candidates, $suppliers, $today),
+            $this->groups($items, $candidates, $suppliers, $closures, $today),
             $this->settings->forecastMode(),
             $defaultLeadTimeDays,
             $shopSafetyDays,
@@ -181,10 +198,10 @@ final readonly class ReplenishmentCalculator
     /**
      * What to order of an item: what covers the need beyond the stock and what is expected, at least
      * what brings them above the threshold, raised to the minimum then rounded up to the pack. The
-     * need is never rounded first: a stock sold by weight keeps its decimals. Without a pack, the
-     * quantity is rounded up to the decimals the stock is counted in, when they are given.
+     * need is never rounded first: a stock sold by weight keeps its decimals. The quantity is rounded
+     * up to the decimals the stock is counted in, when they are given.
      *
-     * @param int|null $quantityDecimals the decimals of the stock; null: no rounding without a pack
+     * @param int|null $quantityDecimals the decimals of the stock; null: no rounding to them
      *
      * @return float zero when nothing is to order
      */
@@ -201,12 +218,22 @@ final readonly class ReplenishmentCalculator
 
         $quantity = SupplierOrderService::orderedQuantity($quantity, $minimum, $pack);
 
-        if ((null === $pack || $pack <= 0) && null !== $quantityDecimals) {
-            $scale = 10 ** max(0, $quantityDecimals);
-            $quantity = ceil(round($quantity * $scale, 6)) / $scale;
+        if (null === $quantityDecimals) {
+            return $quantity;
         }
 
-        return $quantity;
+        $scale = 10 ** max(0, $quantityDecimals);
+
+        // A pack of 2.5 recorded while the stock counted decimals: a few packs more make a quantity it still counts.
+        for ($morePacks = 0; null !== $pack && $pack > 0 && $morePacks < 10; ++$morePacks) {
+            $scaled = ($quantity + $morePacks * $pack) * $scale;
+
+            if (abs($scaled - round($scaled)) < ExpectedQuantityReader::NOTHING) {
+                return round($scaled) / $scale;
+            }
+        }
+
+        return ceil(round($quantity * $scale, 6)) / $scale;
     }
 
     /**
@@ -231,12 +258,13 @@ final readonly class ReplenishmentCalculator
     }
 
     /**
-     * @param array<int, ReplenishmentCandidate> $candidates
-     * @param array<int, Supplier>               $suppliers
+     * @param array<int, ReplenishmentCandidate>      $candidates
+     * @param array<int, Supplier>                    $suppliers
+     * @param array<int, list<SupplierClosurePeriod>> $closures
      *
      * @return array{0: array<int, LeadTime>, 1: array<int, \DateTimeImmutable>} the lead time and the arrival of each item
      */
-    private function arrivals(array $candidates, array $suppliers, \DateTimeImmutable $today, int $defaultLeadTimeDays): array
+    private function arrivals(array $candidates, array $suppliers, array $closures, \DateTimeImmutable $today, int $defaultLeadTimeDays): array
     {
         $leadTimes = [];
         $bySupplier = [];
@@ -259,7 +287,7 @@ final readonly class ReplenishmentCalculator
         $arrivals = $this->calendar->arrivalDatesWithoutSupplier($today, $withoutSupplier);
 
         foreach ($bySupplier as $supplierId => $supplierLeadTimes) {
-            foreach ($this->calendar->arrivalDates($supplierId, $today, $supplierLeadTimes) as $id => $arrival) {
+            foreach ($this->calendar->arrivalDates($supplierId, $today, $supplierLeadTimes, $closures[$supplierId] ?? []) as $id => $arrival) {
                 $arrivals[$id] = $arrival;
             }
         }
@@ -268,13 +296,14 @@ final readonly class ReplenishmentCalculator
     }
 
     /**
-     * @param array<int, ReplenishmentItem>      $items
-     * @param array<int, ReplenishmentCandidate> $candidates
-     * @param array<int, Supplier>               $suppliers
+     * @param array<int, ReplenishmentItem>           $items
+     * @param array<int, ReplenishmentCandidate>      $candidates
+     * @param array<int, Supplier>                    $suppliers
+     * @param array<int, list<SupplierClosurePeriod>> $closures
      *
      * @return list<ReplenishmentGroup>
      */
-    private function groups(array $items, array $candidates, array $suppliers, \DateTimeImmutable $today): array
+    private function groups(array $items, array $candidates, array $suppliers, array $closures, \DateTimeImmutable $today): array
     {
         /** @var array<int, list<ReplenishmentItem>> $bySupplier */
         $bySupplier = [];
@@ -299,7 +328,7 @@ final readonly class ReplenishmentCalculator
             usort($supplierItems, static fn (ReplenishmentItem $a, ReplenishmentItem $b): int => strcmp($a->ref, $b->ref));
 
             $latestArrival = max(array_map(static fn (ReplenishmentItem $item): \DateTimeImmutable => $item->arrivalOn, $supplierItems));
-            $closure = $this->calendar->nextClosure($supplierId, $today);
+            $closure = $closures[$supplierId][0] ?? null;
 
             // A closure past the latest arrival changes nothing to this order: it is not shown.
             if (null !== $closure && $closure->startsOn > $latestArrival) {

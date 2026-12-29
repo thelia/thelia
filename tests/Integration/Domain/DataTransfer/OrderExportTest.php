@@ -14,8 +14,10 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Domain\DataTransfer;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Filesystem\Filesystem;
 use Thelia\Domain\DataTransfer\Exception\DataTransferNoDataFoundException;
+use Thelia\Domain\DataTransfer\Export\ReportSummaryLine;
 use Thelia\Domain\DataTransfer\Export\Type\OrderExport;
 use Thelia\Domain\DataTransfer\Export\Type\OrderLineExport;
 use Thelia\Model\ConfigQuery;
@@ -45,6 +47,8 @@ final class OrderExportTest extends IntegrationTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // The figures of this class are the ones of the historical rounding, not of a new shop.
+        ConfigQuery::write('order_rounding_mode', (string) ConfigQuery::ROUNDING_MODE_SUM_OF_ROUNDINGS);
         $this->factory = $this->createFixtureFactory();
 
         // getDataJsonCache() writes its row cache there without creating it;
@@ -71,6 +75,38 @@ final class OrderExportTest extends IntegrationTestCase
 
         self::assertContains($old->getRef(), $refs);
         self::assertContains($recent->getRef(), $refs);
+    }
+
+    /**
+     * The rate is a FLOAT: divided as stored it is off by a few millionths of a percent, and cast to six
+     * decimals a weak currency loses a digit of its rate. 16543.21 is read back as 16543.2.
+     *
+     * @return iterable<string, array{float, string, float}> the rate, a price, what it is worth
+     */
+    public static function exchangeRates(): iterable
+    {
+        yield 'a rate near one' => [1.1, '330000', 300000.0];
+        yield 'a very weak rate' => [0.0000351, '35.1', 1000000.0];
+        yield 'a weak rate of five digits' => [0.0061234, '6123.4', 1000000.0];
+        yield 'a strong rate' => [16543.21, '16543200', 1000.0];
+    }
+
+    #[DataProvider('exchangeRates')]
+    public function testTheSummaryBringsAForeignOrderBackToTheShopCurrencyAtItsRateToTheCent(float $rate, string $price, float $worth): void
+    {
+        $order = $this->factory->order(null, ['statusCode' => 'paid']);
+        $order->setCurrencyRate($rate)->setPostage('0')->setPostageTax('0')
+            ->setCreatedAt('2001-06-15 10:00:00')->save($this->getPropelConnection());
+        $this->factory->orderProduct($order, ['price' => $price, 'quantity' => 1.0]);
+
+        $export = new OrderExport();
+        $export->setLang(Lang::getDefaultLanguage());
+        $export->setRangeDate(['start' => new \DateTime('2001-06-01'), 'end' => new \DateTime('2001-06-30')]);
+
+        self::assertSame(
+            ReportSummaryLine::money('', $worth, Lang::getDefaultLanguage()->getLocale())->value,
+            $export->summarize()[2]->value,
+        );
     }
 
     public function testItKeepsOnlyTheOrdersInsideTheRange(): void

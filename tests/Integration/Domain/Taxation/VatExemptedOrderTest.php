@@ -33,6 +33,7 @@ use Thelia\Domain\Checkout\Service\CheckoutPaymentService;
 use Thelia\Domain\Checkout\Service\GiftWrappingProvider;
 use Thelia\Domain\Order\Service\OrderFingerprint;
 use Thelia\Domain\Taxation\Enum\VatExemptionMode;
+use Thelia\Domain\Taxation\Enum\VatRegime;
 use Thelia\Model\Cart;
 use Thelia\Model\CartAddress;
 use Thelia\Model\CartAddressQuery;
@@ -102,6 +103,19 @@ final class VatExemptedOrderTest extends ActionIntegrationTestCase
         $tax = 0.0;
         self::assertEqualsWithDelta(10.0, (float) $order->getTotalAmount($tax), 0.0001);
         self::assertEqualsWithDelta(0.0, $tax, 0.0001, 'The VAT of an exempt order is zero.');
+    }
+
+    public function testAnExemptOrderKeepsTheCountryOfTheBuyerUnderTheNationalRegime(): void
+    {
+        $this->configure(VatExemptionMode::VERIFIED_VAT_NUMBER);
+        ConfigQuery::write(VatRegime::CONFIG_KEY, VatRegime::NATIONAL->value);
+        $fixtures = $this->createCheckoutReadyCart('BE', new \DateTime('-10 days'));
+        CartAddressQuery::create()->findPk($fixtures['cart']->getAddressDeliveryId())?->setCountryId($this->countryOf('BE')->getId())->save($this->getPropelConnection());
+
+        $order = $this->checkout($fixtures);
+
+        self::assertSame(1, $order->getOrderAddressRelatedByInvoiceOrderAddressId()->getVatExempted());
+        self::assertSame('BE', $order->getTaxCountry());
     }
 
     /**

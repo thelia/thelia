@@ -37,6 +37,7 @@ use Thelia\Domain\Company\CompanyFacade;
 use Thelia\Domain\Customer\Exception\CustomerException;
 use Thelia\Domain\Customer\Exception\InvalidCustomerDiscountException;
 use Thelia\Domain\Customer\Exception\InvalidPasswordResetTokenException;
+use Thelia\Domain\Customer\Service\CustomerAnonymizer;
 use Thelia\Domain\Customer\Service\CustomerCodeManager;
 use Thelia\Domain\Customer\Service\CustomerGroupAssignment;
 use Thelia\Domain\Customer\Service\CustomerGuestConversionService;
@@ -45,6 +46,8 @@ use Thelia\Domain\Customer\Service\CustomerTitleService;
 use Thelia\Domain\Customer\Service\PasswordResetService;
 use Thelia\Domain\Localization\Service\LangService;
 use Thelia\Domain\Payment\CustomerPaymentMethodService;
+use Thelia\Domain\Quote\Enum\QuoteRevisionAuthor;
+use Thelia\Domain\Quote\Enum\QuoteRevisionState;
 use Thelia\Mailer\MailerFactory;
 use Thelia\Model\CompanyCustomerQuery;
 use Thelia\Model\ConfigQuery;
@@ -53,6 +56,7 @@ use Thelia\Model\CustomerQuery;
 use Thelia\Model\Event\CustomerEvent;
 use Thelia\Model\LangQuery;
 use Thelia\Model\Map\CustomerTableMap;
+use Thelia\Model\QuoteQuery;
 
 /**
  * customer class where all actions are managed.
@@ -81,6 +85,7 @@ class Customer extends BaseAction implements EventSubscriberInterface
         /** @var iterable<CustomerPersonalDataProviderInterface> */
         #[AutowireIterator('thelia.customer.personal_data_provider')]
         protected iterable $personalDataProviders = [],
+        protected ?CustomerAnonymizer $customerAnonymizer = null,
     ) {
     }
 
@@ -361,6 +366,11 @@ class Customer extends BaseAction implements EventSubscriberInterface
             throw new CustomerException(Translator::getInstance()->trans('Impossible to delete a customer who already have orders'));
         }
 
+        // The foreign key takes the quotes along with the account, the one a colleague ordered included.
+        if ($this->hasAQuoteToKeep($customer)) {
+            throw new CustomerException(Translator::getInstance()->trans('Impossible to delete a customer who was sent a quote. Anonymize the account instead: its quotes are kept without its personal data.'));
+        }
+
         $connection = Propel::getWriteConnection(CustomerTableMap::DATABASE_NAME);
         $connection->beginTransaction();
 
@@ -380,6 +390,9 @@ class Customer extends BaseAction implements EventSubscriberInterface
                 $provider->anonymizePersonalData($customer);
             }
 
+            // The foreign key drops the carts, not the addresses copied on them at the checkout.
+            $this->customerAnonymizer?->deleteCarts($customer, $connection);
+
             $customer->delete($connection);
             $connection->commit();
         } catch (\Throwable $throwable) {
@@ -391,6 +404,25 @@ class Customer extends BaseAction implements EventSubscriberInterface
         foreach ($tellProvidersToForget as $tellProviderToForget) {
             $tellProviderToForget();
         }
+    }
+
+    /**
+     * Whether one of the quotes of the customer may no longer be deleted: the shop sent it, or an
+     * order came from it.
+     */
+    private function hasAQuoteToKeep(CustomerModel $customer): bool
+    {
+        return QuoteQuery::create()
+            ->filterByCustomerId($customer->getId())
+            ->useQuoteRevisionExistsQuery()
+                ->filterByAuthor(QuoteRevisionAuthor::Admin->value)
+                ->filterByState(QuoteRevisionState::Sent->value)
+            ->endUse()
+            ->exists()
+            || QuoteQuery::create()
+                ->filterByCustomerId($customer->getId())
+                ->useOrderExistsQuery()->endUse()
+                ->exists();
     }
 
     /**

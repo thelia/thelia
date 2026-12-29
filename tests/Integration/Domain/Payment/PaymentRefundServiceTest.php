@@ -14,16 +14,19 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Domain\Payment;
 
+use Symfony\Component\HttpFoundation\RequestStack;
 use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\Order\OrderPaymentRefundEvent;
 use Thelia\Core\Event\Order\OrderRefundedEvent;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Domain\Payment\DTO\PaymentOperationResult;
 use Thelia\Domain\Payment\Enum\PaymentTransactionState;
 use Thelia\Domain\Payment\Enum\PaymentTransactionType;
 use Thelia\Domain\Payment\Enum\RefundReason;
 use Thelia\Domain\Payment\Exception\DuplicateRefundException;
 use Thelia\Domain\Payment\Exception\InvalidPaymentAmountException;
+use Thelia\Domain\Payment\Exception\PaymentException;
 use Thelia\Domain\Payment\Exception\PaymentProviderUnreachableException;
 use Thelia\Domain\Payment\Exception\PaymentRefusedException;
 use Thelia\Domain\Payment\Exception\RefundNotSupportedException;
@@ -32,6 +35,7 @@ use Thelia\Domain\Payment\Service\PaymentRefundService;
 use Thelia\Domain\Payment\Service\PaymentTransactionRecorder;
 use Thelia\Domain\Payment\Service\PaymentTransactionTotalsReader;
 use Thelia\Domain\SaleUnit\Config\SaleUnitConfigScope;
+use Thelia\Model\LangQuery;
 use Thelia\Model\Module;
 use Thelia\Model\ModuleQuery;
 use Thelia\Model\Order;
@@ -119,6 +123,29 @@ final class PaymentRefundServiceTest extends ActionIntegrationTestCase
         }
 
         self::assertCount(1, DeferredCapturePaymentModule::$refundCalls);
+    }
+
+    public function testARefusedRefundIsSaidInTheLanguageOfTheAdministrator(): void
+    {
+        $order = $this->paidOrder(100);
+        $this->service->refund($order, 30.0, RefundReason::Goodwill);
+        $session = $this->getService(RequestStack::class)->getMainRequest()?->getSession();
+        self::assertInstanceOf(Session::class, $session);
+        $session->setLang(LangQuery::create()->findOneByLocale('fr_FR') ?? throw new \LogicException('Seeded.'));
+        $refusals = [];
+
+        foreach ([80.0, 30.0] as $amount) {
+            try {
+                $this->service->refund($order, $amount, RefundReason::Goodwill);
+            } catch (PaymentException $refused) {
+                $refusals[] = preg_replace('/\h/u', ' ', $refused->getMessage());
+            }
+        }
+
+        self::assertSame([
+            'Commande '.$order->getRef().' : un remboursement de 80,00 € dépasse les 70,00 € encaissés et pas encore rendus.',
+            'Commande '.$order->getRef().' : le même montant vient d\'être remboursé. Lisez le journal de paiement avant de recommencer.',
+        ], $refusals);
     }
 
     public function testWhatIsRefundableIsWhatWasCollectedNotTheOrderTotal(): void

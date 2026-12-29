@@ -18,6 +18,7 @@ use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Exception\PropelException;
 use Thelia\Core\Event\GenerateRewrittenUrlEvent;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Core\Routing\Rewriting\Exception\RewrittenUrlNeedsTitleException;
 use Thelia\Core\Routing\Rewriting\Exception\UrlRewritingException;
 use Thelia\Core\Routing\Rewriting\RewritingResolver;
 use Thelia\Core\Translation\Translator;
@@ -91,7 +92,7 @@ trait UrlRewritingTrait
         $title = $this->getTitle();
 
         if (null === $title) {
-            throw new \RuntimeException('Impossible to create an url if title is null');
+            throw new RewrittenUrlNeedsTitleException($locale);
         }
 
         // Replace all weird characters with dashes

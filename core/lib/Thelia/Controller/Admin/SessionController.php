@@ -25,6 +25,8 @@ use Thelia\Core\Event\Administrator\AdministratorUpdatePasswordEvent;
 use Thelia\Core\Event\DefaultActionEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\Security\Authentication\AdminUsernamePasswordFormAuthenticator;
+use Thelia\Core\Security\Encryption\EncryptionKeyException;
+use Thelia\Core\Security\Encryption\StoredSecret;
 use Thelia\Core\Security\Exception\AuthenticationException;
 use Thelia\Core\Security\Token\TokenFingerprint;
 use Thelia\Core\Security\User\UserInterface;
@@ -453,6 +455,13 @@ class SessionController extends BaseAdminController
             return $this->redirectToSessionRoute('admin.login');
         }
 
+        // A shop that lost or changed its key: the code is not wrong, it cannot be checked, and
+        // the backup codes, which are not encrypted, still sign in. The refusal still counts as
+        // an attempt, so backup codes cannot be guessed without limit.
+        if (!$this->twoFactorManager->isSecretReadable($admin)) {
+            return $this->renderTwoFactorPage(['two_factor_secret_unreadable' => true]);
+        }
+
         $this->setupFormErrorContext(
             'Second factor verification',
             $this->getTranslator()->trans('Login failed. Please check your username and password.'),
@@ -513,6 +522,11 @@ class SessionController extends BaseAdminController
             $this->setupFormErrorContext('Second factor activation', $exception->getMessage(), $codeForm, $exception);
 
             return $this->renderTwoFactorSetupPage($admin);
+        } catch (EncryptionKeyException $exception) {
+            // The page says which key is missing.
+            Tlog::getInstance()->addError(\sprintf('Second factor activation refused: %s', $exception->getMessage()));
+
+            return $this->renderTwoFactorSetupPage($admin);
         }
 
         if (null === $backupCodes) {
@@ -568,9 +582,9 @@ class SessionController extends BaseAdminController
         return null !== $successUrl ? $this->generateRedirect($successUrl) : $this->redirectToSessionRoute('admin');
     }
 
-    private function renderTwoFactorPage(): Response
+    private function renderTwoFactorPage(array $parameters = []): Response
     {
-        return $this->noStore($this->render('two-factor-verify'));
+        return $this->noStore($this->render('two-factor-verify', $parameters));
     }
 
     private function renderTwoFactorSetupPage(Admin $admin): Response
@@ -586,6 +600,7 @@ class SessionController extends BaseAdminController
             'two_factor_secret' => $secret,
             'two_factor_provisioning_uri' => $this->twoFactorManager->provisioningUriFor($admin, $secret),
             'two_factor_required' => $this->twoFactorManager->isRequired(),
+            'two_factor_key_missing' => !StoredSecret::cipher()->hasKey(),
         ]));
     }
 

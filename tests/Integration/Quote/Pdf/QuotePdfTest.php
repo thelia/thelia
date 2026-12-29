@@ -20,9 +20,12 @@ use Thelia\Core\Event\PdfEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\Template\Helper\FormatService;
 use Thelia\Core\Template\TemplateHelperInterface;
+use Thelia\Domain\Quote\Document\QuoteDocumentContext;
+use Thelia\Domain\Quote\DTO\QuoteRequestInput;
 use Thelia\Domain\Quote\Exception\QuoteDocumentUnavailableException;
 use Thelia\Domain\Quote\Pdf\QuotePdfService;
 use Thelia\Model\ConfigQuery;
+use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Model\Quote;
 use Thelia\Tests\Integration\Quote\QuoteDomainTestCase;
 
@@ -81,6 +84,23 @@ final class QuotePdfTest extends QuoteDomainTestCase
         self::assertMatchesRegularExpression('/Product C.*?5.*?20[.,]00.*?20[.,]00.*?100[.,]00/s', $text);
     }
 
+    public function testAQuantitySoldByMeasureIsWrittenInTheLanguageOfTheDocumentWithItsUnit(): void
+    {
+        $buyer = $this->customer();
+        $cheese = $this->product('100', 'Cheese');
+        ProductSaleElementsQuery::create()->findPk($this->saleElementId($cheese))?->setQuantityDecimals(2)->setUnitCode('kg')->save();
+        $quote = $this->quotes->requestFromCart($this->cartOf($buyer, [[$cheese, 1.25, '100']]), $buyer, new QuoteRequestInput());
+        $revision = $this->revisionOf($quote, 1);
+        $context = $this->getService(QuoteDocumentContext::class);
+
+        self::assertSame('1,25 kg', $context->build($quote, $revision, 'fr_FR')['lines'][0]['quantity']);
+        self::assertSame('1.25 kg', $context->build($quote, $revision, 'en_US')['lines'][0]['quantity']);
+
+        $this->getPropelConnection()->exec('DELETE FROM `product` WHERE `id` = '.(int) $cheese->getId());
+
+        self::assertSame('1,25', $context->build($quote, $revision, 'fr_FR')['lines'][0]['quantity'], 'The quote stays readable without its product.');
+    }
+
     public function testTheTotalsAreTheOnesOfTheExample(): void
     {
         $text = $this->textOf($this->sent());
@@ -89,6 +109,21 @@ final class QuotePdfTest extends QuoteDomainTestCase
         self::assertMatchesRegularExpression('/1 ?360[.,]00/', $text, 'the lines without taxes');
         self::assertMatchesRegularExpression('/\b15[.,]00/', $text, 'the postage');
         self::assertMatchesRegularExpression('/\b30[.,]00/', $text, 'the discount');
+    }
+
+    public function testADiscountedQuoteStatesTheTaxThatIsReallyDue(): void
+    {
+        $this->skipUnlessTheDocumentHas('tax_due');
+
+        $quote = $this->sent();
+        $revision = $this->revisionOf($quote, 2);
+        $totals = $this->quotes->totals($revision);
+        $due = number_format((float) $totals->totalTaxed - (float) $totals->totalUntaxed, 2, '.', '');
+
+        $text = $this->textOf($quote);
+
+        self::assertGreaterThan(0, (float) $totals->discount);
+        self::assertMatchesRegularExpression('/Of which tax[^0-9]{0,10}'.str_replace('.', '[.,]', $due).'/', $text);
     }
 
     public function testTheValidityIsPrinted(): void
@@ -115,6 +150,64 @@ final class QuotePdfTest extends QuoteDomainTestCase
         self::assertStringContainsString('Delivery in two weeks', $text);
         self::assertStringNotContainsString('<b>', $this->capturedHtml);
         self::assertStringNotContainsString('<script', $this->capturedHtml);
+    }
+
+    public function testALongMessageOfTheShopIsPrintedWholeOverThePages(): void
+    {
+        $this->skipUnlessTheDocumentHas('document-note');
+
+        $scenario = $this->requestedScenario();
+        $message = implode("\n", array_map(
+            static fn (int $number): string => 'Clause '.$number.' : the buyer has read the terms of installation and delivery.',
+            range(1, 90),
+        ));
+        $this->quotes->saveDraft($scenario['quote'], null, $this->draftFrom(
+            $this->revisionOf($scenario['quote'], 1),
+            merchantNote: $message,
+            validUntil: new \DateTimeImmutable('2026-12-16'),
+        ));
+        $this->quotes->send($this->reread($scenario['quote']), null);
+
+        $pages = (new Parser())->parseContent($this->service()->render($this->reread($scenario['quote']), 2))->getPages();
+
+        self::assertLessThanOrEqual(3, \count($pages), 'blank pages around the message');
+        self::assertStringContainsString('Clause 90 :', implode("\n", array_map(static fn ($page): string => $page->getText(), $pages)));
+        // Text pushed past the bottom edge stays in the PDF file: what gives it away is the page holding it all.
+        foreach ($pages as $page) {
+            self::assertLessThan(75, substr_count($page->getText(), 'Clause '), 'the message runs past the bottom of the page');
+        }
+    }
+
+    private function skipUnlessTheDocumentHas(string $marker): void
+    {
+        $directory = $this->getService(TemplateHelperInterface::class)->getActivePdfTemplate()->getAbsolutePath();
+
+        if (!str_contains((string) file_get_contents($directory.\DIRECTORY_SEPARATOR.'quote.html.twig'), $marker)) {
+            self::markTestSkipped(\sprintf('The installed PDF template has no "%s" in quote.html.twig.', $marker));
+        }
+    }
+
+    public function testTheColumnTitlesOfALongQuoteAreRepeatedOnEveryPage(): void
+    {
+        $this->skipUnlessTheDocumentHas('<thead>');
+
+        $buyer = $this->customer();
+        $lines = [];
+        for ($number = 1; $number <= 60; ++$number) {
+            $lines[] = [$this->product('10', 'Quoted product '.$number), 1.0, '10'];
+        }
+        $quote = $this->quotes->requestFromCart($this->cartOf($buyer, $lines), $buyer, new QuoteRequestInput());
+        $this->quotes->saveDraft($quote, null, $this->draftFrom($this->revisionOf($quote, 1), validUntil: new \DateTimeImmutable('2026-12-16')));
+        $this->quotes->send($this->reread($quote), null);
+
+        $pages = (new Parser())->parseContent($this->service()->render($this->reread($quote), 2))->getPages();
+
+        self::assertGreaterThan(1, \count($pages));
+        foreach ($pages as $number => $page) {
+            if (str_contains($page->getText(), 'Quoted product')) {
+                self::assertStringContainsString('Negotiated', $page->getText(), 'page '.($number + 1));
+            }
+        }
     }
 
     public function testATitleThatLooksLikeMarkupIsEscaped(): void
@@ -221,7 +314,7 @@ final class QuotePdfTest extends QuoteDomainTestCase
         $quote = $this->quotes->requestFromCart(
             $this->cartOf($buyer, [[$this->product('100', 'Product A'), 2.0, '100']]),
             $buyer,
-            new \Thelia\Domain\Quote\DTO\QuoteRequestInput(invoiceAddressId: (int) $invoice->getId()),
+            new QuoteRequestInput(invoiceAddressId: (int) $invoice->getId()),
         );
         $this->quotes->saveDraft($quote, null, $this->draftFrom($this->revisionOf($quote, 1)));
         $this->quotes->send($quote, null);

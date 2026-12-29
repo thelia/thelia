@@ -40,6 +40,13 @@ class Brand extends BaseBrand implements FileModelParentInterface
         return true;
     }
 
+    public function preDelete(?ConnectionInterface $con = null): bool
+    {
+        CatalogRestrictionQuery::forgetTheTarget('BrandId', (int) $this->getId(), $con);
+
+        return parent::preDelete($con);
+    }
+
     public function postDelete(?ConnectionInterface $con = null): void
     {
         parent::postDelete($con);

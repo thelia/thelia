@@ -82,6 +82,27 @@ final class SaleUnitCatalogApiTest extends ApiTestCase
         self::assertNull(SaleUnitProductPriceQuery::create()->findPk($id, $this->getPropelConnection()));
     }
 
+    public function testAUnitPriceCreatedWithoutAPromoPriceSellsAtItsPrice(): void
+    {
+        $token = $this->authenticateAsAdmin();
+        $saleUnit = $this->factory->saleUnit();
+
+        foreach (['unsent' => [], 'zero' => ['promoPrice' => 0.0]] as $case => $sent) {
+            $created = $this->jsonRequest('POST', '/api/admin/sale_unit_product_prices', [
+                'saleUnit' => '/api/admin/sale_units/'.$saleUnit->getId(),
+                'productSaleElements' => '/api/admin/product_sale_elements/'.$this->productSaleElements()->getId(),
+                'currency' => '/api/admin/currencies/'.$this->currency->getId(),
+                'price' => 9.0,
+                ...$sent,
+            ], $token);
+            self::assertJsonResponseSuccessful($created);
+            SaleUnitProductPriceTableMap::clearInstancePool();
+            $row = SaleUnitProductPriceQuery::create()->findPk($this->decode($created)['id'], $this->getPropelConnection());
+
+            self::assertEqualsWithDelta(9.0, (float) $row?->getPromoPrice(), 0.0001, $case);
+        }
+    }
+
     public function testAUnitStockIsCreatedReadChangedAndRemoved(): void
     {
         $token = $this->authenticateAsAdmin();

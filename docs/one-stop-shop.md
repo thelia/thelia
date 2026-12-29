@@ -48,7 +48,7 @@ The back office lists such rules on the one-stop shop screen.
 postage; `OrderFacade` and `OrderEditor` when they write an order, and
 `OrderApprovalSubmitter` when it freezes an approval request. A cart that mixes
 shipped and non-shipped lines taxes each line at its own place, and its discount
-is untaxed at the rates of those places (`Calculator::computeCartTaxFactor()`).
+is untaxed at the rates of those places, in proportion of what each line weighs (`Calculator::computeCartTaxFactor()`).
 
 An exempt sale to a business with a verified VAT number keeps its own rule
 (`VatExemptionResolver`, setting `vat_exemption_mode`), whatever the regime.
@@ -106,9 +106,15 @@ the euro area enters in `oss_threshold` the equivalent of 10,000 euros itself.
 - The destination is the delivery address, the invoice address for a line that
   is not shipped. It does not read the country of taxation: under the national
   regime that country is the shop's own.
+- A paid order counts by its invoice date whether or not it has an invoice
+  reference: a shop that numbers no invoice has sales all the same. The rows by
+  country stay those of the journal, numbered invoices only.
 - Exempt sales to businesses (`order_address.vat_exempted`) are not counted.
 - `state()` is `below`, `approaching` from 80% of the threshold
   (`APPROACHING_SHARE`), or `crossed` above it.
+- The sales must stay under the threshold in the current year and in the previous
+  one: crossed last year, it stays `crossed` until the end of this one, and
+  `isCrossedByLastYearOnly()` says so.
 
 Crossing the threshold changes no VAT by itself: the regime stays the one the
 merchant chose.
@@ -137,6 +143,10 @@ A theme release older than this core shows none of it.
 - **A module that replaces the calculator** (`TAX_GET_CALCULATOR`) does not apply
   the regime.
 - The demo orders (`OrdersImporter`) are written without rate nor country.
+- **A VAT exemption is decided on the invoice address, the sale is declared in the delivery country.** A Belgian
+  business that has its goods sent to a warehouse in France appears under France, with the right amounts and no VAT.
+- **An edited order placed under an older regime.** `per_country_rules` and `one_stop_shop` cannot be told apart on a
+  line that was never shipped.
 
 ## Tests
 

@@ -29,6 +29,7 @@ use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Thelia\Core\Event\Cart\CartEvent;
 use Thelia\Core\Event\Product\ProductSearchedEvent;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Domain\Search\Dictionary\SearchRedirectTargetType;
 use Thelia\Domain\Search\Log\Message\MarkSearchConverted;
 use Thelia\Domain\Search\Log\Message\MarkSearchConvertedHandler;
 use Thelia\Domain\Search\Log\Message\RecordSearch;
@@ -46,6 +47,7 @@ use Thelia\Model\LangQuery;
 use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Model\SearchLog;
 use Thelia\Model\SearchLogQuery;
+use Thelia\Model\SearchTermRedirect;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\IntegrationTestCase;
 
@@ -611,6 +613,27 @@ final class SearchLogTest extends IntegrationTestCase
         self::assertSame(['unicorn'], array_map(static fn ($row): string => $row->term, $terms->items));
     }
 
+    public function testATermRedirectedSinceItsLastSearchLeavesTheSearchesWithoutResults(): void
+    {
+        $this->row('teleport', $this->english, 0, '-2 hours');
+        $this->row('ete', $this->french, 0, '-2 hours');
+        $this->row('unicorn', $this->english, 0, '-2 hours');
+        $this->row('dragon', $this->english, 0, '-2 hours');
+        $this->row('phaser', $this->english, 0, '-2 hours');
+        $this->redirection('teleport', $this->english);
+        $this->redirection('été', $this->french);
+        $this->redirection('unicorn', $this->french);
+        $this->redirection('dragon', $this->english, active: false);
+        $this->redirection('phaser', $this->english);
+        $this->row('phaser', $this->english, 0, '+20 seconds');
+
+        $terms = $this->statistics()->termsWithoutResults($this->lastDay());
+
+        self::assertSame(3, $terms->total);
+        self::assertSame(['phaser', 'dragon', 'unicorn'], array_map(static fn ($row): string => $row->term, $terms->items));
+        self::assertSame(4, $this->statistics()->searchesWithoutResults($this->lastDay()));
+    }
+
     public function testThePurgeRemovesTheRowsPastTheRetentionByBoundedBatches(): void
     {
         for ($row = 0; $row < 5; ++$row) {
@@ -705,6 +728,17 @@ final class SearchLogTest extends IntegrationTestCase
             ->setSearchKey(bin2hex(random_bytes(16)))
             ->setConverted($converted ? 1 : 0)
             ->setCreatedAt(new \DateTimeImmutable($createdAt))
+            ->save();
+    }
+
+    private function redirection(string $term, Lang $lang, bool $active = true): void
+    {
+        (new SearchTermRedirect())
+            ->setLangId($lang->getId())
+            ->setTerm($term)
+            ->setTargetType(SearchRedirectTargetType::URL)
+            ->setUrl('/sale')
+            ->setActive($active ? 1 : 0)
             ->save();
     }
 

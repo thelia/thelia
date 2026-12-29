@@ -1233,6 +1233,7 @@ return [
     'Days a quote stays valid after it is sent (30 when invalid)' => 'Días de validez de un presupuesto tras su envío (30 si no es válido)',
     'Format of the reference of a quote, a printf pattern for its sequence number (QUO%08d when invalid)' => 'Formato de la referencia de un presupuesto, un patrón printf para su número de secuencia (QUO%08d si no es válido)',
     'Days a return request waits for an answer of the merchant before it expires by itself, counted from its last change (0 = never)' => 'Días que una solicitud de devolución espera la respuesta del comerciante antes de caducar por sí sola, contados desde su último cambio (0 = nunca)',
+    'How the total of an order line is rounded (1 = the price of one unit multiplied by the quantity, 2 = the total of the line)' => 'Redondeo del total de una línea de pedido (1 = el precio de una unidad multiplicado por la cantidad, 2 = el total de la línea)',
     'Message sent to the shop managers when a buyer asks for a quote' => 'Mensaje enviado a los gestores de la tienda cuando un comprador pide un presupuesto',
     'New quote request {{ quote_ref }} on {{ config("store_name") }}' => 'Nueva solicitud de presupuesto {{ quote_ref }} en {{ config("store_name") }}',
     'Message sent to the customer when the shop sends a quote' => 'Mensaje enviado al cliente cuando la tienda le envía un presupuesto',
@@ -1272,4 +1273,6 @@ return [
     'Payment modules whose unpaid orders are never followed up, as codes separated by commas (bank transfer, cheque)' => 'Módulos de pago cuyos pedidos impagados nunca se reclaman, como códigos separados por comas (transferencia, cheque)',
     'Reminder sent to the customer of an unpaid order' => 'Recordatorio enviado al cliente de un pedido impagado',
     'Your order {{ order_ref }} on {{ config("store_name") }} is waiting for its payment' => 'Su pedido {{ order_ref }} en {{ config("store_name") }} está pendiente de pago',
+    'Configuration states' => 'Configuración de estados y provincias',
+    'Newsletter sign-ups' => 'Suscripciones al boletín',
 ];

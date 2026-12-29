@@ -69,6 +69,16 @@ final readonly class OrderPaymentComposer
     }
 
     /**
+     * The total the cart shows its buyer, before any instant means is taken off it.
+     *
+     * @throws PropelException
+     */
+    public function totalShownOn(Cart $cart): string
+    {
+        return $this->amount($this->totalTheCartShows($cart));
+    }
+
+    /**
      * The composition written on an order, from its own total.
      *
      * @throws PaymentCompositionRefusedException

@@ -17,9 +17,13 @@ namespace Thelia\Tests\Integration\Domain\Reporting\Mailing;
 use Symfony\Bundle\FrameworkBundle\Test\MailerAssertionsTrait;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mime\Email;
+use Thelia\Core\Security\AccessManager;
+use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Core\Template\Parser\ParserResolver;
 use Thelia\Core\Template\TemplateHelperInterface;
 use Thelia\Domain\Reporting\Mailing\ReportMailStorage;
+use Thelia\Model\Admin;
+use Thelia\Model\AdminLog;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Order;
 use Thelia\Model\OrderStatus;
@@ -110,6 +114,28 @@ abstract class ReportMailingTestCase extends IntegrationTestCase
         $mailing->save($this->getPropelConnection());
 
         return $mailing;
+    }
+
+    /**
+     * The entry the back office writes in the administration log when an administrator saves a mailing.
+     */
+    protected function savedBy(ReportMailing $mailing, Admin $administrator): void
+    {
+        (new AdminLog())
+            ->setAdminLogin($administrator->getLogin())
+            ->setResource(AdminResources::EXPORT)
+            ->setResourceId($mailing->getId())
+            ->setAction(AccessManager::UPDATE)
+            ->setMessage(\sprintf('Scheduled report %s saved', (string) $mailing->getTitle()))
+            ->save($this->getPropelConnection());
+    }
+
+    protected function restrictedToASaleUnit(): Admin
+    {
+        $administrator = $this->factory->restrictedAdmin([AdminResources::EXPORT => [AccessManager::VIEW, AccessManager::CREATE, AccessManager::UPDATE]]);
+        $this->factory->adminSaleUnit($administrator, $this->factory->saleUnit());
+
+        return $administrator;
     }
 
     /**

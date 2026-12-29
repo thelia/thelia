@@ -23,6 +23,7 @@ use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\QueryParameter;
 use Propel\Runtime\Map\TableMap;
 use Symfony\Component\Serializer\Annotation\Groups;
+use Thelia\Api\Bridge\Propel\Filter\BooleanFilter;
 use Thelia\Api\Bridge\Propel\Filter\OrderFilter;
 use Thelia\Api\Bridge\Propel\Filter\SearchFilter;
 use Thelia\Model\Map\OrderReturnReasonTableMap;
@@ -64,8 +65,8 @@ use Thelia\Model\Map\OrderReturnReasonTableMap;
 #[QueryParameter(key: 'id[]', filter: SearchFilter::class, property: 'id', filterContext: 'exact')]
 #[QueryParameter(key: 'code', filter: SearchFilter::class, property: 'code', filterContext: 'exact')]
 #[QueryParameter(key: 'code[]', filter: SearchFilter::class, property: 'code', filterContext: 'exact')]
-#[QueryParameter(key: 'visible', filter: SearchFilter::class, property: 'visible', filterContext: 'exact')]
-#[QueryParameter(key: 'visible[]', filter: SearchFilter::class, property: 'visible', filterContext: 'exact')]
+#[QueryParameter(key: 'visible', filter: BooleanFilter::class, property: 'visible')]
+#[QueryParameter(key: 'visible[]', filter: BooleanFilter::class, property: 'visible', filterContext: BooleanFilter::COLLECTION)]
 #[QueryParameter(key: 'order[position]', filter: OrderFilter::class, property: 'position')]
 class OrderReturnReason extends AbstractTranslatableResource
 {

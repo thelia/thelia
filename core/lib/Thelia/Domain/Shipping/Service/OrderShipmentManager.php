@@ -24,9 +24,11 @@ use Thelia\Core\Translation\Translator;
 use Thelia\Domain\Catalog\Quantity\QuantityPolicy;
 use Thelia\Domain\Catalog\Quantity\QuantityRefusedException;
 use Thelia\Domain\Catalog\Quantity\UnreadableQuantityException;
+use Thelia\Domain\Order\Exception\OrderStatusTransitionRefusedException;
 use Thelia\Domain\Order\Service\OrderStatusCatalog;
 use Thelia\Domain\Shipping\DTO\ShipmentLine;
 use Thelia\Domain\Shipping\Exception\ShipmentNotAllowedException;
+use Thelia\Log\Tlog;
 use Thelia\Model\LangQuery;
 use Thelia\Model\Map\OrderShipmentTableMap;
 use Thelia\Model\ModuleI18nQuery;
@@ -302,7 +304,13 @@ final readonly class OrderShipmentManager
         $event = new OrderEvent($order);
         $event->setStatus((int) $status->getId());
 
-        $this->dispatcher->dispatch($event, TheliaEvents::ORDER_UPDATE_STATUS);
+        try {
+            $this->dispatcher->dispatch($event, TheliaEvents::ORDER_UPDATE_STATUS);
+        } catch (OrderStatusTransitionRefusedException $refusal) {
+            // The parcel is written and has left: a shop whose graph forbids the move keeps
+            // the order where it is, the gesture does not fail.
+            Tlog::getInstance()->warning($refusal->getMessage());
+        }
     }
 
     /**

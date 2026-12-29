@@ -45,6 +45,7 @@ use Thelia\Domain\Company\Service\CompanyRoleResolver;
 use Thelia\Domain\Legal\CompanyIdentifierRules;
 use Thelia\Model\Address;
 use Thelia\Model\AddressQuery;
+use Thelia\Model\CartQuery;
 use Thelia\Model\Company;
 use Thelia\Model\CompanyCustomer;
 use Thelia\Model\CompanyCustomerQuery;
@@ -53,9 +54,12 @@ use Thelia\Model\CompanyQuery;
 use Thelia\Model\CompanyRole;
 use Thelia\Model\CompanyRoleQuery;
 use Thelia\Model\Customer;
+use Thelia\Model\CustomerListQuery;
+use Thelia\Model\CustomerQuery;
 use Thelia\Model\Map\AddressTableMap;
 use Thelia\Model\Map\CompanyCustomerTableMap;
 use Thelia\Model\Map\CompanyTableMap;
+use Thelia\Model\Map\CustomerListTableMap;
 use Thelia\Model\OrderQuery;
 
 /**
@@ -210,6 +214,10 @@ final readonly class CompanyFacade
             $buyer->setPeriod($period);
             $buyer->save($connection);
 
+            // A list still marked as shared was shared with a company the customer left.
+            CustomerListQuery::create()->filterByCustomerId($customerId)->filterByShared(1)->update(['Shared' => 0], $connection);
+            CustomerListTableMap::clearInstancePool();
+
             return $buyer;
         });
 
@@ -252,6 +260,12 @@ final readonly class CompanyFacade
 
             $addressIds = null === $successor ? [] : $this->handOverAddresses($companyId, $customerId, $successor, $connection);
 
+            if ([] !== $addressIds) {
+                $this->keepADefaultAddress($customerId, $connection);
+            }
+
+            $this->takeTheCompanyOffTheInvoicesOfTheCarts($companyId, [$customerId], $connection);
+
             $buyer->delete($connection);
             CompanyCustomerTableMap::clearInstancePool();
             $this->recordTheDeparture($companyId, (string) $customer->getEmail(), $connection);
@@ -267,7 +281,8 @@ final readonly class CompanyFacade
      * Cuts the link of an account that is being erased. Unlike {@see detach()} it never refuses:
      * the account goes whoever it is.
      *
-     * The shared addresses it created go to the first administrator who stays. When it was the
+     * The shared addresses it created go to the first administrator who stays, and name them
+     * instead of the person who is erased. When it was the
      * last administrator, the buyer of the company who joined first and is still enabled becomes
      * administrator and takes them; with nobody to take over, the company is suspended and the
      * addresses are left to the erasure of the address book of the account.
@@ -302,6 +317,10 @@ final readonly class CompanyFacade
             }
 
             $addressIds = null === $successor ? [] : $this->handOverAddresses($companyId, $customerId, $successor, $connection);
+
+            if (null !== $successor) {
+                $this->nameTheAddressesAfter($successor, $addressIds, $connection);
+            }
 
             $buyer->delete($connection);
             CompanyCustomerTableMap::clearInstancePool();
@@ -510,6 +529,8 @@ final readonly class CompanyFacade
                 throw CompanyHasOrdersException::forCompany((int) $company->getId());
             }
 
+            $this->takeTheCompanyOffTheInvoicesOfTheCarts((int) $company->getId(), $this->buyerIdsOf((int) $company->getId(), $connection), $connection);
+
             $company->delete($connection);
             $this->forgetPooledRows();
         });
@@ -690,6 +711,89 @@ final readonly class CompanyFacade
         }
 
         return $addressIds;
+    }
+
+    /**
+     * An address handed over by an erased account keeps the place, not the person: it names the
+     * administrator who takes it. Saved one by one, so that the copies the open carts hold follow.
+     *
+     * @param list<int> $addressIds
+     */
+    private function nameTheAddressesAfter(int $customerId, array $addressIds, ConnectionInterface $connection): void
+    {
+        $customer = CustomerQuery::create()->findPk($customerId, $connection);
+
+        if (null === $customer || [] === $addressIds) {
+            return;
+        }
+
+        foreach (AddressQuery::create()->filterById($addressIds, Criteria::IN)->find($connection) as $address) {
+            $address
+                ->setTitleId($customer->getTitleId())
+                ->setFirstname($customer->getFirstname())
+                ->setLastname($customer->getLastname())
+                ->setPhone(null)
+                ->setCellphone(null)
+                ->save($connection);
+        }
+    }
+
+    /**
+     * The checkout put the billing address of the company on the carts of its buyers. A buyer who
+     * no longer orders for it would still be invoiced in its name: they choose an address again. A
+     * cart whose order is paid is left as it was ordered; one whose order was cancelled, or still
+     * waits for its payment and may be replaced, can be ordered again and is not.
+     *
+     * @param list<int> $customerIds
+     */
+    private function takeTheCompanyOffTheInvoicesOfTheCarts(int $companyId, array $customerIds, ConnectionInterface $connection): void
+    {
+        if ([] === $customerIds) {
+            return;
+        }
+
+        $carts = CartQuery::create()
+            ->filterByCustomerId($customerIds, Criteria::IN)
+            ->useCartAddressRelatedByAddressInvoiceIdQuery()
+                ->useAddressQuery()
+                    ->filterByCompanyId($companyId)
+                ->endUse()
+            ->endUse()
+            ->find($connection);
+
+        foreach ($carts as $cart) {
+            foreach (OrderQuery::create()->filterByCartId($cart->getId())->find($connection) as $order) {
+                if ($order->isPaymentSecured()) {
+                    continue 2;
+                }
+            }
+
+            $cart->setAddressInvoiceId(null)->save($connection);
+        }
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function buyerIdsOf(int $companyId, ConnectionInterface $connection): array
+    {
+        return array_map(
+            intval(...),
+            array_values(CompanyCustomerQuery::create()->filterByCompanyId($companyId)->select(['CustomerId'])->find($connection)->getData()),
+        );
+    }
+
+    /**
+     * The default address may be one of those handed over: the first address left takes its place,
+     * as the first address of an account does.
+     */
+    private function keepADefaultAddress(int $customerId, ConnectionInterface $connection): void
+    {
+        if (AddressQuery::create()->filterByCustomerId($customerId)->filterByIsDefault(1)->exists($connection)) {
+            return;
+        }
+
+        AddressQuery::create()->filterByCustomerId($customerId)->orderById()->findOne($connection)?->setIsDefault(1)->save($connection);
     }
 
     /**

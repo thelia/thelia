@@ -18,8 +18,11 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Translation\TranslatableMessage;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
+use Thelia\Core\Security\Encryption\EncryptionKeyException;
+use Thelia\Core\Security\Encryption\SecretDecryptionException;
 use Thelia\Core\Translation\StoredMessage;
 use Thelia\Domain\Webhook\Exception\InvalidWebhookUrlException;
+use Thelia\Log\Tlog;
 use Thelia\Model\WebhookDelivery;
 use Thelia\Model\WebhookSubscription;
 
@@ -53,6 +56,10 @@ final readonly class WebhookDeliverer
             ]);
             $code = $response->getStatusCode();
             $body = $this->safeBody($this->readLimited($response), $subscription->getSecret());
+        } catch (EncryptionKeyException|SecretDecryptionException $exception) {
+            // Nothing was sent: the address is not at fault.
+            Tlog::getInstance()->addError(\sprintf('Webhook delivery %s not sent: %s', $delivery->getDeliveryUuid(), $exception->getMessage()));
+            $body = StoredMessage::encode(new TranslatableMessage('The signing secret cannot be read: check THELIA_ENCRYPTION_KEY, or set the secret again.'));
         } catch (InvalidWebhookUrlException $exception) {
             // The validator words its refusals as messages to translate.
             $body = StoredMessage::encode(new TranslatableMessage($exception->getMessage()));

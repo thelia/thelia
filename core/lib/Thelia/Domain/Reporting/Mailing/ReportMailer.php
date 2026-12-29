@@ -46,6 +46,9 @@ use Thelia\Model\ReportMailing;
  * A report restricted to the right on the purchase prices and margins is never mailed: its
  * recipients are not checked for that right (an address outside the shop has none), and the
  * costs and margins stay out of e-mails.
+ *
+ * A mailing saved by an administrator restricted to some sale units is refused
+ * (ReportMailingAuthorGuard).
  */
 final readonly class ReportMailer
 {
@@ -58,6 +61,7 @@ final readonly class ReportMailer
         private MailerFactory $mailerFactory,
         private ReportMailingSettings $settings,
         private ReportDownloadLinkGenerator $linkGenerator,
+        private ReportMailingAuthorGuard $authorGuard,
     ) {
     }
 
@@ -69,6 +73,8 @@ final readonly class ReportMailer
      */
     public function send(ReportMailing $mailing, \DateTimeImmutable $reference, ?array $onlyRecipients = null, ?\Closure $onServed = null): ReportMailingResult
     {
+        $this->authorGuard->assertMaySend($mailing);
+
         $export = $this->exportHandler->getExportByRef((string) $mailing->getExportRef(), true);
 
         if ($this->holdsPurchasePrices($export)) {

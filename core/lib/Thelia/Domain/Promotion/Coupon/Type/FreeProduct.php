@@ -22,6 +22,7 @@ use Thelia\Domain\Cart\Exception\NotEnoughStockException;
 use Thelia\Domain\Cart\Exception\ProductNotAvailableException;
 use Thelia\Domain\Cart\Exception\ProductWithoutPriceException;
 use Thelia\Domain\Catalog\Stock\StockReservationService;
+use Thelia\Domain\Promotion\Coupon\BaseFacade;
 use Thelia\Domain\Promotion\Coupon\FacadeInterface;
 use Thelia\Domain\Shipping\DestinationRestriction\CartDestinations;
 use Thelia\Domain\Shipping\DestinationRestriction\DestinationRestrictionChecker;
@@ -54,7 +55,7 @@ class FreeProduct extends AbstractRemoveOnProducts
      */
     public const ADD_TO_CART_IN_PROCESS = -1;
 
-    private const string SESSION_VAR_PREFIX = 'coupon.free_product.cart_items.';
+    public const string SESSION_VAR_PREFIX = 'coupon.free_product.cart_items.';
 
     public function __construct(
         FacadeInterface $facade,
@@ -298,7 +299,7 @@ class FreeProduct extends AbstractRemoveOnProducts
 
             if ($freeProductCartItem instanceof CartItem) {
                 // The discount is the product price.
-                $discount = $freeProductCartItem->getRealTaxedPrice($this->facade->getDeliveryCountry());
+                $discount = $freeProductCartItem->getRealTaxedPrice($this->facade->getDeliveryCountry(), BaseFacade::deliveryStateOf($this->facade));
             }
 
         // No eligible product was found !

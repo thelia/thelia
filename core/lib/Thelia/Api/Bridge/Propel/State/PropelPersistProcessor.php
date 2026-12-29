@@ -24,6 +24,7 @@ use Propel\Runtime\ActiveRecord\ActiveRecordInterface;
 use Propel\Runtime\Collection\Collection;
 use Propel\Runtime\Propel;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Serializer\Mapping\Factory\ClassMetadataFactoryInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Api\Bridge\Propel\Attribute\Relation;
@@ -35,16 +36,22 @@ use Thelia\Api\Resource\PropelResourceInterface;
 use Thelia\Api\Resource\ResourceAddonInterface;
 use Thelia\Api\Resource\TranslatableResourceInterface;
 use Thelia\Api\Security\AdminApiModuleAccess;
+use Thelia\Api\Security\NestedResourceReach;
 use Thelia\Config\DatabaseConfiguration;
+use Thelia\Core\Routing\Rewriting\Exception\RewrittenUrlNeedsTitleException;
 
 readonly class PropelPersistProcessor implements ProcessorInterface
 {
+    /** String too long, number out of range, invalid date: what was sent does not fit, the server did not fail. */
+    private const array VALUE_REFUSED_SQL_STATES = ['22001', '22003', '22007'];
+
     public function __construct(
         private ApiResourcePropelTransformerService $apiResourcePropelTransformerService,
         private RequestStack $requestStack,
         private ?EventDispatcherInterface $eventDispatcher = null,
         private ?ClassMetadataFactoryInterface $classMetadataFactory = null,
         private ?AdminApiModuleAccess $moduleAccess = null,
+        private ?NestedResourceReach $nestedResourceReach = null,
     ) {
     }
 
@@ -53,6 +60,8 @@ readonly class PropelPersistProcessor implements ProcessorInterface
         if (isset($uriVariables['id'])) {
             $data->setId($uriVariables['id']);
         }
+
+        $this->nestedResourceReach?->check($data, $operation);
 
         $propelModel = $this->apiResourcePropelTransformerService->resourceToModel(data: $data, operation: $operation, context: $context);
 
@@ -70,6 +79,7 @@ readonly class PropelPersistProcessor implements ProcessorInterface
 
         try {
             $this->beforeSave($data, $operation, $propelModel);
+            $this->dropBlankTranslations($data, $propelModel);
             $implementsItemFileResource =
                 \in_array(ItemFileResourceInterface::class, class_implements($data), true)
                 && PostItemFileController::class === $operation->getController();
@@ -92,10 +102,14 @@ readonly class PropelPersistProcessor implements ProcessorInterface
             $propelModel->reload();
 
             $data->setId($propelModel->getId());
+        } catch (RewrittenUrlNeedsTitleException $exception) {
+            $connection->rollBack();
+
+            throw new UnprocessableEntityHttpException(\sprintf('i18ns[%s].title: a language is added with its title, which its url is built from.', $exception->locale), $exception);
         } catch (\Throwable $exception) {
             $connection->rollBack();
 
-            throw $exception;
+            throw $this->valueRefusedByItsColumn($exception) ?? $exception;
         }
 
         // Written and committed, addons included: whatever keeps itself in step with
@@ -132,6 +146,22 @@ readonly class PropelPersistProcessor implements ProcessorInterface
         return $data;
     }
 
+    private function valueRefusedByItsColumn(\Throwable $failure): ?UnprocessableEntityHttpException
+    {
+        for ($current = $failure; null !== $current; $current = $current->getPrevious()) {
+            if ($current instanceof \PDOException && \in_array((string) ($current->errorInfo[0] ?? ''), self::VALUE_REFUSED_SQL_STATES, true)) {
+                $column = 1 === preg_match("/column '([^']+)'/", $current->getMessage(), $matches) ? $matches[1] : null;
+
+                return new UnprocessableEntityHttpException(
+                    null === $column ? 'A value is too long or out of range.' : \sprintf('The value of "%s" is too long or out of range.', $column),
+                    $failure,
+                );
+            }
+        }
+
+        return null;
+    }
+
     private function beforeSave(mixed $data, Operation $operation, ActiveRecordInterface &$propelModel): void
     {
         if (!\in_array($operation::class, [Patch::class, Put::class], true)) {
@@ -149,8 +179,10 @@ readonly class PropelPersistProcessor implements ProcessorInterface
             $i18nRemove = 'remove'.end($array);
 
             if (method_exists($propelModel, $i18nGetter)) {
+                $sentTranslations = iterator_to_array($data->getI18ns());
+
                 foreach ($propelModel->{$i18nGetter}() as $i18n) {
-                    if (!$i18n->isNew() && method_exists($propelModel, $i18nRemove)) {
+                    if (!$i18n->isNew() && !isset($sentTranslations[$i18n->getLocale()]) && method_exists($propelModel, $i18nRemove)) {
                         $propelModel->{$i18nRemove}($i18n);
                     }
                 }
@@ -195,6 +227,41 @@ readonly class PropelPersistProcessor implements ProcessorInterface
                         }
                     }
                 }
+            }
+        }
+    }
+
+    /**
+     * Reading a model in a language it has no text in leaves a new translation without any text
+     * on it. Saved along with the model, it stores a blank row, or fails where the rewritten url
+     * is built from the title.
+     */
+    private function dropBlankTranslations(mixed $data, ActiveRecordInterface $propelModel): void
+    {
+        if (!$data instanceof TranslatableResourceInterface) {
+            return;
+        }
+
+        $i18nGetter = 'get'.(new \ReflectionClass($data::getI18nResourceClass()))->getShortName().'s';
+
+        if (!method_exists($propelModel, $i18nGetter)) {
+            return;
+        }
+
+        $translations = $propelModel->{$i18nGetter}();
+
+        foreach ($translations->getArrayCopy() as $position => $translation) {
+            if (!$translation->isNew()) {
+                continue;
+            }
+
+            $texts = array_filter(
+                $translation->getModifiedColumns(),
+                static fn (string $column): bool => !str_ends_with($column, '.id') && !str_ends_with($column, '.locale'),
+            );
+
+            if ([] === $texts) {
+                $translations->remove($position);
             }
         }
     }

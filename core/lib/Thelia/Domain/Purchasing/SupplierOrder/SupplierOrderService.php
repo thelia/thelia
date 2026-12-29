@@ -23,6 +23,7 @@ use Thelia\Domain\Catalog\Quantity\QuantityRefusedException;
 use Thelia\Domain\Catalog\Quantity\QuantityScale;
 use Thelia\Domain\Catalog\Quantity\SaleElementsDecimals;
 use Thelia\Domain\Catalog\Quantity\UnreadableQuantityException;
+use Thelia\Domain\Purchasing\Enum\SupplierOrderAlert;
 use Thelia\Domain\Purchasing\Enum\SupplierOrderState;
 use Thelia\Domain\Purchasing\Event\SupplierOrderCreatedEvent;
 use Thelia\Domain\Purchasing\Event\SupplierOrderEvent;
@@ -33,6 +34,7 @@ use Thelia\Domain\Purchasing\Replenishment\ReplenishmentSettings;
 use Thelia\Domain\Purchasing\Supplier\LeadTime;
 use Thelia\Domain\Purchasing\Supplier\SupplierCalendar;
 use Thelia\Domain\Purchasing\SupplierOrder\Exception\SupplierOrderRefusedException;
+use Thelia\Log\Tlog;
 use Thelia\Model\AttributeCombinationQuery;
 use Thelia\Model\Map\SupplierOrderTableMap;
 use Thelia\Model\ProductSaleElements;
@@ -102,6 +104,7 @@ final readonly class SupplierOrderService
 
         $saleElements = ProductSaleElementsQuery::create()->findPk($productSaleElementsId)
             ?? throw SupplierOrderRefusedException::saleElementNotFound($productSaleElementsId);
+        self::assertNotBundle($saleElements);
 
         if (null !== $quantity) {
             $this->assertFits($quantity, (int) $saleElements->getQuantityDecimals());
@@ -131,7 +134,22 @@ final readonly class SupplierOrderService
     {
         $supplier = SupplierQuery::create()->findPk($supplierId) ?? throw SupplierOrderRefusedException::supplierNotFound($supplierId);
 
-        return $this->write(function (ConnectionInterface $connection) use ($supplier, $sourceOrderId, $quantitiesUnderLock, $locale, $alert): array {
+        // Read before the transaction, whose first plain read must come under the locks of the closure.
+        $heldDraftId = null === $sourceOrderId ? null : SupplierOrderQuery::create()
+            ->filterByOrderId($sourceOrderId)
+            ->filterBySupplierId((int) $supplier->getId())
+            ->filterByState(SupplierOrderState::Draft->value)
+            ->orderById()
+            ->select(['Id'])
+            ->findOne(Propel::getWriteConnection(SupplierOrderTableMap::DATABASE_NAME));
+
+        return $this->write(function (ConnectionInterface $connection) use ($supplier, $sourceOrderId, $quantitiesUnderLock, $locale, $alert, $heldDraftId): array {
+            if (null !== $heldDraftId) {
+                // Being sent, it is waited for: a line added meanwhile would never reach the supplier.
+                // Taken before the articles, as every other write of a supplier order does.
+                $connection->query('SELECT `id` FROM `supplier_order` WHERE `id` = '.(int) $heldDraftId.' FOR UPDATE')->fetchAll();
+            }
+
             $quantities = array_filter($quantitiesUnderLock($connection), static fn (float $quantity): bool => $quantity > 0);
 
             if ([] === $quantities) {
@@ -153,7 +171,7 @@ final readonly class SupplierOrderService
                     self::putLine($openDraft, $each, $quantities[(int) $each->getId()], $locale, $connection);
                 }
 
-                return [$openDraft, array_map(intval(...), array_keys($quantities)), []];
+                return [$openDraft, [], []];
             }
 
             $order = new SupplierOrder();
@@ -170,7 +188,8 @@ final readonly class SupplierOrderService
                 self::putLine($order, $each, $quantities[(int) $each->getId()], $locale, $connection);
             }
 
-            return [$order, array_map(intval(...), array_keys($quantities)), [new SupplierOrderCreatedEvent($order)]];
+            // A draft dates no restock: refreshing it would wait for the orders of the same articles being e-mailed.
+            return [$order, [], [new SupplierOrderCreatedEvent($order)]];
         });
     }
 
@@ -211,7 +230,8 @@ final readonly class SupplierOrderService
 
         $saleElements = [];
 
-        foreach (ProductSaleElementsQuery::create()->filterById(array_keys($saleElementIds), Criteria::IN)->find() as $each) {
+        foreach (ProductSaleElementsQuery::create()->filterById(array_keys($saleElementIds), Criteria::IN)->joinWithProduct()->find() as $each) {
+            self::assertNotBundle($each);
             $saleElements[(int) $each->getId()] = $each;
         }
 
@@ -221,13 +241,20 @@ final readonly class SupplierOrderService
 
         foreach ($quantitiesBySupplier as $quantities) {
             foreach ($quantities as $id => $quantity) {
-                $this->assertFits($quantity, (int) $saleElements[$id]->getQuantityDecimals());
+                try {
+                    $this->quantityPolicy->assertLineFits($quantity, (int) $saleElements[$id]->getQuantityDecimals());
+                } catch (QuantityRefusedException|UnreadableQuantityException $refusal) {
+                    throw SupplierOrderRefusedException::quantityDoesNotFit($refusal, (string) $saleElements[$id]->getRef());
+                }
             }
         }
 
         return $this->write(function (ConnectionInterface $connection) use ($quantitiesBySupplier, $suppliers, $saleElements, $locale): array {
             $drafts = [];
             $events = [];
+            // The articles before the reference numbers, as an order at a sale takes them: the other way
+            // round, the two wait for each other and one of them is lost.
+            self::lockSaleElements(array_keys($saleElements), $connection);
 
             foreach ($quantitiesBySupplier as $supplierId => $quantities) {
                 $order = new SupplierOrder();
@@ -246,8 +273,20 @@ final readonly class SupplierOrderService
                 $events[] = new SupplierOrderCreatedEvent($order);
             }
 
-            return [$drafts, array_keys($saleElements), $events];
+            return [$drafts, [], $events];
         });
+    }
+
+    /**
+     * In the ascending id the sales lock them in.
+     *
+     * @param list<int> $productSaleElementsIds
+     */
+    private static function lockSaleElements(array $productSaleElementsIds, ConnectionInterface $connection): void
+    {
+        $ids = array_map(intval(...), $productSaleElementsIds);
+        sort($ids);
+        $connection->prepare('SELECT `id` FROM `product_sale_elements` WHERE `id` IN ('.implode(',', $ids).') ORDER BY `id` FOR UPDATE')->execute();
     }
 
     /**
@@ -295,12 +334,13 @@ final readonly class SupplierOrderService
     }
 
     /**
-     * The quantity is raised to the minimum of the supplier and rounded up to its pack, as when the
+     * A new quantity is raised to the minimum of the supplier and rounded up to its pack, as when the
      * line is added: the line holds the quantity actually ordered.
      *
      * @param string|null $unitPrice excluding taxes, in the currency of the order; null: unknown
+     * @param bool        $onlyDraft refused once the order left the shop
      */
-    public function updateLine(int $lineId, float $quantity, ?string $unitPrice): SupplierOrderLine
+    public function updateLine(int $lineId, float $quantity, ?string $unitPrice, bool $onlyDraft = false): SupplierOrderLine
     {
         self::assertQuantity($quantity);
 
@@ -308,33 +348,38 @@ final readonly class SupplierOrderService
             throw SupplierOrderRefusedException::invalidPrice($unitPrice);
         }
 
-        return $this->write(function (ConnectionInterface $connection) use ($lineId, $quantity, $unitPrice): array {
-            $line = SupplierOrderLineQuery::create()->findPk($lineId, $connection) ?? throw SupplierOrderRefusedException::lineNotFound($lineId);
-            $order = $this->lockOpenOrder((int) $line->getSupplierOrderId(), $connection);
+        $orderId = self::orderIdOf($lineId);
+
+        return $this->write(function (ConnectionInterface $connection) use ($orderId, $lineId, $quantity, $unitPrice, $onlyDraft): array {
+            $order = $onlyDraft ? $this->lockDraft($orderId, $connection) : $this->lockOpenOrder($orderId, $connection);
             $line = SupplierOrderLock::line($lineId, $connection) ?? throw SupplierOrderRefusedException::lineNotFound($lineId);
 
             $decimals = SaleElementsDecimals::of(self::saleElementsOf([$line]), $connection);
             $this->assertFits($quantity, $decimals[(int) $line->getProductSaleElementsId()] ?? QuantityScale::MAXIMUM_DECIMALS, (float) $line->getQuantity(), (float) $line->getReceivedQuantity());
 
-            // As when it is added: at least the minimum of the supplier, then a whole number of packs.
-            $link = self::linkOf($order, (int) $line->getProductSaleElementsId(), $connection);
-            $quantity = self::orderedQuantity(
-                $quantity,
-                null !== $link?->getMinimumQuantity() ? (float) $link->getMinimumQuantity() : null,
-                null !== $link?->getPackQuantity() ? (float) $link->getPackQuantity() : null,
-            );
-
-            if ($quantity < (float) $line->getReceivedQuantity() - ExpectedQuantityReader::NOTHING) {
-                throw SupplierOrderRefusedException::lineReceived($lineId);
-            }
-
-            // The supplier did not confirm the new quantity: what it confirmed for the old one goes.
+            // The quantity it has already is left alone, whatever the supplier or a reception made of it since.
             if (abs($quantity - (float) $line->getQuantity()) > ExpectedQuantityReader::NOTHING) {
-                $line->setConfirmedQuantity(null)->setConfirmedOn(null);
+                // As when it is added: at least the minimum of the supplier, then a whole number of packs.
+                $link = self::linkOf($order, (int) $line->getProductSaleElementsId(), $connection);
+                $quantity = self::orderedQuantity(
+                    $quantity,
+                    null !== $link?->getMinimumQuantity() ? (float) $link->getMinimumQuantity() : null,
+                    null !== $link?->getPackQuantity() ? (float) $link->getPackQuantity() : null,
+                );
+
+                if ($quantity < (float) $line->getReceivedQuantity() - ExpectedQuantityReader::NOTHING) {
+                    throw SupplierOrderRefusedException::lineReceived($lineId);
+                }
+
+                // The supplier did not confirm the new quantity: what it confirmed for the old one goes.
+                if (abs($quantity - (float) $line->getQuantity()) > ExpectedQuantityReader::NOTHING) {
+                    $line->setConfirmedQuantity(null)->setConfirmedOn(null);
+                }
+
+                $line->setQuantity($quantity);
             }
 
             $line
-                ->setQuantity($quantity)
                 ->setUnitPrice(null === $unitPrice ? null : self::decimal($unitPrice))
                 ->save($connection);
 
@@ -344,11 +389,15 @@ final readonly class SupplierOrderService
         });
     }
 
-    public function removeLine(int $lineId): void
+    /**
+     * @param bool $onlyDraft refused once the order left the shop
+     */
+    public function removeLine(int $lineId, bool $onlyDraft = false): void
     {
-        $this->write(function (ConnectionInterface $connection) use ($lineId): array {
-            $line = SupplierOrderLineQuery::create()->findPk($lineId, $connection) ?? throw SupplierOrderRefusedException::lineNotFound($lineId);
-            $order = $this->lockOpenOrder((int) $line->getSupplierOrderId(), $connection);
+        $orderId = self::orderIdOf($lineId);
+
+        $this->write(function (ConnectionInterface $connection) use ($orderId, $lineId, $onlyDraft): array {
+            $order = $onlyDraft ? $this->lockDraft($orderId, $connection) : $this->lockOpenOrder($orderId, $connection);
             $line = SupplierOrderLock::line($lineId, $connection) ?? throw SupplierOrderRefusedException::lineNotFound($lineId);
 
             if ((float) $line->getReceivedQuantity() > ExpectedQuantityReader::NOTHING) {
@@ -393,8 +442,8 @@ final readonly class SupplierOrderService
      * The order left the shop: by e-mail (SupplierOrderSender) or another way. Each line gets the
      * date it should arrive, its lead time counted from the sending, closures of the supplier
      * skipped (with no lead time on the link nor on the supplier, the default lead time of the
-     * shop); the order expects the latest. Sending an order again after a change keeps the dates
-     * already given and clears the call to send it again.
+     * shop), or the date entered on the draft; the order expects the latest. Sending an order again
+     * after a change keeps the dates already given and clears the call to send it again.
      *
      * @param bool                                 $emailed whether it left by e-mail, from SupplierOrderSender
      * @param string|null                          $message the message that went with it, kept on the order
@@ -426,6 +475,14 @@ final readonly class SupplierOrderService
             if (SupplierOrderState::Draft === $state) {
                 $events[] = $this->moveTo($order, SupplierOrderState::Sent);
                 $order->setSentAt($sentAt);
+
+                /** @var \DateTimeInterface|null $entered */
+                $entered = $order->getExpectedOn();
+
+                // The day entered on the draft is the one the shop agreed with the supplier.
+                foreach (null === $entered ? [] : $lines as $line) {
+                    $line->setExpectedOn($entered)->save($connection);
+                }
             }
 
             $this->dateLines($order, $lines, $sentAt, $connection);
@@ -457,7 +514,7 @@ final readonly class SupplierOrderService
 
             $lines = $this->linesOf($order, $connection);
             $decimals = SaleElementsDecimals::of(self::saleElementsOf(array_intersect_key($lines, $acknowledgement->lines)), $connection);
-            $events = [];
+            $events = [] === $acknowledgement->lines ? [] : [new SupplierOrderLinesChangedEvent($order)];
 
             foreach ($acknowledgement->lines as $lineId => $confirmed) {
                 $line = $lines[(int) $lineId] ?? throw SupplierOrderRefusedException::lineNotFound((int) $lineId);
@@ -491,9 +548,13 @@ final readonly class SupplierOrderService
             // The dates the supplier confirmed move the date the order is expected.
             self::expectTheLatest($order, $lines);
 
-            $order
-                ->setAcknowledgedOn($acknowledgement->date)
-                ->setAcknowledgementRef(null === $acknowledgement->ref || '' === trim($acknowledgement->ref) ? null : mb_substr(trim($acknowledgement->ref), 0, 255));
+            if (!$acknowledgement->keepsDate) {
+                $order->setAcknowledgedOn($acknowledgement->date);
+            }
+
+            if (!$acknowledgement->keepsRef) {
+                $order->setAcknowledgementRef(null === $acknowledgement->ref || '' === trim($acknowledgement->ref) ? null : mb_substr(trim($acknowledgement->ref), 0, 255));
+            }
 
             // A confirmed quantity at or under what was received ends the waiting.
             $progress = ReceptionProgress::stateOf($lines);
@@ -508,6 +569,10 @@ final readonly class SupplierOrderService
         });
     }
 
+    /**
+     * The day the shop expects the order. On a draft, it dates the lines when the order is sent. Once
+     * sent, a new day moves the lines the supplier gave no date for, and their restock date with them.
+     */
     public function setExpectedOn(int $id, \DateTimeImmutable $date): SupplierOrder
     {
         return $this->write(function (ConnectionInterface $connection) use ($id, $date): array {
@@ -518,9 +583,22 @@ final readonly class SupplierOrderService
                 throw SupplierOrderRefusedException::notEditable($state);
             }
 
+            /** @var \DateTimeInterface|null $current */
+            $current = $order->getExpectedOn();
+            $moved = [];
+
+            // The same day saved again says nothing of the lines expected before it.
+            if ($state->isAwaitingGoods() && $current?->format('Y-m-d') !== $date->format('Y-m-d')) {
+                $moved = array_filter($this->linesOf($order, $connection), static fn (SupplierOrderLine $line): bool => null === $line->getConfirmedOn());
+
+                foreach ($moved as $line) {
+                    $line->setExpectedOn($date)->save($connection);
+                }
+            }
+
             $order->setExpectedOn($date)->save($connection);
 
-            return [$order, [], []];
+            return [$order, self::saleElementsOf($moved), []];
         });
     }
 
@@ -543,30 +621,37 @@ final readonly class SupplierOrderService
         return $this->transition($id, SupplierOrderState::Cancelled);
     }
 
+    /**
+     * The draft of a customer order given up is cancelled. One that left the shop meanwhile is not:
+     * it is flagged for the shop to tell the supplier. Decided under the lock, never on what was read
+     * before it.
+     */
+    public function giveUpDraft(int $id, SupplierOrderAlert $alertIfGone = SupplierOrderAlert::SourceOrderCancelled): SupplierOrder
+    {
+        return $this->write(function (ConnectionInterface $connection) use ($id, $alertIfGone): array {
+            $state = self::lockedState($id, $connection);
+            $order = $this->lockOrder($id, $connection);
+            $order->setState($state->value);
+
+            if (SupplierOrderState::Draft === $state) {
+                $events = [$this->moveTo($order, SupplierOrderState::Cancelled)];
+                $order->save($connection);
+
+                return [$order, self::saleElementsOf($this->linesOf($order, $connection)), $events];
+            }
+
+            if ($state->isAwaitingGoods()) {
+                $order->setAlert($alertIfGone->value)->save($connection);
+            }
+
+            return [$order, [], []];
+        });
+    }
+
     /** A partially received order is closed: what was not received is given up. */
     public function close(int $id): SupplierOrder
     {
         return $this->transition($id, SupplierOrderState::Closed);
-    }
-
-    /**
-     * The line of the order whose sale element has this EAN code, for a barcode scanner.
-     */
-    public function findOrderLineByEan(int $id, string $ean): ?SupplierOrderLine
-    {
-        $ean = trim($ean);
-
-        if ('' === $ean) {
-            return null;
-        }
-
-        return SupplierOrderLineQuery::create()
-            ->filterBySupplierOrderId($id)
-            ->useProductSaleElementsQuery()
-                ->filterByEanCode($ean)
-            ->endUse()
-            ->orderByPosition()
-            ->findOne();
     }
 
     /**
@@ -691,9 +776,44 @@ final readonly class SupplierOrderService
         return new SupplierOrderStateChangedEvent($order, $from, $to);
     }
 
+    /**
+     * Read before the transaction: its first plain read fixes what it sees of the database, and
+     * that one must come once the order is held.
+     */
+    private static function orderIdOf(int $lineId): int
+    {
+        $line = SupplierOrderLineQuery::create()->findPk($lineId, Propel::getWriteConnection(SupplierOrderTableMap::DATABASE_NAME));
+
+        return (int) ($line ?? throw SupplierOrderRefusedException::lineNotFound($lineId))->getSupplierOrderId();
+    }
+
     private function lockOrder(int $id, ConnectionInterface $connection): SupplierOrder
     {
         return SupplierOrderLock::order($id, $connection);
+    }
+
+    /**
+     * A locking read sees what was committed last, whatever the transaction read before.
+     */
+    private static function lockedState(int $id, ConnectionInterface $connection): SupplierOrderState
+    {
+        $statement = $connection->prepare('SELECT `state` FROM `supplier_order` WHERE `id` = :id FOR UPDATE');
+        $statement->bindValue(':id', $id, \PDO::PARAM_INT);
+        $statement->execute();
+        $state = $statement->fetchColumn();
+
+        return false === $state ? throw SupplierOrderRefusedException::notFound($id) : SupplierOrderState::from((string) $state);
+    }
+
+    private function lockDraft(int $id, ConnectionInterface $connection): SupplierOrder
+    {
+        $state = self::lockedState($id, $connection);
+
+        if (SupplierOrderState::Draft !== $state) {
+            throw SupplierOrderRefusedException::notEditable($state);
+        }
+
+        return $this->lockOrder($id, $connection);
     }
 
     private function lockOpenOrder(int $id, ConnectionInterface $connection): SupplierOrder
@@ -718,7 +838,8 @@ final readonly class SupplierOrderService
 
     /**
      * Runs a write in a transaction, refreshes the restock dates it touched, hands the result to
-     * what must succeed for the write to stand, then sends its events once committed.
+     * what must succeed for the write to stand, then sends its events once committed. The restock
+     * dates of a write that is delivered are refreshed once it is.
      *
      * @template T
      *
@@ -734,9 +855,10 @@ final readonly class SupplierOrderService
 
         try {
             [$result, $touchedSaleElements, $events] = $write($connection);
-            $this->restockDateUpdater->refresh($touchedSaleElements, $connection);
 
-            if (null !== $beforeCommit) {
+            if (null === $beforeCommit) {
+                $this->restockDateUpdater->refresh($touchedSaleElements, $connection);
+            } else {
                 $beforeCommit($result);
             }
 
@@ -745,6 +867,16 @@ final readonly class SupplierOrderService
             $connection->rollBack();
 
             throw $exception;
+        }
+
+        // Refreshing holds the stock rows: the sales would wait for them as long as an e-mail takes.
+        // Once it left, nothing may take the order back, so the dates are refreshed after the commit.
+        if (null !== $beforeCommit) {
+            try {
+                $this->restockDateUpdater->refresh($touchedSaleElements, $connection);
+            } catch (\Throwable $exception) {
+                Tlog::getInstance()->error(\sprintf('The restock dates were not refreshed after the sending of a supplier order: %s', $exception->getMessage()));
+            }
         }
 
         foreach ($events as $event) {
@@ -821,6 +953,13 @@ final readonly class SupplierOrderService
             $this->quantityPolicy->assertLineFits($quantity, $decimals, ...$held);
         } catch (QuantityRefusedException|UnreadableQuantityException $refusal) {
             throw SupplierOrderRefusedException::quantityDoesNotFit($refusal);
+        }
+    }
+
+    private static function assertNotBundle(ProductSaleElements $saleElements): void
+    {
+        if (1 === (int) $saleElements->getProduct()?->getIsBundle()) {
+            throw SupplierOrderRefusedException::bundleNotOrdered((string) $saleElements->getRef());
         }
     }
 

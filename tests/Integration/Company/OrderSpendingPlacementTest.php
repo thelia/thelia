@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Company;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Thelia\Domain\Company\Checkout\Exception\CompanyOrderLimitExceededException;
 use Thelia\Domain\Company\Checkout\Exception\CompanyOrderNotPermittedException;
 use Thelia\Domain\Company\Checkout\Exception\CompanyPeriodLimitExceededException;
@@ -74,6 +75,30 @@ final class OrderSpendingPlacementTest extends OrderCompanyTestCase
         $order = $this->place($this->cartOf($buyer, '200'), $buyer);
 
         self::assertNotNull($order->getId());
+    }
+
+    #[DataProvider('ratesWithoutAnExactBinaryValue')]
+    public function testAnOrderInAnotherCurrencyThatReachesTheLimitExactlyIsPlaced(float $rate, string $price, string $limit = '500.000000'): void
+    {
+        $buyer = $this->buyerOf($this->company(), orderLimit: $limit);
+
+        $order = $this->place($this->cartOf($buyer, $price, currency: $this->fixtures->currency(['code' => 'XTS', 'rate' => $rate])), $buyer);
+
+        self::assertNotNull($order->getId());
+    }
+
+    /**
+     * Each price is worth the limit at its rate, which the FLOAT column of the order does not hold exactly.
+     *
+     * @return iterable<string, array{0: float, 1: string, 2?: string}>
+     */
+    public static function ratesWithoutAnExactBinaryValue(): iterable
+    {
+        yield 'USD as installed' => [1.26, '630'];
+        yield 'GBP as installed' => [0.89, '445'];
+        yield 'a very weak rate' => [0.0000351, '35.1', '1000000.000000'];
+        yield 'a weak rate of five digits' => [0.0061234, '6123.4', '1000000.000000'];
+        yield 'a strong rate, read back as 16543.2' => [16543.21, '16543200', '1000.000000'];
     }
 
     public function testACancelledOrderOfThePeriodIsNotCountedWhereTheOrderIsWritten(): void

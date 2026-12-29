@@ -30,6 +30,9 @@ use Thelia\Model\CustomerQuery;
  *  - an account that never ordered ages from the day it was created;
  *  - an account that ordered ages from its most recent order.
  *
+ * Either way, an account that took part in an order approval within the period, an approver who
+ * decides without ever ordering for one, is in use and is kept.
+ *
  * Accounts already carrying the anonymization marker are skipped, so a job
  * that runs every night does its work once per account. The last administrator
  * of a company is purged like any other idle account: the erasure hands the
@@ -69,7 +72,7 @@ final readonly class CustomerPurger
 
         $query->useOrderNotExistsQuery()->endUse();
 
-        return $query;
+        return $this->withoutRecentApprovalActivity($query, $days);
     }
 
     private function accountsAfterLastOrder(int $days): CustomerQuery
@@ -81,6 +84,19 @@ final readonly class CustomerPurger
         $query->useOrderExistsQuery()->endUse();
 
         $query->useOrderNotExistsQuery('recent_order')
+            ->filterByCreatedAt($this->thresholdDate($days), Criteria::GREATER_EQUAL)
+            ->endUse();
+
+        return $this->withoutRecentApprovalActivity($query, $days);
+    }
+
+    /**
+     * An approver may not be allowed to order: deciding on the orders of the others is how
+     * the account is used.
+     */
+    private function withoutRecentApprovalActivity(CustomerQuery $query, int $days): CustomerQuery
+    {
+        $query->useOrderApprovalRequestEventNotExistsQuery('recent_approval_activity')
             ->filterByCreatedAt($this->thresholdDate($days), Criteria::GREATER_EQUAL)
             ->endUse();
 

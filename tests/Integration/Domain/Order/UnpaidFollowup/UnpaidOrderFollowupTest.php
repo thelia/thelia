@@ -77,6 +77,7 @@ final class UnpaidOrderFollowupTest extends ActionIntegrationTestCase
         $this->mailer = $this->recordingMailer();
         $this->schedule('[{"delay_hours": 24, "type": "reminder", "message": "order_unpaid_reminder"}, {"delay_hours": 72, "type": "reminder", "message": "order_unpaid_reminder"}]');
         ConfigQuery::write(UnpaidFollowupSettings::EXCLUDED_PAYMENT_MODULES_CONFIG_KEY, '');
+        ConfigQuery::write('url_site', 'https://shop.example.com');
     }
 
     protected function tearDown(): void
@@ -253,6 +254,42 @@ final class UnpaidOrderFollowupTest extends ActionIntegrationTestCase
         self::assertSame([UnpaidFollowupOutcome::REMINDED], $this->followUpTheOrdersOfThisTest());
     }
 
+    /**
+     * The first attempt on a cart was replaced, then its payment was confirmed late: the customer
+     * has paid that cart, and the order that replaced it has nothing to ask them for.
+     */
+    public function testAnOrderWhoseCartIsPaidByAnotherOrderIsCancelledButNeverReminded(): void
+    {
+        $this->schedule('[{"delay_hours": 24, "type": "reminder", "message": "order_unpaid_reminder"}, {"delay_hours": 72, "type": "cancel"}]');
+        $cart = $this->factory->cart();
+        $paid = $this->unpaidOrder(hoursAgo: 26, statusCode: OrderStatus::CODE_PAID);
+        $paid->setCartId($cart->getId())->save($this->getPropelConnection());
+        $order = $this->unpaidOrder(hoursAgo: 25);
+        $order->setCartId($cart->getId())->save($this->getPropelConnection());
+
+        self::assertSame([], $this->followUpTheOrdersOfThisTest());
+        self::assertSame(UnpaidFollowupOutcome::SKIPPED, $this->followup()->apply($this->firstReminderOf($order)));
+        self::assertSame([], $this->mailer->parametersOfMessagesSent(self::REMINDER));
+
+        $this->age($order, hoursAgo: 80);
+
+        self::assertSame([UnpaidFollowupOutcome::CANCELLED], $this->followUpTheOrdersOfThisTest());
+    }
+
+    public function testNoReminderLeavesForAShopWhoseAddressIsUnknown(): void
+    {
+        $order = $this->unpaidOrder(hoursAgo: 25);
+        ConfigQuery::write('url_site', '');
+
+        self::assertSame([UnpaidFollowupOutcome::FAILED], $this->followUpTheOrdersOfThisTest());
+        self::assertSame([], $this->mailer->parametersOfMessagesSent(self::REMINDER));
+        self::assertSame([], $this->followupHistoryOf($order));
+
+        ConfigQuery::write('url_site', 'https://shop.example.com');
+
+        self::assertSame([UnpaidFollowupOutcome::REMINDED], $this->followUpTheOrdersOfThisTest());
+    }
+
     public function testAnExcludedPaymentModuleIsNeverFollowedUp(): void
     {
         ConfigQuery::write(UnpaidFollowupSettings::EXCLUDED_PAYMENT_MODULES_CONFIG_KEY, 'Cheque, NoSuchModule');
@@ -347,7 +384,7 @@ final class UnpaidOrderFollowupTest extends ActionIntegrationTestCase
         $following = [$this->unpaidOrder(hoursAgo: 25), $this->unpaidOrder(hoursAgo: 25), $this->unpaidOrder(hoursAgo: 25)];
         $this->mailer = $this->mailerFailingFor([(int) $failing->getId()]);
 
-        $display = $this->runTheCommand(limit: 2);
+        $display = $this->runTheCommand(limit: 2, expectedExitCode: Command::FAILURE);
 
         self::assertStringContainsString(\sprintf('Order #%d: reminder at 24h, failed', $failing->getId()), $display);
         self::assertStringContainsString('2 reminded, 0 cancelled, 0 skipped, 1 failed', $display);
@@ -363,7 +400,7 @@ final class UnpaidOrderFollowupTest extends ActionIntegrationTestCase
         $orders = [$this->unpaidOrder(hoursAgo: 25), $this->unpaidOrder(hoursAgo: 25), $this->unpaidOrder(hoursAgo: 25)];
         $this->mailer = $this->mailerFailingFor(array_map(static fn (Order $order): int => (int) $order->getId(), $orders));
 
-        self::assertStringContainsString('0 reminded, 0 cancelled, 0 skipped, 2 failed', $this->runTheCommand(limit: 2));
+        self::assertStringContainsString('0 reminded, 0 cancelled, 0 skipped, 2 failed', $this->runTheCommand(limit: 2, expectedExitCode: Command::FAILURE));
     }
 
     public function testTheDryRunListsTheDueStepsWithoutSendingAnything(): void
@@ -485,13 +522,13 @@ final class UnpaidOrderFollowupTest extends ActionIntegrationTestCase
             ->save($this->getPropelConnection());
     }
 
-    private function runTheCommand(int $limit): string
+    private function runTheCommand(int $limit, int $expectedExitCode = Command::SUCCESS): string
     {
         $command = new OrderUnpaidFollowupCommand($this->followup(), new NativeClock(), $this->getService(LockFactory::class));
         $command->setContainer(static::getContainer());
         $tester = new CommandTester($command);
 
-        self::assertSame(Command::SUCCESS, $tester->execute(['--limit' => (string) $limit]));
+        self::assertSame($expectedExitCode, $tester->execute(['--limit' => (string) $limit]));
 
         return $tester->getDisplay();
     }

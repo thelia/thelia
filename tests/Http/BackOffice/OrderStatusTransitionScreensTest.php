@@ -16,6 +16,8 @@ namespace Thelia\Tests\Http\BackOffice;
 
 use BackOfficeDefaultTwigBundle\Service\OrderStatus\OrderStatusActionWriter;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Thelia\Core\Event\OrderStatus\OrderStatusDeleteEvent;
+use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Domain\Order\Service\OrderStatusTransitionWriter;
@@ -91,6 +93,37 @@ final class OrderStatusTransitionScreensTest extends WebIntegrationTestCase
         $crawler = $this->client->followRedirect();
         self::assertCount(1, $crawler->filter('[data-testid="order-status-transitions-restricted"]'));
         self::assertTrue($crawler->filter('[data-testid="order-status-transition-refunded"]')->getNode(0)->hasAttribute('checked'));
+    }
+
+    /**
+     * Its targets were all deleted: the status is shown restricted with nothing checked, and the order it holds with nowhere to go.
+     */
+    public function testAStatusWhoseOnlyTargetWasDeletedIsShownRestrictedUntilItsTransitionsAreSaved(): void
+    {
+        $this->loginAs($this->factory->admin());
+        $sent = $this->orderStatus(OrderStatus::CODE_SENT);
+        $review = $this->factory->orderStatus(['code' => 'under_review']);
+        $this->allowOnly(OrderStatus::CODE_SENT, ['under_review']);
+        $order = $this->factory->order(null, ['statusCode' => OrderStatus::CODE_SENT]);
+        $this->getService(EventDispatcherInterface::class)->dispatch(new OrderStatusDeleteEvent($review->getId()), TheliaEvents::ORDER_STATUS_DELETE);
+
+        $tab = '/admin/configuration/order-status/update/'.$sent->getId().'?tab=transitions';
+        $crawler = $this->client->request('GET', $tab);
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        self::assertCount(1, $crawler->filter('[data-testid="order-status-transitions-restricted"]'));
+        self::assertCount(0, $crawler->filter('[data-testid="order-status-transitions-form"] input[checked]'));
+
+        foreach (['/admin/configuration/order-status', '/admin/order/update/'.$order->getId(), '/admin/orders'] as $page) {
+            $this->client->request('GET', $page);
+            self::assertSame(200, $this->client->getResponse()->getStatusCode(), $page);
+        }
+
+        $form = $crawler->filter('[data-testid="order-status-transitions-form"]');
+        $this->client->request('POST', (string) $form->attr('action'), ['_token' => $form->filter('input[name="_token"]')->attr('value')]);
+
+        $crawler = $this->client->followRedirect();
+        self::assertCount(1, $crawler->filter('[data-testid="order-status-transitions-free"]'));
+        self::assertSame(0, OrderStatusTransitionQuery::create()->filterByFromStatusId($sent->getId())->count());
     }
 
     public function testTheActionsTabAddsAnActionFromTheDialogAndListsIt(): void

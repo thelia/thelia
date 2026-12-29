@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Domain\Accounting;
 
 use Thelia\Core\Translation\Translator;
+use Thelia\Domain\Pricing\OrderLineRounding;
 
 /**
  * What the builders of the pieces of the journal share: the entries of a piece, written as
@@ -69,6 +70,73 @@ abstract class AbstractPieceBuilder
     private function accountsOf(AccountingChart $chart, string $rate, string $ref): array
     {
         return $chart->accountsOf($rate) ?? throw new OrderNotExportableException($this->noAccountsMessage($ref, $rate));
+    }
+
+    /**
+     * A line of the order filed by rate, its amounts being those its order charged for the quantity.
+     *
+     * @param list<float>  $unitTaxes
+     * @param list<?float> $unitTaxRates
+     *
+     * @return array{rate: string, fixedTaxRate: string, amount: float, tax: float, fixedTax: float}
+     */
+    protected static function filedLine(AccountingChart $chart, OrderLineRounding $rounding, float $quantity, float $unitPrice, array $unitTaxes, array $unitTaxRates): array
+    {
+        ['rate' => $rate, 'fixedTaxRate' => $fixedTaxRate, 'ratedTaxes' => $ratedTaxes, 'fixedTax' => $fixedTax] = PieceAmounts::lineFiling($chart, $unitPrice, $unitTaxes, $unitTaxRates);
+        [$amount, $tax] = $rounding->lineAmounts($quantity, $unitPrice, $ratedTaxes);
+
+        return [
+            'rate' => $rate,
+            'fixedTaxRate' => $fixedTaxRate,
+            'amount' => $amount,
+            'tax' => $tax,
+            'fixedTax' => 0.0 !== $fixedTax ? $rounding->lineAmounts($quantity, $unitPrice, $unitTaxes)[1] - $tax : 0.0,
+        ];
+    }
+
+    /**
+     * What is left of the fixed taxes: a discount takes off as much of them as of the products.
+     */
+    protected static function fixedTaxCents(float $fixedTaxes, int $productCents, float $productsBeforeDiscount, int $productTaxCents): int
+    {
+        return min($productTaxCents, PieceAmounts::cents($productsBeforeDiscount > 0.0 ? $fixedTaxes * $productCents / 100 / $productsBeforeDiscount : $fixedTaxes));
+    }
+
+    /**
+     * The amounts of each rate as the order froze them, rounded to the cent, brought to the
+     * total of the invoice. What the discount took off is spread over the rates in proportion
+     * of the weights; without discount, the difference is the rounding of the invoice and goes
+     * to the largest line.
+     *
+     * @param array<string, float> $frozen
+     * @param array<string, float> $weights
+     *
+     * @return array<string, int>
+     */
+    protected static function fromFrozen(int $total, array $frozen, bool $discounted, array $weights): array
+    {
+        if ([] === $frozen) {
+            return PieceAmounts::allocate($total, $weights);
+        }
+
+        $shares = array_map(PieceAmounts::cents(...), $frozen);
+        $difference = $total - array_sum($shares);
+
+        if (0 === $difference) {
+            return array_filter($shares, static fn (int $share): bool => 0 !== $share);
+        }
+
+        if ($discounted) {
+            $sign = $difference < 0 ? -1 : 1;
+
+            foreach (PieceAmounts::allocate(abs($difference), $weights) as $rate => $cents) {
+                $shares[$rate] = ($shares[$rate] ?? 0) + $sign * $cents;
+            }
+        } else {
+            $shares[PieceAmounts::largest($shares)] += $difference;
+        }
+
+        return array_filter($shares, static fn (int $share): bool => 0 !== $share);
     }
 
     /**

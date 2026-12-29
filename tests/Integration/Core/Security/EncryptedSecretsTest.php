@@ -324,6 +324,14 @@ final class EncryptedSecretsTest extends IntegrationTestCase
         return $twoFactor;
     }
 
+    public function testAKeyInTheWrongFormatIsNotReportedAsMissing(): void
+    {
+        $run = $this->runEncryptCommand(new SecretCipher(str_repeat('ab', 32)));
+
+        self::assertSame(Command::FAILURE, $run->getStatusCode());
+        self::assertStringContainsString('is not a key', preg_replace('/\s+/', ' ', $run->getDisplay()) ?? '');
+    }
+
     /**
      * @param array<string, mixed> $options
      */

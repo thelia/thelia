@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Domain\Purchasing;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Propel\Runtime\Propel;
 use Thelia\Domain\Order\Service\GiftWrappingLineFactory;
 use Thelia\Domain\Order\Service\OrderProductFactory;
@@ -26,6 +27,7 @@ use Thelia\Domain\Purchasing\Cost\ReferenceCostProvider;
 use Thelia\Domain\Purchasing\Enum\MarginGrouping;
 use Thelia\Domain\Purchasing\Margin\MarginCalculator;
 use Thelia\Domain\Purchasing\Margin\MarginReportRow;
+use Thelia\Model\Currency;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
 use Thelia\Model\Order;
 use Thelia\Model\OrderPaymentTransaction;
@@ -39,6 +41,7 @@ use Thelia\Model\ProductSaleElements;
 use Thelia\Model\TaxRuleI18n;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\IntegrationTestCase;
+use Thelia\Tests\Support\Order\RecordsStatements;
 
 /**
  * The cost frozen on the order lines, and the margin of an order and of a period.
@@ -46,6 +49,7 @@ use Thelia\Test\IntegrationTestCase;
 final class MarginTest extends IntegrationTestCase
 {
     use PurchasingFixtures;
+    use RecordsStatements;
 
     private FixtureFactory $factory;
 
@@ -277,6 +281,54 @@ final class MarginTest extends IntegrationTestCase
         self::assertSame('45.000000', $margin->revenue, '50 left after the return, 5 excluding taxes off for the gesture.');
     }
 
+    public function testTheRefundOfASettledReturnRecordedInTheJournalLowersTheRevenueOnce(): void
+    {
+        $order = $this->factory->order(null, ['statusCode' => 'sent']);
+        $line = $this->taxedLine($order);
+        $this->returnOf($order, $line, 1.0, 'settled', resellable: true, refundAmount: '60.000000');
+        $calculator = new MarginCalculator();
+
+        $this->paymentRefund($order, '60.000000');
+        $refunded = $calculator->forOrder((int) $order->getId());
+        $this->paymentRefund($order, '6.000000');
+        $withAGesture = $calculator->forOrder((int) $order->getId());
+
+        self::assertSame('50.000000', $refunded->revenue, 'One article sold 50 is left.');
+        self::assertSame('30.000000', $refunded->margin?->amount);
+        self::assertSame('45.000000', $withAGesture->revenue, 'What the journal gives back beyond the return is a gesture: 5 excluding taxes.');
+    }
+
+    public function testAReturnNotYetSettledOrExchangedLeavesTheRefundsOfTheJournalAlone(): void
+    {
+        $order = $this->factory->order(null, ['statusCode' => 'sent']);
+        $line = $this->taxedLine($order);
+        $this->returnOf($order, $line, 1.0, 'received', resellable: true, refundAmount: '60.000000');
+        $this->returnOf($order, $line, 1.0, 'settled', resellable: true, resolution: OrderReturn::RESOLUTION_EXCHANGE, refundAmount: '60.000000');
+        $this->paymentRefund($order, '60.000000');
+
+        self::assertSame('50.000000', (new MarginCalculator())->forOrder((int) $order->getId())->revenue);
+    }
+
+    public function testAnOrderPaidAgainAfterItsWholeRefundCountsItsRevenueAgain(): void
+    {
+        $order = $this->factory->order(null, ['statusCode' => 'paid']);
+        $this->taxedLine($order);
+        $calculator = new MarginCalculator();
+
+        $this->paymentRefund($order, '120.000000', type: PaymentTransactionType::CAPTURE);
+        $this->paymentRefund($order, '6.000000');
+        self::assertSame('95.000000', $calculator->forOrder((int) $order->getId())->revenue);
+
+        $this->paymentRefund($order, '114.000000');
+        self::assertSame('0.000000', $calculator->forOrder((int) $order->getId())->revenue);
+
+        $this->paymentRefund($order, '120.000000', type: PaymentTransactionType::CAPTURE);
+        self::assertSame('100.000000', $calculator->forOrder((int) $order->getId())->revenue, 'What was given back was collected again.');
+
+        $this->paymentRefund($order, '12.000000');
+        self::assertSame('90.000000', $calculator->forOrder((int) $order->getId())->revenue, 'A refund made since still counts.');
+    }
+
     public function testARefundedOrderIsNotLoweredASecondTimeByItsJournal(): void
     {
         $order = $this->factory->order(null, ['statusCode' => 'refunded']);
@@ -312,6 +364,41 @@ final class MarginTest extends IntegrationTestCase
         self::assertSame('75.000000', $row->margin?->amount);
         self::assertSame('135.000000', $row->revenue);
         self::assertSame($sumOfOrders, (int) round((float) $row->margin->amount * 1000000));
+    }
+
+    /**
+     * @return iterable<string, array{float, string, string}> the rate, a price, what it is worth
+     */
+    public static function exchangeRates(): iterable
+    {
+        yield 'a rate near one' => [1.1, '1100000.000000', '1000000.000000'];
+        yield 'a very weak rate' => [0.0000351, '35.100000', '1000000.000000'];
+        yield 'a weak rate of five digits' => [0.0061234, '6123.400000', '1000000.000000'];
+        yield 'a strong rate, read back as 16543.2' => [16543.21, '16543200.000000', '1000.000000'];
+        yield 'a quotient in tens of millions' => [0.0000351, '1000.000000', '28490028.490028'];
+    }
+
+    #[DataProvider('exchangeRates')]
+    public function testAForeignOrderIsBroughtBackToTheShopCurrencyAtItsRate(float $rate, string $price, string $worth): void
+    {
+        $foreign = $this->factory->currency(['code' => 'XTS', 'rate' => $rate]);
+        $order = $this->factory->order();
+        $order->setCurrencyId((int) $foreign->getId())->setCurrencyRate($rate)->save($this->getPropelConnection());
+        $this->line($order, $price, 1.0, '10.000000');
+
+        self::assertSame($worth, (new MarginCalculator())->forOrder((int) $order->getId())->revenue);
+    }
+
+    public function testTheRateOfAWeakDefaultCurrencyIsReadWhole(): void
+    {
+        $default = Currency::getDefaultCurrency();
+        $default->setRate(0.0000351)->save($this->getPropelConnection());
+        $foreign = $this->factory->currency(['code' => 'XTS', 'rate' => 1.0]);
+        $order = $this->factory->order();
+        $order->setCurrencyId((int) $foreign->getId())->setCurrencyRate(1.0)->save($this->getPropelConnection());
+        $this->line($order, '1000000.000000', 1.0, '10.000000');
+
+        self::assertSame('35.100000', (new MarginCalculator())->forOrder((int) $order->getId())->revenue);
     }
 
     public function testTheReportOfThePeriodIsTheSumOfItsPaidOrdersOnly(): void
@@ -350,6 +437,26 @@ final class MarginTest extends IntegrationTestCase
         self::assertEqualsWithDelta($sumOfOrders, (float) $row->margin->amount, 0.000001);
         self::assertSame('20.000000', $row->revenueWithoutCost);
         self::assertSame('17.09', $row->shareWithoutCost(), '20 of the 117 sold, discount deducted, had no known cost.');
+    }
+
+    /**
+     * The amounts of an order and of a line are read several times each: merged into the query
+     * that reads them, they would be computed at each reading, ten times slower over a year.
+     */
+    public function testTheReportComputesTheAmountsOfAnOrderAndOfALineOnce(): void
+    {
+        $statements = $this->statementsDuring(static fn (): array => (new MarginCalculator())->report(new \DateTimeImmutable('2031-05-01 00:00:00'), new \DateTimeImmutable('2031-05-31 23:59:59'), MarginGrouping::Product));
+        $reports = array_values(array_filter($statements, static fn (string $statement): bool => str_contains($statement, 'margin_figure')));
+        self::assertCount(1, $reports);
+
+        // MySQL refuses to compare a date with anything but a date.
+        $query = preg_replace(['/:(?:from|to)\b/', '/:[a-z]\w*/'], ["'2031-05-01 00:00:00'", "'1'"], $reports[0]);
+        $plan = $this->getPropelConnection()->prepare('EXPLAIN '.$query);
+        $plan->execute();
+        $tables = array_column($plan->fetchAll(\PDO::FETCH_ASSOC), 'table');
+
+        // One for the orders, one for their lines. MySQL lists one more.
+        self::assertGreaterThanOrEqual(2, \count(array_filter($tables, static fn (?string $table): bool => str_starts_with((string) $table, '<derived'))), implode(', ', $tables));
     }
 
     public function testTheReportGroupsByProductAndByMainSupplier(): void
@@ -498,7 +605,7 @@ final class MarginTest extends IntegrationTestCase
         return $order;
     }
 
-    private function returnOf(Order $order, OrderProduct $line, float $quantity, string $statusCode, bool $resellable, string $resolution = OrderReturn::RESOLUTION_REFUND): void
+    private function returnOf(Order $order, OrderProduct $line, float $quantity, string $statusCode, bool $resellable, string $resolution = OrderReturn::RESOLUTION_REFUND, string $refundAmount = '0.000000'): void
     {
         $status = OrderReturnStatusQuery::create()->findOneByCode($statusCode) ?? throw new \RuntimeException('Missing return status '.$statusCode);
         $return = new OrderReturn();
@@ -508,6 +615,7 @@ final class MarginTest extends IntegrationTestCase
             ->setCustomerId($order->getCustomerId())
             ->setStatusId($status->getId())
             ->setExpectedResolution($resolution)
+            ->setRefundAmount($refundAmount)
             ->save($this->getPropelConnection());
 
         (new OrderReturnLine())

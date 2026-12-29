@@ -79,7 +79,7 @@ class ReservedSalePriceResolver
         $taxCalculators = $this->taxCalculatorLoader->forProducts(array_map(
             static fn (array $row): int => (int) $row['product_id'],
             $rows,
-        ));
+        ), $currency);
 
         $resolved = [];
 

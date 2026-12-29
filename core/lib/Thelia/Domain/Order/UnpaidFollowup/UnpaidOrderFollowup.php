@@ -30,6 +30,7 @@ use Thelia\Model\OrderQuery;
 use Thelia\Model\OrderSettlementQuery;
 use Thelia\Model\OrderStatus;
 use Thelia\Model\OrderStatusQuery;
+use Thelia\Model\SubscriptionOrderQuery;
 
 /**
  * Applies the follow-up schedule to the unpaid orders: reminds their customer, then cancels
@@ -37,7 +38,8 @@ use Thelia\Model\OrderStatusQuery;
  *
  * An order is unpaid when its status stands for `not_paid`, custom equivalents included. One
  * paid on account, or partly settled, is not late: its customer owes it under their terms, and
- * the due payments follow it.
+ * the due payments follow it. Nor is the order of a subscription installment, which the billing
+ * of the subscription follows.
  * Each step applied is written in the order history (`unpaid_followup`, with the delay of
  * the step), and that line is what keeps a step from being applied twice, however often the
  * follow-up runs. A reminder is written only once the e-mail has left, so one that failed is
@@ -91,7 +93,7 @@ final readonly class UnpaidOrderFollowup
 
                 // An order whose payment is secured keeps matching for as long as it waits: it takes
                 // no place in the limit.
-                if (null !== $step && null !== $this->unpaidOrder($orderId)) {
+                if (null !== $step && null !== $this->orderToFollowUp($orderId, $step)) {
                     $due[] = new DueUnpaidFollowup($orderId, $step);
                 }
 
@@ -110,7 +112,7 @@ final readonly class UnpaidOrderFollowup
      */
     public function apply(DueUnpaidFollowup $followup): UnpaidFollowupOutcome
     {
-        $order = $this->unpaidOrder($followup->orderId);
+        $order = $this->orderToFollowUp($followup->orderId, $followup->step);
 
         if (null === $order || $this->wasApplied($followup)) {
             return UnpaidFollowupOutcome::SKIPPED;
@@ -123,6 +125,12 @@ final readonly class UnpaidOrderFollowup
 
     private function remind(Order $order, UnpaidFollowupStep $step): UnpaidFollowupOutcome
     {
+        if (!$this->paymentLinkGenerator->isShopAddressKnown()) {
+            Tlog::getInstance()->error(\sprintf('The reminder of the unpaid order %s was not sent, its links would lead nowhere: set the address of the shop (url_site).', $order->getRef()));
+
+            return UnpaidFollowupOutcome::FAILED;
+        }
+
         try {
             $this->mailer->sendEmailToCustomerOrFail((string) $step->messageCode, $order->getCustomer(), [
                 'order_id' => (int) $order->getId(),
@@ -192,24 +200,52 @@ final readonly class UnpaidOrderFollowup
     /**
      * The order as the database holds it now, when it is still one to follow up.
      */
-    private function unpaidOrder(int $orderId): ?Order
+    private function orderToFollowUp(int $orderId, UnpaidFollowupStep $step): ?Order
     {
         // Read again, never taken from the pool: it may have been paid since it was loaded.
         OrderTableMap::clearInstancePool();
         $order = OrderQuery::create()->findPk($orderId);
 
-        return null !== $order && $this->isUnpaid($order) ? $order : null;
+        if (null === $order || !$this->isUnpaid($order)) {
+            return null;
+        }
+
+        // Nothing to ask a customer who paid the same cart with another order; this one is still
+        // cancelled when its time comes.
+        return !$step->isCancellation() && $this->isItsCartPaidByAnotherOrder($order) ? null : $order;
+    }
+
+    private function isItsCartPaidByAnotherOrder(Order $order): bool
+    {
+        if (null === $order->getCartId()) {
+            return false;
+        }
+
+        $otherOrders = OrderQuery::create()
+            ->filterByCartId($order->getCartId())
+            ->filterById($order->getId(), Criteria::NOT_EQUAL)
+            ->find();
+
+        foreach ($otherOrders as $otherOrder) {
+            if ($otherOrder->isPaymentSecured()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
      * An order whose payment is authorized, or whose authorization awaits its answer, has
-     * nothing left for its customer to pay, whatever its status says.
+     * nothing left for its customer to pay, whatever its status says. The order of a subscription
+     * installment is charged again, or cancelled, by the billing of the subscription.
      */
     private function isUnpaid(Order $order): bool
     {
         return $order->getOrderStatus()->hasStatusHelper(OrderStatus::CODE_NOT_PAID)
             && 1 !== (int) $order->getOutstanding()
             && !OrderSettlementQuery::create()->filterByOrderId($order->getId())->filterByCancelledAt(null, Criteria::ISNULL)->exists()
+            && !SubscriptionOrderQuery::create()->filterByOrderId($order->getId())->exists()
             && !$order->isPaymentSecured();
     }
 

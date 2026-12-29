@@ -15,12 +15,14 @@ declare(strict_types=1);
 namespace Thelia\Domain\Quote\Document;
 
 use Thelia\Core\Template\Helper\FormatService;
+use Thelia\Domain\Catalog\Quantity\LineQuantityFormatter;
 use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Quote\Enum\QuoteRevisionAddressKind;
 use Thelia\Domain\Quote\QuoteFacade;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Customer;
 use Thelia\Model\Quote;
+use Thelia\Model\QuoteItem;
 use Thelia\Model\QuoteItemQuery;
 use Thelia\Model\QuoteItemRequestQuery;
 use Thelia\Model\QuoteRevision;
@@ -41,6 +43,7 @@ final readonly class QuoteDocumentContext
     public function __construct(
         private QuoteFacade $quotes,
         private FormatService $format,
+        private LineQuantityFormatter $lineQuantity = new LineQuantityFormatter(),
     ) {
     }
 
@@ -79,6 +82,8 @@ final readonly class QuoteDocumentContext
             'has_discount' => $discount > 0.0,
             'total_untaxed' => $this->money($totals->totalUntaxed, $currencyId, $locale),
             'total_taxed' => $this->money($totals->totalTaxed, $currencyId, $locale),
+            // With a discount the tax total above is the one before it: this is what is owed.
+            'tax_due' => $this->money(number_format((float) $totals->totalTaxed - (float) $totals->totalUntaxed, 6, '.', ''), $currencyId, $locale),
             'merchant_note' => $this->asText($revision->getMerchantNote()),
             'buyer_comment' => $this->asText($quote->getBuyerComment()),
             'coupon_dropped' => 1 === (int) $quote->getCouponDropped(),
@@ -112,6 +117,7 @@ final readonly class QuoteDocumentContext
         }
 
         $changes = [];
+        $saleElements = $this->lineQuantity->saleElementsOf(array_map(static fn (QuoteItem $item): ?int => $item->getProductSaleElementsId(), $items));
 
         foreach ($items as $item) {
             $request = $requests[(int) $item->getId()] ?? null;
@@ -123,9 +129,9 @@ final readonly class QuoteDocumentContext
             $changes[] = [
                 'title' => (string) $item->getTitle(),
                 'ref' => (string) $item->getProductRef(),
-                'quantity' => $this->quantity((float) $item->getQuantity()),
+                'quantity' => $this->lineQuantity->format((float) $item->getQuantity(), $saleElements[(int) $item->getProductSaleElementsId()] ?? null, $locale),
                 'price' => $this->money((string) $item->getPrice(), $currencyId, $locale),
-                'requested_quantity' => null === $request->getQuantity() ? null : $this->quantity((float) $request->getQuantity()),
+                'requested_quantity' => null === $request->getQuantity() ? null : $this->lineQuantity->format((float) $request->getQuantity(), $saleElements[(int) $item->getProductSaleElementsId()] ?? null, $locale),
                 'requested_price' => null === $request->getPrice() ? null : $this->money((string) $request->getPrice(), $currencyId, $locale),
             ];
         }
@@ -139,13 +145,15 @@ final readonly class QuoteDocumentContext
     private function lines(QuoteRevision $revision, int $currencyId, string $locale): array
     {
         $lines = [];
+        $items = [...QuoteItemQuery::create()->filterByQuoteRevisionId($revision->getId())->orderByPosition()->find()];
+        $saleElements = $this->lineQuantity->saleElementsOf(array_map(static fn (QuoteItem $item): ?int => $item->getProductSaleElementsId(), $items));
 
-        foreach (QuoteItemQuery::create()->filterByQuoteRevisionId($revision->getId())->orderByPosition()->find() as $item) {
+        foreach ($items as $item) {
             $lines[] = [
                 'title' => (string) $item->getTitle(),
                 'ref' => (string) $item->getProductRef(),
                 'sale_elements_ref' => (string) $item->getProductSaleElementsRef(),
-                'quantity' => $this->quantity((float) $item->getQuantity()),
+                'quantity' => $this->lineQuantity->format((float) $item->getQuantity(), $saleElements[(int) $item->getProductSaleElementsId()] ?? null, $locale),
                 'catalog_price' => $this->money((string) $item->getCatalogPrice(), $currencyId, $locale),
                 'price' => $this->money((string) $item->getPrice(), $currencyId, $locale),
                 'total' => $this->money($this->lineTotal((float) $item->getPrice(), (float) $item->getQuantity()), $currencyId, $locale),
@@ -170,11 +178,6 @@ final readonly class QuoteDocumentContext
     private function money(string $amount, int $currencyId, string $locale): string
     {
         return $this->format->money($amount, $currencyId, $locale);
-    }
-
-    private function quantity(float $quantity): string
-    {
-        return rtrim(rtrim(number_format($quantity, 4, '.', ''), '0'), '.');
     }
 
     private function date(string|\DateTimeInterface|null $date, string $locale): ?string

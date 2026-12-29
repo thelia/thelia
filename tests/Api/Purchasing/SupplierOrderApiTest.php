@@ -350,6 +350,57 @@ final class SupplierOrderApiTest extends ApiTestCase
         }
     }
 
+    public function testAConfirmationThatLeavesTheAcknowledgementOutKeepsIt(): void
+    {
+        $this->client->disableReboot();
+        [$orderId, [$lineId]] = $this->sentOrderToReceive();
+        $token = $this->authenticateAsAdmin();
+        $url = '/api/admin/supplier_orders/'.$orderId.'/confirm';
+
+        self::assertSame(200, $this->jsonRequest('POST', $url, ['acknowledgedOn' => '2026-12-12', 'acknowledgementRef' => 'AR-1'], $token, 'json')->getStatusCode());
+        $confirmed = $this->jsonRequest('POST', $url, ['lines' => [['lineId' => $lineId, 'confirmedQuantity' => 1]]], $token, 'json');
+        self::assertSame(200, $confirmed->getStatusCode(), (string) $confirmed->getContent());
+        self::forgetPooledModels();
+        $stored = SupplierOrderQuery::create()->findPk($orderId);
+        self::assertSame('AR-1', $stored?->getAcknowledgementRef());
+        self::assertSame('2026-12-12', $stored?->getAcknowledgedOn()?->format('Y-m-d'));
+
+        self::assertSame(200, $this->jsonRequest('POST', $url, ['acknowledgedOn' => null, 'acknowledgementRef' => null], $token, 'json')->getStatusCode());
+        self::forgetPooledModels();
+        $stored = SupplierOrderQuery::create()->findPk($orderId);
+        self::assertNull($stored?->getAcknowledgementRef(), 'a null given takes it off');
+        self::assertNull($stored?->getAcknowledgedOn());
+    }
+
+    public function testADayIsReadAsItIsWritten(): void
+    {
+        $this->client->disableReboot();
+        [$orderId, [$lineId]] = $this->sentOrderToReceive();
+        $token = $this->authenticateAsAdmin();
+        $this->jsonRequest('POST', '/api/admin/supplier_orders/'.$orderId.'/confirm', ['acknowledgedOn' => '2026-12-12', 'lines' => [['lineId' => $lineId, 'confirmedOn' => '2027-01-05']]], $token, 'json');
+
+        $order = json_decode((string) $this->jsonRequest('GET', '/api/admin/supplier_orders/'.$orderId, token: $token, format: 'json')->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        $line = json_decode((string) $this->jsonRequest('GET', '/api/admin/supplier_order_lines/'.$lineId, token: $token, format: 'json')->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+
+        self::assertSame(['2027-01-05', '2026-12-12'], [$order['expectedOn'], $order['acknowledgedOn']]);
+        self::assertSame([$order['lines'][0]['expectedOn'], '2027-01-05'], [$line['expectedOn'], $line['confirmedOn']], 'the line alone says what the order says');
+        $patched = $this->jsonRequest('PATCH', '/api/admin/supplier_orders/'.$orderId, ['expectedOn' => $order['expectedOn']], $token, 'merge-patch+json');
+        self::assertSame(200, $patched->getStatusCode(), (string) $patched->getContent());
+    }
+
+    public function testARefusalCarriesItsReasonApartFromItsMessage(): void
+    {
+        $token = $this->authenticateAsAdmin();
+        $order = json_decode((string) $this->jsonRequest('POST', '/api/admin/supplier_orders', ['supplierId' => $this->supplier()->getId()], $token, 'json')->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+
+        foreach (['mark-sent' => 'empty_order', 'close' => 'transition_refused', 'send' => 'empty_order'] as $action => $reason) {
+            $refusal = json_decode((string) $this->jsonRequest('POST', '/api/admin/supplier_orders/'.$order['id'].'/'.$action, token: $token, format: 'json')->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+
+            self::assertSame($reason, $refusal['reason'] ?? null, $action);
+            self::assertStringNotContainsString($reason, $refusal['detail'], $action);
+        }
+    }
+
     #[DataProvider('theWaysToAskForThePurchasePrice')]
     public function testAReceptionWithoutTheRightOnPurchasePricesNeverWritesThem(bool $explicit): void
     {

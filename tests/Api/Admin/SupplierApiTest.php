@@ -111,6 +111,38 @@ final class SupplierApiTest extends ApiTestCase
         self::assertSame('12.340000', $stored?->getPrice());
     }
 
+    public function testAnUnknownSendingModeIsAValidationErrorAndKeepsTheMode(): void
+    {
+        $token = $this->authenticateAsAdmin();
+        $created = $this->jsonRequest('POST', '/api/admin/suppliers', ['name' => 'On its own', 'orderEmail' => 'orders@supplier.example', 'sendingMode' => 'automatic'], $token);
+        self::assertJsonResponseSuccessful($created);
+        $id = json_decode((string) $created->getContent(), true)['id'];
+
+        $response = $this->jsonRequest('PATCH', '/api/admin/suppliers/'.$id, ['sendingMode' => 'Automatic'], $token, 'merge-patch+json');
+
+        self::assertSame(422, $response->getStatusCode(), (string) $response->getContent());
+        self::assertSame('automatic', SupplierQuery::create()->findPk($id)?->getSendingMode());
+    }
+
+    public function testAClosureTakesDaysOfTheCalendarAndGivesThemBackAsWritten(): void
+    {
+        $token = $this->authenticateAsAdmin();
+        $supplier = '/api/admin/suppliers/'.$this->supplier('Closed')->getId();
+
+        foreach (['2027-02-31', '99999-01-01', '31/12/2027'] as $day) {
+            $response = $this->jsonRequest('POST', '/api/admin/supplier_closures', ['supplier' => $supplier, 'startsOn' => $day, 'endsOn' => '2027-12-31'], $token);
+
+            self::assertContains($response->getStatusCode(), [400, 422], $day.': '.$response->getContent());
+        }
+
+        self::assertSame(422, $this->jsonRequest('POST', '/api/admin/supplier_closures', ['supplier' => $supplier, 'startsOn' => '2027-02-01', 'endsOn' => '2027-02-30'], $token)->getStatusCode());
+
+        $response = $this->jsonRequest('POST', '/api/admin/supplier_closures', ['supplier' => $supplier, 'startsOn' => '2027-08-01', 'endsOn' => '2027-08-15'], $token);
+        self::assertJsonResponseSuccessful($response);
+        $closure = json_decode((string) $response->getContent(), true);
+        self::assertSame(['2027-08-01', '2027-08-15'], [$closure['startsOn'], $closure['endsOn']]);
+    }
+
     public function testWithoutTheSupplierRightNothingIsReachable(): void
     {
         $supplier = $this->supplier('Hidden');

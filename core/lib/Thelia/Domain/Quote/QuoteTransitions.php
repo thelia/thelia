@@ -73,6 +73,8 @@ final readonly class QuoteTransitions
     }
 
     /**
+     * @internal the table read whole by its tests; canMove() is the question to ask
+     *
      * @return list<QuoteState>
      */
     public function movesFrom(QuoteState $from): array

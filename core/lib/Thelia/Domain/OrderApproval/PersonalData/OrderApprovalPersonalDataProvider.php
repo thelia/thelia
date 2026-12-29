@@ -23,7 +23,7 @@ use Thelia\Model\OrderApprovalRequestQuery;
 /**
  * The approval requests of a buyer, in the export of their personal data, and what is erased of
  * them when the account is anonymized: the copies of the addresses, the note to the approvers,
- * and the name of the buyer in the history of every request, theirs or one they decided on. The
+ * the gift message, and the name of the buyer in the history of every request, theirs or one they decided on. The
  * requests themselves stay, for the company, with their amounts and their lines.
  */
 final readonly class OrderApprovalPersonalDataProvider implements CustomerPersonalDataProviderInterface
@@ -46,6 +46,7 @@ final readonly class OrderApprovalPersonalDataProvider implements CustomerPerson
                 'total_amount' => $request->getTotalAmount(),
                 'currency' => $request->getCurrency()?->getCode(),
                 'buyer_comment' => $request->getBuyerComment(),
+                'gift_message' => $request->getGiftMessage(),
                 'delivery_address' => null === $request->getDeliveryAddress() ? null : json_decode($request->getDeliveryAddress(), true),
                 'invoice_address' => null === $request->getInvoiceAddress() ? null : json_decode($request->getInvoiceAddress(), true),
                 'created_at' => $request->getCreatedAt()?->format(\DATE_ATOM),
@@ -61,7 +62,7 @@ final readonly class OrderApprovalPersonalDataProvider implements CustomerPerson
         $connection = Propel::getWriteConnection(OrderApprovalRequestTableMap::DATABASE_NAME);
         $customerId = (int) $customer->getId();
 
-        $requests = $connection->prepare('UPDATE order_approval_request SET delivery_address = NULL, invoice_address = NULL, buyer_comment = NULL WHERE customer_id = :customer_id');
+        $requests = $connection->prepare('UPDATE order_approval_request SET delivery_address = NULL, invoice_address = NULL, buyer_comment = NULL, gift_message = NULL WHERE customer_id = :customer_id');
         $requests->bindValue(':customer_id', $customerId, \PDO::PARAM_INT);
         $requests->execute();
 

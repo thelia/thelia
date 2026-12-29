@@ -561,12 +561,31 @@ class Cart extends BaseAction implements EventSubscriberInterface
     }
 
     /**
+     * The postage was quoted in the currency the visitor left: the carrier is asked again. The cart of
+     * a quote, or of an approved order, keeps its currency and what was agreed with it.
+     */
+    public function quotePostageInTheNewCurrency(CurrencyChangeEvent $event, $eventName, EventDispatcherInterface $dispatcher): void
+    {
+        $cart = $event->getRequest()->getSession()->getSessionCart($dispatcher);
+
+        if (!$cart instanceof CartModel
+            || null === $cart->getDeliveryModuleId()
+            || null !== $cart->getOrderApprovalRequestId()
+            || $this->quoteCartGuard?->isQuoteCart($cart)) {
+            return;
+        }
+
+        $dispatcher->dispatch(new CartCheckoutEvent($cart), TheliaEvents::CART_SET_POSTAGE);
+    }
+
+    /**
      * Refresh article's price.
      */
     public function updateCartPrices(CartModel $cart, CurrencyModel $currency): void
     {
         // The prices of a quote are in the currency it was written in: the cart stays there.
-        if ($this->quoteCartGuard?->isQuoteCart($cart)) {
+        // So are the prices an approver accepted, until the payment finds the cart changed since.
+        if ($this->quoteCartGuard?->isQuoteCart($cart) || null !== $cart->getOrderApprovalRequestId()) {
             return;
         }
 
@@ -1340,8 +1359,8 @@ class Cart extends BaseAction implements EventSubscriberInterface
         // catalog) and never handed back to a session that did not ask for it: a buyer who left it,
         // or never ordered it, signs in on their own cart, the one that was set aside for the quote
         // or else an empty one. The quote stays accepted, and its cart is built again when the buyer
-        // goes back to pay it.
-        if ($this->quoteCartGuard?->isQuoteCart($cart)) {
+        // goes back to pay it. Nor is the cart rebuilt from an approved request, whose link gives it again.
+        if (null !== $cart->getOrderApprovalRequestId() || $this->quoteCartGuard?->isQuoteCart($cart)) {
             $buyer = $this->getSession()->getCustomerUser();
             $setAside = $buyer instanceof CustomerModel && $cart->getCustomerId() === $buyer->getId()
                 ? $this->quoteCartSwitcher?->restoreSetAside(null, $cart)
@@ -1594,7 +1613,9 @@ class Cart extends BaseAction implements EventSubscriberInterface
             TheliaEvents::CART_DELETEITEM => ['deleteItem', 128],
             TheliaEvents::CART_UPDATEITEM => ['changeItem', 128],
             TheliaEvents::CART_CLEAR => ['clear', 128],
-            TheliaEvents::CHANGE_DEFAULT_CURRENCY => ['updateCart', 128],
+            // The postage is asked again once the lines (128) and the discount (Action\Coupon, 10)
+            // are in the new currency.
+            TheliaEvents::CHANGE_DEFAULT_CURRENCY => [['updateCart', 128], ['quotePostageInTheNewCurrency', 5]],
         ];
     }
 

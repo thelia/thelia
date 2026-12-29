@@ -14,7 +14,6 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Promotion\Coupon\Type;
 
-use Thelia\Core\Translation\Translator;
 use Thelia\Domain\Catalog\Quantity\InvalidQuantityRuleException;
 use Thelia\Domain\Catalog\Quantity\QuantityRule;
 use Thelia\Model\CartItem;
@@ -37,7 +36,7 @@ trait AmountCouponTrait
 
     public function setFieldsValue(array $effects): void
     {
-        $this->amount = (float) $effects[$this->getAmountFieldName()];
+        $this->amount = (float) self::withADecimalPoint($effects[$this->getAmountFieldName()]);
     }
 
     /**
@@ -48,13 +47,14 @@ trait AmountCouponTrait
      */
     public function getCartItemDiscount(CartItem $cartItem): float
     {
+        $amount = $this->amountInTheCurrencyOfTheCart($this->amount);
         $productSaleElements = $cartItem->getProductSaleElements();
 
         if (null !== $productSaleElements && self::isSoldByMeasure($productSaleElements)) {
-            return $this->amount;
+            return $amount;
         }
 
-        return $cartItem->getQuantity() * $this->amount;
+        return $cartItem->getQuantity() * $amount;
     }
 
     private static function isSoldByMeasure(ProductSaleElements $productSaleElements): bool
@@ -83,10 +83,17 @@ trait AmountCouponTrait
     {
         $this->checkBaseCouponFieldValue($fieldName, $fieldValue);
 
-        if ($fieldName === $this->getAmountFieldName() && (float) $fieldValue < 0) {
-            throw new \InvalidArgumentException(Translator::getInstance()->trans('Value %val for Discount Amount is invalid. Please enter a positive value.', ['%val' => $fieldValue]));
+        if ($fieldName !== $this->getAmountFieldName()) {
+            return $fieldValue;
         }
 
-        return $fieldValue;
+        $amount = self::withADecimalPoint($fieldValue);
+
+        // No amount at all is one of zero: the coupon may only offer the delivery.
+        if ('' !== $amount && (!is_numeric($amount) || (float) $amount < 0)) {
+            throw new \InvalidArgumentException($this->translator->trans('Value %val for Discount Amount is invalid. Please enter a positive value.', ['%val' => $fieldValue]));
+        }
+
+        return $amount;
     }
 }

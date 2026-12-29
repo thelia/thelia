@@ -161,9 +161,9 @@ class ProductSaleElementsAccessService
                 'weight' => $pse->getWeight(),
                 // Taxed by the service the product cards of the API are, so that a card and
                 // the page it opens print the same figure.
-                'price' => $showsPrice ? $this->productTaxedPriceResolver->taxedPrice((int) $productId, $pse->getPrice()) : null,
+                'price' => $showsPrice ? $this->productTaxedPriceResolver->taxedPrice((int) $productId, $pse->getPrice(), $currency) : null,
                 'untaxedPrice' => $showsPrice ? $pse->getPrice() : null,
-                'promoPrice' => $showsPrice ? $this->productTaxedPriceResolver->taxedPrice((int) $productId, $pse->getPromoPrice()) : null,
+                'promoPrice' => $showsPrice ? $this->productTaxedPriceResolver->taxedPrice((int) $productId, $pse->getPromoPrice(), $currency) : null,
                 'promoUntaxedPrice' => $showsPrice ? $pse->getPromoPrice() : null,
                 'combination' => $attributes,
             ];

@@ -17,12 +17,13 @@ namespace Thelia\Domain\Purchasing\SupplierOrder\Exception;
 use Thelia\Domain\Catalog\Quantity\QuantityRefusedException;
 use Thelia\Domain\Catalog\Quantity\UnreadableQuantityException;
 use Thelia\Domain\Purchasing\Enum\SupplierOrderState;
+use Thelia\Domain\Shared\Contract\RefusalReasonInterface;
 
 /**
  * A change of a supplier order that its state, or its lines, do not allow. The reason is a stable
  * code the back office and the API translate; the message is for the logs.
  */
-final class SupplierOrderRefusedException extends \DomainException
+final class SupplierOrderRefusedException extends \DomainException implements RefusalReasonInterface
 {
     public const string NOT_FOUND = 'not_found';
     public const string SUPPLIER_NOT_FOUND = 'supplier_not_found';
@@ -41,6 +42,7 @@ final class SupplierOrderRefusedException extends \DomainException
     public const string RECEPTION_CHANGED = 'reception_changed';
     public const string ALREADY_SENT = 'already_sent';
     public const string NOT_ORDERED_FROM = 'not_ordered_from';
+    public const string BUNDLE_NOT_ORDERED = 'bundle_not_ordered';
 
     private function __construct(private readonly string $reason, string $message, ?\Throwable $previous = null)
     {
@@ -83,9 +85,9 @@ final class SupplierOrderRefusedException extends \DomainException
     }
 
     /** 2.5 of a combination sold by the piece: the message is the one the product sheet gives. */
-    public static function quantityDoesNotFit(QuantityRefusedException|UnreadableQuantityException $refusal): self
+    public static function quantityDoesNotFit(QuantityRefusedException|UnreadableQuantityException $refusal, ?string $reference = null): self
     {
-        return new self(self::TOO_MANY_DECIMALS, $refusal->getMessage(), $refusal);
+        return new self(self::TOO_MANY_DECIMALS, (null === $reference ? '' : $reference.': ').$refusal->getMessage(), $refusal);
     }
 
     public static function invalidPrice(string $price): self
@@ -133,7 +135,18 @@ final class SupplierOrderRefusedException extends \DomainException
         return new self(self::NOT_ORDERED_FROM, \sprintf('Product sale element %d is not replenished from supplier %d: the supplier is not linked to it, inactive, or not ordered from again, or the article is not replenished.', $productSaleElementsId, $supplierId));
     }
 
+    /** The stock of a bundle is the one of its components: goods received on it would never be sold. */
+    public static function bundleNotOrdered(string $reference): self
+    {
+        return new self(self::BUNDLE_NOT_ORDERED, \sprintf('"%s" is a bundle: its components are ordered from the supplier, not the bundle.', $reference));
+    }
+
     public function getReason(): string
+    {
+        return $this->reason;
+    }
+
+    public function reason(): string
     {
         return $this->reason;
     }

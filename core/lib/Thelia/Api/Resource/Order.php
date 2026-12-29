@@ -62,7 +62,8 @@ use Thelia\Model\OrderQuery;
         ),
         new Put(
             uriTemplate: '/admin/orders/{id}',
-            securityPostDenormalize: 'is_granted("'.SaleUnitScopeVoter::SCOPE.'", object)',
+            // The body never carries the sale unit: the stored order tells whose it is.
+            securityPostDenormalize: 'is_granted("'.SaleUnitScopeVoter::SCOPE.'", previous_object)',
             processor: OrderProcessor::class,
         ),
         new Patch(
@@ -220,10 +221,16 @@ class Order implements PropelResourceInterface
     #[Groups([self::GROUP_ADMIN_READ_SINGLE, self::GROUP_FRONT_READ_SINGLE])]
     public ?bool $customerGroupDisplayTaxedPrice = null;
 
+    /**
+     * The postage of the order, taxes included.
+     */
     #[Groups([self::GROUP_ADMIN_READ_SINGLE, self::GROUP_ADMIN_WRITE, self::GROUP_FRONT_READ_SINGLE])]
     #[NotBlank(groups: [self::GROUP_ADMIN_WRITE])]
     public float $postage;
 
+    /**
+     * The part of the postage that is tax.
+     */
     #[Groups([self::GROUP_ADMIN_READ_SINGLE, self::GROUP_ADMIN_WRITE, self::GROUP_FRONT_READ_SINGLE])]
     #[NotBlank(groups: [self::GROUP_ADMIN_WRITE])]
     public float $postageTax;
@@ -570,6 +577,18 @@ class Order implements PropelResourceInterface
     public function setRef(?string $ref): self
     {
         $this->ref = $ref;
+
+        return $this;
+    }
+
+    public function getSaleUnitId(): ?int
+    {
+        return $this->saleUnitId;
+    }
+
+    public function setSaleUnitId(?int $saleUnitId): self
+    {
+        $this->saleUnitId = $saleUnitId;
 
         return $this;
     }

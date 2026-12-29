@@ -15,6 +15,7 @@ declare(strict_types=1);
  *   php bin/install                                                                                 (reads env vars)
  *   php bin/install --database_host=db --database_name=db --database_user=db --database_password=db (CLI flags)
  *   php bin/install --with-demo --with-admin                                                        (non-interactive)
+ *   php bin/install --default_language=fr                                                           (shop in French)
  *   ddev exec php bin/install                                                                       (DDEV web_environment)
  *
  * Database credentials are resolved in this order: CLI flag > env var ($_SERVER) > default.
@@ -74,6 +75,8 @@ $longOptions = [
     'database_user:',
     'database_password:',
     'url:',
+    'default_language:',
+    'erase-existing-data',
 ];
 
 // getopt() drops whatever it does not recognise and leaves every value at its
@@ -107,6 +110,19 @@ if (isset($options['url'])) {
     $shopUrl = Thelia\Tools\ShopUrl::nonLocal((string) ($_SERVER['DEFAULT_URI'] ?? ''));
 }
 
+// The language of the shop, given as a code (fr) or a locale (fr_FR). Without it, the
+// seed leaves the shop in English.
+$defaultLocale = null;
+
+if (isset($options['default_language'])) {
+    $defaultLocale = DatabaseSetup::seededLocale(\is_string($options['default_language']) ? $options['default_language'] : '');
+
+    if (null === $defaultLocale) {
+        fwrite(STDERR, 'ERROR: --default_language must be one of: '.implode(', ', array_keys(DatabaseSetup::seededLanguages())).".\n");
+        exit(1);
+    }
+}
+
 $host     = $options['database_host']     ?? $_SERVER['DATABASE_HOST']     ?? '';
 $port     = $options['database_port']     ?? $_SERVER['DATABASE_PORT']     ?? '3306';
 $user     = $options['database_user']     ?? $_SERVER['DATABASE_USER']     ?? '';
@@ -122,6 +138,22 @@ if ('' === $host || '' === $dbName) {
 if (!preg_match('/^[a-zA-Z0-9_\-]+$/', $dbName)) {
     fwrite(STDERR, "ERROR: DATABASE_NAME contains invalid characters: {$dbName}\n");
     exit(1);
+}
+
+// Applying the schema drops every table: the customers and the orders of a shop are only
+// erased on explicit request. Nothing is asked, the script also runs without a terminal.
+if (!isset($options['erase-existing-data'])) {
+    try {
+        $shopData = (new DatabaseSetup($host, $port, $dbName, $user, $password))->countShopData();
+    } catch (\PDOException $e) {
+        fwrite(STDERR, "ERROR: Database operation failed — {$e->getMessage()}\n");
+        exit(1);
+    }
+
+    if ($shopData['customers'] > 0) {
+        fwrite(STDERR, "ERROR: database \"{$dbName}\" holds {$shopData['customers']} customer(s) and {$shopData['orders']} order(s) that are not demonstration data. Installing erases them for good: back the database up, then pass --erase-existing-data.\n");
+        exit(1);
+    }
 }
 
 // ── Phase 1: Check permissions ───────────────────────────────────────
@@ -173,6 +205,10 @@ try {
     $setup->connect();
     $setup->applyCoreSchemaAndSeed();
     $setup->generateFormSecret();
+
+    if (null !== $defaultLocale) {
+        $setup->setDefaultLanguage($defaultLocale);
+    }
 } catch (\PDOException $e) {
     fwrite(STDERR, "ERROR: Database operation failed — {$e->getMessage()}\n");
     exit(1);
@@ -423,6 +459,7 @@ if (isset($options['with-admin'])) {
             '--last_name' => $options['admin_last_name'] ?? 'Thelia',
             '--email' => $options['admin_email'] ?? 'admin@thelia.net',
             '--password' => $generatedAdminPassword ?? $options['admin_password'],
+            '--locale' => $defaultLocale,
         ],
     ];
 }
@@ -507,6 +544,18 @@ foreach ($commands as $cmd) {
 }
 
 restore_error_handler();
+
+// The modules and the demonstration data are not written in every language either. The
+// connection may have been closed by the server during the commands.
+if (null !== $defaultLocale) {
+    try {
+        $setup->connect();
+        $setup->completeWording($defaultLocale);
+    } catch (\PDOException $e) {
+        fwrite(STDERR, "  ERROR: Completing the wording of the shop — {$e->getMessage()}\n");
+        ++$errors;
+    }
+}
 
 if (!is_file($jwtPrivateKeyPath) || !is_file($jwtPublicKeyPath)) {
     fwrite(STDERR, "  ERROR: JWT key pair missing ({$jwtPrivateKeyPath}, {$jwtPublicKeyPath}): the API login endpoints would answer 500. Run \"php bin/console lexik:jwt:generate-keypair --overwrite\".\n");
@@ -614,6 +663,9 @@ function usage(): string
               --admin_first_name=NAME  Administrator first name
               --admin_last_name=NAME   Administrator last name
               --admin_email=EMAIL      Administrator e-mail
+              --default_language=CODE  Language of the shop, such as fr or fr_FR (default: en)
+              --erase-existing-data    Install over a database that holds customers or orders of
+                                       a shop, which are lost
               --url=URL                Address the shop is served on, such as https://www.example.com
                                        (default: DEFAULT_URI, unless it is localhost or a loopback IP)
 

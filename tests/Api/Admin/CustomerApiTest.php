@@ -385,6 +385,41 @@ final class CustomerApiTest extends ApiTestCase
         self::assertSame('C00129', CustomerQuery::create()->findPk($customerId)?->getRef());
     }
 
+    public function testAPatchThatLeavesThePasswordOutKeepsIt(): void
+    {
+        $factory = $this->createFixtureFactory();
+        $customer = $factory->customer($factory->customerTitle(), ['password' => 'Kept-password-1!']);
+
+        $response = $this->jsonRequest('PATCH', '/api/admin/customers/'.$customer->getId(), ['firstname' => 'Renamed'], $this->authenticateAsAdmin(), 'merge-patch+json');
+
+        self::assertSame(200, $response->getStatusCode(), $response->getContent());
+        CustomerTableMap::clearInstancePool();
+        self::assertTrue(
+            password_verify('Kept-password-1!', (string) CustomerQuery::create()->findPk($customer->getId())?->getPassword()),
+            'The customer still signs in with the password they chose.',
+        );
+    }
+
+    public function testAPatchThatCarriesAPasswordChangesIt(): void
+    {
+        $factory = $this->createFixtureFactory();
+        $customer = $factory->customer($factory->customerTitle(), ['password' => 'Former-password-1!']);
+
+        $response = $this->jsonRequest('PATCH', '/api/admin/customers/'.$customer->getId(), ['password' => 'Changed-password-1!'], $this->authenticateAsAdmin(), 'merge-patch+json');
+
+        self::assertSame(200, $response->getStatusCode(), $response->getContent());
+        CustomerTableMap::clearInstancePool();
+        self::assertTrue(password_verify('Changed-password-1!', (string) CustomerQuery::create()->findPk($customer->getId())?->getPassword()));
+    }
+
+    public function testANameLongerThanItsColumnIsRefusedOnItsField(): void
+    {
+        $response = $this->jsonRequest('POST', '/api/admin/customers', ['lastname' => str_repeat('a', 256)] + $this->customerPayload('long-name@example.com'), $this->authenticateAsAdmin());
+
+        self::assertSame(422, $response->getStatusCode(), $response->getContent());
+        self::assertSame(['lastname'], array_column(json_decode((string) $response->getContent(), true)['violations'], 'propertyPath'));
+    }
+
     public function testABlankReferenceIsRefused(): void
     {
         $response = $this->jsonRequest('POST', '/api/admin/customers', $this->customerPayload('ref-blank@example.com') + ['ref' => ' '], $this->authenticateAsAdmin());

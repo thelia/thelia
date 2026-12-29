@@ -60,6 +60,14 @@ final class PersonalDataInSearchTermTest extends TestCase
         yield 'a card number after a quantity' => ['2 4111 1111 1111 1111'];
         yield 'a card number in one block followed by a month' => ['4111111111111111 12'];
         yield 'a card number followed by more than nineteen digits in all' => ['4111 1111 1111 1111 1234 5'];
+        yield 'an IBAN in groups split by dashes' => ['FR76-3000-6000-0112-3456-7890-189'];
+        yield 'an IBAN with non-breaking hyphens within words' => ["virement fr76\u{2011}3000\u{2011}6000\u{2011}0112\u{2011}3456\u{2011}7890\u{2011}189 svp"];
+        yield 'an IBAN joined by a dash to a reference' => ['AB12-FR76 3000 6000 0112 3456 7890 189'];
+        yield 'an IBAN after a reference' => ['ab12 fr76 3000 6000 0112 3456 7890 189'];
+        yield 'a French number with non-breaking hyphens' => ["06\u{2011}12\u{2011}34\u{2011}56\u{2011}78"];
+        yield 'a French number with en dashes' => ["06\u{2013}12\u{2013}34\u{2013}56\u{2013}78"];
+        yield 'an international number with minus signs' => ["+33 6\u{2212}12\u{2212}34\u{2212}56\u{2212}78"];
+        yield 'a card number with non-breaking hyphens' => ["4111\u{2011}1111\u{2011}1111\u{2011}1111"];
         yield 'an e-mail address with spaces around its dots' => ['jean.dupont @ gmail . com'];
     }
 
@@ -84,6 +92,8 @@ final class PersonalDataInSearchTermTest extends TestCase
         yield 'a number with 00 typed as one block, read as a barcode' => ['0033612345678'];
         yield 'sixteen digits failing the card checksum' => ['4111 1111 1111 1112'];
         yield 'an IBAN-like reference failing its checksum' => ['FR76 3000 6000 0112 3456 7890 188'];
+        yield 'an IBAN-like reference split by dashes failing its checksum' => ['FR76-3000-6000-0112-3456-7890-188'];
+        yield 'a reference split by dashes' => ['AB12-3456-7890-XL-BLUE'];
         yield 'an at sign between a quantity and a price' => ['lot de 3 @ 4.50'];
     }
 

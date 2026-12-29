@@ -14,8 +14,10 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Quote\Cart;
 
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Model\Cart;
 use Thelia\Model\CartQuery;
@@ -27,7 +29,8 @@ use Thelia\Model\OrderQuery;
  *
  * The session holds one cart. The cart of a quote takes its place while the quote is paid, and the
  * cart it replaced is kept aside, on the cart of the quote, so that nothing the buyer put in it is
- * lost: it comes back once the quote is ordered or given up.
+ * lost: it comes back once the quote is ordered or given up. The cart rebuilt from an accepted
+ * approval request takes that place the same way.
  *
  * A request with no session (a command, the stateless API) has no cart to switch: nothing is done,
  * and nothing fails.
@@ -42,8 +45,8 @@ final readonly class QuoteCartSwitcher
 
     /**
      * The cart of the quote becomes the cart of the session. The cart it replaces is remembered on it,
-     * unless that one is a cart of a quote itself, or the cart of the quote: the cart set aside is
-     * always an ordinary cart.
+     * or, when that one took the place of another cart itself, the cart it had set aside: the cart set
+     * aside is always an ordinary cart.
      *
      * @return bool whether the session holds the cart of the quote now
      */
@@ -51,14 +54,20 @@ final readonly class QuoteCartSwitcher
     {
         $session = $this->sessionOf($from);
 
-        if (!$session instanceof Session || !$this->inspector->isQuoteCart($quoteCart) || null === $quoteCart->getId()) {
+        if (!$session instanceof Session || !$this->takesThePlaceOfAnotherCart($quoteCart) || null === $quoteCart->getId()) {
             return false;
         }
 
         $current = $this->sessionCartOf($session);
 
-        if (null !== $current && !$this->inspector->isQuoteCart($current) && $current->getId() !== $quoteCart->getId()) {
-            $quoteCart->setSetAsideCartId($current->getId())->save();
+        if (null !== $current && $current->getId() !== $quoteCart->getId()) {
+            if (!$this->takesThePlaceOfAnotherCart($current)) {
+                $quoteCart->setSetAsideCartId($current->getId())->save();
+            } elseif (null !== $current->getSetAsideCartId()) {
+                // The buyer goes from one quote to another: their own cart waits behind the one they pay.
+                $quoteCart->setSetAsideCartId($current->getSetAsideCartId())->save();
+                $current->setSetAsideCartId(null)->save();
+            }
         }
 
         $session->setSessionCart($quoteCart);
@@ -83,7 +92,7 @@ final readonly class QuoteCartSwitcher
 
         $quoteCart ??= $this->sessionCartOf($session);
 
-        if (null === $quoteCart || !$this->inspector->isQuoteCart($quoteCart) || null === $quoteCart->getSetAsideCartId()) {
+        if (null === $quoteCart || null === $quoteCart->getSetAsideCartId()) {
             return null;
         }
 
@@ -104,6 +113,16 @@ final readonly class QuoteCartSwitcher
         $this->followTheCurrencyOf($session, $setAside);
 
         return $setAside;
+    }
+
+    /**
+     * A buyer who signs out in the middle of paying a quote or an approved order leaves with their own cart:
+     * it takes back the session while they are still signed in, and is carried over as any cart is.
+     */
+    #[AsEventListener(event: TheliaEvents::CUSTOMER_LOGOUT, priority: 192)]
+    public function giveTheCartBackAtSignOut(): void
+    {
+        $this->restoreSetAside();
     }
 
     /**
@@ -128,6 +147,25 @@ final readonly class QuoteCartSwitcher
             ->setQuoteRevision(null)
             ->setSetAsideCartId(null)
             ->save();
+    }
+
+    /**
+     * The shop is read in the currency of the cart the session holds as long as that cart is the one
+     * of a quote or of an approved request, whose amounts cannot be converted.
+     */
+    public function keepTheCurrencyOfTheCart(Request|Session|null $from = null): void
+    {
+        $session = $this->sessionOf($from);
+        $current = null === $session ? null : $this->sessionCartOf($session);
+
+        if (null !== $current && $this->takesThePlaceOfAnotherCart($current)) {
+            $this->followTheCurrencyOf($session, $current);
+        }
+    }
+
+    private function takesThePlaceOfAnotherCart(Cart $cart): bool
+    {
+        return $this->inspector->isQuoteCart($cart) || null !== $cart->getOrderApprovalRequestId();
     }
 
     private function sessionOf(Request|Session|null $from): ?Session

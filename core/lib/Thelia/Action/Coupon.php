@@ -32,6 +32,8 @@ use Thelia\Core\Event\Coupon\CouponDeleteEvent;
 use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\HttpFoundation\Session\Session;
+use Thelia\Domain\Checkout\Service\UnpaidOrderCoupons;
+use Thelia\Domain\OrderApproval\Exception\OrderApprovalCouponRefusedException;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalPlacement;
 use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Promotion\Coupon\CouponFactory;
@@ -167,7 +169,8 @@ class Coupon extends BaseAction implements EventSubscriberInterface
      *
      * @param CouponConsumeEvent $event Event consuming Coupon
      *
-     * @throws QuoteCartLockedException when the cart of the session is the cart of a quote
+     * @throws QuoteCartLockedException            when the cart of the session is the cart of a quote
+     * @throws OrderApprovalCouponRefusedException when the cart of the session still holds what an approver accepted
      */
     public function consume(CouponConsumeEvent $event, $eventName, EventDispatcherInterface $dispatcher): void
     {
@@ -177,6 +180,10 @@ class Coupon extends BaseAction implements EventSubscriberInterface
 
         if ($sessionCart instanceof Cart) {
             $this->quoteCartGuard?->refuseCoupon($sessionCart);
+
+            if (true === $this->orderApprovalPlacement?->isStillApproved($sessionCart)) {
+                throw new OrderApprovalCouponRefusedException();
+            }
         }
 
         $totalDiscount = 0;
@@ -185,7 +192,8 @@ class Coupon extends BaseAction implements EventSubscriberInterface
 
         $isValid = $coupon->isMatching();
         if ($isValid) {
-            $this->couponManager->pushCouponInSession($event->getCode());
+            // The code of the coupon, not the one typed: the database reads them the same whatever the case.
+            $this->couponManager->pushCouponInSession($coupon->getCode());
             $totalDiscount = $this->couponManager->getDiscount();
 
             $this->getSession()?->getSessionCart($dispatcher)
@@ -263,7 +271,12 @@ class Coupon extends BaseAction implements EventSubscriberInterface
 
         $codesAfter = array_values($this->getSession()?->getConsumedCoupons() ?? []);
 
-        $event->setRemovedCouponCodes(array_values(array_diff($codesBefore, $codesAfter)));
+        // The promotion of the new unit may spell the code its own way: it is the same code.
+        $event->setRemovedCouponCodes(array_values(array_udiff(
+            $codesBefore,
+            $codesAfter,
+            static fn (string $before, string $after): int => CouponManager::readCode($before) <=> CouponManager::readCode($after),
+        )));
     }
 
     /**
@@ -653,6 +666,24 @@ class Coupon extends BaseAction implements EventSubscriberInterface
         return null;
     }
 
+    /**
+     * The codes given back to the buyer of an unpaid order are for the cart of that order: they do
+     * not follow the buyer to the next one, once the order is paid or its cart let go.
+     */
+    public function leaveTheCodesOfAnUnpaidOrder(): void
+    {
+        $session = $this->getSession();
+        $givenBack = $session?->get(UnpaidOrderCoupons::GIVEN_BACK_SESSION_KEY);
+
+        if (null === $givenBack) {
+            return;
+        }
+
+        $session->setConsumedCoupons(array_diff($session->getConsumedCoupons() ?? [], $givenBack['codes']));
+        $session->remove(UnpaidOrderCoupons::GIVEN_BACK_SESSION_KEY);
+        $this->couponManager->invalidateCurrentCoupons();
+    }
+
     public static function getSubscribedEvents(): array
     {
         return [
@@ -662,6 +693,8 @@ class Coupon extends BaseAction implements EventSubscriberInterface
             TheliaEvents::COUPON_CONSUME => ['consume', 128],
             TheliaEvents::COUPON_CLEAR_ALL => ['clearAllCoupons', 128],
             TheliaEvents::COUPON_CONDITION_UPDATE => ['updateCondition', 128],
+            // After Action\Cart::createEmptyCart() (128): the session holds the next cart.
+            TheliaEvents::CART_CREATE_NEW => ['leaveTheCodesOfAnUnpaidOrder', 10],
             TheliaEvents::ORDER_SET_POSTAGE => ['forceFreePostage', 132],
             TheliaEvents::CART_SET_POSTAGE => ['forceFreePostage', 132],
             // Before Action\Order::orderBeforePayment (128): an order refused for a
@@ -682,6 +715,8 @@ class Coupon extends BaseAction implements EventSubscriberInterface
             TheliaEvents::CART_LINES_REPRICED => ['updateOrderDiscount', 10],
             TheliaEvents::CART_LINES_REMOVED => ['updateOrderDiscount', 10],
             TheliaEvents::CUSTOMER_LOGIN => ['updateOrderDiscount', 10],
+            // After Action\Cart::updateCart() (128) wrote the lines in the new currency.
+            TheliaEvents::CHANGE_DEFAULT_CURRENCY => ['updateOrderDiscount', 10],
             AddressEvent::POST_UPDATE => ['updateOrderDiscount', 10],
             // The promotions conditioned on the shipping choice (MatchDeliveryModules,
             // delivery country) must follow the checkout selections. Priority 10 runs

@@ -19,7 +19,9 @@ use Thelia\Action\OrderReturn as OrderReturnAction;
 use Thelia\Core\Event\OrderReturn\OrderReturnEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Catalog\Quantity\QuantityScale;
+use Thelia\Domain\Catalog\Stock\OutOfStockPolicy;
 use Thelia\Domain\OrderReturn\Exception\ReturnNotAllowedException;
+use Thelia\Domain\OrderReturn\Service\OrderReturnComposer;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Customer;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
@@ -34,6 +36,7 @@ use Thelia\Model\OrderStatus;
 use Thelia\Model\ProductSaleElements;
 use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Test\ActionIntegrationTestCase;
+use Thelia\Tests\Support\Order\MovesOrders;
 
 /**
  * Opening a return and pointing its reception are domain gestures, not database
@@ -44,9 +47,13 @@ use Thelia\Test\ActionIntegrationTestCase;
  */
 final class OrderReturnCreateReceiveTest extends ActionIntegrationTestCase
 {
+    use MovesOrders;
+
     protected function setUp(): void
     {
         parent::setUp();
+        // The figures of this class are the ones of the historical rounding, not of a new shop.
+        ConfigQuery::write('order_rounding_mode', (string) ConfigQuery::ROUNDING_MODE_SUM_OF_ROUNDINGS);
 
         ConfigQuery::write('order_return_enabled', '1');
         ConfigQuery::write('order_return_window_days', '14');
@@ -128,6 +135,29 @@ final class OrderReturnCreateReceiveTest extends ActionIntegrationTestCase
         self::assertSame(18.53, (float) $first->getRefundAmount());
         self::assertSame(18.52, (float) $second->getRefundAmount());
         self::assertSame(18.52, (float) $second->getOrderReturnLines()->getFirst()->getRefundAmount(), 'The line carries the amount it refunds, which caps the next return.');
+    }
+
+    /**
+     * The screens show what a return refunds without writing it: the figure
+     * carries the same ceiling as the amount recorded, on both quantities.
+     */
+    public function testReadingWhatAReturnRefundsCapsItAndChangesNothing(): void
+    {
+        [$customer, $order, $orderProduct] = $this->orderSoldByMeasure();
+        $composer = $this->getService(OrderReturnComposer::class);
+
+        $first = $this->openedReturn($customer, $order, $orderProduct, 1.25);
+        $second = $this->openedReturn($customer, $order, $orderProduct, 1.25);
+        $line = $second->getOrderReturnLines()->getFirst();
+
+        self::assertSame(18.53, round($composer->refundOf($first), 2));
+        self::assertSame(18.52, round($composer->refundOf($second), 2));
+        self::assertSame(0.0, $composer->refundOf($second, true), 'Nothing came back yet.');
+        self::assertFalse($line->isModified(), 'Reading an amount must not price the line again.');
+
+        $this->receive($second, 1.25);
+
+        self::assertSame(18.52, round($composer->refundOf($second, true), 2));
     }
 
     public function testTheReturnsOfALineSoldByThePieceAreNotCapped(): void
@@ -526,6 +556,182 @@ final class OrderReturnCreateReceiveTest extends ActionIntegrationTestCase
         );
 
         return $return;
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function givingBackStatuses(): iterable
+    {
+        yield 'refunded' => [OrderStatus::CODE_REFUNDED];
+        yield 'cancelled' => [OrderStatus::CODE_CANCELED];
+    }
+
+    #[DataProvider('givingBackStatuses')]
+    public function testGivingAnOrderUpPutsBackOnlyWhatItsReturnsDidNot(string $statusCode): void
+    {
+        [$return, $pse, $line] = $this->acceptedReturn(ordered: 2.0, requested: 1.0);
+        $this->receiveLine($return, $line, 1.0);
+
+        self::assertSame(11.0, $this->stockOf($pse));
+
+        $this->moveOrderTo($return->getOrder(), $statusCode);
+
+        self::assertSame(12.0, $this->stockOf($pse), 'The unit the return put back does not go back a second time.');
+    }
+
+    #[DataProvider('givingBackStatuses')]
+    public function testAReturnReceivedOnceTheOrderIsGivenUpRestocksNothing(string $statusCode): void
+    {
+        [$return, $pse, $line] = $this->acceptedReturn(ordered: 2.0, requested: 1.0);
+        $this->moveOrderTo($return->getOrder(), $statusCode);
+
+        self::assertSame(12.0, $this->stockOf($pse));
+
+        $this->receiveLine($return, $line, 1.0);
+
+        self::assertSame(12.0, $this->stockOf($pse), 'The status gave the whole line back already.');
+    }
+
+    public function testAUnitReceivedOnAGivenUpOrderStaysInStockWhenItIsPaidAgain(): void
+    {
+        [$return, $pse, $line] = $this->acceptedReturn(ordered: 2.0, requested: 1.0);
+        $order = $return->getOrder();
+
+        $this->moveOrderTo($order, OrderStatus::CODE_REFUNDED);
+        $this->receiveLine($return, $line, 1.0);
+        self::assertSame(12.0, $this->stockOf($pse));
+
+        $this->moveOrderTo($order, OrderStatus::CODE_NOT_PAID);
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+        self::assertSame(11.0, $this->stockOf($pse), 'The unit that came back stays in stock.');
+
+        $this->moveOrderTo($order, OrderStatus::CODE_REFUNDED);
+        self::assertSame(12.0, $this->stockOf($pse));
+    }
+
+    public function testAnOrderPaidAgainTakesOnlyWhatTheStatusHadGivenBack(): void
+    {
+        [$return, $pse, $line] = $this->acceptedReturn(ordered: 3.0, requested: 1.0);
+        $this->receiveLine($return, $line, 1.0);
+        $order = $return->getOrder();
+
+        $this->moveOrderTo($order, OrderStatus::CODE_REFUNDED);
+        self::assertSame(13.0, $this->stockOf($pse));
+
+        $this->moveOrderTo($order, OrderStatus::CODE_NOT_PAID);
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+        self::assertSame(11.0, $this->stockOf($pse), 'The unit that came back stays in stock.');
+
+        $this->moveOrderTo($order, OrderStatus::CODE_REFUNDED);
+        self::assertSame(13.0, $this->stockOf($pse));
+    }
+
+    /**
+     * A shop that settles an exchange with a new parcel lets the line be returned again: what
+     * comes back then is the replacement, which no return put back yet.
+     */
+    public function testTheReplacementOfAReturnedUnitGoesBackInStockWhenItIsReturnedInTurn(): void
+    {
+        ConfigQuery::write('order_return_cumulative_quantity', '0');
+        [$return, $pse, $line] = $this->acceptedReturn(ordered: 1.0, requested: 1.0);
+        $this->receiveLine($return, $line, 1.0);
+        self::assertSame(11.0, $this->stockOf($pse));
+
+        $order = $return->getOrder();
+        $orderProduct = $line->getOrderProduct();
+        $second = $this->openedReturn($order->getCustomer(), $order, $orderProduct, 1.0);
+        $this->inStatus($second, OrderReturnStatus::CODE_ACCEPTED);
+        $this->receiveLine($second, $second->getOrderReturnLines()->getFirst(), 1.0);
+        self::assertSame(12.0, $this->stockOf($pse), 'The replacement is back too.');
+
+        $this->moveOrderTo($order, OrderStatus::CODE_REFUNDED);
+        self::assertSame(12.0, $this->stockOf($pse), 'Nothing of the order is left to give back.');
+    }
+
+    #[DataProvider('givingBackStatuses')]
+    public function testGivingAnOrderUpDoesNotPutBackAUnitReceivedUnfitForSale(string $statusCode): void
+    {
+        [$return, $pse, $line] = $this->acceptedReturn(ordered: 2.0, requested: 1.0);
+        $order = $return->getOrder();
+        $this->receiveLine($return, $line, 1.0, resellable: false);
+        self::assertSame(10.0, $this->stockOf($pse));
+
+        $this->moveOrderTo($order, $statusCode);
+        self::assertSame(11.0, $this->stockOf($pse), 'Only the unit that did not come back is given back.');
+
+        $this->moveOrderTo($order, OrderStatus::CODE_NOT_PAID);
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+        self::assertSame(10.0, $this->stockOf($pse));
+
+        $this->moveOrderTo($order, $statusCode);
+        self::assertSame(11.0, $this->stockOf($pse));
+    }
+
+    #[DataProvider('givingBackStatuses')]
+    public function testAUnitReceivedUnfitForSaleLeavesTheStockTheStatusHadPutItIn(string $statusCode): void
+    {
+        [$return, $pse, $line] = $this->acceptedReturn(ordered: 1.5, requested: 0.5);
+        $order = $return->getOrder();
+        $this->moveOrderTo($order, $statusCode);
+        self::assertSame(11.5, $this->stockOf($pse));
+
+        $this->receiveLine($return, $line, 0.5, resellable: false);
+        self::assertSame(11.0, $this->stockOf($pse));
+
+        $this->moveOrderTo($order, OrderStatus::CODE_NOT_PAID);
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+        self::assertSame(10.0, $this->stockOf($pse));
+
+        $this->moveOrderTo($order, $statusCode);
+        self::assertSame(11.0, $this->stockOf($pse));
+    }
+
+    /**
+     * @return iterable<string, array{int, float}>
+     */
+    public static function stocksSoldOutSince(): iterable
+    {
+        yield 'refuses at zero' => [OutOfStockPolicy::Refuse->value, 0.0];
+        yield 'sells below zero' => [OutOfStockPolicy::Unlimited->value, -1.0];
+    }
+
+    #[DataProvider('stocksSoldOutSince')]
+    public function testAUnitUnfitForSaleTakesTheStockBelowZeroOnlyWhereTheArticleSellsThere(int $policy, float $expected): void
+    {
+        ConfigQuery::write('check_available_stock', '1');
+        ConfigQuery::write('allow_negative_stock', '0');
+        [$return, $pse, $line] = $this->acceptedReturn(ordered: 1.0, requested: 1.0);
+        $this->moveOrderTo($return->getOrder(), OrderStatus::CODE_REFUNDED);
+        $this->stockOf($pse);
+        ProductSaleElementsQuery::create()->findPk($pse->getId())->setQuantity(0)->setOutOfStockPolicy($policy)->save();
+
+        $this->receiveLine($return, $line, 1.0, resellable: false);
+
+        self::assertSame($expected, $this->stockOf($pse));
+    }
+
+    /**
+     * The shop that never restocks a return is not asked whether a unit is fit for sale.
+     */
+    public function testAShopThatNeverRestocksWritesNothingOff(): void
+    {
+        ConfigQuery::write('order_return_restock_mode', OrderReturnAction::RESTOCK_MODE_NEVER);
+        [$return, $pse, $line] = $this->acceptedReturn(ordered: 2.0, requested: 1.0);
+        $this->receiveLine($return, $line, 1.0, resellable: false);
+        $this->moveOrderTo($return->getOrder(), OrderStatus::CODE_REFUNDED);
+
+        self::assertSame(12.0, $this->stockOf($pse));
+    }
+
+    private function receiveLine(OrderReturn $return, OrderReturnLine $line, float $quantity, bool $resellable = true): void
+    {
+        $this->dispatch(
+            (new OrderReturnEvent($return))->setReceivedLines([
+                (int) $line->getId() => ['quantity' => $quantity, 'resellable' => $resellable],
+            ]),
+            TheliaEvents::ORDER_RETURN_RECEIVE,
+        );
     }
 
     /**

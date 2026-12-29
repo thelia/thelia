@@ -27,6 +27,7 @@ use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Catalog\Stock\CallerTransactionInterface;
 use Thelia\Domain\Purchasing\Enum\SupplierOrderAlert;
 use Thelia\Domain\Purchasing\Enum\SupplierOrderState;
+use Thelia\Domain\Purchasing\Event\SupplierOrderLinesChangedEvent;
 use Thelia\Domain\Purchasing\Event\SupplierOrderSentEvent;
 use Thelia\Domain\Purchasing\Event\SupplierOrderStateChangedEvent;
 use Thelia\Log\Tlog;
@@ -64,6 +65,7 @@ final class SaleTriggeredSupplierOrdersListener implements EventSubscriberInterf
             TheliaEvents::ORDER_AFTER_EDIT => 'onEdit',
             SupplierOrderSentEvent::class => 'clearSendingAlerts',
             SupplierOrderStateChangedEvent::class => 'clearAlertsOfClosedOrders',
+            SupplierOrderLinesChangedEvent::class => 'settleReducedAlert',
             KernelEvents::TERMINATE => ['flush', 90],
             ConsoleEvents::TERMINATE => ['flush', 90],
             WorkerMessageHandledEvent::class => ['flush', 90],
@@ -83,6 +85,8 @@ final class SaleTriggeredSupplierOrdersListener implements EventSubscriberInterf
 
         try {
             if ($order->isPaid(false) && !$previous->isPaid(false)) {
+                // Paid again after a cancellation: the supplier is no longer to be told.
+                $this->orders->clearAlertsOfOrder($orderId, SupplierOrderAlert::SourceOrderCancelled);
                 $this->onPayment($order);
             } elseif (self::isGivenUp($order->isCancelled(false), $order->isRefunded(false)) && !self::isGivenUp($previous->isCancelled(false), $previous->isRefunded(false))) {
                 $this->orders->cancelFor($order);
@@ -92,7 +96,7 @@ final class SaleTriggeredSupplierOrdersListener implements EventSubscriberInterf
         }
     }
 
-    /** A paid order edited is counted again: what its new lines lack is ordered, nothing more. */
+    /** A paid order edited is counted again: what its new lines lack is ordered, what it sells less of is cut or flagged. */
     public function onEdit(OrderEditEvent $event): void
     {
         $order = $event->getOrder();
@@ -100,6 +104,7 @@ final class SaleTriggeredSupplierOrdersListener implements EventSubscriberInterf
         try {
             if (0 !== (int) $order->getId() && $order->isPaid(false)) {
                 $this->onPayment($order);
+                $this->orders->reviewAfterEdit($order, ...self::changedReferences($event->getSummary()));
             }
         } catch (\Throwable $failure) {
             Tlog::getInstance()->error(\sprintf('The supplier orders of order %s were not handled after its edit: %s', (string) $order->getRef(), $failure->getMessage()));
@@ -132,16 +137,48 @@ final class SaleTriggeredSupplierOrdersListener implements EventSubscriberInterf
         $this->orders->clearAlert((int) $event->getSupplierOrder()->getId(), SupplierOrderAlert::SendFailed, SupplierOrderAlert::SupplierInactive);
     }
 
+    /** The merchant lowered the order, or the supplier confirmed less. */
+    public function settleReducedAlert(SupplierOrderLinesChangedEvent $event): void
+    {
+        $this->orders->settleReducedAlert((int) $event->getSupplierOrder()->getId());
+    }
+
     public function clearAlertsOfClosedOrders(SupplierOrderStateChangedEvent $event): void
     {
+        $supplierOrderId = (int) $event->getSupplierOrder()->getId();
+
         if (\in_array($event->getTo(), [SupplierOrderState::Cancelled, SupplierOrderState::Closed], true)) {
-            $this->orders->clearAlert((int) $event->getSupplierOrder()->getId(), ...SupplierOrderAlert::cases());
+            $this->orders->clearAlert($supplierOrderId, ...SupplierOrderAlert::cases());
+        } elseif (SupplierOrderState::Received === $event->getTo()) {
+            // Everything came in: there is nothing left to cancel or close.
+            $this->orders->clearAlert($supplierOrderId, SupplierOrderAlert::SourceOrderCancelled, SupplierOrderAlert::SourceOrderReduced);
         }
     }
 
     public function reset(): void
     {
         $this->waiting = [];
+    }
+
+    /**
+     * @param array<string, mixed> $summary
+     *
+     * @return array{0: list<string>, 1: list<string>} the references sold less of, or no longer, then those sold more of
+     */
+    private static function changedReferences(array $summary): array
+    {
+        $lowered = array_column($summary['removed'] ?? [], 'ref');
+        $raised = array_column($summary['added'] ?? [], 'ref');
+
+        foreach ($summary['quantities'] ?? [] as ['ref' => $reference, 'from' => $from, 'to' => $to]) {
+            if ($to < $from) {
+                $lowered[] = $reference;
+            } elseif ($to > $from) {
+                $raised[] = $reference;
+            }
+        }
+
+        return [array_values(array_map(strval(...), $lowered)), array_values(array_map(strval(...), $raised))];
     }
 
     /** A customer order cancelled or refunded gives up what was ordered for it. */
@@ -166,6 +203,7 @@ final class SaleTriggeredSupplierOrdersListener implements EventSubscriberInterf
         try {
             $created = $this->orders->createFor($order);
             $this->orders->sendAutomatically(array_map(static fn ($supplierOrder): int => (int) $supplierOrder->getId(), $created));
+            $this->orders->settleReducedAlertsFor($order);
         } catch (\Throwable $failure) {
             Tlog::getInstance()->error(\sprintf('The supplier orders of order %s were not created: %s', (string) $order->getRef(), $failure->getMessage()));
         }

@@ -14,8 +14,11 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Taxation\TaxEngine;
 
+use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Collection\ObjectCollection;
 use Propel\Runtime\Exception\PropelException;
+use Thelia\Domain\Pricing\CurrencyConverter;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Taxation\Service\TaxationCountryResolver;
 use Thelia\Domain\Taxation\Service\TaxationPlace;
 use Thelia\Domain\Taxation\TaxEngine\Exception\TaxEngineException;
@@ -23,20 +26,20 @@ use Thelia\Domain\Taxation\TaxEngine\TaxType\FixAmountTaxType;
 use Thelia\Domain\Taxation\TaxEngine\TaxType\PricePercentTaxType;
 use Thelia\Model\Cart;
 use Thelia\Model\CartItem;
+use Thelia\Model\ConfigQuery;
 use Thelia\Model\Country;
+use Thelia\Model\Currency;
 use Thelia\Model\Lang;
 use Thelia\Model\Order;
 use Thelia\Model\OrderProduct;
 use Thelia\Model\OrderProductTax;
 use Thelia\Model\Product;
-use Thelia\Model\ProductQuery;
 use Thelia\Model\State;
 use Thelia\Model\Tax;
 use Thelia\Model\TaxI18n;
 use Thelia\Model\TaxI18nQuery;
 use Thelia\Model\TaxRule;
 use Thelia\Model\TaxRuleQuery;
-use Thelia\Tools\I18n;
 
 /**
  * Class Calculator.
@@ -75,10 +78,37 @@ class Calculator implements TaxCalculatorInterface
 
     private ?TaxationCountryResolver $taxationCountryResolver;
 
+    /** What a tax of a fixed amount, typed in the default currency, is multiplied by. */
+    private float $fixedAmountFactor = 1.0;
+
     public function __construct(?TaxationCountryResolver $taxationCountryResolver = null)
     {
         $this->taxRuleQuery = new TaxRuleQuery();
         $this->taxationCountryResolver = $taxationCountryResolver;
+    }
+
+    /**
+     * The currency of the amounts to tax: a tax of a fixed amount is typed in the default currency, and
+     * applies at the rate the prices follow. Kept from one load to the next; null is the default currency.
+     *
+     * @return $this
+     */
+    public function inCurrency(?Currency $currency): static
+    {
+        $this->fixedAmountFactor = null === $currency || 1 === (int) $currency->getByDefault()
+            ? 1.0
+            : (new CurrencyConverter())->factor($currency) ?? 1.0;
+
+        return $this;
+    }
+
+    /**
+     * {@see inCurrency()} for a calculator known by its contract: one that a module supplies settles
+     * its own amounts, and is handed back as it is.
+     */
+    public static function forCurrency(TaxCalculatorInterface $calculator, ?Currency $currency): TaxCalculatorInterface
+    {
+        return $calculator instanceof self ? $calculator->inCurrency($currency) : $calculator;
     }
 
     /**
@@ -176,7 +206,58 @@ class Calculator implements TaxCalculatorInterface
             return self::$orderTaxFactors[$order];
         }
 
-        // Find the average Tax rate (see computeCartTaxFactor())
+        $factor = ConfigQuery::isOrderWithUnweightedDiscountTax((int) $order->getId())
+            ? self::unweightedOrderTaxFactor($order)
+            : self::weightedOrderTaxFactor($order);
+
+        return self::$orderTaxFactors[$order] = $factor;
+    }
+
+    /**
+     * What the goods of the order come to with taxes over what they come to without: a discount
+     * that covers them all takes off all of their tax and none of the rest. The gift wrapping is
+     * left out, as in the factor of the cart, whose discount bears on the goods.
+     *
+     * @throws PropelException
+     */
+    private static function weightedOrderTaxFactor(Order $order): float
+    {
+        $untaxed = 0.0;
+        $tax = 0.0;
+
+        /** @var OrderProduct $orderProduct */
+        foreach ($order->getOrderProducts() as $orderProduct) {
+            if ($orderProduct->isServiceLine()) {
+                continue;
+            }
+
+            $promo = 1 === (int) $orderProduct->getWasInPromo();
+            $unitTaxes = [];
+
+            foreach ($orderProduct->getOrderProductTaxes() as $orderProductTax) {
+                $unitTaxes[] = (float) ($promo ? $orderProductTax->getPromoAmount() : $orderProductTax->getAmount());
+            }
+
+            [$lineAmount, $lineTax] = $order->getLineAmounts(
+                (float) $orderProduct->getQuantity(),
+                (float) ($promo ? $orderProduct->getPromoPrice() : $orderProduct->getPrice()),
+                $unitTaxes,
+            );
+            $untaxed += $lineAmount;
+            $tax += $lineTax;
+        }
+
+        return self::taxFactorOf($untaxed, $untaxed + $tax);
+    }
+
+    /**
+     * The plain average of the rates of the lines, one per tax: how the discount of an order was
+     * untaxed before 3.5, kept for the orders placed then.
+     *
+     * @throws PropelException
+     */
+    private static function unweightedOrderTaxFactor(Order $order): float
+    {
         $orderTaxFactors = [];
 
         /** @var OrderProduct $orderProduct */
@@ -201,7 +282,17 @@ class Calculator implements TaxCalculatorInterface
             return 1;
         }
 
-        return self::$orderTaxFactors[$order] = array_sum($orderTaxFactors) / \count($orderTaxFactors);
+        return array_sum($orderTaxFactors) / \count($orderTaxFactors);
+    }
+
+    private static function taxFactorOf(float $untaxed, float $taxed): float
+    {
+        $untaxed = MoneyRounding::toTheCent($untaxed);
+
+        // Nothing taxable to spread the discount over: a cart still carrying the
+        // discount of a coupon after its last item was removed, or goods charged
+        // nothing. Leave the discount as it is.
+        return $untaxed > 0.0 ? MoneyRounding::toTheCent($taxed) / $untaxed : 1.0;
     }
 
     /**
@@ -217,18 +308,16 @@ class Calculator implements TaxCalculatorInterface
 
         // Each line is untaxed where it is taxed: the place the regime of the shop
         // gives its delivery country, or its invoice country for a line that is not
-        // shipped. Read once a line, the places also make the key of the factor,
-        // which depends on the destination and on the products in the cart, both
-        // of which change while a request is being served.
-        $places = [];
+        // shipped. The places make the key of the factor with the products, their
+        // prices and their quantities, all of which change while a request is
+        // being served.
         $key = implode(':', [$country->getId(), $state?->getId()]);
 
         /** @var CartItem $cartItem */
         foreach ($cartItems as $cartItem) {
             $linePlace = $cartItem->taxationPlace($country, $state);
             $place = $this->taxationPlace($linePlace->country, $linePlace->state);
-            $places[] = [$cartItem, $place];
-            $key .= ':'.$cartItem->getProductId().'@'.$place->country->getId().'/'.$place->state?->getId();
+            $key .= ':'.$cartItem->getProductId().'x'.$cartItem->getQuantity().'x'.$cartItem->getRealPrice().'@'.$place->country->getId().'/'.$place->state?->getId();
         }
 
         self::$cartTaxFactors ??= new \WeakMap();
@@ -239,32 +328,17 @@ class Calculator implements TaxCalculatorInterface
             return $cartFactors[$key];
         }
 
-        // Get the average of tax factor to apply it to the discount
-        $cartTaxFactors = [];
+        // A copy, since pricing the lines loads the rules of each one of them.
+        $calculator = (clone $this)->inCurrency($cart->getCurrency());
+        $untaxed = 0.0;
+        $taxed = 0.0;
 
-        foreach ($places as [$cartItem, $place]) {
-            $product = ProductQuery::create()->findPk($cartItem->getProductId());
-
-            if (null === $product) {
-                continue;
-            }
-
-            $taxRulesCollection = TaxRuleQuery::create()->getTaxCalculatorCollection($product->getTaxRule(), $place->country, $place->state);
-
-            /** @var TaxRule $taxRule */
-            foreach ($taxRulesCollection as $taxRule) {
-                $cartTaxFactors[] = 1 + $taxRule->getTypeInstance()->pricePercentRetriever();
-            }
+        foreach ($cartItems as $cartItem) {
+            $untaxed += $cartItem->getSummedTotalRealPrice();
+            $taxed += $cartItem->getSummedTotalRealTaxedPrice($country, $state, $calculator);
         }
 
-        // Nothing taxable to spread the discount over: a cart still carrying the
-        // discount of a coupon after its last item was removed, or a destination
-        // no tax rule applies to. Leave the discount as it is, like an order does.
-        if ([] === $cartTaxFactors) {
-            return 1;
-        }
-
-        $cartFactor = array_sum($cartTaxFactors) / \count($cartTaxFactors);
+        $cartFactor = self::taxFactorOf($untaxed, $taxed);
 
         $cartFactors[$key] = $cartFactor;
         self::$cartTaxFactors[$cart] = $cartFactors;
@@ -489,6 +563,11 @@ class Calculator implements TaxCalculatorInterface
             }
 
             $taxAmount = $taxType->calculate($this->product, $taxedPrice);
+
+            if (1.0 !== $this->fixedAmountFactor) {
+                $taxAmount += $taxType->fixAmountRetriever($this->product) * ($this->fixedAmountFactor - 1.0);
+            }
+
             $currentTax += $taxAmount;
 
             if ($taxCollection instanceof OrderProductTaxCollection) {
@@ -534,7 +613,9 @@ class Calculator implements TaxCalculatorInterface
     }
 
     /**
-     * The title and description of a tax, in the asked language or else the default one.
+     * The title and description of a tax, in the asked language or else the default one, or else
+     * any language it has a title in: a translation may exist without a title, which an order
+     * line cannot be written with.
      *
      * Read by primary key, so that Propel's instance pool answers every call after the first of a
      * request: a cart of several lines prices each of them once or twice, each pricing lists the
@@ -542,18 +623,21 @@ class Calculator implements TaxCalculatorInterface
      */
     private function taxTranslation(?string $askedLocale, int $taxId): TaxI18n
     {
-        if (null !== $askedLocale && $translation = TaxI18nQuery::create()->findPk([$taxId, $askedLocale])) {
-            return $translation;
+        foreach ([$askedLocale, Lang::getDefaultLanguage()->getLocale()] as $locale) {
+            $translation = null === $locale ? null : TaxI18nQuery::create()->findPk([$taxId, $locale]);
+
+            if ($translation instanceof TaxI18n && '' !== (string) $translation->getTitle()) {
+                return $translation;
+            }
         }
 
-        if ($translation = TaxI18nQuery::create()->findPk([$taxId, Lang::getDefaultLanguage()->getLocale()])) {
-            return $translation;
-        }
+        $translation = TaxI18nQuery::create()
+            ->filterById($taxId)
+            ->filterByTitle('', Criteria::GREATER_THAN)
+            ->orderByLocale()
+            ->findOne();
 
-        /** @var TaxI18n $placeholder */
-        $placeholder = I18n::forceI18nRetrieving($askedLocale, 'Tax', $taxId);
-
-        return $placeholder;
+        return $translation ?? (new TaxI18n())->setId($taxId)->setTitle('DEFAULT TITLE');
     }
 
     /**
@@ -598,7 +682,7 @@ class Calculator implements TaxCalculatorInterface
                 $currentPosition = $position;
             }
 
-            $currentFixTax += $taxType->fixAmountRetriever($this->product);
+            $currentFixTax += $taxType->fixAmountRetriever($this->product) * $this->fixedAmountFactor;
             $currentTaxFactor += $taxType->pricePercentRetriever();
         } while ($taxRule = $this->taxRulesCollection->getPrevious());
 

@@ -1608,6 +1608,7 @@ return [
     'Days a quote stays valid after it is sent (30 when invalid)' => 'Срок действия коммерческого предложения после отправки в днях (30, если значение недопустимо)',
     'Format of the reference of a quote, a printf pattern for its sequence number (QUO%08d when invalid)' => 'Формат номера коммерческого предложения, шаблон printf для порядкового номера (QUO%08d, если значение недопустимо)',
     'Days a return request waits for an answer of the merchant before it expires by itself, counted from its last change (0 = never)' => 'Сколько дней запрос на возврат ждёт ответа продавца, прежде чем истечь сам, считая с последнего изменения (0 = никогда)',
+    'How the total of an order line is rounded (1 = the price of one unit multiplied by the quantity, 2 = the total of the line)' => 'Округление суммы строки заказа (1 = цена единицы, умноженная на количество, 2 = сумма строки)',
     'Message sent to the shop managers when a buyer asks for a quote' => 'Сообщение, отправляемое менеджерам магазина, когда покупатель запрашивает коммерческое предложение',
     'New quote request {{ quote_ref }} on {{ config("store_name") }}' => 'Новый запрос коммерческого предложения {{ quote_ref }} в {{ config("store_name") }}',
     'Message sent to the customer when the shop sends a quote' => 'Сообщение, отправляемое клиенту, когда магазин присылает коммерческое предложение',
@@ -1647,4 +1648,6 @@ return [
     'Payment modules whose unpaid orders are never followed up, as codes separated by commas (bank transfer, cheque)' => 'Платёжные модули, по неоплаченным заказам которых напоминания не отправляются, коды через запятую (банковский перевод, чек)',
     'Reminder sent to the customer of an unpaid order' => 'Напоминание покупателю о неоплаченном заказе',
     'Your order {{ order_ref }} on {{ config("store_name") }} is waiting for its payment' => 'Ваш заказ {{ order_ref }} в {{ config("store_name") }} ожидает оплаты',
+    'Configuration states' => 'Настройка штатов и провинций',
+    'Newsletter sign-ups' => 'Подписки на рассылку',
 ];

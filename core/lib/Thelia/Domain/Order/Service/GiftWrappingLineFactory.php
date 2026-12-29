@@ -17,10 +17,12 @@ namespace Thelia\Domain\Order\Service;
 use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Exception\PropelException;
 use Thelia\Domain\Checkout\Service\GiftWrappingProvider;
+use Thelia\Domain\Taxation\TaxEngine\Calculator;
 use Thelia\Domain\Taxation\TaxEngine\OrderProductTaxCollection;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorFactoryInterface;
 use Thelia\Model\Cart as CartModel;
 use Thelia\Model\Country;
+use Thelia\Model\Currency;
 use Thelia\Model\GiftWrapping;
 use Thelia\Model\Order as ModelOrder;
 use Thelia\Model\OrderProduct;
@@ -92,8 +94,8 @@ readonly class GiftWrappingLineFactory
             return null;
         }
 
-        $untaxedPrice = (float) $giftWrapping->getPrice();
-        $taxes = $vatExempted ? [] : $this->computeTaxes($giftWrapping->getTaxRule(), $taxCountry, $taxState, $untaxedPrice, $locale);
+        $untaxedPrice = $giftWrapping->getPriceIn($cart->getCurrency());
+        $taxes = $vatExempted ? [] : $this->computeTaxes($giftWrapping->getTaxRule(), $taxCountry, $taxState, $untaxedPrice, $locale, $cart->getCurrency());
         $taxRuleI18n = $this->translationProvider->getTaxRuleTranslation($locale, (int) $giftWrapping->getTaxRuleId());
 
         return [
@@ -181,6 +183,7 @@ readonly class GiftWrappingLineFactory
         ?State $taxState,
         float $untaxedPrice,
         string $locale,
+        ?Currency $currency,
     ): array {
         if (!$taxRule instanceof TaxRule) {
             return [];
@@ -188,8 +191,7 @@ readonly class GiftWrappingLineFactory
 
         $taxCollection = new OrderProductTaxCollection();
 
-        $this->taxCalculatorFactory
-            ->createTaxCalculator()
+        Calculator::forCurrency($this->taxCalculatorFactory->createTaxCalculator(), $currency)
             ->loadTaxRuleWithoutProduct($taxRule, $taxCountry, $taxState)
             ->getTaxedPrice($untaxedPrice, $taxCollection, $locale);
 

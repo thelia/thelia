@@ -175,6 +175,7 @@ abstract class OrderApprovalTestCase extends OrderCompanyTestCase
             $this->getService(\Psr\Clock\ClockInterface::class),
             $this->requestStackWithAClient(),
             new RateLimiterFactory(['id' => 'order_approval_resume_test_'.uniqid(), 'policy' => 'sliding_window', 'limit' => $limit, 'interval' => '1 hour'], new InMemoryStorage()),
+            $this->getService(\Thelia\Domain\Catalog\Stock\StockReservationService::class),
         );
     }
 
@@ -199,7 +200,7 @@ abstract class OrderApprovalTestCase extends OrderCompanyTestCase
         $this->registeredListeners[] = [$eventName, $listener];
     }
 
-    private function servedCountry(): Country
+    protected function servedCountry(): Country
     {
         if (null !== $this->servedCountry) {
             return $this->servedCountry;

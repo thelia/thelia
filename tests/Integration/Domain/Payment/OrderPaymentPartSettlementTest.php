@@ -14,8 +14,10 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Domain\Payment;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Propel\Runtime\Connection\ConnectionWrapper;
 use Propel\Runtime\Propel;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\Delivery\DeliveryPostageEvent;
 use Thelia\Core\Event\Order\OrderEvent;
@@ -25,14 +27,20 @@ use Thelia\Core\Event\Order\OrderPayTotalEvent;
 use Thelia\Core\Event\Payment\IsValidPaymentEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Checkout\DTO\OrderPaymentRequest;
+use Thelia\Domain\Checkout\Exception\OrderTotalRaisedException;
 use Thelia\Domain\Checkout\Service\CheckoutPaymentService;
 use Thelia\Domain\Checkout\Service\ConsentProvider;
+use Thelia\Domain\Order\DTO\OrderEdit;
+use Thelia\Domain\Order\Enum\OrderEditRefusal;
+use Thelia\Domain\Order\Exception\OrderEditRefusedException;
+use Thelia\Domain\Order\Service\OrderEditor;
 use Thelia\Domain\Payment\Enum\OrderPaymentPartState;
 use Thelia\Domain\Payment\Exception\InstantPaymentRefusedException;
 use Thelia\Model\Area;
 use Thelia\Model\AreaDeliveryModule;
 use Thelia\Model\Cart;
 use Thelia\Model\CartQuery;
+use Thelia\Model\ConfigQuery;
 use Thelia\Model\ConsentQuery;
 use Thelia\Model\CountryArea;
 use Thelia\Model\Map\OrderPaymentPartTableMap;
@@ -42,6 +50,7 @@ use Thelia\Model\Order;
 use Thelia\Model\OrderPaymentPart;
 use Thelia\Model\OrderPaymentPartQuery;
 use Thelia\Model\OrderPostage;
+use Thelia\Model\OrderProductQuery;
 use Thelia\Model\OrderQuery;
 use Thelia\Model\OrderStatusQuery;
 use Thelia\Test\FixtureFactory;
@@ -62,6 +71,7 @@ use Thelia\Tests\Support\Payment\UsesInstantPaymentModules;
  */
 final class OrderPaymentPartSettlementTest extends IntegrationTestCase
 {
+    use ClockSensitiveTrait;
     use ForgetsPooledModels;
     use UsesInstantPaymentModules;
 
@@ -437,6 +447,86 @@ final class OrderPaymentPartSettlementTest extends IntegrationTestCase
 
         $whole = $this->pay($this->cartPaidWith($this->providerModule));
         self::assertSame('100.000000', $this->amountToChargeOf($whole));
+    }
+
+    #[DataProvider('editedPrices')]
+    public function testTheProviderChargesTheBalanceOfTheOrderAsTheShopEditedIt(string $price, float $balance): void
+    {
+        $cart = $this->cartPaidWith($this->providerModule);
+        InstantTestPaymentModule::$appliedAmount = '30';
+        $order = $this->reread($this->pay($cart));
+        self::assertSame(70.0, $this->payTotalOf($order));
+
+        $this->getService(OrderEditor::class)->simulate($order, $this->pricedAt($order, $price));
+        self::assertSame(70.0, $this->payTotalOf($order), 'A simulation leaves the parts as they are.');
+
+        $this->editPrice($order, $price);
+
+        // The payment step shows a balance of 70: a buyer is told before being asked for more.
+        if ($balance > 70.0) {
+            try {
+                $this->pay($cart);
+                self::fail('The provider was asked for more than the cart shows.');
+            } catch (OrderTotalRaisedException) {
+                self::mockTime('+5 seconds');
+            }
+        }
+
+        self::assertSame($order->getId(), $this->pay($cart)->getId());
+        self::assertSame($balance, $this->payTotalOf($order));
+        self::assertSame([30.0, $balance], array_map('floatval', array_column($this->partsOf($order), 1)));
+    }
+
+    /**
+     * @return iterable<string, array{string, float}>
+     */
+    public static function editedPrices(): iterable
+    {
+        yield 'a lower price' => ['50', 20.0];
+        yield 'a higher price' => ['150', 120.0];
+    }
+
+    public function testAnOrderIsNotEditedDownToWhatItsInstantPartsAlreadyPaid(): void
+    {
+        $cart = $this->cartPaidWith($this->providerModule);
+        InstantTestPaymentModule::$appliedAmount = '30';
+        $order = $this->reread($this->pay($cart));
+
+        foreach (['20', '30'] as $price) {
+            try {
+                // Refused alike by the edit; taken back to a savepoint, in the transaction of the test.
+                $this->getService(OrderEditor::class)->simulate($order, $this->pricedAt($order, $price));
+                self::fail('The gift card already pays '.$price.'.');
+            } catch (OrderEditRefusedException $refusal) {
+                self::assertSame(OrderEditRefusal::BelowInstantPayments, $refusal->refusal);
+            }
+        }
+
+        self::assertSame(100.0, (float) $this->reread($order)->getTotalAmount());
+        self::assertSame(70.0, $this->payTotalOf($order));
+    }
+
+    public function testThePartsOfAPaidOrderAreLeftAsTheyWereCharged(): void
+    {
+        ConfigQuery::write('invoice_ref_auto', '0');
+        $cart = $this->cartPaidWith($this->providerModule);
+        InstantTestPaymentModule::$appliedAmount = '30';
+        $order = $this->pay($cart);
+        $this->confirmThePayment($order);
+
+        $this->editPrice($this->reread($order), '20');
+
+        self::assertSame([30.0, 70.0], array_map('floatval', array_column($this->partsOf($order), 1)));
+    }
+
+    private function editPrice(Order $order, string $price): void
+    {
+        $this->getService(OrderEditor::class)->edit($order, $this->pricedAt($order, $price));
+    }
+
+    private function pricedAt(Order $order, string $price): OrderEdit
+    {
+        return new OrderEdit(unitPrices: [(int) OrderProductQuery::create()->filterByOrderId($order->getId())->findOne()?->getId() => $price]);
     }
 
     public function testAPartSettledByAnotherRequestIsNotSettledAgainWithThePoolOfPropelOn(): void

@@ -326,6 +326,20 @@ final class CheckoutPlacementTest extends IntegrationTestCase
      * Every refusal at once, with the codes a client branches on: the caller has a whole
      * form to correct, not a screen to go back to.
      */
+    public function testACartWhoseOrderIsInAStatusOfTheShopThatStandsForCancelledCanBeOrderedAgain(): void
+    {
+        [$cart, $customer] = $this->cartReadyToPay();
+        $first = $this->placement()->place($this->requestFor($cart, $customer));
+        $abandoned = (new OrderStatus())->setCode('abandoned_'.uniqid())->setEquivalentCode(OrderStatus::CODE_CANCELED);
+        $abandoned->save($this->getPropelConnection());
+        OrderQuery::create()->findPk($first->orderId)?->setStatusId($abandoned->getId())->save($this->getPropelConnection());
+
+        $second = $this->placement()->place($this->requestFor($cart, $customer));
+
+        self::assertFalse($second->alreadyPlaced);
+        self::assertNotSame($first->orderId, $second->orderId);
+    }
+
     public function testACartWithNothingSettledIsRefusedWithEveryViolation(): void
     {
         $customer = $this->factory->customer($this->factory->customerTitle());

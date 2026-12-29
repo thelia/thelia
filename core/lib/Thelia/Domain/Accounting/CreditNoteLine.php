@@ -22,11 +22,23 @@ final readonly class CreditNoteLine
 {
     public const string SHIPPING = 'shipping';
 
+    /**
+     * @param float|null                                                                       $rate          the percentage the order kept on the line given back, null when it kept none
+     * @param float                                                                            $fixedTaxShare the taxes of a fixed amount that percentage applied to, for one unit of price excluding tax
+     * @param int|null                                                                         $id            the line of the credit note
+     * @param array{unitPrice: float, unitTaxes: list<float>, unitTaxRates: list<?float>}|null $soldLine      what the order froze of the line given back, null for an amount that is no line of the order or whose price is not the one it was sold at
+     * @param bool                                                                             $ofOrder       whether it gives back a line of the order
+     */
     public function __construct(
         public string $type,
         public float $unitPrice,
         public float $unitPriceWithTax,
-        public int $quantity,
+        public float $quantity,
+        public ?float $rate = null,
+        public float $fixedTaxShare = 0.0,
+        public ?int $id = null,
+        public ?array $soldLine = null,
+        public bool $ofOrder = false,
     ) {
     }
 

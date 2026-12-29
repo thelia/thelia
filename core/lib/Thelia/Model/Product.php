@@ -20,6 +20,7 @@ use Propel\Runtime\Exception\PropelException;
 use Propel\Runtime\Propel;
 use Thelia\Core\File\FileModelParentInterface;
 use Thelia\Domain\Catalog\Bundle\BundleCatalogState;
+use Thelia\Domain\Pricing\CurrencyConverter;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorResolverTrait;
 use Thelia\Model\Base\Product as BaseProduct;
 use Thelia\Model\Map\CartItemTableMap;
@@ -62,14 +63,14 @@ class Product extends BaseProduct implements FileModelParentInterface
         return $amount;
     }
 
-    public function getTaxedPrice(Country $country, $price, ?State $state = null)
+    public function getTaxedPrice(Country $country, $price, ?State $state = null, ?Currency $currency = null)
     {
-        return $this->createTaxCalculator()->load($this, $country, $state)->getTaxedPrice((float) $price);
+        return $this->createTaxCalculator($currency)->load($this, $country, $state)->getTaxedPrice((float) $price);
     }
 
-    public function getTaxedPromoPrice(Country $country, $price, ?State $state = null)
+    public function getTaxedPromoPrice(Country $country, $price, ?State $state = null, ?Currency $currency = null)
     {
-        return $this->createTaxCalculator()->load($this, $country, $state)->getTaxedPrice((float) $price);
+        return $this->createTaxCalculator($currency)->load($this, $country, $state)->getTaxedPrice((float) $price);
     }
 
     /**
@@ -250,7 +251,52 @@ class Product extends BaseProduct implements FileModelParentInterface
             ->setFromDefaultCurrency(0)
             ->save($con);
 
+        $this->priceInTheDefaultCurrency($saleElements, $currencyId, $basePrice, $salePrice, $con);
+
         return $saleElements;
+    }
+
+    /**
+     * Without a row in the default currency a sale element cannot be bought: an amount typed in
+     * another currency is also written there, at the exchange rate, unless the sale element has a
+     * row in the default currency already. Nothing is written for a sale element still waiting for
+     * its price, which a row at zero would give away.
+     *
+     * @throws PropelException
+     */
+    public function priceInTheDefaultCurrency(ProductSaleElements $saleElements, int $currencyId, float $basePrice, float $salePrice, ?ConnectionInterface $con = null): void
+    {
+        $defaultCurrencyId = (int) Currency::getDefaultCurrency()->getId();
+
+        if ($currencyId === $defaultCurrencyId || 0.0 === $basePrice) {
+            return;
+        }
+
+        $hasDefaultPrice = ProductPriceQuery::create()
+            ->filterByProductSaleElementsId($saleElements->getId())
+            ->filterByCurrencyId($defaultCurrencyId)
+            ->exists($con);
+
+        if ($hasDefaultPrice) {
+            return;
+        }
+
+        $currency = CurrencyQuery::create()->findPk($currencyId, $con);
+        $converter = new CurrencyConverter();
+        $price = null === $currency ? null : $converter->toDefaultCurrency($basePrice, $currency);
+        $promoPrice = null === $currency ? null : $converter->toDefaultCurrency($salePrice, $currency);
+
+        if (null === $price || null === $promoPrice) {
+            return;
+        }
+
+        (new ProductPrice())
+            ->setProductSaleElements($saleElements)
+            ->setPrice(number_format(round($price, 6), 6, '.', ''))
+            ->setPromoPrice(number_format(round($promoPrice, 6), 6, '.', ''))
+            ->setCurrencyId($defaultCurrencyId)
+            ->setFromDefaultCurrency(0)
+            ->save($con);
     }
 
     /**
@@ -275,6 +321,8 @@ class Product extends BaseProduct implements FileModelParentInterface
     public function preDelete(?ConnectionInterface $con = null): bool
     {
         parent::preDelete($con);
+
+        CatalogRestrictionQuery::forgetTheTarget('ProductId', (int) $this->getId(), $con);
 
         // Delete free_text feature AV for this product (see issue #2061). We have to do this before
         // deleting the product, as the delete is cascaded to the feature_product table.

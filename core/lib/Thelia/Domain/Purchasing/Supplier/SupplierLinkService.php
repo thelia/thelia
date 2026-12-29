@@ -22,6 +22,7 @@ use Thelia\Domain\Catalog\Quantity\QuantityPolicy;
 use Thelia\Domain\Catalog\Quantity\QuantityRefusedException;
 use Thelia\Domain\Catalog\Quantity\SaleElementsDecimals;
 use Thelia\Domain\Catalog\Quantity\UnreadableQuantityException;
+use Thelia\Domain\Catalog\Stock\OutOfStockPolicy;
 use Thelia\Domain\Purchasing\Event\SupplierLinksChangedEvent;
 use Thelia\Domain\Purchasing\Exception\InvalidSupplierDataException;
 use Thelia\Domain\Purchasing\Exception\SupplierAlreadyLinkedException;
@@ -139,8 +140,11 @@ final readonly class SupplierLinkService
 
     /**
      * Removes the link; when it was the main one, the next link by position takes over.
+     *
+     * @return list<string> the reference of the sale element when it is ordered from its supplier at each
+     *                      sale and no supplier is left for it: nothing will be ordered for its sales
      */
-    public function detach(int $linkId): void
+    public function detach(int $linkId): array
     {
         $link = $this->find($linkId);
         $productSaleElementsId = (int) $link->getProductSaleElementsId();
@@ -163,6 +167,37 @@ final readonly class SupplierLinkService
         });
 
         $this->dispatcher->dispatch(new SupplierLinksChangedEvent([$productSaleElementsId]));
+
+        return self::orderedAtEachSaleWithoutSupplier([$productSaleElementsId]);
+    }
+
+    /**
+     * @param list<int> $productSaleElementsIds
+     *
+     * @return list<string> the references of those ordered from their supplier at each sale that have no supplier
+     */
+    public static function orderedAtEachSaleWithoutSupplier(array $productSaleElementsIds): array
+    {
+        if ([] === $productSaleElementsIds) {
+            return [];
+        }
+
+        /** @var iterable<string> $references */
+        $references = ProductSaleElementsQuery::create()
+            ->filterById($productSaleElementsIds, Criteria::IN)
+            ->filterByOutOfStockPolicy(OutOfStockPolicy::OrderFromSupplier->value)
+            ->where('NOT EXISTS (SELECT 1 FROM `product_sale_elements_supplier` `link` WHERE `link`.`product_sale_elements_id` = `product_sale_elements`.`id`)')
+            ->orderByRef()
+            ->select(['Ref'])
+            ->find();
+
+        $names = [];
+
+        foreach ($references as $reference) {
+            $names[] = (string) $reference;
+        }
+
+        return $names;
     }
 
     /**
@@ -209,6 +244,11 @@ final readonly class SupplierLinkService
             leadTimeDays: null === $link->getLeadTimeDays() ? null : (int) $link->getLeadTimeDays(),
             doNotReorder: 1 === (int) $link->getDoNotReorder(),
         );
+
+        // Every sibling is checked first: a pack its stock cannot count refuses the whole copy.
+        foreach ($siblings as $sibling) {
+            $this->assertQuantitiesFit($sibling, $data, ProductSaleElementsSupplierQuery::create()->filterBySupplierId($supplierId)->filterByProductSaleElementsId($sibling)->findOne());
+        }
 
         $this->transaction(function (ConnectionInterface $connection) use ($siblings, $supplierId, $data, $withPrice): void {
             self::lock($connection, $siblings);

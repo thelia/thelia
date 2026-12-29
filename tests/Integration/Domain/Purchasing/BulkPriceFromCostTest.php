@@ -20,6 +20,7 @@ use Thelia\Core\Event\ProductSaleElement\ProductSaleElementUpdateEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Catalog\Bundle\BundleCompositionResolver;
 use Thelia\Domain\Catalog\Bundle\BundleCompositionService;
+use Thelia\Domain\Catalog\Bundle\BundlePriceMode;
 use Thelia\Domain\Pricing\CurrencyConverter;
 use Thelia\Domain\Purchasing\Cost\ReferenceCostProvider;
 use Thelia\Domain\Purchasing\Enum\PriceMode;
@@ -170,7 +171,7 @@ final class BulkPriceFromCostTest extends IntegrationTestCase
     public function testABundleIsPricedFromTheCostOfItsDefaultComposition(): void
     {
         $factory = $this->createFixtureFactory();
-        $example = $this->exampleBundle($factory, $this->getService(BundleCompositionService::class));
+        $example = $this->exampleBundle($factory, $this->getService(BundleCompositionService::class), BundlePriceMode::Fixed);
         $this->costOf($example['bikeProduct'], '100');
         $this->costOf($example['helmetProduct'], '10');
         $this->costOf($example['lockProduct'], '7');
@@ -194,6 +195,21 @@ final class BulkPriceFromCostTest extends IntegrationTestCase
 
         self::assertSame([], $preview->lines);
         self::assertCount(1, $preview->skipped);
+    }
+
+    public function testABundleWithAComputedPriceIsLeftAlone(): void
+    {
+        $factory = $this->createFixtureFactory();
+        $example = $this->exampleBundle($factory, $this->getService(BundleCompositionService::class), BundlePriceMode::Computed);
+        $this->costOf($example['bikeProduct'], '100');
+        $this->costOf($example['helmetProduct'], '10');
+        $bulk = new BulkPriceFromCost(new ReferenceCostProvider(new CurrencyConverter()), new EventDispatcher(), $this->getService(BundleCompositionResolver::class));
+
+        $preview = $bulk->preview($this->ids($example['bundle']), new PriceTarget(PriceMode::Coefficient, '2'));
+
+        self::assertSame([], $preview->lines, 'A computed bundle sells at the sum of its components: a price written on it sells nothing.');
+        self::assertCount(1, $preview->skipped);
+        self::assertSame(BulkPriceSkippedLine::REASON_COMPUTED_PRICE, $preview->skipped[0]->reason);
     }
 
     public function testAPreviewWhoseCostsChangedIsRefused(): void

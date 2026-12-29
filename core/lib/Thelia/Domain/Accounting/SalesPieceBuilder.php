@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Accounting;
 
+use Thelia\Domain\Pricing\OrderLineRounding;
 use Thelia\Model\Currency;
 use Thelia\Model\Order;
 
@@ -24,8 +25,9 @@ use Thelia\Model\Order;
  * gives, and the tax collected is its tax, so the journal says what the invoice handed to
  * the customer said, under the rounding rule the order was priced with, the rule of an
  * order older than the rounding rules included. Those totals are then split by tax rate:
- * - the products, by the rate their frozen taxes make on their frozen price, the discount
- *   spread over the rates in proportion of their amount excluding tax;
+ * - the products, by the rate their order kept, or else the rate their frozen taxes make on
+ *   their frozen price, a tax of a fixed amount being part of what the rate taxed; the
+ *   discount is spread over the rates in proportion of their amount excluding tax;
  * - the shipping, by the rules order_postage_tax froze when the postage was split, or at
  *   the one rate its frozen tax makes otherwise.
  * Each rate starts from its frozen amounts, rounded line by line as the invoice rounds them,
@@ -48,39 +50,10 @@ final class SalesPieceBuilder extends AbstractPieceBuilder
         $this->locale = $locale;
         $orderRef = (string) $order->getRef();
         $frozen ??= FrozenOrderAmounts::ofOrders([(int) $order->getId()])[(int) $order->getId()];
-        [$productAmounts, $productTaxes, $productLines] = $this->productAmountsByRate($order, $frozen, $chart);
+        ['total' => $totalCents, 'products' => $products, 'shipping' => $shipping, 'taxes' => $taxes, 'productLines' => $productLines, 'postageShares' => $postageShares]
+            = $this->amountsByRate($order, $chart, $frozen);
 
-        $tax = 0.0;
-        $totalCents = PieceAmounts::cents($order->getTotalAmount($tax));
-        $taxCents = PieceAmounts::cents((float) $tax);
-
-        if ($totalCents <= 0) {
-            throw new OrderNotExportableException($this->trans('Order %ref: its invoice amounts to nothing.', ['%ref' => $orderRef]));
-        }
-
-        $postage = (float) $order->getPostage();
-        $postageTax = (float) $order->getPostageTax();
-        $postageCents = PieceAmounts::cents($postage - $postageTax);
-        $postageTaxCents = PieceAmounts::cents($postageTax);
-        [$postageWeights, $postageTaxWeights] = $this->postageWeightsByRate($frozen, $postage - $postageTax, $postageTax, $chart);
-
-        $productCents = $totalCents - $taxCents - $postageCents;
-        $productTaxCents = $taxCents - $postageTaxCents;
-
-        if ($productCents < 0 || $productTaxCents < 0) {
-            throw new OrderNotExportableException($this->trans('Order %ref: its discount is larger than its products, the invoice cannot be split by rate.', ['%ref' => $orderRef]));
-        }
-
-        $discounted = (float) $order->getDiscount() > 0.0;
-        $products = self::fromFrozen($productCents, $productAmounts, $discounted, $productAmounts);
-        $shipping = self::fromFrozen($postageCents, $postageWeights, false, $postageWeights);
-        $taxes = self::fromFrozen($productTaxCents, $productTaxes, $discounted, [] !== array_filter($productTaxes) ? $productTaxes : $productAmounts);
-
-        foreach (self::fromFrozen($postageTaxCents, $postageTaxWeights, false, $postageTaxWeights) as $rate => $cents) {
-            $taxes[$rate] = ($taxes[$rate] ?? 0) + $cents;
-        }
-
-        $notes = $discounted ? $this->taxesOffTheirRates($orderRef, $products, $shipping, $taxes, $productLines, \count($postageWeights)) : [];
+        $notes = (float) $order->getDiscount() > 0.0 ? $this->taxesOffTheirRates($orderRef, $products, $shipping, $taxes, $productLines, $postageShares) : [];
 
         $entries = $this->invoiceEntries($chart, $orderRef, $totalCents, $products, $shipping, $taxes);
 
@@ -115,39 +88,112 @@ final class SalesPieceBuilder extends AbstractPieceBuilder
     }
 
     /**
+     * The invoice of an order split by tax rate, in whole cents of its own currency: what is booked for
+     * it, and what an invoice printed for it states rate by rate. `fixedTaxes` is what the bases
+     * hold of the taxes of a fixed amount.
+     *
+     * @return array{total: int, products: array<string, int>, shipping: array<string, int>, taxes: array<string, int>, productLines: array<string, int>, postageShares: int, fixedTaxes: int}
+     *
+     * @throws OrderNotExportableException when the order amounts to nothing, or its discount is larger than its products
+     */
+    public function amountsByRate(Order $order, AccountingChart $chart, FrozenOrderAmounts $frozen): array
+    {
+        $orderRef = (string) $order->getRef();
+        [$productAmounts, $productTaxes, $productLines, $untaxedAmount, $fixedTaxes] = $this->productAmountsByRate($order, $frozen, $chart);
+
+        $tax = 0.0;
+        $totalCents = PieceAmounts::cents($order->getTotalAmount($tax));
+        $taxCents = PieceAmounts::cents((float) $tax);
+
+        if ($totalCents <= 0) {
+            throw new OrderNotExportableException($this->trans('Order %ref: its invoice amounts to nothing.', ['%ref' => $orderRef]));
+        }
+
+        $postage = (float) $order->getPostage();
+        $postageTax = (float) $order->getPostageTax();
+        $postageCents = PieceAmounts::cents($postage - $postageTax);
+        $postageTaxCents = PieceAmounts::cents($postageTax);
+        [$postageWeights, $postageTaxWeights] = $this->postageWeightsByRate($frozen, $postage - $postageTax, $postageTax, $chart);
+
+        $productCents = $totalCents - $taxCents - $postageCents;
+        $productTaxCents = $taxCents - $postageTaxCents;
+
+        if ($productCents < 0 || $productTaxCents < 0) {
+            throw new OrderNotExportableException($this->trans('Order %ref: its discount is larger than its products, the invoice cannot be split by rate.', ['%ref' => $orderRef]));
+        }
+
+        $fixedTaxCents = 0;
+
+        if (0.0 !== $fixedTaxes) {
+            $fixedTaxCents = self::fixedTaxCents($fixedTaxes, $productCents, $untaxedAmount, $productTaxCents);
+            $productCents += $fixedTaxCents;
+            $productTaxCents -= $fixedTaxCents;
+        }
+
+        $discounted = (float) $order->getDiscount() > 0.0;
+        $products = self::fromFrozen($productCents, $productAmounts, $discounted, $productAmounts);
+        $shipping = self::fromFrozen($postageCents, $postageWeights, false, $postageWeights);
+        $taxes = self::fromFrozen($productTaxCents, $productTaxes, $discounted, [] !== array_filter($productTaxes) ? $productTaxes : $productAmounts);
+
+        foreach (self::fromFrozen($postageTaxCents, $postageTaxWeights, false, $postageTaxWeights) as $rate => $cents) {
+            $taxes[$rate] = ($taxes[$rate] ?? 0) + $cents;
+        }
+
+        return [
+            'total' => $totalCents,
+            'products' => $products,
+            'shipping' => $shipping,
+            'taxes' => $taxes,
+            'productLines' => $productLines,
+            'postageShares' => \count($postageWeights),
+            'fixedTaxes' => $fixedTaxCents,
+        ];
+    }
+
+    /**
      * What the products weigh by rate, excluding tax and in tax, at their frozen prices.
      * Only the proportions are used: the amounts booked are the totals of the invoice,
      * which Order::getTotalAmount() computes under the rounding rule of the order.
      *
-     * @return array{array<string, float>, array<string, float>, array<string, int>}
+     * @return array{array<string, float>, array<string, float>, array<string, int>, float, float} the last two being the products without any tax, and their fixed taxes
      */
     private function productAmountsByRate(Order $order, FrozenOrderAmounts $frozen, AccountingChart $chart): array
     {
         $amounts = [];
         $taxes = [];
         $counts = [];
+        $untaxedAmount = 0.0;
+        $fixedTaxes = 0.0;
+        $rounding = OrderLineRounding::ofOrder((int) $order->getId());
 
-        foreach ($frozen->lines as ['quantity' => $quantity, 'unitPrice' => $unitPrice, 'unitTaxes' => $unitTaxAmounts]) {
+        foreach ($frozen->lines as ['quantity' => $quantity, 'unitPrice' => $unitPrice, 'unitTaxes' => $unitTaxAmounts, 'unitTaxRates' => $unitTaxRates]) {
             $unitTax = array_sum($unitTaxAmounts);
 
             if ($unitPrice <= 0.0 && $unitTax <= 0.0) {
                 continue;
             }
 
-            $rate = PieceAmounts::rateOf($chart, $unitPrice, $unitTax);
-            [$lineAmount, $lineTax] = $order->getLineAmounts($quantity, $unitPrice, $unitTaxAmounts);
+            ['rate' => $rate, 'fixedTaxRate' => $fixedTaxRate, 'amount' => $lineAmount, 'tax' => $lineTax, 'fixedTax' => $lineFixedTax]
+                = self::filedLine($chart, $rounding, $quantity, $unitPrice, $unitTaxAmounts, $unitTaxRates);
+
+            if (0.0 !== $lineFixedTax) {
+                $amounts[$fixedTaxRate] = ($amounts[$fixedTaxRate] ?? 0.0) + $lineFixedTax;
+                $fixedTaxes += $lineFixedTax;
+            }
+
+            $untaxedAmount += $lineAmount;
             $amounts[$rate] = ($amounts[$rate] ?? 0.0) + $lineAmount;
             $taxes[$rate] = ($taxes[$rate] ?? 0.0) + $lineTax;
             $counts[$rate] = ($counts[$rate] ?? 0) + 1;
         }
 
-        return [$amounts, $taxes, $counts];
+        return [$amounts, $taxes, $counts, $untaxedAmount, $fixedTaxes];
     }
 
     /**
-     * The rates whose tax is not the rate of their base, a cent per line aside. Thelia takes
-     * the tax out of a discount at the average of the rates of the lines, not weighted by
-     * their amounts: on an order mixing rates, the invoice then collects more tax at one rate
+     * The rates whose tax is not the rate of their base, a cent per line aside. Before 3.5,
+     * Thelia took the tax out of a discount at the average of the rates of the lines, not weighted
+     * by their amounts: on an order mixing rates, the invoice then collects more tax at one rate
      * and less at another than its bases say. The journal books the invoice as it was issued
      * and names the order for the tax return.
      *
@@ -189,14 +235,14 @@ final class SalesPieceBuilder extends AbstractPieceBuilder
         $amounts = [];
         $taxes = [];
 
-        foreach ($frozen->postageShares as ['untaxed' => $untaxed, 'tax' => $tax]) {
-            $rate = PieceAmounts::rateOf($chart, $untaxed, $tax);
+        foreach ($frozen->postageShares as ['untaxed' => $untaxed, 'tax' => $tax, 'rate' => $keptRate]) {
+            $rate = PieceAmounts::postageRateOf($chart, $untaxed, $tax, [$keptRate]);
             $amounts[$rate] = ($amounts[$rate] ?? 0.0) + $untaxed;
             $taxes[$rate] = ($taxes[$rate] ?? 0.0) + $tax;
         }
 
         if ([] === $amounts) {
-            $rate = PieceAmounts::rateOf($chart, $untaxedPostage, $postageTax);
+            $rate = PieceAmounts::postageRateOf($chart, $untaxedPostage, $postageTax, array_merge(...array_column($frozen->lines, 'unitTaxRates')));
             $amounts[$rate] = $untaxedPostage;
             $taxes[$rate] = $postageTax;
         }
@@ -212,42 +258,5 @@ final class SalesPieceBuilder extends AbstractPieceBuilder
     protected function noTaxAccountMessage(string $ref, string $rate): string
     {
         return $this->trans('Order %ref: tax was collected at %rate, a rate the chart of accounts gives no tax account.', ['%ref' => $ref, '%rate' => $rate.'%']);
-    }
-
-    /**
-     * The amounts of each rate as the order froze them, rounded to the cent, brought to the
-     * total of the invoice. What the discount took off is spread over the rates in proportion
-     * of the weights; without discount, the difference is the rounding of the invoice and goes
-     * to the largest line.
-     *
-     * @param array<string, float> $frozen
-     * @param array<string, float> $weights
-     *
-     * @return array<string, int>
-     */
-    private static function fromFrozen(int $total, array $frozen, bool $discounted, array $weights): array
-    {
-        if ([] === $frozen) {
-            return PieceAmounts::allocate($total, $weights);
-        }
-
-        $shares = array_map(PieceAmounts::cents(...), $frozen);
-        $difference = $total - array_sum($shares);
-
-        if (0 === $difference) {
-            return array_filter($shares, static fn (int $share): bool => 0 !== $share);
-        }
-
-        if ($discounted) {
-            $sign = $difference < 0 ? -1 : 1;
-
-            foreach (PieceAmounts::allocate(abs($difference), $weights) as $rate => $cents) {
-                $shares[$rate] = ($shares[$rate] ?? 0) + $sign * $cents;
-            }
-        } else {
-            $shares[PieceAmounts::largest($shares)] += $difference;
-        }
-
-        return array_filter($shares, static fn (int $share): bool => 0 !== $share);
     }
 }

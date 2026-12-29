@@ -954,6 +954,7 @@
     <column defaultValue="0.000000" name="postage_tax" required="true" scale="6" size="16" type="DECIMAL" />
     <column defaultValue="NULL" name="postage_tax_rule_title" size="255" type="VARCHAR" />
     <column defaultValue="0.000000" name="discount" required="true" scale="6" size="16" type="DECIMAL" />
+    <column defaultValue="0" description="1 when the buyer was exempted of VAT when the cart was frozen: the request is approved for that regime alone" name="vat_exempted" required="true" type="TINYINT" />
     <column defaultValue="NULL" description="JSON copy of the delivery address of the cart; emptied when the buyer is anonymized" name="delivery_address" type="LONGVARCHAR" />
     <column defaultValue="NULL" description="JSON copy of the invoice address of the cart; emptied when the buyer is anonymized" name="invoice_address" type="LONGVARCHAR" />
     <column defaultValue="NULL" name="delivery_module_id" type="INTEGER" />
@@ -966,6 +967,7 @@
     <column defaultValue="NULL" description="the delivery slot the cart named, a plain column" name="delivery_slot_id" type="INTEGER" />
     <column defaultValue="NULL" description="the quote the cart carried, which the order is the order of; NULL for an ordinary cart" name="quote_id" type="INTEGER" />
     <column defaultValue="NULL" description="the number of the accepted revision of the quote" name="quote_revision" type="INTEGER" />
+    <column defaultValue="NULL" description="the sale unit the cart was priced and stocked for, NULL for a national cart" name="sale_unit_id" type="INTEGER" />
     <column description="a pending request is expired from this moment on, whether or not the expiry command ran" name="expires_at" required="true" type="DATETIME" />
     <column defaultValue="NULL" description="when the approvers were reminded, NULL while they were not" name="reminded_at" type="DATETIME" />
     <column defaultValue="NULL" name="decided_at" type="DATETIME" />
@@ -1000,6 +1002,9 @@
     <foreign-key foreignTable="quote" name="fk_order_approval_request_quote_id" onDelete="SET NULL" onUpdate="RESTRICT">
       <reference foreign="id" local="quote_id" />
     </foreign-key>
+    <foreign-key foreignTable="sale_unit" name="fk_order_approval_request_sale_unit_id" onDelete="SET NULL" onUpdate="RESTRICT">
+      <reference foreign="id" local="sale_unit_id" />
+    </foreign-key>
     <unique name="order_approval_request_order_id_unique">
       <unique-column name="order_id" />
     </unique>
@@ -1032,6 +1037,9 @@
     <index name="idx_order_approval_request_quote_id">
       <index-column name="quote_id" />
     </index>
+    <index name="idx_order_approval_request_sale_unit_id">
+      <index-column name="sale_unit_id" />
+    </index>
     <behavior name="timestampable" />
   </table>
   <table name="order_approval_request_item" namespace="Thelia\Model">
@@ -1052,6 +1060,8 @@
     <column defaultValue="NULL" description="the price list the cart line was priced by, a plain column" name="price_list_id" type="INTEGER" />
     <column defaultValue="NULL" description="the subscription plan of the cart line, a plain column" name="subscription_plan_id" type="INTEGER" />
     <column defaultValue="NULL" description="the line of the quote the cart line carried the price of; NULL for an ordinary line" name="quote_item_id" type="INTEGER" />
+    <column defaultValue="0" description="1 when a promotion offers the line, which the frozen discount pays for" name="is_offered" required="true" type="TINYINT" />
+    <column defaultValue="NULL" description="the coupon that offers the line, a plain column as on the cart line" name="offered_by_coupon_id" type="INTEGER" />
     <column defaultValue="0" name="position" required="true" type="INTEGER" />
     <foreign-key foreignTable="order_approval_request" name="fk_order_approval_request_item_request_id" onDelete="CASCADE" onUpdate="RESTRICT">
       <reference foreign="id" local="order_approval_request_id" />
@@ -1216,6 +1226,8 @@
     <column defaultValue="NULL" description="the outstanding the customers of these terms may reach by paying on account, in the currency of the shop; NULL for no right to pay on account" name="credit_limit" scale="6" size="16" type="DECIMAL" />
     <column defaultValue="100" description="the order in which the sets are looked up for a customer, lowest first, a tie goes to the set assigned to the customer, then to their company, then to their group, then to the oldest set" name="priority" required="true" type="INTEGER" />
     <column defaultValue="1" description="a set turned off applies to nobody, and is kept with its assignments" name="active" required="true" type="TINYINT" />
+    <column defaultValue="0" description="1 once the last payment module these terms allowed was deleted: every payment module they do not allow stays closed; back to 0 when one is allowed again" name="restricts_payment_modules" required="true" type="TINYINT" />
+    <column defaultValue="0" description="1 once the last delivery module these terms allowed was deleted: every delivery module they do not allow stays closed; back to 0 when one is allowed again" name="restricts_delivery_modules" required="true" type="TINYINT" />
     <column defaultValue="NULL" name="title" size="255" type="VARCHAR" />
     <unique name="trade_terms_code_unique">
       <unique-column name="code" />
@@ -1768,6 +1780,9 @@
     <column description="unit cost excluding taxes of the line in the default currency, frozen when the order is placed; NULL: unknown, never zero; set on product and bundle lines only" name="unit_cost" scale="6" size="16" type="DECIMAL" />
     <column description="the unit of measure of the combination, copied when the order is placed so the documents keep the unit sold" name="unit_code" size="16" type="VARCHAR" />
     <column defaultValue="0" description="the decimals the quantity of the combination carried when the order was placed" name="quantity_decimals" required="true" type="TINYINT" />
+    <column defaultValue="0" description="how much of the line the returns received on the order put back in stock" name="quantity_restocked" required="true" type="DOUBLE" />
+    <column defaultValue="0" description="how much of the line a change of order status put back in stock and has not taken again" name="quantity_released" required="true" type="DOUBLE" />
+    <column defaultValue="0" description="how much of the line came back unfit for sale: it never goes back in stock" name="quantity_written_off" required="true" type="DOUBLE" />
     <column name="tax_rule_title" size="255" type="VARCHAR" />
     <column name="tax_rule_description" type="CLOB" />
     <column description="on the line of a bundle component, the id of the bundle line (line_type bundle) that brought it; null on every other line. A component line carries the stock and the weight of one component, never a price" name="parent" type="INTEGER" />
@@ -4471,7 +4486,7 @@
     <column defaultValue="NULL" description="the message sent with the order" name="message" type="LONGVARCHAR" />
     <column defaultValue="1" description="1: its expected dates update the restock date of preorder combinations" name="updates_restock_date" required="true" type="TINYINT" />
     <column defaultValue="0" description="1: changed after it was sent, offer to send it again" name="resend_needed" required="true" type="TINYINT" />
-    <column defaultValue="NULL" description="what the merchant must look at: send_failed, supplier_inactive, source_order_cancelled; NULL: nothing" name="alert" size="32" type="VARCHAR" />
+    <column defaultValue="NULL" description="what the merchant must look at: send_failed, supplier_inactive, source_order_cancelled, source_order_reduced; NULL: nothing" name="alert" size="32" type="VARCHAR" />
     <foreign-key foreignTable="supplier" name="fk_supplier_order_supplier_id" onDelete="RESTRICT" onUpdate="RESTRICT">
       <reference foreign="id" local="supplier_id" />
     </foreign-key>

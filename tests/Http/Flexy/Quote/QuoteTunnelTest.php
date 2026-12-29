@@ -21,6 +21,7 @@ use Symfony\UX\LiveComponent\Test\InteractsWithLiveComponents;
 use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Model\CartItemQuery;
 use Thelia\Model\CartQuery;
+use Thelia\Model\CurrencyQuery;
 use Thelia\Model\Customer;
 use Thelia\Model\Quote;
 
@@ -45,6 +46,19 @@ final class QuoteTunnelTest extends QuoteFlexyTestCase
         self::assertStringContainsString('€18.00', $summary, 'The shipping the quote fixed, with its tax.');
         self::assertStringContainsString('€30.00', $summary, 'The discount of the quote.');
         self::assertMatchesRegularExpression('/Total\s*€1,620\.00/', $summary);
+    }
+
+    public function testAnotherCurrencyPickedSinceChangesNeitherTheSignOfTheAmountsNorTheAmountDue(): void
+    {
+        $scenario = $this->quotedQuoteReadyToPay();
+        $this->accept($scenario);
+        $usd = CurrencyQuery::create()->findOneByCode('USD') ?? self::fail('No USD.');
+        self::assertNotSame($usd->getId(), $scenario['quote']->getCurrencyId());
+
+        $page = $this->get('/checkout/payment?currency=USD');
+
+        self::assertSame(200, $this->statusCode());
+        self::assertMatchesRegularExpression('/Total\s*€1,620\.00/', $this->summaryOf($page));
     }
 
     public function testTheCartStepShowsTheNegotiatedPricesAndNoControlOnTheQuantities(): void

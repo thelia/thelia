@@ -158,6 +158,7 @@ class Category extends BaseCategory implements FileModelParentInterface
             ],
         );
         $this->deleteProducts($con);
+        CatalogRestrictionQuery::forgetTheTarget('CategoryId', (int) $this->getId(), $con);
 
         return true;
     }

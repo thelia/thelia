@@ -29,7 +29,8 @@ use Thelia\Model\OrderStatus;
  * to end. A combination is a row, a virtual product has no stock and is left out, and so is a bundle,
  * whose stock is the one of its components. The sales are the orders the shop has been paid for, a status equivalent to paid counting as paid, as in the margins
  * and the forecast; a line is the sale of the combination it kept the id of, and of the one holding its
- * reference when it kept no id (a wrapping, an order of the oldest versions).
+ * reference when it kept no id (a wrapping, an order of the oldest versions) or the id of a combination
+ * that is gone.
  *
  * The cost of a unit is its reference cost, the one of the margins: the purchase price of the
  * combination, else the price of its main supplier. It stays empty when unknown, which is not a cost
@@ -165,14 +166,15 @@ abstract class AbstractStockReportExport extends ArrayAbstractExport implements 
 
     /**
      * The quantity sold in the period by the combination named $combination, zero when it sold nothing.
-     * A line is the sale of the combination whose id it kept; the lines that kept none (NULL or 0: the
-     * wrappings, the orders of the oldest versions) are matched by reference, so that two combinations
-     * sharing a reference do not share the sales of the lines that do name them.
+     * A line is the sale of the combination whose id it kept; the lines that name none (the wrappings,
+     * the orders of the oldest versions) or one that is gone (the combinations generated again) are matched
+     * by reference, so that two combinations sharing a reference do not share the sales of the lines that do
+     * name them.
      */
     protected static function soldSql(string $combination): string
     {
         return 'COALESCE((SELECT SUM(op.quantity) FROM order_product op '.self::salesJoin().' WHERE op.product_sale_elements_id = '.$combination.'.id), 0)
-            + COALESCE((SELECT SUM(op.quantity) FROM order_product op '.self::salesJoin().' WHERE COALESCE(op.product_sale_elements_id, 0) = 0 AND op.product_sale_elements_ref = '.$combination.'.ref), 0)';
+            + COALESCE((SELECT SUM(op.quantity) FROM order_product op '.self::salesJoin().' WHERE op.product_sale_elements_ref = '.$combination.'.ref AND NOT EXISTS (SELECT 1 FROM product_sale_elements named WHERE named.id = op.product_sale_elements_id)), 0)';
     }
 
     /**
@@ -181,7 +183,7 @@ abstract class AbstractStockReportExport extends ArrayAbstractExport implements 
     protected static function withoutSaleSql(string $combination): string
     {
         return 'NOT EXISTS (SELECT 1 FROM order_product op '.self::salesJoin().' WHERE op.product_sale_elements_id = '.$combination.'.id)
-            AND NOT EXISTS (SELECT 1 FROM order_product op '.self::salesJoin().' WHERE COALESCE(op.product_sale_elements_id, 0) = 0 AND op.product_sale_elements_ref = '.$combination.'.ref)';
+            AND NOT EXISTS (SELECT 1 FROM order_product op '.self::salesJoin().' WHERE op.product_sale_elements_ref = '.$combination.'.ref AND NOT EXISTS (SELECT 1 FROM product_sale_elements named WHERE named.id = op.product_sale_elements_id))';
     }
 
     /**

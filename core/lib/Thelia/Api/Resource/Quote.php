@@ -29,6 +29,8 @@ use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Map\TableMap;
 use Symfony\Component\Clock\Clock;
 use Symfony\Component\Serializer\Annotation\Groups;
+use Symfony\Component\Serializer\Attribute\Context;
+use Symfony\Component\Serializer\Normalizer\DateTimeNormalizer;
 use Thelia\Api\Bridge\Propel\Extension\QuoteLatestTotalExtension;
 use Thelia\Api\Bridge\Propel\Extension\QuoteOrderExtension;
 use Thelia\Api\Bridge\Propel\Filter\DateFilter;
@@ -319,6 +321,8 @@ use Thelia\Model\QuoteRevisionQuery;
 #[QueryParameter(key: 'ref', filter: SearchFilter::class, property: 'ref', filterContext: 'partial')]
 #[QueryParameter(key: 'customerId', filter: SearchFilter::class, property: 'customerId', filterContext: 'exact')]
 #[QueryParameter(key: 'customerId[]', filter: SearchFilter::class, property: 'customerId', filterContext: 'exact')]
+// The relation form the other resources use; customerId is the documented one.
+#[QueryParameter(key: 'customer.id', filter: SearchFilter::class, property: 'customer.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'quote.customer_id'], openApi: false, hydra: false)]
 #[QueryParameter(key: 'companyId', filter: SearchFilter::class, property: 'companyId', filterContext: 'exact')]
 #[QueryParameter(key: 'companyId[]', filter: SearchFilter::class, property: 'companyId', filterContext: 'exact')]
 #[QueryParameter(key: 'state', filter: QuoteStateFilter::class, property: 'state', filterContext: 'exact')]
@@ -488,12 +492,16 @@ class Quote implements PropelResourceInterface
     public ?string $buyerComment = null;
 
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_FRONT_READ])]
+    #[Context(normalizationContext: [DateTimeNormalizer::FORMAT_KEY => 'Y-m-d'])]
+    #[ApiProperty(schema: ['type' => ['string', 'null'], 'format' => 'date'])]
     public ?\DateTimeInterface $neededBy = null;
 
     /**
      * The last day the quote can be accepted.
      */
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_FRONT_READ])]
+    #[Context(normalizationContext: [DateTimeNormalizer::FORMAT_KEY => 'Y-m-d'])]
+    #[ApiProperty(schema: ['type' => ['string', 'null'], 'format' => 'date'])]
     public ?\DateTimeInterface $validUntil = null;
 
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_FRONT_READ])]

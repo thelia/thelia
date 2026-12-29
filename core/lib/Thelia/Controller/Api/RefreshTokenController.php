@@ -19,12 +19,13 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Security\Core\User\UserInterface;
+use Thelia\Core\Security\CredentialMark;
 use Thelia\Core\Security\RefreshToken\RefreshTokenService;
 use Thelia\Core\Security\UserProvider\AdminUserProvider;
 use Thelia\Core\Security\UserProvider\CustomerUserProvider;
 use Thelia\Domain\Admin\TwoFactor\AdminTwoFactorManager;
 use Thelia\Model\Admin;
+use Thelia\Model\Customer;
 
 /**
  * Token refresh endpoints.
@@ -89,6 +90,14 @@ final readonly class RefreshTokenController
             return new JsonResponse(['message' => 'Invalid or expired refresh token.'], 401);
         }
 
+        // Obtained under a former password, by an account that had this login or address before,
+        // or before the tokens carried a mark.
+        $credentialMark = CredentialMark::stored($user);
+
+        if (!hash_equals($credentialMark, $payload['credential'] ?? '')) {
+            return new JsonResponse(['message' => 'Invalid or expired refresh token.'], 401);
+        }
+
         $secondFactorMark = $user instanceof Admin ? $this->twoFactorManager->enrolmentMarkOf($user) : null;
 
         if ($user instanceof Admin && ($this->twoFactorManager->mustEnrol($user) || $secondFactorMark !== ($payload['second_factor'] ?? null))) {
@@ -97,7 +106,7 @@ final readonly class RefreshTokenController
 
         return new JsonResponse([
             'token' => $this->jwtManager->create($user),
-            'refresh_token' => $this->refreshTokens->issue($payload['username'], $expectedScope, $secondFactorMark),
+            'refresh_token' => $this->refreshTokens->issue($payload['username'], $expectedScope, $secondFactorMark, $credentialMark),
             'refresh_token_ttl' => $this->refreshTokens->ttl(),
         ]);
     }
@@ -120,7 +129,7 @@ final readonly class RefreshTokenController
         return \is_string($value) && $value !== '' ? $value : null;
     }
 
-    private function loadUser(string $username, string $scope): UserInterface
+    private function loadUser(string $username, string $scope): Admin|Customer
     {
         return $scope === RefreshTokenService::SCOPE_ADMIN
             ? $this->adminProvider->loadUserByIdentifier($username)
