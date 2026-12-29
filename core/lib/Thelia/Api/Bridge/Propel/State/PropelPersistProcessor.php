@@ -35,6 +35,7 @@ use Thelia\Api\Resource\PropelResourceInterface;
 use Thelia\Api\Resource\ResourceAddonInterface;
 use Thelia\Api\Resource\TranslatableResourceInterface;
 use Thelia\Api\Security\AdminApiModuleAccess;
+use Thelia\Api\Security\NestedResourceReach;
 use Thelia\Config\DatabaseConfiguration;
 
 readonly class PropelPersistProcessor implements ProcessorInterface
@@ -45,6 +46,7 @@ readonly class PropelPersistProcessor implements ProcessorInterface
         private ?EventDispatcherInterface $eventDispatcher = null,
         private ?ClassMetadataFactoryInterface $classMetadataFactory = null,
         private ?AdminApiModuleAccess $moduleAccess = null,
+        private ?NestedResourceReach $nestedResourceReach = null,
     ) {
     }
 
@@ -53,6 +55,8 @@ readonly class PropelPersistProcessor implements ProcessorInterface
         if (isset($uriVariables['id'])) {
             $data->setId($uriVariables['id']);
         }
+
+        $this->nestedResourceReach?->check($data, $operation);
 
         $propelModel = $this->apiResourcePropelTransformerService->resourceToModel(data: $data, operation: $operation, context: $context);
 
