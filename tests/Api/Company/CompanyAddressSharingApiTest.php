@@ -18,8 +18,10 @@ use Thelia\Domain\Company\CompanyRoleCode;
 use Thelia\Model\Address;
 use Thelia\Model\AddressQuery;
 use Thelia\Model\Company;
+use Thelia\Model\CompanyQuery;
 use Thelia\Model\Customer;
 use Thelia\Model\Map\AddressTableMap;
+use Thelia\Model\Map\CompanyTableMap;
 
 /**
  * The addresses a company shares over the account API: the colleagues read and choose them, the
@@ -115,6 +117,19 @@ final class CompanyAddressSharingApiTest extends CompanyApiTestCase
         self::assertNotNull(AddressQuery::create()->findPk($this->warehouse->getId()));
     }
 
+    public function testTheBillingAddressOfTheCompanyIsDeletedByNobody(): void
+    {
+        CompanyQuery::create()->filterById($this->first->getId())->update(['BillingAddressId' => $this->warehouse->getId()]);
+
+        foreach ([$this->creator, $this->administrator] as $buyer) {
+            $response = $this->jsonRequest('DELETE', '/api/front/account/addresses/'.$this->warehouse->getId(), token: $this->token($buyer));
+
+            self::assertSame($this->warehouse->getId(), $this->storedBillingAddressId(), 'The buyers of the company need it to order.');
+            self::assertSame(409, $response->getStatusCode());
+            self::assertStringContainsString('billing address of a company', (string) $response->getContent());
+        }
+    }
+
     public function testTheAdministratorOfTheCompanyChangesTheSharedAddressWithoutTakingItOver(): void
     {
         $response = $this->jsonRequest('PUT', '/api/front/account/addresses/'.$this->warehouse->getId(), $this->payload(), $this->token($this->administrator));
@@ -169,6 +184,13 @@ final class CompanyAddressSharingApiTest extends CompanyApiTestCase
 
         self::assertSame([(int) $own->getId()], $this->memberIds($this->jsonRequest('GET', '/api/front/account/addresses', token: $token)));
         self::assertSame(404, $this->jsonRequest('GET', '/api/front/account/addresses/'.$this->warehouse->getId(), token: $token)->getStatusCode());
+    }
+
+    private function storedBillingAddressId(): ?int
+    {
+        CompanyTableMap::clearInstancePool();
+
+        return CompanyQuery::create()->findPk($this->first->getId())?->getBillingAddressId();
     }
 
     private function storedDefault(Address $address): int

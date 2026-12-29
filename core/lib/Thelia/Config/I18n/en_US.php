@@ -1452,6 +1452,7 @@ return [
     'A limit over a period needs the period it counts over.' => 'A limit over a period needs the period it counts over.',
     'A new company has no shared address yet: choose its billing address once it exists.' => 'A new company has no shared address yet: choose its billing address once it exists.',
     'The billing address of a company must be an address shared with it.' => 'The billing address of a company must be an address shared with it.',
+    'This address is the billing address of a company: choose another one for the company before deleting it.' => 'This address is the billing address of a company: choose another one for the company before deleting it.',
     'Only a stored account can join a company.' => 'Only a stored account can join a company.',
     'The e-mail address to invite is not valid.' => 'The e-mail address to invite is not valid.',
     'This e-mail address already belongs to a buyer of a company.' => 'This e-mail address already belongs to a buyer of a company.',

@@ -340,6 +340,7 @@ return [
     'Payment module not found' => 'Modulo di pagamento non trovato',
     'Required address is missing' => 'Manca un indirizzo obbligatorio',
     'The billing address is missing information an invoice requires' => 'All\'indirizzo di fatturazione mancano i dati necessari per emettere una fattura',
+    'This address is the billing address of a company: choose another one for the company before deleting it.' => 'Questo indirizzo è l\'indirizzo di fatturazione di un\'azienda: scegliete un altro indirizzo per l\'azienda prima di eliminarlo.',
     'This order cannot be placed yet.' => 'Questo ordine non può ancora essere effettuato.',
     'This order is already being placed. Please wait a moment and try again.' => 'Questo ordine è già in corso di conferma. Attenda un momento e riprovi.',
     'This order requires an account.' => 'Questo ordine richiede un account.',
