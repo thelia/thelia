@@ -14,8 +14,10 @@ declare(strict_types=1);
 
 namespace Thelia\Model;
 
+use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Connection\ConnectionInterface;
 use Thelia\Domain\Company\Exception\CompanyBillingAddressProtectedException;
+use Thelia\Domain\Quote\Cart\QuoteCartDiscountSettler;
 use Thelia\Model\Base\Address as BaseAddress;
 use Thelia\Model\Map\AddressTableMap;
 
@@ -99,6 +101,13 @@ class Address extends BaseAddress
 
             foreach (CartAddressQuery::create()->filterById($invoiceCopyIds)->find($con) as $cartAddress) {
                 $cartAddress->copyFrom($this)->save($con);
+            }
+
+            // The billing address decides whether the VAT is due, and so what the discount of a quote is worth.
+            $quoteDiscount = new QuoteCartDiscountSettler();
+
+            foreach (CartQuery::create()->filterByAddressInvoiceId($invoiceCopyIds, Criteria::IN)->filterByQuoteId(null, Criteria::ISNOTNULL)->find($con) as $cart) {
+                $quoteDiscount->settle($cart);
             }
 
             $this->refreshTheDeliveryCopiesStillAtItsPlace($con);

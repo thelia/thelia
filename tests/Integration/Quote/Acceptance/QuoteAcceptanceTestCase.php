@@ -91,6 +91,7 @@ abstract class QuoteAcceptanceTestCase extends QuoteDomainTestCase
             new QuoteRevisionGuard(),
             $this->getService(QuoteRevisionFreezer::class),
             $this->getService(QuoteSellability::class),
+            $this->addressAccess,
             $this->getService(QuoteAcceptance::class),
         );
 

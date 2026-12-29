@@ -423,6 +423,7 @@ final class QuoteMailTest extends QuoteDomainTestCase
             new \Thelia\Domain\Quote\Service\QuoteRevisionGuard(),
             $this->getService(\Thelia\Domain\Quote\Service\QuoteRevisionFreezer::class),
             $this->getService(\Thelia\Domain\Quote\Acceptance\QuoteSellability::class),
+            $this->addressAccess,
         );
     }
 
