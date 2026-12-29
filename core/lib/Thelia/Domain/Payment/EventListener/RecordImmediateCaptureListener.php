@@ -111,7 +111,7 @@ final readonly class RecordImmediateCaptureListener
         $replacedId = $settlement->getReplacesSettlementId();
         $replaced = null === $replacedId ? null : OrderSettlementQuery::create()->findPk($replacedId);
 
-        $this->followTheSettlement($order, $settlement, PaymentAmount::subtract((string) $settlement->getAmount(), (string) ($replaced?->getAmount() ?? '0')));
+        $this->followTheSettlement($order, $settlement, PaymentAmount::subtract((string) $settlement->getAmount(), (string) ($replaced?->getAmount() ?? '0')), 'settlement-'.$settlement->getId());
     }
 
     #[AsEventListener(event: TheliaEvents::CREDIT_SETTLEMENT_CANCEL)]
@@ -127,7 +127,8 @@ final readonly class RecordImmediateCaptureListener
         $order = OrderQuery::create()->findPk($settlement->getOrderId());
 
         if (null !== $order) {
-            $this->followTheSettlement($order, $settlement, PaymentAmount::subtract('0', (string) $settlement->getAmount()));
+            // Its own reference: a settlement that lowered another one has written a void already.
+            $this->followTheSettlement($order, $settlement, PaymentAmount::subtract('0', (string) $settlement->getAmount()), 'settlement-'.$settlement->getId().'-cancelled');
         }
     }
 
@@ -157,7 +158,7 @@ final readonly class RecordImmediateCaptureListener
     /**
      * @param string $change what the settlement adds to the amount settled on the order, negative when it takes some off
      */
-    private function followTheSettlement(Order $order, OrderSettlement $settlement, string $change): void
+    private function followTheSettlement(Order $order, OrderSettlement $settlement, string $change, string $reference): void
     {
         if (!$this->isOnAccount($order) || $this->moduleCapturesByHand($order)) {
             return;
@@ -168,7 +169,7 @@ final readonly class RecordImmediateCaptureListener
                 $order,
                 $change,
                 fn (): string => $this->amountSettledOn($order),
-                'settlement-'.$settlement->getId(),
+                $reference,
             );
         } catch (\Throwable $throwable) {
             Tlog::getInstance()->error(\sprintf(
