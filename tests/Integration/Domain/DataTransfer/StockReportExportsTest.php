@@ -256,6 +256,27 @@ final class StockReportExportsTest extends IntegrationTestCase
         self::assertSame([self::PREFIX.'IDLE'], array_column($this->mine($rows), 0), 'the two sold, with or without the id');
     }
 
+    public function testACombinationMadeAgainWithItsReferenceKeepsItsSales(): void
+    {
+        $saleElement = $this->product('AGAIN', price: 10.0, quantity: 8)->getDefaultSaleElements();
+        $idBefore = (int) $saleElement->getId();
+        $this->sell(self::PREFIX.'AGAIN', 4, '2001-02-10 10:00:00', saleElement: $idBefore);
+        $this->sell(self::PREFIX.'AGAIN', 1, '-10 days', saleElement: $idBefore);
+
+        // The combinations generated again: the same reference under another id.
+        $again = $saleElement->copy();
+        $saleElement->delete($this->getPropelConnection());
+        $again->save($this->getPropelConnection());
+        self::assertNotSame($idBefore, (int) $again->getId());
+
+        [, $rows] = $this->csv(StockRotationExport::class, $this->firstQuarter());
+        self::assertSame(['4'], array_column($this->mine($rows), 3));
+
+        $this->product('IDLE', price: 10.0, quantity: 8);
+        [, $rows] = $this->csv(DormantStockExport::class, null);
+        self::assertSame([self::PREFIX.'IDLE'], array_column($this->mine($rows), 0));
+    }
+
     public function testTheBundlesAreLeftOutOfTheValuationTheRotationAndTheDormantStock(): void
     {
         $bundle = $this->product('BUNDLE', price: 10.0, quantity: 5);
