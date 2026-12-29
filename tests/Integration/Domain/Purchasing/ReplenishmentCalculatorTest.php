@@ -40,10 +40,12 @@ use Thelia\Model\SupplierOrderLineQuery;
 use Thelia\Model\SupplierOrderQuery;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\IntegrationTestCase;
+use Thelia\Test\Trait\RecordsSqlQueries;
 
 final class ReplenishmentCalculatorTest extends IntegrationTestCase
 {
     use PurchasingFixtures;
+    use RecordsSqlQueries;
 
     private FixtureFactory $factory;
 
@@ -501,6 +503,23 @@ final class ReplenishmentCalculatorTest extends IntegrationTestCase
         self::assertNotNull($plan->item($mine->getId()));
         self::assertNull($plan->item($other->getId()));
         self::assertCount(1, $plan->groups);
+    }
+
+    public function testTheNumberOfQueriesDoesNotGrowWithTheNumberOfSuppliers(): void
+    {
+        $queries = [];
+        // What a first computation reads once for the whole process is not counted.
+        $this->plan();
+
+        foreach ([1, 4] as $suppliers) {
+            for ($i = 0; $i < $suppliers; ++$i) {
+                $this->link($this->supplier(), $this->stocked(0.0), ['isMain' => 1]);
+            }
+
+            $queries[$suppliers] = \count($this->recordSqlQueries(fn (): ReplenishmentPlan => $this->plan()));
+        }
+
+        self::assertSame($queries[1], $queries[4]);
     }
 
     public function testAGroupAddsUpItsLinesAndWhatIsLeftForFreeShipping(): void

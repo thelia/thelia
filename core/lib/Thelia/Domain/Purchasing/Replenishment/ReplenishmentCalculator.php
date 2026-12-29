@@ -17,6 +17,7 @@ namespace Thelia\Domain\Purchasing\Replenishment;
 use Thelia\Domain\Purchasing\Forecast\SalesForecastInterface;
 use Thelia\Domain\Purchasing\Supplier\LeadTime;
 use Thelia\Domain\Purchasing\Supplier\SupplierCalendar;
+use Thelia\Domain\Purchasing\Supplier\SupplierClosurePeriod;
 use Thelia\Domain\Purchasing\SupplierOrder\ExpectedQuantityReader;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
 use Thelia\Model\Supplier;
@@ -86,8 +87,9 @@ final readonly class ReplenishmentCalculator
         }
 
         $suppliers = $this->suppliers($candidates);
+        $closures = $this->calendar->closuresOfSuppliers(array_keys($suppliers), $today);
         $defaultLeadTimeDays = $this->settings->defaultLeadTimeDays();
-        [$leadTimes, $arrivals] = $this->arrivals($candidates, $suppliers, $today, $defaultLeadTimeDays);
+        [$leadTimes, $arrivals] = $this->arrivals($candidates, $suppliers, $closures, $today, $defaultLeadTimeDays);
 
         $horizons = [];
 
@@ -160,7 +162,7 @@ final readonly class ReplenishmentCalculator
             $today,
             $this->settings->forecastDays(),
             $coverageDays,
-            $this->groups($items, $candidates, $suppliers, $today),
+            $this->groups($items, $candidates, $suppliers, $closures, $today),
             $this->settings->forecastMode(),
             $defaultLeadTimeDays,
         );
@@ -229,12 +231,13 @@ final readonly class ReplenishmentCalculator
     }
 
     /**
-     * @param array<int, ReplenishmentCandidate> $candidates
-     * @param array<int, Supplier>               $suppliers
+     * @param array<int, ReplenishmentCandidate>      $candidates
+     * @param array<int, Supplier>                    $suppliers
+     * @param array<int, list<SupplierClosurePeriod>> $closures
      *
      * @return array{0: array<int, LeadTime>, 1: array<int, \DateTimeImmutable>} the lead time and the arrival of each item
      */
-    private function arrivals(array $candidates, array $suppliers, \DateTimeImmutable $today, int $defaultLeadTimeDays): array
+    private function arrivals(array $candidates, array $suppliers, array $closures, \DateTimeImmutable $today, int $defaultLeadTimeDays): array
     {
         $leadTimes = [];
         $bySupplier = [];
@@ -257,7 +260,7 @@ final readonly class ReplenishmentCalculator
         $arrivals = $this->calendar->arrivalDatesWithoutSupplier($today, $withoutSupplier);
 
         foreach ($bySupplier as $supplierId => $supplierLeadTimes) {
-            foreach ($this->calendar->arrivalDates($supplierId, $today, $supplierLeadTimes) as $id => $arrival) {
+            foreach ($this->calendar->arrivalDates($supplierId, $today, $supplierLeadTimes, $closures[$supplierId] ?? []) as $id => $arrival) {
                 $arrivals[$id] = $arrival;
             }
         }
@@ -266,13 +269,14 @@ final readonly class ReplenishmentCalculator
     }
 
     /**
-     * @param array<int, ReplenishmentItem>      $items
-     * @param array<int, ReplenishmentCandidate> $candidates
-     * @param array<int, Supplier>               $suppliers
+     * @param array<int, ReplenishmentItem>           $items
+     * @param array<int, ReplenishmentCandidate>      $candidates
+     * @param array<int, Supplier>                    $suppliers
+     * @param array<int, list<SupplierClosurePeriod>> $closures
      *
      * @return list<ReplenishmentGroup>
      */
-    private function groups(array $items, array $candidates, array $suppliers, \DateTimeImmutable $today): array
+    private function groups(array $items, array $candidates, array $suppliers, array $closures, \DateTimeImmutable $today): array
     {
         /** @var array<int, list<ReplenishmentItem>> $bySupplier */
         $bySupplier = [];
@@ -297,7 +301,7 @@ final readonly class ReplenishmentCalculator
             usort($supplierItems, static fn (ReplenishmentItem $a, ReplenishmentItem $b): int => strcmp($a->ref, $b->ref));
 
             $latestArrival = max(array_map(static fn (ReplenishmentItem $item): \DateTimeImmutable => $item->arrivalOn, $supplierItems));
-            $closure = $this->calendar->nextClosure($supplierId, $today);
+            $closure = $closures[$supplierId][0] ?? null;
 
             // A closure past the latest arrival changes nothing to this order: it is not shown.
             if (null !== $closure && $closure->startsOn > $latestArrival) {
