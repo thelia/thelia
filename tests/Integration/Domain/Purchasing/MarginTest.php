@@ -41,6 +41,7 @@ use Thelia\Model\ProductSaleElements;
 use Thelia\Model\TaxRuleI18n;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\IntegrationTestCase;
+use Thelia\Tests\Support\Order\RecordsStatements;
 
 /**
  * The cost frozen on the order lines, and the margin of an order and of a period.
@@ -48,6 +49,7 @@ use Thelia\Test\IntegrationTestCase;
 final class MarginTest extends IntegrationTestCase
 {
     use PurchasingFixtures;
+    use RecordsStatements;
 
     private FixtureFactory $factory;
 
@@ -387,6 +389,26 @@ final class MarginTest extends IntegrationTestCase
         self::assertEqualsWithDelta($sumOfOrders, (float) $row->margin->amount, 0.000001);
         self::assertSame('20.000000', $row->revenueWithoutCost);
         self::assertSame('17.09', $row->shareWithoutCost(), '20 of the 117 sold, discount deducted, had no known cost.');
+    }
+
+    /**
+     * The amounts of an order and of a line are read several times each: merged into the query
+     * that reads them, they would be computed at each reading, ten times slower over a year.
+     */
+    public function testTheReportComputesTheAmountsOfAnOrderAndOfALineOnce(): void
+    {
+        $statements = $this->statementsDuring(static fn (): array => (new MarginCalculator())->report(new \DateTimeImmutable('2031-05-01 00:00:00'), new \DateTimeImmutable('2031-05-31 23:59:59'), MarginGrouping::Product));
+        $reports = array_values(array_filter($statements, static fn (string $statement): bool => str_contains($statement, 'margin_figure')));
+        self::assertCount(1, $reports);
+
+        // MySQL refuses to compare a date with anything but a date.
+        $query = preg_replace(['/:(?:from|to)\b/', '/:[a-z]\w*/'], ["'2031-05-01 00:00:00'", "'1'"], $reports[0]);
+        $plan = $this->getPropelConnection()->prepare('EXPLAIN '.$query);
+        $plan->execute();
+        $tables = array_column($plan->fetchAll(\PDO::FETCH_ASSOC), 'table');
+
+        // One for the orders, one for their lines. MySQL lists one more.
+        self::assertGreaterThanOrEqual(2, \count(array_filter($tables, static fn (?string $table): bool => str_starts_with((string) $table, '<derived'))), implode(', ', $tables));
     }
 
     public function testTheReportGroupsByProductAndByMainSupplier(): void
