@@ -68,7 +68,7 @@ erDiagram
     }
 ```
 
-Two columns of #244 complete the rules: `company.approval_threshold` (an amount in the default currency, NULL for none)
+Two columns complete the rules: `company.approval_threshold` (an amount in the default currency, NULL for none)
 and `company_customer.approval_always` (0 or 1).
 
 The status is a constrained column, not a workflow engine: only a pending request changes, once. `OrderApprovalStatus`
@@ -91,7 +91,7 @@ Amounts are judged in the default currency, taxes, postage and gift wrapping inc
 on the request, with its message and its figures: `OrderApprovalReasons` tells the rules of the core again in the language
 of the reader, and the rule of a module as it was written.
 
-The limits of #244 are no longer refusals in the tunnel: the step `company.spending_limit` only refuses what no approver
+The spending limits are no longer refusals in the tunnel: the step `company.spending_limit` only refuses what no approver
 can lift (a suspended company, a company without a billing address, a role without `order.place`). The placement still
 refuses an order over a limit that no approver accepted: going over one there means the checkout did not ask.
 
