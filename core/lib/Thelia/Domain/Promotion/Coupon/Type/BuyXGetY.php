@@ -160,7 +160,7 @@ class BuyXGetY extends CouponAbstract implements OfferedLineProviderInterface
         $type = (string) ($effects[self::DISCOUNT_TYPE_FIELD] ?? self::DISCOUNT_TYPE_FREE);
         $this->discountType = \in_array($type, $this->discountTypes(), true) ? $type : self::DISCOUNT_TYPE_FREE;
 
-        $this->discountValue = (float) ($effects[self::DISCOUNT_VALUE_FIELD] ?? 0.0);
+        $this->discountValue = (float) self::withADecimalPoint($effects[self::DISCOUNT_VALUE_FIELD] ?? 0.0);
 
         if (self::DISCOUNT_TYPE_PERCENTAGE === $this->discountType) {
             $this->discountValue = min(100.0, max(0.0, $this->discountValue));
@@ -471,7 +471,9 @@ class BuyXGetY extends CouponAbstract implements OfferedLineProviderInterface
             throw new \InvalidArgumentException($this->translator->trans('Please select the discount type of the offer'));
         }
 
-        $discountValue = (float) ($raw[self::DISCOUNT_VALUE_FIELD] ?? 0.0);
+        $typedValue = self::withADecimalPoint($raw[self::DISCOUNT_VALUE_FIELD] ?? 0.0);
+        // Refused below like a value of zero, unless the offer is free and reads none.
+        $discountValue = is_numeric($typedValue) ? (float) $typedValue : 0.0;
 
         if (self::DISCOUNT_TYPE_PERCENTAGE === $discountType && ($discountValue <= 0 || $discountValue > 100)) {
             throw new \InvalidArgumentException($this->translator->trans('The discount percentage must be between 0 and 100'));

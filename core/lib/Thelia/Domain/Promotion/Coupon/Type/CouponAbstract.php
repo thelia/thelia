@@ -141,7 +141,7 @@ abstract class CouponAbstract implements CouponInterface
         $this->effects = $effects;
         // Amount is now optional.
         $this->amount = isset($effects[self::AMOUNT_FIELD_NAME])
-            ? (float) $effects[self::AMOUNT_FIELD_NAME]
+            ? (float) self::withADecimalPoint($effects[self::AMOUNT_FIELD_NAME])
             : .0;
 
         $this->freeShippingForCountries = $freeShippingForCountries instanceof ObjectCollection
@@ -485,6 +485,15 @@ abstract class CouponAbstract implements CouponInterface
         $ids = array_map('\intval', array_filter($ids, '\is_scalar'));
 
         return array_values(array_filter($ids, static fn (int $id): bool => $id > 0));
+    }
+
+    /**
+     * The text of a number typed the way the merchant writes it ("5,50", "1 250,75"), as the
+     * machine reads it. A text that is no number comes back as no number either.
+     */
+    protected static function withADecimalPoint(mixed $number): string
+    {
+        return str_replace(',', '.', preg_replace('/[\s\x{00A0}\x{202F}]+/u', '', (string) $number) ?? '');
     }
 
     /**
