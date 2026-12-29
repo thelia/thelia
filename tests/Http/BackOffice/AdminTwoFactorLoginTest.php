@@ -261,6 +261,25 @@ final class AdminTwoFactorLoginTest extends WebIntegrationTestCase
         self::assertResponseIsSuccessful();
     }
 
+    public function testRefusedBackupCodesAreStillLimitedWhenTheSecretCannotBeRead(): void
+    {
+        $admin = $this->admin();
+        $this->enableSecondFactor($admin);
+        $this->shopRunsWith(new SecretCipher(SecretCipher::generateKey()));
+        $this->submitPassword($admin);
+        $wrongBackupCode = str_repeat('0', AdminTwoFactorManager::BACKUP_CODE_LENGTH);
+
+        for ($attempt = 1; $attempt < TwoFactorChallenge::MAX_ATTEMPTS; ++$attempt) {
+            $this->submitCode($wrongBackupCode);
+            self::assertResponseIsSuccessful();
+        }
+
+        $this->submitCode($wrongBackupCode);
+
+        self::assertResponseRedirects('/admin/login');
+        self::assertNull($this->lastSession?->get(TwoFactorChallenge::SESSION_KEY));
+    }
+
     public function testTheSettingAlsoGuardsAModuleAdminRouteOutsideTheAdminPrefix(): void
     {
         ConfigQuery::write(AdminTwoFactorManager::REQUIRED_CONFIG_KEY, '1');
