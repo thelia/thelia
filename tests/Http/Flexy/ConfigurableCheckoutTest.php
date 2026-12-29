@@ -609,7 +609,7 @@ final class ConfigurableCheckoutTest extends GuestCheckoutTestCase
     {
         return $crawler
             ->filter(self::SECTION_SELECTOR)
-            ->reduce(static fn (Crawler $item): bool => null === $item->attr('aria-disabled'))
+            ->reduce(static fn (Crawler $item): bool => null === $item->filter('[data-slot="accordion-trigger"]')->first()->attr('disabled'))
             ->each(static fn (Crawler $item): string => (string) $item->attr('data-value'));
     }
 
