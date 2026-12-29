@@ -58,6 +58,9 @@ final readonly class OrderApprovalGate
         }
 
         $this->placement->release($cart);
+        // The promotions that still apply give their discount and their gifts back before any amount is read off the cart.
+        $this->repriceThePromotions($cart);
+        $cart->clearCartItems();
 
         return true;
     }
