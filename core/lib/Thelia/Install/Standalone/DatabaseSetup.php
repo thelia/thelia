@@ -147,11 +147,78 @@ final class DatabaseSetup
         return array_combine($rows[1], $rows[2]);
     }
 
+    /**
+     * The seeded locale a language code (fr) or a locale (fr_FR) names, null when the
+     * install seeds no such language.
+     */
+    public static function seededLocale(string $language): ?string
+    {
+        $languages = self::seededLanguages();
+
+        return $languages[$language] ?? (\in_array($language, $languages, true) ? $language : null);
+    }
+
     public function setDefaultLanguage(string $locale): void
     {
-        $this->pdo->exec('UPDATE `lang` SET `by_default` = 0');
+        self::setDefaultLanguageIn($this->pdo, $locale);
+    }
+
+    public static function setDefaultLanguageIn(\PDO $pdo, string $locale): void
+    {
+        $pdo->exec('UPDATE `lang` SET `by_default` = 0');
         // Some languages are shipped switched off: the one of the shop cannot be.
-        $this->pdo->prepare('UPDATE `lang` SET `by_default` = 1, `active` = 1, `visible` = 1 WHERE `locale` = ?')->execute([$locale]);
+        $pdo->prepare('UPDATE `lang` SET `by_default` = 1, `active` = 1, `visible` = 1 WHERE `locale` = ?')->execute([$locale]);
+        self::completeWordingIn($pdo, $locale);
+    }
+
+    public function completeWording(string $locale): void
+    {
+        self::completeWordingIn($this->pdo, $locale);
+    }
+
+    /**
+     * Writes in English what the given language does not name. The seed, the modules and the
+     * demonstration data are all written in English but hardly in some languages, and a missing
+     * wording is read in the default language: when that is the one missing, nothing is shown.
+     */
+    public static function completeWordingIn(\PDO $pdo, string $locale): void
+    {
+        if ('en_US' === $locale) {
+            return;
+        }
+
+        $columns = $pdo->query(
+            "SELECT `TABLE_NAME`, `COLUMN_NAME`, `IS_NULLABLE` FROM `information_schema`.`COLUMNS`
+             WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` LIKE '%\\_i18n' ORDER BY `TABLE_NAME`, `ORDINAL_POSITION`",
+        )->fetchAll(\PDO::FETCH_NUM);
+        $tables = [];
+
+        foreach ($columns as [$table, $column, $nullable]) {
+            $tables[$table][$column] = 'YES' === $nullable;
+        }
+
+        foreach ($tables as $table => $nullables) {
+            if (!isset($nullables['id'], $nullables['locale'])) {
+                continue;
+            }
+
+            $names = array_keys(array_diff_key($nullables, ['locale' => true]));
+            $pdo->prepare(\sprintf(
+                'INSERT IGNORE INTO `%1$s` (`locale`, %2$s) SELECT ?, %2$s FROM `%1$s` WHERE `locale` = \'en_US\'',
+                $table,
+                implode(', ', array_map(static fn (string $name): string => '`'.$name.'`', $names)),
+            ))->execute([$locale]);
+
+            $optional = array_keys(array_filter($nullables));
+
+            if ([] !== $optional) {
+                $pdo->prepare(\sprintf(
+                    'UPDATE `%1$s` `shop` INNER JOIN `%1$s` `english` ON `english`.`id` = `shop`.`id` AND `english`.`locale` = \'en_US\' SET %2$s WHERE `shop`.`locale` = ?',
+                    $table,
+                    implode(', ', array_map(static fn (string $name): string => \sprintf('`shop`.`%1$s` = COALESCE(`shop`.`%1$s`, `english`.`%1$s`)', $name), $optional)),
+                ))->execute([$locale]);
+            }
+        }
     }
 
     public function generateFormSecret(): void

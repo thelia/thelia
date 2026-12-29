@@ -140,6 +140,7 @@ class Install extends ContainerAwareCommand
             ->addOption('admin_email', null, InputOption::VALUE_OPTIONAL, 'Admin email address')
             ->addOption('admin_locale', null, InputOption::VALUE_OPTIONAL, 'Admin preferred locale (default: en_US)')
             ->addOption('admin_password', null, InputOption::VALUE_OPTIONAL, 'Admin password')
+            ->addOption('default_language', null, InputOption::VALUE_REQUIRED, 'Language of the shop, such as fr or fr_FR (default: en)')
             ->addOption('erase-existing-data', null, InputOption::VALUE_NONE, 'Install over a database that holds customers or orders of a shop, which are lost')
         ;
     }
@@ -161,6 +162,18 @@ class Install extends ContainerAwareCommand
         // A descriptor the install refuses stops it before anything is asked or created.
         if (!$this->moduleRegistrationStep->check($output)) {
             return Command::FAILURE;
+        }
+
+        $defaultLocale = null;
+
+        if (null !== $language = $input->getOption('default_language')) {
+            $defaultLocale = DatabaseSetup::seededLocale((string) $language);
+
+            if (null === $defaultLocale) {
+                $output->writeln(\sprintf('<error>ERROR: --default_language must be one of: %s.</error>', implode(', ', array_keys(DatabaseSetup::seededLanguages()))));
+
+                return Command::FAILURE;
+            }
         }
 
         $connectionInfo = [
@@ -205,6 +218,11 @@ class Install extends ContainerAwareCommand
             '',
         ]);
         $database->insertSql($connectionInfo['dbName']);
+
+        if (null !== $defaultLocale) {
+            DatabaseSetup::setDefaultLanguageIn($connection, $defaultLocale);
+        }
+
         $this->manageSecret($database);
 
         $output->writeln([
@@ -243,6 +261,14 @@ class Install extends ContainerAwareCommand
             $this->runModulesPostActivation($output, $connectionInfo);
 
             $this->maybeImportDemoData($input, $output, $connectionInfo);
+
+            if (null !== $defaultLocale) {
+                // The modules and the demonstration data are not written in every language either.
+                $setup = $this->databaseSetup($connectionInfo);
+                $setup->connect();
+                $setup->completeWording($defaultLocale);
+            }
+
             $this->maybeCreateAdminUser($input, $output, $connectionInfo);
         } finally {
             // Said even when a later step throws: its own error does not tell the template failed.
@@ -259,16 +285,21 @@ class Install extends ContainerAwareCommand
      */
     private function registerModules(OutputInterface $output, array $connectionInfo): bool
     {
-        $setup = new DatabaseSetup(
+        $setup = $this->databaseSetup($connectionInfo);
+        $setup->connect();
+
+        return $this->moduleRegistrationStep->register($setup, $output);
+    }
+
+    private function databaseSetup(array $connectionInfo): DatabaseSetup
+    {
+        return new DatabaseSetup(
             (string) $connectionInfo['host'],
             (string) $connectionInfo['port'],
             (string) $connectionInfo['dbName'],
             (string) $connectionInfo['username'],
             (string) $connectionInfo['password'],
         );
-        $setup->connect();
-
-        return $this->moduleRegistrationStep->register($setup, $output);
     }
 
     /**
@@ -703,7 +734,11 @@ class Install extends ContainerAwareCommand
         $firstName = $input->getOption('admin_first_name');
         $lastName = $input->getOption('admin_last_name');
         $email = $input->getOption('admin_email');
-        $locale = $input->getOption('admin_locale') ?: 'en_US';
+        // Without a locale of their own, the administrator reads the back office in the
+        // language of the shop.
+        $locale = $input->getOption('admin_locale')
+            ?: DatabaseSetup::seededLocale((string) $input->getOption('default_language'))
+            ?: 'en_US';
         $password = $input->getOption('admin_password');
 
         if (!$input->isInteractive()) {

@@ -25,8 +25,9 @@ use Thelia\Core\Install\Database;
 use Thelia\Install\Standalone\ModuleRegistrationStep;
 
 /**
- * `thelia:install` erases the database it installs into, like `bin/install`: it stops
- * before erasing the customers of a real shop.
+ * `thelia:install` erases the database it installs into and seeds a shop in English, like
+ * `bin/install`: it stops before erasing the customers of a real shop, and takes the
+ * language of the shop.
  */
 final class InstallShopDataTest extends TestCase
 {
@@ -67,6 +68,29 @@ final class InstallShopDataTest extends TestCase
         $this->expectExceptionMessage('past the schema');
 
         $this->install(['--erase-existing-data' => true]);
+    }
+
+    public function testTheShopIsInstalledInTheLanguageAskedFor(): void
+    {
+        $this->pdo->exec("DELETE FROM `{$this->database}`.`customer`");
+
+        try {
+            $this->install(['--default_language' => 'fr']);
+        } catch (\LogicException) {
+        }
+
+        self::assertSame(
+            ['fr_FR'],
+            $this->pdo->query("SELECT `locale` FROM `{$this->database}`.`lang` WHERE `by_default` = 1")->fetchAll(\PDO::FETCH_COLUMN),
+        );
+    }
+
+    public function testAnUnknownLanguageStopsTheInstall(): void
+    {
+        $tester = $this->install(['--default_language' => 'xx']);
+
+        self::assertSame(Command::FAILURE, $tester->getStatusCode());
+        self::assertStringContainsString('--default_language must be one of', $tester->getDisplay());
     }
 
     /**
