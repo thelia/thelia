@@ -2017,17 +2017,27 @@ PREPARE create_table_statement FROM @statement;
 EXECUTE create_table_statement;
 DEALLOCATE PREPARE create_table_statement;
 
--- Which of the three resources this run creates: only those are granted below, so a replay
--- never gives back a right an administrator took away since.
-SET @supplier_resource_is_new := (SELECT COUNT(*) = 0 FROM `resource` WHERE `code` = 'admin.supplier');
-SET @supplier_order_resource_is_new := (SELECT COUNT(*) = 0 FROM `resource` WHERE `code` = 'admin.supplier-order');
-SET @purchase_price_resource_is_new := (SELECT COUNT(*) = 0 FROM `resource` WHERE `code` = 'admin.purchase-price');
+-- Which of the three resources still has to be granted: only those are granted below, so a replay
+-- never gives back a right an administrator took away since. The titles of a resource are written
+-- after the grant, so a run cut in between grants it on the replay.
+SET @supplier_resource_is_new := (SELECT COUNT(*) = 0 FROM `resource_i18n` INNER JOIN `resource` ON `resource`.`id` = `resource_i18n`.`id` WHERE `resource`.`code` = 'admin.supplier');
+SET @supplier_order_resource_is_new := (SELECT COUNT(*) = 0 FROM `resource_i18n` INNER JOIN `resource` ON `resource`.`id` = `resource_i18n`.`id` WHERE `resource`.`code` = 'admin.supplier-order');
+SET @purchase_price_resource_is_new := (SELECT COUNT(*) = 0 FROM `resource_i18n` INNER JOIN `resource` ON `resource`.`id` = `resource_i18n`.`id` WHERE `resource`.`code` = 'admin.purchase-price');
 
 -- The back office needs the resources to exist before a profile can be granted them.
 INSERT IGNORE INTO `resource` (`code`, `created_at`, `updated_at`) VALUES
     ('admin.supplier', NOW(), NOW()),
     ('admin.supplier-order', NOW(), NOW()),
     ('admin.purchase-price', NOW(), NOW());
+
+-- The profiles that manage the products receive the rights just created, with the same access.
+INSERT IGNORE INTO `profile_resource` (`profile_id`, `resource_id`, `access`, `created_at`, `updated_at`)
+SELECT `profile_resource`.`profile_id`, `new_resource`.`id`, `profile_resource`.`access`, NOW(), NOW()
+FROM `profile_resource`
+INNER JOIN `resource` `product_resource` ON `product_resource`.`id` = `profile_resource`.`resource_id` AND `product_resource`.`code` = 'admin.product'
+INNER JOIN `resource` `new_resource` ON (`new_resource`.`code` = 'admin.supplier' AND @supplier_resource_is_new)
+    OR (`new_resource`.`code` = 'admin.supplier-order' AND @supplier_order_resource_is_new)
+    OR (`new_resource`.`code` = 'admin.purchase-price' AND @purchase_price_resource_is_new);
 
 SET @supplier_resource_id := (SELECT `id` FROM `resource` WHERE `code` = 'admin.supplier');
 
@@ -2064,15 +2074,6 @@ INSERT IGNORE INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `descripti
     (@purchase_price_resource_id, 'it_IT', 'Prezzi d''acquisto e margini', NULL, NULL, NULL),
     (@purchase_price_resource_id, 'nl_NL', 'Inkoopprijzen en marges', NULL, NULL, NULL),
     (@purchase_price_resource_id, 'ru_RU', 'Закупочные цены и маржа', NULL, NULL, NULL);
-
--- The profiles that manage the products receive the rights just created, with the same access.
-INSERT IGNORE INTO `profile_resource` (`profile_id`, `resource_id`, `access`, `created_at`, `updated_at`)
-SELECT `profile_resource`.`profile_id`, `new_resource`.`id`, `profile_resource`.`access`, NOW(), NOW()
-FROM `profile_resource`
-INNER JOIN `resource` `product_resource` ON `product_resource`.`id` = `profile_resource`.`resource_id` AND `product_resource`.`code` = 'admin.product'
-INNER JOIN `resource` `new_resource` ON (`new_resource`.`code` = 'admin.supplier' AND @supplier_resource_is_new)
-    OR (`new_resource`.`code` = 'admin.supplier-order' AND @supplier_order_resource_is_new)
-    OR (`new_resource`.`code` = 'admin.purchase-price' AND @purchase_price_resource_is_new);
 
 -- ---------------------------------------------------------------------
 -- Supplier orders
@@ -2251,16 +2252,24 @@ EXECUTE add_column_statement;
 DEALLOCATE PREPARE add_column_statement;
 
 SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'product_sale_elements' AND `COLUMN_NAME` = 'entered_restock_date');
-SET @statement := IF(@add_column, 'ALTER TABLE `product_sale_elements` ADD COLUMN `entered_restock_date` DATE COMMENT ''restock date the merchant entered; restock_date shows it again once no sent supplier order expects the combination'' AFTER `low_stock_threshold`', 'DO 0');
+SET @statement := IF(@add_column, 'ALTER TABLE `product_sale_elements` ADD COLUMN `entered_restock_date` DATE COMMENT ''entered restock date, copy pending'' AFTER `low_stock_threshold`', 'DO 0');
 PREPARE add_column_statement FROM @statement;
 EXECUTE add_column_statement;
 DEALLOCATE PREPARE add_column_statement;
 
--- Every restock date written so far was entered by the merchant: it is kept once, when the column comes.
-SET @statement := IF(@add_column, 'UPDATE `product_sale_elements` SET `entered_restock_date` = `restock_date`', 'DO 0');
+-- Every restock date written so far was entered by the merchant: it is kept once, when the column
+-- comes. The column says the copy is pending until it is done, so a run cut in between copies on
+-- the replay.
+SET @copy_restock_date := (SELECT COUNT(*) = 1 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'product_sale_elements' AND `COLUMN_NAME` = 'entered_restock_date' AND `COLUMN_COMMENT` = 'entered restock date, copy pending');
+SET @statement := IF(@copy_restock_date, 'UPDATE `product_sale_elements` SET `entered_restock_date` = `restock_date` WHERE `entered_restock_date` IS NULL', 'DO 0');
 PREPARE copy_restock_statement FROM @statement;
 EXECUTE copy_restock_statement;
 DEALLOCATE PREPARE copy_restock_statement;
+
+SET @statement := IF(@copy_restock_date, 'ALTER TABLE `product_sale_elements` MODIFY COLUMN `entered_restock_date` DATE COMMENT ''restock date the merchant entered; restock_date shows it again once no sent supplier order expects the combination''', 'DO 0');
+PREPARE modify_column_statement FROM @statement;
+EXECUTE modify_column_statement;
+DEALLOCATE PREPARE modify_column_statement;
 
 -- Settings. INSERT IGNORE leaves a value a shop already wrote.
 INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`, `updated_at`) VALUES
