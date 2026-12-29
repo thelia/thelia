@@ -641,6 +641,23 @@ final class SaleTriggeredSupplierOrdersTest extends ActionIntegrationTestCase
         self::assertSame([(int) $saleElements->getId() => 2.0], $this->linesOf($this->onlySupplierOrderOf($first, $supplier)));
     }
 
+    public function testCancellingAnOrderKeepsTheLinesTheMerchantAddedToItsDraft(): void
+    {
+        $supplier = $this->supplier();
+        $sold = $this->orderedFromSupplier($supplier, 0.0);
+        $added = $this->orderedFromSupplier($supplier, 0.0);
+        $order = $this->orderOf([[$sold, 1.0]]);
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+        $draft = $this->onlySupplierOrderOf($order, $supplier);
+        $this->getService(SupplierOrderService::class)->addLine((int) $draft->getId(), (int) $added->getId(), 40.0, 'en_US');
+
+        $this->moveOrderTo($order, OrderStatus::CODE_CANCELED);
+
+        $draft = $this->onlySupplierOrderOf($order, $supplier);
+        self::assertSame(SupplierOrderState::Draft->value, $draft->getState(), 'The merchant still orders what they added.');
+        self::assertSame([(int) $added->getId() => 40.0], $this->linesOf($draft));
+    }
+
     private function orderedFor(Order $order): float
     {
         $ordered = 0.0;
