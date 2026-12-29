@@ -258,6 +258,10 @@ final readonly class CompanyFacade
 
             $addressIds = null === $successor ? [] : $this->handOverAddresses($companyId, $customerId, $successor, $connection);
 
+            if ([] !== $addressIds) {
+                $this->keepADefaultAddress($customerId, $connection);
+            }
+
             $buyer->delete($connection);
             CompanyCustomerTableMap::clearInstancePool();
             $this->recordTheDeparture($companyId, (string) $customer->getEmail(), $connection);
@@ -696,6 +700,19 @@ final readonly class CompanyFacade
         }
 
         return $addressIds;
+    }
+
+    /**
+     * The default address may be one of those handed over: the first address left takes its place,
+     * as the first address of an account does.
+     */
+    private function keepADefaultAddress(int $customerId, ConnectionInterface $connection): void
+    {
+        if (AddressQuery::create()->filterByCustomerId($customerId)->filterByIsDefault(1)->exists($connection)) {
+            return;
+        }
+
+        AddressQuery::create()->filterByCustomerId($customerId)->orderById()->findOne($connection)?->setIsDefault(1)->save($connection);
     }
 
     /**
