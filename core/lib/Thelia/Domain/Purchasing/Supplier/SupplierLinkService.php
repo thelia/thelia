@@ -245,6 +245,11 @@ final readonly class SupplierLinkService
             doNotReorder: 1 === (int) $link->getDoNotReorder(),
         );
 
+        // Every sibling is checked first: a pack its stock cannot count refuses the whole copy.
+        foreach ($siblings as $sibling) {
+            $this->assertQuantitiesFit($sibling, $data, ProductSaleElementsSupplierQuery::create()->filterBySupplierId($supplierId)->filterByProductSaleElementsId($sibling)->findOne());
+        }
+
         $this->transaction(function (ConnectionInterface $connection) use ($siblings, $supplierId, $data, $withPrice): void {
             self::lock($connection, $siblings);
 
