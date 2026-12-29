@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Domain\Cart\Service;
 
 use Thelia\Domain\Cart\Exception\CartPostageChangedException;
+use Thelia\Domain\OrderApproval\Service\OrderApprovalPlacement;
 use Thelia\Domain\Promotion\Coupon\Service\CouponManager;
 use Thelia\Domain\Quote\Cart\QuoteCartGuard;
 use Thelia\Domain\Shipping\Service\PostageHandler;
@@ -36,7 +37,8 @@ use Thelia\Model\Cart;
  * moves.
  *
  * Everything else is left as it is: a cart that has another postage, a cart a coupon still covers,
- * the cart of a quote (its postage is the one that was agreed), a cart with no carrier or no
+ * the cart of a quote (its postage is the one that was agreed), a cart that still holds what an
+ * approver accepted (it is ordered at the postage of the request), a cart with no carrier or no
  * address yet, and a carrier that quotes a free delivery.
  */
 final readonly class CartPostageGuard
@@ -46,6 +48,7 @@ final readonly class CartPostageGuard
         private PostageHandler $postageHandler,
         private QuoteCartGuard $quoteCartGuard,
         private FreeDeliverySurcharge $freeDeliverySurcharge,
+        private ?OrderApprovalPlacement $orderApprovalPlacement = null,
     ) {
     }
 
@@ -97,6 +100,7 @@ final readonly class CartPostageGuard
         if (null === $cart->getDeliveryModuleId()
             || null === $cart->getAddressDeliveryId()
             || $this->quoteCartGuard->isQuoteCart($cart)
+            || true === $this->orderApprovalPlacement?->isStillApproved($cart)
             || $this->couponManager->isCouponRemovingPostage($cart)) {
             return false;
         }
