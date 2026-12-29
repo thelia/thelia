@@ -14,10 +14,12 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Api\Front;
 
+use Thelia\Api\Resource\Checkout;
 use Thelia\Domain\Taxation\Enum\VatExemptionMode;
 use Thelia\Model\Cart;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Country;
+use Thelia\Model\GiftWrapping;
 use Thelia\Model\TaxRuleCountry;
 use Thelia\Test\ApiTestCase;
 
@@ -77,6 +79,30 @@ final class CartApiTest extends ApiTestCase
         self::assertEqualsWithDelta(192.0, $payload['total'], 1e-9);
         self::assertEqualsWithDelta(240.0, $line['calculatedTotalTaxedPrice'], 1e-9, 'The price before the promotion has its own field.');
         self::assertEqualsWithDelta(192.0, $line['calculatedRealTotalTaxedPrice'], 1e-9);
+    }
+
+    public function testACartTellsTheAmountToPay(): void
+    {
+        $cart = $this->cartOfTwoItemsOnPromotion();
+        $wrapping = (new GiftWrapping())->setCode('box')->setPrice('5.000000')->setActive(1)->setTaxRuleId($cart->getCartItems()->getFirst()->getProduct()->getTaxRuleId())->setLocale('en_US')->setTitle('Box');
+        $wrapping->save($this->getPropelConnection());
+        $cart->setDiscount('12')->setPostage('9')->setPostageTax('1.5')->setGiftWrappingId($wrapping->getId())->save($this->getPropelConnection());
+
+        $payload = $this->readAsItsCustomer($cart);
+
+        self::assertEqualsWithDelta(192.0, $payload['total'], 1e-9, 'The lines alone.');
+        self::assertEqualsWithDelta(195.0, $payload['amountToPay'], 1e-9, 'The lines, less 12, plus 9 of postage and 6 of wrapping.');
+    }
+
+    /**
+     * The example of the documentation adds up as the amounts of a cart do.
+     */
+    public function testThePublishedExampleOfACartAddsUp(): void
+    {
+        $example = (new \ReflectionClassConstant(Checkout::class, 'CART_EXAMPLE'))->getValue();
+
+        self::assertSame($example['totalWithoutTax'] + $example['taxes'], $example['total']);
+        self::assertSame($example['total'] - $example['discount'] + $example['postage'], $example['amountToPay']);
     }
 
     /**
