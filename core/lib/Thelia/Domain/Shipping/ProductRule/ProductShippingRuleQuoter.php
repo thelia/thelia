@@ -55,7 +55,7 @@ final readonly class ProductShippingRuleQuoter
      */
     public function quote(Module $module, Cart $cart, Country $country, ?State $state, callable $askCarrier): ?OrderPostage
     {
-        $postage = PostageStateScope::within($state, fn (): ?OrderPostage => $this->quoteWithProductRules($module, $cart, $country, $state, $askCarrier));
+        $postage = PostageStateScope::within($state, fn (): ?OrderPostage => $this->quoteWithProductRules($module, $cart, $country, $state, $askCarrier), $cart->getCurrency());
 
         // The free delivery of the trade terms of the customer: the carrier was asked, whether it
         // takes the cart or not, and what it quoted is waived, the surcharges of the products too.
@@ -108,7 +108,7 @@ final readonly class ProductShippingRuleQuoter
      */
     public function quoteOptions(Module $module, Cart $cart, Country $country, callable $askCarrier, ?State $state = null): array
     {
-        $options = PostageStateScope::within($state, fn (): array => $this->quoteOptionsWithProductRules($module, $cart, $country, $askCarrier));
+        $options = PostageStateScope::within($state, fn (): array => $this->quoteOptionsWithProductRules($module, $cart, $country, $askCarrier), $cart->getCurrency());
 
         if (true === $this->tradeTermsFreeShipping?->appliesTo($cart, $country, $state)) {
             foreach ($options as $option) {
@@ -168,7 +168,7 @@ final readonly class ProductShippingRuleQuoter
      */
     public function surchargeLeftByAFreeShippingCoupon(Module $module, Cart $cart, Country $country, ?State $state = null): ?OrderPostage
     {
-        $surcharge = PostageStateScope::within($state, fn (): ?OrderPostage => $this->surchargeFor($this->cartShippingRules->for($cart), $module, $cart, $country));
+        $surcharge = PostageStateScope::within($state, fn (): ?OrderPostage => $this->surchargeFor($this->cartShippingRules->for($cart), $module, $cart, $country), $cart->getCurrency());
 
         if (!$surcharge instanceof OrderPostage || true === $this->tradeTermsFreeShipping?->appliesTo($cart, $country, $state)) {
             return null;

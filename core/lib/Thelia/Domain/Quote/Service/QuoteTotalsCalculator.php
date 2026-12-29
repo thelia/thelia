@@ -89,7 +89,7 @@ final readonly class QuoteTotalsCalculator
             ConfigQuery::isRoundingModeRoundingOfSums(),
             (float) $revision->getDiscount(),
             (float) $revision->getPostage(),
-            fn (float $postageUntaxed): float => $this->postageTax($revision->getDeliveryModuleId(), $postageUntaxed, $items, $products, $country, $state, $locale),
+            fn (float $postageUntaxed): float => $this->postageTax($revision->getDeliveryModuleId(), $postageUntaxed, $items, $products, $country, $state, $locale, $quote->getCurrency()),
         );
     }
 
@@ -106,7 +106,7 @@ final readonly class QuoteTotalsCalculator
 
         $items = [...$items];
 
-        return $this->amount($this->postageTax($revision->getDeliveryModuleId(), $postageUntaxed, $items, $this->goodsOf($items)[0], $country, $state, $locale));
+        return $this->amount($this->postageTax($revision->getDeliveryModuleId(), $postageUntaxed, $items, $this->goodsOf($items)[0], $country, $state, $locale, $quote->getCurrency()));
     }
 
     /**
@@ -196,13 +196,13 @@ final readonly class QuoteTotalsCalculator
      * @param list<QuoteItem>     $items
      * @param array<int, Product> $products
      */
-    private function postageTax(?int $deliveryModuleId, float $untaxedPostage, array $items, array $products, Country $country, ?State $state, string $locale): float
+    private function postageTax(?int $deliveryModuleId, float $untaxedPostage, array $items, array $products, Country $country, ?State $state, string $locale, ?Currency $currency): float
     {
         if ($untaxedPostage <= 0.0) {
             return 0.0;
         }
 
-        $split = $this->splitOverTheGoods($untaxedPostage, $items, $products, $country, $state, $locale);
+        $split = $this->splitOverTheGoods($untaxedPostage, $items, $products, $country, $state, $locale, $currency);
 
         if (null !== $split) {
             return $split;
@@ -217,7 +217,7 @@ final readonly class QuoteTotalsCalculator
         }
 
         if (null !== $instance && method_exists($instance, 'buildOrderPostage')) {
-            return MoneyRounding::toTheCent((float) PostageStateScope::within($state, static fn () => $instance->buildOrderPostage($untaxedPostage, $country, $locale))->getAmountTax());
+            return MoneyRounding::toTheCent((float) PostageStateScope::within($state, static fn () => $instance->buildOrderPostage($untaxedPostage, $country, $locale), $currency)->getAmountTax());
         }
 
         $taxRule = (int) ConfigQuery::read('taxrule_id_delivery_module', '0');
@@ -227,7 +227,7 @@ final readonly class QuoteTotalsCalculator
             return 0.0;
         }
 
-        return MoneyRounding::toTheCent((float) $this->taxCalculatorFactory->createTaxCalculator()
+        return MoneyRounding::toTheCent((float) Calculator::forCurrency($this->taxCalculatorFactory->createTaxCalculator(), $currency)
             ->loadTaxRuleWithoutProduct($taxRule, $country, $state)
             ->getTaxAmountFromUntaxedPrice($untaxedPostage));
     }
@@ -239,7 +239,7 @@ final readonly class QuoteTotalsCalculator
      * @param list<QuoteItem>     $items
      * @param array<int, Product> $products
      */
-    private function splitOverTheGoods(float $untaxedPostage, array $items, array $products, Country $country, ?State $state, string $locale): ?float
+    private function splitOverTheGoods(float $untaxedPostage, array $items, array $products, Country $country, ?State $state, string $locale, ?Currency $currency): ?float
     {
         if (PostageTaxStrategy::SINGLE_RULE === PostageTaxStrategy::fromShopConfiguration()) {
             return null;
@@ -247,6 +247,7 @@ final readonly class QuoteTotalsCalculator
 
         // The breakdown reads the goods off a cart: one is built here, and never saved.
         $cart = new Cart();
+        $cart->setCurrencyId($currency?->getId());
 
         foreach ($items as $item) {
             $product = null === $item->getProductId() ? null : ($products[(int) $item->getProductId()] ?? null);

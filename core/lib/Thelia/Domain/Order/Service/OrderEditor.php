@@ -566,7 +566,7 @@ final readonly class OrderEditor
             return null;
         }
 
-        $quoted = PostageStateScope::within($state, static fn () => $module->buildOrderPostage((float) $untaxedPostage, $country, $locale));
+        $quoted = PostageStateScope::within($state, static fn () => $module->buildOrderPostage((float) $untaxedPostage, $country, $locale), $order->getCurrency());
 
         return ['breakdown' => [], 'taxed' => $this->amount($quoted->getAmount()), 'tax' => $this->amount($quoted->getAmountTax()), 'taxRuleTitle' => $quoted->getTaxRuleTitle()];
     }
