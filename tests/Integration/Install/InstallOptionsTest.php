@@ -20,8 +20,8 @@ use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Process\Process;
 
 /**
- * `bin/install` erases the database it installs into: it stops before erasing the
- * customers of a real shop.
+ * `bin/install` erases the database it installs into, and seeds a shop in English. It
+ * stops before erasing the customers of a real shop, and takes the language of the shop.
  *
  * The script runs on a stand-in tree and a database of its own: nothing of the test
  * database is touched, and the run ends once the kernel of the stand-in cannot boot.
@@ -111,6 +111,46 @@ final class InstallOptionsTest extends TestCase
 
         self::assertStringNotContainsString(self::REFUSAL, $process->getErrorOutput());
         self::assertStringContainsString('Applying core schema', $process->getOutput(), $process->getErrorOutput());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function frenchSpellings(): iterable
+    {
+        yield 'language code' => ['fr'];
+        yield 'locale' => ['fr_FR'];
+    }
+
+    #[DataProvider('frenchSpellings')]
+    public function testTheShopIsInstalledInTheLanguageAskedFor(string $language): void
+    {
+        $process = $this->install('--default_language='.$language);
+
+        self::assertSame(
+            ['fr_FR'],
+            $this->pdo->query("SELECT `locale` FROM `{$this->database}`.`lang` WHERE `by_default` = 1")->fetchAll(\PDO::FETCH_COLUMN),
+            $process->getErrorOutput(),
+        );
+    }
+
+    public function testALanguageShippedSwitchedOffIsSwitchedOnWhenItIsTheShopOne(): void
+    {
+        $this->install('--default_language=de');
+
+        self::assertSame(
+            ['de_DE', 1, 1],
+            $this->pdo->query("SELECT `locale`, `active`, `visible` FROM `{$this->database}`.`lang` WHERE `by_default` = 1")->fetch(\PDO::FETCH_NUM),
+        );
+    }
+
+    public function testAnUnknownLanguageStopsTheInstallBeforeAnythingIsCreated(): void
+    {
+        $process = $this->install('--default_language=xx');
+
+        self::assertSame(1, $process->getExitCode(), $process->getOutput().$process->getErrorOutput());
+        self::assertStringContainsString('ERROR: --default_language must be one of', $process->getErrorOutput());
+        self::assertFalse($this->pdo->query("SHOW DATABASES LIKE '{$this->database}'")->fetchColumn());
     }
 
     private function shopWithCustomers(string ...$emails): void

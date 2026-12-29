@@ -15,6 +15,7 @@ declare(strict_types=1);
  *   php bin/install                                                                                 (reads env vars)
  *   php bin/install --database_host=db --database_name=db --database_user=db --database_password=db (CLI flags)
  *   php bin/install --with-demo --with-admin                                                        (non-interactive)
+ *   php bin/install --default_language=fr                                                           (shop in French)
  *   ddev exec php bin/install                                                                       (DDEV web_environment)
  *
  * Database credentials are resolved in this order: CLI flag > env var ($_SERVER) > default.
@@ -74,6 +75,7 @@ $longOptions = [
     'database_user:',
     'database_password:',
     'url:',
+    'default_language:',
     'erase-existing-data',
 ];
 
@@ -106,6 +108,21 @@ if (isset($options['url'])) {
     }
 } else {
     $shopUrl = Thelia\Tools\ShopUrl::nonLocal((string) ($_SERVER['DEFAULT_URI'] ?? ''));
+}
+
+// The language of the shop, given as a code (fr) or a locale (fr_FR). Without it, the
+// seed leaves the shop in English.
+$defaultLocale = null;
+
+if (isset($options['default_language'])) {
+    $languages = DatabaseSetup::seededLanguages();
+    $asked = \is_string($options['default_language']) ? $options['default_language'] : '';
+    $defaultLocale = $languages[$asked] ?? (\in_array($asked, $languages, true) ? $asked : null);
+
+    if (null === $defaultLocale) {
+        fwrite(STDERR, 'ERROR: --default_language must be one of: '.implode(', ', array_keys($languages)).".\n");
+        exit(1);
+    }
 }
 
 $host     = $options['database_host']     ?? $_SERVER['DATABASE_HOST']     ?? '';
@@ -191,6 +208,9 @@ try {
     $setup->applyCoreSchemaAndSeed();
     $setup->generateFormSecret();
 
+    if (null !== $defaultLocale) {
+        $setup->setDefaultLanguage($defaultLocale);
+    }
 } catch (\PDOException $e) {
     fwrite(STDERR, "ERROR: Database operation failed — {$e->getMessage()}\n");
     exit(1);
@@ -441,6 +461,7 @@ if (isset($options['with-admin'])) {
             '--last_name' => $options['admin_last_name'] ?? 'Thelia',
             '--email' => $options['admin_email'] ?? 'admin@thelia.net',
             '--password' => $generatedAdminPassword ?? $options['admin_password'],
+            '--locale' => $defaultLocale,
         ],
     ];
 }
@@ -632,6 +653,7 @@ function usage(): string
               --admin_first_name=NAME  Administrator first name
               --admin_last_name=NAME   Administrator last name
               --admin_email=EMAIL      Administrator e-mail
+              --default_language=CODE  Language of the shop, such as fr or fr_FR (default: en)
               --erase-existing-data    Install over a database that holds customers or orders of
                                        a shop, which are lost
               --url=URL                Address the shop is served on, such as https://www.example.com
