@@ -72,8 +72,10 @@ final class SecretsEncryptCommand extends Command
         $io = new SymfonyStyle($input, $output);
         $dryRun = (bool) $input->getOption('dry-run');
 
-        if (!$this->cipher->hasKey()) {
-            $io->error(EncryptionKeyException::missing()->getMessage());
+        try {
+            $this->cipher->keyId();
+        } catch (EncryptionKeyException $exception) {
+            $io->error($exception->getMessage());
 
             return Command::FAILURE;
         }
