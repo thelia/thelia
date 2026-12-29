@@ -14,7 +14,6 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\OrderApproval\Service;
 
-use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Exception\PropelException;
 use Thelia\Domain\OrderApproval\DTO\ApprovedPlacement;
@@ -77,7 +76,7 @@ final readonly class OrderApprovalPlacement
         $taxes = [];
         $items = $this->itemsOf($request);
 
-        foreach ($this->payableLinesOf($cart) as $index => $line) {
+        foreach ($this->linesOf($cart) as $index => $line) {
             /** @var list<array{title: string|null, description: string|null, amount: string, promo_amount: string, tax_rate?: string|null, tax_country?: string|null}> $frozen */
             $frozen = json_decode((string) $items[$index]->getTaxes(), true) ?: [];
             $taxes[(int) $line->getId()] = $frozen;
@@ -225,7 +224,7 @@ final readonly class OrderApprovalPlacement
      */
     private function holdsTheFrozenLines(Cart $cart, array $items): bool
     {
-        $lines = $this->payableLinesOf($cart);
+        $lines = $this->linesOf($cart);
 
         if (\count($lines) !== \count($items)) {
             return false;
@@ -239,6 +238,7 @@ final readonly class OrderApprovalPlacement
                 || OrderApprovalAmount::normalize($line->getPrice()) !== OrderApprovalAmount::normalize($item->getPrice())
                 || OrderApprovalAmount::normalize($line->getPromoPrice()) !== OrderApprovalAmount::normalize($item->getPromoPrice())
                 || (int) $line->getPromo() !== (int) $item->getPromo()
+                || (int) $line->getIsOffered() !== (int) $item->getIsOffered()
             ) {
                 return false;
             }
@@ -262,11 +262,10 @@ final readonly class OrderApprovalPlacement
     /**
      * @return list<CartItem>
      */
-    private function payableLinesOf(Cart $cart): array
+    private function linesOf(Cart $cart): array
     {
         return [...CartItemQuery::create()
             ->filterByCartId((int) $cart->getId())
-            ->filterByIsOffered(1, Criteria::NOT_EQUAL)
             ->orderById()
             ->find()];
     }

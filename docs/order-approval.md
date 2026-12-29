@@ -119,7 +119,7 @@ When a rule triggers, `OrderApprovalRequestedException` (a `CheckoutException`, 
 a theme that does not know about approvals shows the message. The front API and the express confirmation route answer
 `202 Accepted` with `approvalRequestId`, `status`, `expiresAt` and `message`; the express module is told nothing was placed.
 
-The freeze copies the lines (offered lines left out), their taxes as the order would compute them, the total, the
+The freeze copies the lines (the ones a promotion offers included, as the frozen discount pays for them), their taxes as the order would compute them, the total, the
 currency, the addresses, the carrier, the payment module, the delivery choices and the coupons kept for the cart, then
 empties the cart and gives back the stock it held, in one transaction. The stock is not held while the request waits.
 

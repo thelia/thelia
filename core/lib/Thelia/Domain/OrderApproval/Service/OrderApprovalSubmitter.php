@@ -14,7 +14,6 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\OrderApproval\Service;
 
-use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Exception\PropelException;
 use Propel\Runtime\Map\TableMap;
@@ -187,8 +186,8 @@ final readonly class OrderApprovalSubmitter
     }
 
     /**
-     * The lines the buyer pays for, in the order of the cart. A line a coupon offers is left out:
-     * it is the coupon's, and is offered again when the coupon applies to the rebuilt cart.
+     * The lines of the cart, in its order. A line a promotion offers is one of them: the discount
+     * frozen with the request pays for it, and no promotion is played again on the rebuilt cart.
      *
      * Each line is taxed where the order would tax it: the delivery country for what is shipped,
      * the invoice country for a line that is not under the rules of the Union.
@@ -202,7 +201,6 @@ final readonly class OrderApprovalSubmitter
         /** @var list<CartItem> $items */
         $items = [...CartItemQuery::create()
             ->filterByCartId((int) $cart->getId())
-            ->filterByIsOffered(1, Criteria::NOT_EQUAL)
             ->joinWithProduct()
             ->joinWithProductSaleElements()
             ->orderById()
@@ -268,6 +266,8 @@ final readonly class OrderApprovalSubmitter
                 'price_list_id' => $item->getPriceListId(),
                 'subscription_plan_id' => $item->getSubscriptionPlanId(),
                 'quote_item_id' => $item->getQuoteItemId(),
+                'is_offered' => 1 === (int) $item->getIsOffered() ? 1 : 0,
+                'offered_by_coupon_id' => $item->getOfferedByCouponId(),
                 'position' => $position,
             ];
         }
