@@ -34,6 +34,7 @@ final class OrderTaxExtension extends AbstractExtension
         return [
             new TwigFunction('order_tax_breakdown', $this->orderTaxBreakdown(...)),
             new TwigFunction('order_split_postage_taxes', $this->orderSplitPostageTaxes(...)),
+            new TwigFunction('order_line_tax_rates', $this->orderLineTaxRates(...)),
         ];
     }
 
@@ -48,6 +49,18 @@ final class OrderTaxExtension extends AbstractExtension
         $order = null === $orderId || '' === $orderId ? null : OrderQuery::create()->findPk((int) $orderId);
 
         return null === $order ? [] : $this->breakdown->ofOrder($order);
+    }
+
+    /**
+     * The tax rate of each line, by order line id.
+     *
+     * @return array<int, float>
+     */
+    public function orderLineTaxRates(int|string|null $orderId): array
+    {
+        $order = null === $orderId || '' === $orderId ? null : OrderQuery::create()->findPk((int) $orderId);
+
+        return null === $order ? [] : $this->breakdown->lineRatesOfOrder($order);
     }
 
     /**

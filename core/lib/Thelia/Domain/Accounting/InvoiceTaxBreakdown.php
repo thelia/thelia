@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Domain\Accounting;
 
 use Thelia\Model\Order;
+use Thelia\Model\OrderProductQuery;
 use Thelia\Model\TaxQuery;
 
 /**
@@ -56,6 +57,29 @@ final readonly class InvoiceTaxBreakdown
         }
 
         return $rows;
+    }
+
+    /**
+     * The rate each line of the order was taxed at, by order line id; a line without price nor tax,
+     * as a component of a bundle, has none.
+     *
+     * @return array<int, float>
+     */
+    public function lineRatesOfOrder(Order $order): array
+    {
+        $frozen = $this->frozenAmountsOf($order);
+        $chart = $this->chartOf($frozen);
+        $rates = [];
+
+        $lineIds = OrderProductQuery::create()->filterByOrderId($order->getId())->select(['Id'])->find()->getData();
+
+        foreach (FrozenOrderAmounts::ofLines(array_map('intval', $lineIds)) as $lineId => ['unitPrice' => $unitPrice, 'unitTaxes' => $unitTaxes, 'unitTaxRates' => $unitTaxRates]) {
+            if ($unitPrice > 0.0 || array_sum($unitTaxes) > 0.0) {
+                $rates[$lineId] = (float) PieceAmounts::lineFiling($chart, $unitPrice, $unitTaxes, $unitTaxRates)['rate'];
+            }
+        }
+
+        return $rates;
     }
 
     /**
