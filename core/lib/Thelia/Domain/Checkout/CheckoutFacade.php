@@ -231,8 +231,9 @@ final readonly class CheckoutFacade
         try {
             $outcome = $this->paymentService->payAndReturnOutcome(new OrderPaymentRequest(
                 $cart,
-                $dto->getDeliveryAddressId(),
-                $dto->getInvoiceAddressId(),
+                // The address may have left the address book since: the copy on the cart is what is ordered.
+                $dto->getDeliveryAddressId() ?? (int) $cart->getAddressDeliveryId(),
+                $dto->getInvoiceAddressId() ?? (int) $cart->getAddressInvoiceId(),
                 $dto->getDeliveryModuleId() ?? $cart->getDeliveryModuleId(),
                 $dto->getPaymentModuleId() ?? $cart->getPaymentModuleId(),
                 customerPaymentMethodId: $cart->getCustomerPaymentMethodId(),
