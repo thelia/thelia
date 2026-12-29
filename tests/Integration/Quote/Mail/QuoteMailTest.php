@@ -83,6 +83,30 @@ final class QuoteMailTest extends QuoteDomainTestCase
         self::assertMatchesRegularExpression('/1\D?620[.,]00/', $this->squeeze((string) $sendings[0]->getTextBody()));
     }
 
+    public function testTheSendingStatesTheTaxAndTheTaxReallyDueAfterTheDiscount(): void
+    {
+        $template = $this->getService(TemplateHelperInterface::class)->getActiveMailTemplate()->getAbsolutePath()
+            .\DIRECTORY_SEPARATOR.'quote_summary.html.twig';
+
+        if (!str_contains((string) file_get_contents($template), 'total_tax')) {
+            self::markTestSkipped('The installed e-mail template states no tax on a quote.');
+        }
+
+        ['buyer' => $buyer, 'quote' => $quote] = $this->sent();
+        $totals = $this->quotes->totals($this->revisionOf($this->reread($quote), 2));
+        $beforeDiscount = number_format((float) $totals->itemsTax + (float) $totals->postageTax, 2, '.', '');
+        $due = number_format((float) $totals->totalTaxed - (float) $totals->totalUntaxed, 2, '.', '');
+        $mail = $this->mailsTo((string) $buyer->getEmail())[0];
+
+        self::assertGreaterThan(0, (float) $totals->discount);
+
+        foreach (['html' => (string) $mail->getHtmlBody(), 'text' => (string) $mail->getTextBody()] as $part => $body) {
+            $body = $this->squeeze(strip_tags($body));
+            self::assertMatchesRegularExpression('/Totaltaxamount:\D{0,3}'.str_replace('.', '[.,]', $beforeDiscount).'/', $body, $part);
+            self::assertMatchesRegularExpression('/Ofwhichtax:\D{0,3}'.str_replace('.', '[.,]', $due).'/', $body, $part);
+        }
+    }
+
     public function testAReminderGoesToTheBuyerAgainAndSaysSo(): void
     {
         ['buyer' => $buyer, 'quote' => $quote] = $this->sent();

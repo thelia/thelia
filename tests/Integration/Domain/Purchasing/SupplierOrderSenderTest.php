@@ -20,6 +20,8 @@ use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\Mime\RawMessage;
+use Thelia\Core\Event\PdfEvent;
+use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\Template\Parser\ParserResolver;
 use Thelia\Core\Template\TemplateHelperInterface;
 use Thelia\Domain\Purchasing\Enum\SupplierOrderState;
@@ -253,19 +255,29 @@ final class SupplierOrderSenderTest extends IntegrationTestCase
     private function documentHtmlOf(callable $rendering): string
     {
         $html = null;
-        $capture = static function (\Thelia\Core\Event\PdfEvent $event) use (&$html): void {
+        $capture = static function (PdfEvent $event) use (&$html): void {
             $html = (string) $event->getContent();
         };
         $dispatcher = static::getContainer()->get('event_dispatcher');
-        $dispatcher->addListener(\Thelia\Core\Event\TheliaEvents::GENERATE_PDF, $capture, 255);
+        $dispatcher->addListener(TheliaEvents::GENERATE_PDF, $capture, 255);
 
         try {
             $rendering();
         } finally {
-            $dispatcher->removeListener(\Thelia\Core\Event\TheliaEvents::GENERATE_PDF, $capture);
+            $dispatcher->removeListener(TheliaEvents::GENERATE_PDF, $capture);
         }
 
         return $html ?? self::fail('No document was rendered.');
+    }
+
+    public function testTheDocumentPrintsAUnitPriceWithTheDecimalsItWasAgreedAt(): void
+    {
+        $this->skipWithoutTheTemplates();
+        [$order] = $this->draftOf(1, ['price' => '80.125']);
+        $html = $this->documentHtmlOf(fn () => $this->getService(SupplierOrderPdfService::class)->render($order, 'en_US'));
+
+        self::assertStringContainsString('80.125', $html);
+        self::assertStringContainsString('160.25', $html, 'the total of the two units');
     }
 
     /**
