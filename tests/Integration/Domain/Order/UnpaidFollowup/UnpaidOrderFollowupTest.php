@@ -347,7 +347,7 @@ final class UnpaidOrderFollowupTest extends ActionIntegrationTestCase
         $following = [$this->unpaidOrder(hoursAgo: 25), $this->unpaidOrder(hoursAgo: 25), $this->unpaidOrder(hoursAgo: 25)];
         $this->mailer = $this->mailerFailingFor([(int) $failing->getId()]);
 
-        $display = $this->runTheCommand(limit: 2);
+        $display = $this->runTheCommand(limit: 2, expectedExitCode: Command::FAILURE);
 
         self::assertStringContainsString(\sprintf('Order #%d: reminder at 24h, failed', $failing->getId()), $display);
         self::assertStringContainsString('2 reminded, 0 cancelled, 0 skipped, 1 failed', $display);
@@ -363,7 +363,7 @@ final class UnpaidOrderFollowupTest extends ActionIntegrationTestCase
         $orders = [$this->unpaidOrder(hoursAgo: 25), $this->unpaidOrder(hoursAgo: 25), $this->unpaidOrder(hoursAgo: 25)];
         $this->mailer = $this->mailerFailingFor(array_map(static fn (Order $order): int => (int) $order->getId(), $orders));
 
-        self::assertStringContainsString('0 reminded, 0 cancelled, 0 skipped, 2 failed', $this->runTheCommand(limit: 2));
+        self::assertStringContainsString('0 reminded, 0 cancelled, 0 skipped, 2 failed', $this->runTheCommand(limit: 2, expectedExitCode: Command::FAILURE));
     }
 
     public function testTheDryRunListsTheDueStepsWithoutSendingAnything(): void
@@ -485,13 +485,13 @@ final class UnpaidOrderFollowupTest extends ActionIntegrationTestCase
             ->save($this->getPropelConnection());
     }
 
-    private function runTheCommand(int $limit): string
+    private function runTheCommand(int $limit, int $expectedExitCode = Command::SUCCESS): string
     {
         $command = new OrderUnpaidFollowupCommand($this->followup(), new NativeClock(), $this->getService(LockFactory::class));
         $command->setContainer(static::getContainer());
         $tester = new CommandTester($command);
 
-        self::assertSame(Command::SUCCESS, $tester->execute(['--limit' => (string) $limit]));
+        self::assertSame($expectedExitCode, $tester->execute(['--limit' => (string) $limit]));
 
         return $tester->getDisplay();
     }
