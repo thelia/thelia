@@ -251,23 +251,33 @@ class Product extends BaseProduct implements FileModelParentInterface
             ->setFromDefaultCurrency(0)
             ->save($con);
 
-        $this->priceInTheDefaultCurrency($con, $saleElements, $currencyId, $basePrice, $salePrice);
+        $this->priceInTheDefaultCurrency($saleElements, $currencyId, $basePrice, $salePrice, $con);
 
         return $saleElements;
     }
 
     /**
      * Without a row in the default currency a sale element cannot be bought: an amount typed in
-     * another currency is also written there, at the exchange rate. Nothing is written for a sale
-     * element still waiting for its price, which a row at zero would give away.
+     * another currency is also written there, at the exchange rate, unless the sale element has a
+     * row in the default currency already. Nothing is written for a sale element still waiting for
+     * its price, which a row at zero would give away.
      *
      * @throws PropelException
      */
-    private function priceInTheDefaultCurrency(ConnectionInterface $con, ProductSaleElements $saleElements, int $currencyId, float $basePrice, float $salePrice): void
+    public function priceInTheDefaultCurrency(ProductSaleElements $saleElements, int $currencyId, float $basePrice, float $salePrice, ?ConnectionInterface $con = null): void
     {
         $defaultCurrencyId = (int) Currency::getDefaultCurrency()->getId();
 
-        if ($currencyId === $defaultCurrencyId || (0.0 === $basePrice && 0.0 === $salePrice)) {
+        if ($currencyId === $defaultCurrencyId || 0.0 === $basePrice) {
+            return;
+        }
+
+        $hasDefaultPrice = ProductPriceQuery::create()
+            ->filterByProductSaleElementsId($saleElements->getId())
+            ->filterByCurrencyId($defaultCurrencyId)
+            ->exists($con);
+
+        if ($hasDefaultPrice) {
             return;
         }
 

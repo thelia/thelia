@@ -164,6 +164,7 @@ class ProductPricesImport extends AbstractImport implements ExportFileImportInte
 
         if (!$keepsFollowing) {
             $price->save();
+            $pse->getProduct()->priceInTheDefaultCurrency($pse, (int) $currency->getId(), (float) $price->getPrice(), (float) $price->getPromoPrice());
         }
 
         ++$this->importedRows;
