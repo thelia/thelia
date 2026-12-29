@@ -276,6 +276,8 @@ class Product extends BaseProduct implements FileModelParentInterface
     {
         parent::preDelete($con);
 
+        CatalogRestrictionQuery::forgetTheTarget('ProductId', (int) $this->getId(), $con);
+
         // Delete free_text feature AV for this product (see issue #2061). We have to do this before
         // deleting the product, as the delete is cascaded to the feature_product table.
         $featureAvs = FeatureAvQuery::create()
