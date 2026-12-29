@@ -511,4 +511,10 @@ return [
     'Your order {{ order_ref }} on {{ config("store_name") }} is waiting for its payment' => 'Il suo ordine {{ order_ref }} su {{ config("store_name") }} è in attesa di pagamento',
     'Configuration states' => 'Configurazione di stati e province',
     'Newsletter sign-ups' => 'Iscrizioni alla newsletter',
+    'Mr.' => 'Sig.',
+    'Mister' => 'Signore',
+    'Mrs' => 'Sig.ra',
+    'Misses' => 'Signora',
+    'Miss_short' => 'Sig.na',
+    'Miss' => 'Signorina',
 ];

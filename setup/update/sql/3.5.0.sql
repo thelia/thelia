@@ -2946,6 +2946,17 @@ INSERT IGNORE INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `descripti
     (@state_resource_id, 'nl_NL', 'Configuratie van staten / provincies', NULL, NULL, NULL),
     (@state_resource_id, 'ru_RU', 'Настройка штатов и провинций', NULL, NULL, NULL);
 
+-- ---------------------------------------------------------------------
+-- Italian customer titles
+--
+-- Shipped empty: the title list of the checkout had one blank choice. Only an empty title is
+-- filled, and one a shop wrote is left alone.
+-- ---------------------------------------------------------------------
+
+UPDATE `customer_title_i18n` SET `short` = 'Sig.', `long` = 'Signore' WHERE `id` = 1 AND `locale` = 'it_IT' AND `long` IS NULL AND `short` IS NULL;
+UPDATE `customer_title_i18n` SET `short` = 'Sig.ra', `long` = 'Signora' WHERE `id` = 2 AND `locale` = 'it_IT' AND `long` IS NULL AND `short` IS NULL;
+UPDATE `customer_title_i18n` SET `short` = 'Sig.na', `long` = 'Signorina' WHERE `id` = 3 AND `locale` = 'it_IT' AND `long` IS NULL AND `short` IS NULL;
+
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- ---------------------------------------------------------------------
