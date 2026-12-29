@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Tests\Http\Flexy\Quote;
 
 use Symfony\Component\DomCrawler\Crawler;
+use Thelia\Domain\Company\CompanyRoleCode;
 use Thelia\Domain\Quote\DTO\QuoteDraftInput;
 use Thelia\Domain\Quote\DTO\QuoteDraftLine;
 use Thelia\Domain\Quote\DTO\QuoteItemRequestInput;
@@ -184,6 +185,22 @@ final class QuotePageTest extends QuoteFlexyTestCase
         self::assertCount(1, $link);
         self::assertSame($this->url('account_order', ['orderId' => $order->getId()]), $link->attr('href'));
         self::assertStringContainsString((string) $order->getRef(), $link->text());
+    }
+
+    public function testTheOrderOfAColleagueIsOnlyLinkedForWhoMayReadIt(): void
+    {
+        $company = $this->company('Acme');
+        $author = $this->buyer($company);
+        $administrator = $this->buyer($company, CompanyRoleCode::ADMINISTRATOR);
+        $quote = $this->quotedQuote($author)['quote'];
+        $this->orderPlacedFor($company, $administrator)->setQuoteId($quote->getId())->save($this->getPropelConnection());
+        $this->reread($quote)->setState('ordered')->save($this->getPropelConnection());
+
+        $this->signInAs($author);
+        self::assertCount(0, $this->openQuote($quote->getId())->filter('[data-testid="quote-order"]'), 'The page behind the link answers 404 to a buyer who reads their own orders only.');
+
+        $this->signInAs($administrator);
+        self::assertCount(1, $this->openQuote($quote->getId())->filter('[data-testid="quote-order"] a'));
     }
 
     public function testTheCommentOfTheBuyerIsTextAndNeverMarkupEvenWhenTheStoredOneHoldsTags(): void

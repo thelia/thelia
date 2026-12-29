@@ -18,11 +18,17 @@ use FlexyBundle\EventListener\SearchRedirectSubscriber;
 use FlexyBundle\Service\ProductSearch;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\HttpKernel\Event\ResponseEvent;
+use Symfony\Component\HttpKernel\KernelEvents;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Search\Dictionary\SearchRedirectTargetType;
 use Thelia\Domain\Search\Event\SearchSynonymWriteEvent;
 use Thelia\Domain\Search\Event\SearchTermRedirectWriteEvent;
+use Thelia\Domain\Search\Log\SearchLogListener;
+use Thelia\Domain\Search\Log\SearchLogQueue;
+use Thelia\Domain\Search\Log\SearchLogSettings;
 use Thelia\Domain\Search\SearchIndexingQueue;
+use Thelia\Model\ConfigQuery;
 use Thelia\Model\Lang;
 use Thelia\Model\LangQuery;
 use Thelia\Model\SearchTermRedirect;
@@ -107,6 +113,37 @@ final class SearchDictionaryTest extends WebIntegrationTestCase
         $this->assertPageRenders('/search?query='.rawurlencode('_ildcard dictionary'));
 
         self::assertStringNotContainsString('Wildcard dictionary lamp', (string) $this->client->getResponse()->getContent());
+    }
+
+    public function testARedirectedSearchEndsTheSearchThatWasTheLastOfTheVisit(): void
+    {
+        (new SearchTermRedirect())
+            ->setLangId($this->english()->getId())
+            ->setTerm('moved away')
+            ->setTargetType(SearchRedirectTargetType::URL)
+            ->setUrl('/somewhere-else')
+            ->setActive(1)
+            ->save();
+        ConfigQuery::write(SearchLogSettings::ENABLED, '1');
+        ConfigQuery::write(SearchLogSettings::SAMPLE_RATE, '100');
+        $lastSearch = null;
+        $this->getService('event_dispatcher')->addListener(KernelEvents::RESPONSE, static function (ResponseEvent $event) use (&$lastSearch): void {
+            if ($event->isMainRequest() && $event->getRequest()->hasSession()) {
+                $lastSearch = $event->getRequest()->getSession()->get(SearchLogListener::LAST_SEARCH_SESSION_KEY);
+            }
+        }, -500);
+        $queue = $this->getService(SearchLogQueue::class);
+        $this->getService('limiter.search_log_per_client')->create($queue->limiterKey('127.0.0.1'))->reset();
+
+        $this->dropRequestsWithoutSession();
+        $this->assertPageRenders('/search?query=nothingfound');
+        self::assertNotNull($lastSearch);
+
+        $this->dropRequestsWithoutSession();
+        $this->client->request('GET', '/search?query='.rawurlencode('moved away'));
+
+        self::assertTrue($this->client->getResponse()->isRedirection());
+        self::assertNull($lastSearch);
     }
 
     private function indexTheFixtures(): void

@@ -16,11 +16,19 @@ namespace Thelia\Tests\Http\Flexy\Quote;
 
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Thelia\Domain\Checkout\Service\ConsentProvider;
 use Thelia\Domain\Company\CompanyPermission;
 use Thelia\Domain\Company\CompanyRoleCode;
+use Thelia\Domain\Company\Service\CompanyMembershipReader;
+use Thelia\Domain\OrderApproval\OrderApprovalActor;
+use Thelia\Domain\OrderApproval\Service\OrderApprovalDecider;
 use Thelia\Model\CartQuery;
+use Thelia\Model\ConsentQuery;
 use Thelia\Model\Customer;
+use Thelia\Model\Map\CartTableMap;
+use Thelia\Model\Map\ConsentTableMap;
 use Thelia\Model\Order;
+use Thelia\Model\OrderApprovalRequestQuery;
 use Thelia\Model\Quote;
 
 /**
@@ -97,7 +105,7 @@ final class QuoteResumePaymentTest extends QuoteFlexyTestCase
         $this->resume($scenario['quote']);
 
         self::assertResponseRedirects('/checkout/payment');
-        \Thelia\Model\Map\CartTableMap::clearInstancePool();
+        CartTableMap::clearInstancePool();
         self::assertSame([$cart->getId()], array_values(CartQuery::create()->filterByQuoteId($scenario['quote']->getId())->find()->getPrimaryKeys()), 'The cart that was to be paid.');
         $payment = $this->get('/checkout/payment');
         self::assertSame(200, $this->statusCode());
@@ -110,17 +118,58 @@ final class QuoteResumePaymentTest extends QuoteFlexyTestCase
         $scenario = $this->quotedQuoteReadyToPay();
         $this->quotes->accept($scenario['quote'], $scenario['buyer'], 2);
         $this->getPropelConnection()->exec('DELETE FROM `cart` WHERE `quote_id` = '.(int) $scenario['quote']->getId());
-        \Thelia\Model\Map\CartTableMap::clearInstancePool();
+        CartTableMap::clearInstancePool();
         self::assertSame(0, CartQuery::create()->filterByQuoteId($scenario['quote']->getId())->count());
         $this->signInAs($scenario['buyer']);
 
         $this->resume($scenario['quote']);
 
         self::assertResponseRedirects('/checkout/payment');
-        \Thelia\Model\Map\CartTableMap::clearInstancePool();
+        CartTableMap::clearInstancePool();
         self::assertSame(1, CartQuery::create()->filterByQuoteId($scenario['quote']->getId())->count(), 'The quote gave its cart back.');
         $this->get('/checkout/payment');
         self::assertSame(200, $this->statusCode());
+    }
+
+    public function testAQuoteSentToAnApproverIsNotSentTwiceAndIsPaidFromTheApprovedRequest(): void
+    {
+        $company = $this->company('Acme');
+        $company->setBillingAddressId((int) $this->sharedAddress($this->customer(), $company, 'Headquarters')->getId())->save($this->getPropelConnection());
+        $buyer = $this->buyer($company);
+        $approver = $this->buyer($company, CompanyRoleCode::APPROVER);
+        $this->companies->changeLimits($buyer, '200', null, null);
+        $this->getService(CompanyMembershipReader::class)->reset();
+        ConsentQuery::create()->filterByMandatory(1)->update(['Active' => 0], $this->getPropelConnection());
+        ConsentTableMap::clearInstancePool();
+        $this->getService(ConsentProvider::class)->forgetCache();
+        $quote = $this->quotedQuoteReadyToPay($buyer)['quote'];
+        $this->quotes->accept($quote, $buyer, 2);
+        $this->signInAs($buyer);
+        $this->resume($quote);
+        CartTableMap::clearInstancePool();
+        CartQuery::create()->filterByQuoteId($quote->getId())->findOne()->setPaymentModuleId($this->moduleId('Cheque'))->save($this->getPropelConnection());
+        $this->get('/checkout/pay');
+        $request = OrderApprovalRequestQuery::create()->filterByQuoteId($quote->getId())->findOne() ?? self::fail('The payment did not stop on an approval.');
+        $quoteUrl = $this->url('account_quote', ['quoteId' => $quote->getId()]);
+        $requestLink = '[data-testid="quote-approval"] a[href="'.$this->url('account.approval.show', ['approvalRequestId' => $request->getId()]).'"]';
+
+        $waiting = $this->get($quoteUrl);
+        self::assertCount(0, $waiting->filter(self::RESUME), 'Nothing to pay while an approver has not decided.');
+        self::assertCount(1, $waiting->filter($requestLink));
+        $token = $this->tokenForTheSession();
+        $this->signInAs($buyer);
+        $this->client->request('POST', $this->url('account_quote_accept', ['quoteId' => $quote->getId()]), ['_token' => $token, 'revision' => '2']);
+        self::assertResponseRedirects($this->url('checkout_approval_waiting', ['approvalRequestId' => $request->getId()]));
+
+        $this->getService(OrderApprovalDecider::class)->accept((int) $request->getId(), OrderApprovalActor::customer($approver));
+        self::assertCount(1, $this->get($quoteUrl)->filter($requestLink));
+        $this->resume($quote);
+        $this->client->followRedirect();
+
+        self::assertResponseRedirects('/checkout/payment');
+        CartTableMap::clearInstancePool();
+        self::assertSame(1, CartQuery::create()->filterByOrderApprovalRequestId($request->getId())->count(), 'The cart of the request that was accepted.');
+        self::assertSame(1, OrderApprovalRequestQuery::create()->filterByQuoteId($quote->getId())->count());
     }
 
     public function testOnlyWhoCouldHaveAcceptedIsOfferedToResume(): void
