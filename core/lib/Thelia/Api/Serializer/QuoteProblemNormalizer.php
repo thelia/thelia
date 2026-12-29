@@ -20,23 +20,23 @@ use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
-use Thelia\Domain\Quote\Exception\QuoteException;
+use Thelia\Domain\Shared\Contract\RefusalReasonInterface;
 
 /**
- * Puts the reason of a refusal of the quotes in the body of the error that tells it.
+ * Puts the reason of a refusal of the shop in the body of the error that tells it.
  *
  * The status and the message say what went wrong in words; the reason ("quote_already_ordered",
  * "revision_stale"...) is the stable name of it that a client switches on, whatever the language of
  * the message. The exception that caused the error is the one the error handler put on the request,
- * so this answers only an error that comes from a refusal of the quote facade, and leaves every
- * other error as the API makes it.
+ * so this answers only an error that comes from a refusal that has a reason, and leaves every other
+ * error as the API makes it.
  */
 #[AutoconfigureTag('serializer.normalizer', ['priority' => 10])]
 final class QuoteProblemNormalizer implements NormalizerInterface, NormalizerAwareInterface
 {
     use NormalizerAwareTrait;
 
-    private const string DONE = 'quote_problem_normalized';
+    private const string DONE = 'refusal_reason_normalized';
 
     public function __construct(
         private readonly RequestStack $requestStack,
@@ -80,12 +80,12 @@ final class QuoteProblemNormalizer implements NormalizerInterface, NormalizerAwa
         return [Error::class => false];
     }
 
-    private function refusal(): ?QuoteException
+    private function refusal(): ?RefusalReasonInterface
     {
         $exception = $this->requestStack->getCurrentRequest()?->attributes->get('exception');
 
         while ($exception instanceof \Throwable) {
-            if ($exception instanceof QuoteException) {
+            if ($exception instanceof RefusalReasonInterface) {
                 return $exception;
             }
 

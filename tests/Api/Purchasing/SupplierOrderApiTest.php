@@ -388,6 +388,19 @@ final class SupplierOrderApiTest extends ApiTestCase
         self::assertSame(200, $patched->getStatusCode(), (string) $patched->getContent());
     }
 
+    public function testARefusalCarriesItsReasonApartFromItsMessage(): void
+    {
+        $token = $this->authenticateAsAdmin();
+        $order = json_decode((string) $this->jsonRequest('POST', '/api/admin/supplier_orders', ['supplierId' => $this->supplier()->getId()], $token, 'json')->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+
+        foreach (['mark-sent' => 'empty_order', 'close' => 'transition_refused', 'send' => 'empty_order'] as $action => $reason) {
+            $refusal = json_decode((string) $this->jsonRequest('POST', '/api/admin/supplier_orders/'.$order['id'].'/'.$action, token: $token, format: 'json')->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+
+            self::assertSame($reason, $refusal['reason'] ?? null, $action);
+            self::assertStringNotContainsString($reason, $refusal['detail'], $action);
+        }
+    }
+
     #[DataProvider('theWaysToAskForThePurchasePrice')]
     public function testAReceptionWithoutTheRightOnPurchasePricesNeverWritesThem(bool $explicit): void
     {

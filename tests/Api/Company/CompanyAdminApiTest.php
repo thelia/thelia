@@ -124,7 +124,9 @@ final class CompanyAdminApiTest extends CompanyApiTestCase
         $empty = $this->company('Empty');
         $this->buyerOf($empty);
 
-        self::assertSame(409, $this->jsonRequest('DELETE', '/api/admin/companies/'.$withOrder->getId(), token: $token)->getStatusCode());
+        $refused = $this->jsonRequest('DELETE', '/api/admin/companies/'.$withOrder->getId(), token: $token);
+        self::assertSame(409, $refused->getStatusCode());
+        self::assertSame('company_has_orders', json_decode((string) $refused->getContent(), true)['reason'] ?? null);
         self::assertNotNull(CompanyQuery::create()->findPk($withOrder->getId()));
 
         self::assertSame(204, $this->jsonRequest('DELETE', '/api/admin/companies/'.$empty->getId(), token: $token)->getStatusCode());
