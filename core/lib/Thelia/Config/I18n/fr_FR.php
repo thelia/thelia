@@ -1517,6 +1517,7 @@ return [
     'A new company has no shared address yet: choose its billing address once it exists.' => 'Une nouvelle société n\'a pas encore d\'adresse partagée : choisissez son adresse de facturation une fois la société créée.',
     'The billing address of a company must be an address shared with it.' => 'L\'adresse de facturation d\'une société doit être une adresse partagée avec elle.',
     'This address is the billing address of a company: choose another one for the company before deleting it.' => 'Cette adresse est l\'adresse de facturation d\'une société : choisissez-en une autre pour la société avant de la supprimer.',
+    'The name, the registration number and the VAT number of this address are the ones the company is invoiced under: they are changed on the company, not on the address.' => 'Le nom, le SIRET et le numéro de TVA de cette adresse sont ceux sous lesquels la société est facturée : ils se modifient sur la fiche de la société, pas sur l\'adresse.',
     'Only a stored account can join a company.' => 'Seul un compte enregistré peut rejoindre une société.',
     'The e-mail address to invite is not valid.' => 'L\'adresse e-mail à inviter n\'est pas valide.',
     'This e-mail address already belongs to a buyer of a company.' => 'Cette adresse e-mail est déjà celle d\'un acheteur d\'une société.',

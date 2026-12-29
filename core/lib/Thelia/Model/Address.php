@@ -71,8 +71,12 @@ class Address extends BaseAddress
         return !$this->getIsDefault();
     }
 
+    /**
+     * @throws CompanyBillingAddressProtectedException when the identity a company is invoiced under would no longer be its own
+     */
     public function preUpdate(?ConnectionInterface $con = null): bool
     {
+        $this->keepTheIdentityOfTheCompanyInvoicedHere($con);
         $this->dropVatVerificationWhenItsSubjectChanges($con);
         $this->cartCopiesAreStale = [] !== array_intersect($this->getModifiedColumns(), self::COLUMNS_COPIED_TO_CARTS);
 
@@ -147,6 +151,56 @@ class Address extends BaseAddress
             ->modify(\sprintf('+%d days', ConfigQuery::getVatVerificationLifetimeDays()));
 
         return $expiresAt >= new \DateTimeImmutable();
+    }
+
+    /**
+     * The invoices of a company read its name and its identifiers from this address, where the
+     * company writes them ({@see \Thelia\Domain\Company\CompanyFacade::update()}): another value is
+     * refused, and one left out, by a delivery form or a partial API payload, stays the company's.
+     * An address rebuilt from an API payload does not know what it held, so the row is read.
+     */
+    private function keepTheIdentityOfTheCompanyInvoicedHere(?ConnectionInterface $con): void
+    {
+        $identity = [
+            AddressTableMap::COL_COMPANY => 'Company',
+            AddressTableMap::COL_SIRET => 'Siret',
+            AddressTableMap::COL_VAT_NUMBER => 'VatNumber',
+        ];
+
+        if ([] === array_intersect($this->getModifiedColumns(), array_keys($identity))) {
+            return;
+        }
+
+        $company = CompanyQuery::create()->filterByBillingAddressId($this->getId())->select(['Name', 'Siret', 'VatNumber'])->findOne($con);
+
+        if (null === $company) {
+            return;
+        }
+
+        $ofTheCompany = ['Company' => $company['Name'], 'Siret' => $company['Siret'], 'VatNumber' => $company['VatNumber']];
+        $ofTheRow = AddressQuery::create()->filterById($this->getId())->select(array_values($identity))->findOne($con);
+
+        foreach ($identity as $column => $name) {
+            if (!$this->isColumnModified($column)) {
+                continue;
+            }
+
+            $written = self::comparable($this->getByName($name));
+
+            if ('' === $written) {
+                $this->setByName($name, $ofTheCompany[$name]);
+            } elseif (!\in_array($written, [self::comparable($ofTheCompany[$name]), self::comparable($ofTheRow[$name] ?? null)], true)) {
+                throw CompanyBillingAddressProtectedException::onIdentityChange();
+            }
+        }
+    }
+
+    /**
+     * The forms and the API write an identifier without its spaces, the company as it was typed.
+     */
+    private static function comparable(?string $value): string
+    {
+        return mb_strtoupper((string) preg_replace('/[\s.\-]+/u', '', (string) $value));
     }
 
     private function dropVatVerificationWhenItsSubjectChanges(?ConnectionInterface $con): void
