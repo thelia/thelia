@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Domain\Promotion\Coupon\Type;
 
 use Propel\Runtime\ActiveQuery\Criteria;
+use Thelia\Domain\Promotion\Coupon\BaseFacade;
 use Thelia\Domain\Promotion\Coupon\FacadeInterface;
 use Thelia\Domain\Promotion\Coupon\OfferedLine\OfferedLineProviderInterface;
 use Thelia\Domain\Promotion\Coupon\OfferedLine\OfferedLineRequest;
@@ -234,6 +235,7 @@ class BuyXGetY extends CouponAbstract implements OfferedLineProviderInterface
     private function eligibleUnitPrices(Cart $cart): array
     {
         $country = $this->facade->getDeliveryCountry();
+        $state = BaseFacade::deliveryStateOf($this->facade);
         $wholeCartIsTheLot = self::TRIGGER_SCOPE_CART === $this->triggerScope;
         $categoryProductIds = self::TRIGGER_SCOPE_CATEGORY === $this->triggerScope
             ? $this->triggerProductIdsInCart($cart)
@@ -265,7 +267,7 @@ class BuyXGetY extends CouponAbstract implements OfferedLineProviderInterface
                 continue;
             }
 
-            $unitPrice = $cartItem->getRealTaxedPrice($country);
+            $unitPrice = $cartItem->getRealTaxedPrice($country, $state);
 
             for ($unit = 0; $unit < (int) $cartItem->getQuantity(); ++$unit) {
                 $unitPrices[] = $unitPrice;
@@ -372,7 +374,7 @@ class BuyXGetY extends CouponAbstract implements OfferedLineProviderInterface
             return 0.0;
         }
 
-        $taxedPrice = $cartItem->getRealTaxedPrice($this->facade->getDeliveryCountry());
+        $taxedPrice = $cartItem->getRealTaxedPrice($this->facade->getDeliveryCountry(), BaseFacade::deliveryStateOf($this->facade));
 
         if ($taxedPrice <= 0.0) {
             return 0.0;
@@ -394,7 +396,7 @@ class BuyXGetY extends CouponAbstract implements OfferedLineProviderInterface
     private function discountCarriedBy(CartItem $cartItem, int $lots): float
     {
         $units = min((int) $cartItem->getQuantity(), $lots * $this->offeredQuantity);
-        $base = $cartItem->getRealTaxedPrice($this->facade->getDeliveryCountry()) * $units;
+        $base = $cartItem->getRealTaxedPrice($this->facade->getDeliveryCountry(), BaseFacade::deliveryStateOf($this->facade)) * $units;
 
         return $this->applyDiscountType($base, $units);
     }

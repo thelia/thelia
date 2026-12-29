@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Promotion\Coupon\Type;
 
+use Thelia\Domain\Promotion\Coupon\BaseFacade;
 use Thelia\Model\CartItem;
 
 /**
@@ -42,7 +43,7 @@ trait PercentageCouponTrait
 
     public function getCartItemDiscount(CartItem $cartItem): float
     {
-        return $cartItem->getTotalRealTaxedPrice($this->facade->getDeliveryCountry()) * ($this->percentage / 100);
+        return $cartItem->getTotalRealTaxedPrice($this->facade->getDeliveryCountry(), BaseFacade::deliveryStateOf($this->facade)) * ($this->percentage / 100);
     }
 
     public function callDrawBackOfficeInputs($templateName): string

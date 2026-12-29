@@ -20,6 +20,7 @@ use Symfony\Contracts\Service\ResetInterface;
 use Thelia\Condition\Implementation\ConditionInterface;
 use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Domain\Pricing\MoneyRounding;
+use Thelia\Domain\Promotion\Coupon\BaseFacade;
 use Thelia\Domain\Promotion\Coupon\CouponFactory;
 use Thelia\Domain\Promotion\Coupon\Exception\CouponExpiredException;
 use Thelia\Domain\Promotion\Coupon\Exception\CouponNoUsageLeftException;
@@ -347,11 +348,12 @@ class CouponManager implements ResetInterface
         }
 
         $country = $this->facade->getDeliveryCountry();
+        $state = BaseFacade::deliveryStateOf($this->facade);
         $total = 0.0;
 
         foreach ($cart->getCartItems() as $cartItem) {
             if (1 === (int) $cartItem->getIsOffered()) {
-                $total += $cartItem->getSummedTotalRealTaxedPrice($country);
+                $total += $cartItem->getSummedTotalRealTaxedPrice($country, $state);
             }
         }
 
@@ -512,6 +514,7 @@ class CouponManager implements ResetInterface
                 // address the billing ones read.
                 $this->facade->getCheckoutCurrency(),
                 $this->facade->getDeliveryCountry()->getId(),
+                BaseFacade::deliveryStateOf($this->facade)?->getId(),
                 $defaultAddress?->getId(),
                 $defaultAddress?->getCountryId(),
                 $this->facade->getCartTotalPrice(),

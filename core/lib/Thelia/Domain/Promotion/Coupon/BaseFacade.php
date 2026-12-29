@@ -36,6 +36,7 @@ use Thelia\Model\CouponQuery;
 use Thelia\Model\Currency;
 use Thelia\Model\CurrencyQuery;
 use Thelia\Model\Customer;
+use Thelia\Model\State;
 
 /**
  * Allow to assist in getting relevant data on the current application state.
@@ -167,6 +168,7 @@ class BaseFacade implements FacadeInterface
     public function getCartTotalTaxPrice(bool $withItemsInPromo = true): float
     {
         $taxCountry = $this->getDeliveryCountry();
+        $taxState = $this->getDeliveryState();
         $cartItems = $this->getCart()?->getCartItems() ?? [];
 
         $total = 0;
@@ -177,7 +179,7 @@ class BaseFacade implements FacadeInterface
             }
 
             if ($withItemsInPromo || !$cartItem->getPromo()) {
-                $total += $cartItem->getSummedTotalRealTaxedPrice($taxCountry);
+                $total += $cartItem->getSummedTotalRealTaxedPrice($taxCountry, $taxState);
             }
         }
 
@@ -198,6 +200,30 @@ class BaseFacade implements FacadeInterface
         }
 
         return $this->taxEngine->getDeliveryCountry();
+    }
+
+    /**
+     * The state of the delivery country above, for the taxes that depend on it.
+     */
+    public function getDeliveryState(): ?State
+    {
+        if (null !== $scopedCart = CartDiscountScope::cart()) {
+            $cartAddress = $scopedCart->getCartAddressRelatedByAddressDeliveryId();
+
+            return null !== $cartAddress?->getCountry()
+                ? $cartAddress->getState()
+                : CartDiscountScope::buyer()?->getDefaultAddress()?->getState();
+        }
+
+        return $this->taxEngine->getDeliveryState();
+    }
+
+    /**
+     * FacadeInterface names the delivery country only: another implementation of it has no state to give.
+     */
+    public static function deliveryStateOf(FacadeInterface $facade): ?State
+    {
+        return $facade instanceof self ? $facade->getDeliveryState() : null;
     }
 
     /**

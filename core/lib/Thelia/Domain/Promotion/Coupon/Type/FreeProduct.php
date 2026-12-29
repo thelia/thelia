@@ -22,6 +22,7 @@ use Thelia\Domain\Cart\Exception\NotEnoughStockException;
 use Thelia\Domain\Cart\Exception\ProductNotAvailableException;
 use Thelia\Domain\Cart\Exception\ProductWithoutPriceException;
 use Thelia\Domain\Catalog\Stock\StockReservationService;
+use Thelia\Domain\Promotion\Coupon\BaseFacade;
 use Thelia\Domain\Promotion\Coupon\FacadeInterface;
 use Thelia\Domain\Shipping\DestinationRestriction\CartDestinations;
 use Thelia\Domain\Shipping\DestinationRestriction\DestinationRestrictionChecker;
@@ -298,7 +299,7 @@ class FreeProduct extends AbstractRemoveOnProducts
 
             if ($freeProductCartItem instanceof CartItem) {
                 // The discount is the product price.
-                $discount = $freeProductCartItem->getRealTaxedPrice($this->facade->getDeliveryCountry());
+                $discount = $freeProductCartItem->getRealTaxedPrice($this->facade->getDeliveryCountry(), BaseFacade::deliveryStateOf($this->facade));
             }
 
         // No eligible product was found !
