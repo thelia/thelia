@@ -283,9 +283,10 @@ readonly class OrderFacade
 
             // The country whose rules tax the shipped goods and the postage is kept on the
             // order, and a line that is not shipped is taxed where the order is invoiced:
-            // a declaration made months later reads them instead of today's rules.
+            // a declaration made months later reads them instead of today's rules. An exempt
+            // sale follows no regime: the buyer accounts for the tax in their own country.
             $taxationCountryResolver = TaxationCountryResolver::fromShopConfiguration();
-            $placedOrder->setTaxCountry($taxationCountryResolver->placeFor($taxCountry)->country->getIsoalpha2());
+            $placedOrder->setTaxCountry(($vatExempted ? $taxCountry : $taxationCountryResolver->placeFor($taxCountry)->country)->getIsoalpha2());
             $taxState = OrderAddressQuery::create()->findPk($placedOrder->getDeliveryOrderAddressId())?->getState();
             $invoiceAddress = $taxationCountryResolver->regime()->followsTheUnionRules()
                 ? OrderAddressQuery::create()->findPk($placedOrder->getInvoiceOrderAddressId())

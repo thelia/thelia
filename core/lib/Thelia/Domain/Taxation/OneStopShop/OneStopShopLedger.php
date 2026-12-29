@@ -42,7 +42,8 @@ use Thelia\Model\TaxQuery;
  *
  * The country of a line is the one its order kept when it was placed. An order placed before
  * that was kept falls back on its delivery country, the country Thelia taxed it in, and is
- * counted as reconstituted. A credit note follows the country of its order.
+ * counted as reconstituted. An exempt sale is declared where it was sent, whatever the regime.
+ * A credit note follows the country of its order.
  *
  * The threshold counts, excluding VAT, what was sold to consumers of other member states by
  * where the goods went (the invoice address for a product that is not shipped), whatever
@@ -182,7 +183,8 @@ final readonly class OneStopShopLedger
     private static function sharesOfInvoice(AccountingPiece $piece, array $order, FrozenOrderAmounts $frozen, AccountingChart $chart): array
     {
         $reconstituted = null === $order['taxCountry'];
-        $orderPlace = ($order['taxCountry'] ?? $order['delivery']).'|'.$order['delivery'];
+        // An exempt sale is declared where the business that bought it accounts for the tax.
+        $orderPlace = ($order['exempted'] ? $order['delivery'] : $order['taxCountry'] ?? $order['delivery']).'|'.$order['delivery'];
         $weights = [AccountingEntry::ROLE_PRODUCT => [], AccountingEntry::ROLE_SHIPPING => [], AccountingEntry::ROLE_TAX => []];
 
         foreach ($frozen->lines as $line) {
@@ -195,7 +197,11 @@ final readonly class OneStopShopLedger
 
             ['rate' => $rate, 'fixedTaxRate' => $fixedTaxRate, 'fixedTax' => $fixedTax] = PieceAmounts::lineFiling($chart, $line['unitPrice'], $line['unitTaxes'], $line['unitTaxRates']);
             $destination = $line['virtual'] ? $order['invoice'] : $order['delivery'];
-            $place = ($reconstituted ? $order['delivery'] : $line['taxCountry'] ?? $order['taxCountry']).'|'.$destination;
+            $place = match (true) {
+                $order['exempted'] => $destination,
+                $reconstituted => $order['delivery'],
+                default => $line['taxCountry'] ?? $order['taxCountry'],
+            }.'|'.$destination;
             $weights[AccountingEntry::ROLE_PRODUCT][$rate][$place] = ($weights[AccountingEntry::ROLE_PRODUCT][$rate][$place] ?? 0.0) + $line['quantity'] * $line['unitPrice'];
             $weights[AccountingEntry::ROLE_PRODUCT][$fixedTaxRate][$place] = ($weights[AccountingEntry::ROLE_PRODUCT][$fixedTaxRate][$place] ?? 0.0) + $line['quantity'] * $fixedTax;
             $weights[AccountingEntry::ROLE_TAX][$rate][$place] = ($weights[AccountingEntry::ROLE_TAX][$rate][$place] ?? 0.0) + $line['quantity'] * ($unitTax - $fixedTax);
@@ -203,7 +209,7 @@ final readonly class OneStopShopLedger
 
         foreach ($frozen->postageShares as $share) {
             $rate = PieceAmounts::postageRateOf($chart, $share['untaxed'], $share['tax'], [$share['rate']]);
-            $place = ($reconstituted ? $order['delivery'] : $share['taxCountry'] ?? $order['taxCountry']).'|'.$order['delivery'];
+            $place = ($order['exempted'] || $reconstituted ? $order['delivery'] : $share['taxCountry'] ?? $order['taxCountry']).'|'.$order['delivery'];
             $weights[AccountingEntry::ROLE_SHIPPING][$rate][$place] = ($weights[AccountingEntry::ROLE_SHIPPING][$rate][$place] ?? 0.0) + $share['untaxed'];
             $weights[AccountingEntry::ROLE_TAX][$rate][$place] = ($weights[AccountingEntry::ROLE_TAX][$rate][$place] ?? 0.0) + $share['tax'];
         }
@@ -264,7 +270,7 @@ final readonly class OneStopShopLedger
             }
 
             $shares[] = [
-                'taxCountry' => $order['taxCountry'] ?? $order['delivery'] ?? $countryWithoutOrder,
+                'taxCountry' => (true === ($order['exempted'] ?? false) ? $order['delivery'] : $order['taxCountry'] ?? $order['delivery'] ?? null) ?? $countryWithoutOrder,
                 'destination' => $order['delivery'] ?? $countryWithoutOrder,
                 'exempted' => $order['exempted'] ?? false,
                 'reconstituted' => null !== $order && null === $order['taxCountry'],
