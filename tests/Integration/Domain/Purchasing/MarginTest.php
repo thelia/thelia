@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Domain\Purchasing;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Propel\Runtime\Propel;
 use Thelia\Domain\Order\Service\GiftWrappingLineFactory;
 use Thelia\Domain\Order\Service\OrderProductFactory;
@@ -26,6 +27,7 @@ use Thelia\Domain\Purchasing\Cost\ReferenceCostProvider;
 use Thelia\Domain\Purchasing\Enum\MarginGrouping;
 use Thelia\Domain\Purchasing\Margin\MarginCalculator;
 use Thelia\Domain\Purchasing\Margin\MarginReportRow;
+use Thelia\Model\Currency;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
 use Thelia\Model\Order;
 use Thelia\Model\OrderPaymentTransaction;
@@ -312,6 +314,41 @@ final class MarginTest extends IntegrationTestCase
         self::assertSame('75.000000', $row->margin?->amount);
         self::assertSame('135.000000', $row->revenue);
         self::assertSame($sumOfOrders, (int) round((float) $row->margin->amount * 1000000));
+    }
+
+    /**
+     * @return iterable<string, array{float, string, string}> the rate, a price, what it is worth
+     */
+    public static function exchangeRates(): iterable
+    {
+        yield 'a rate near one' => [1.1, '1100000.000000', '1000000.000000'];
+        yield 'a very weak rate' => [0.0000351, '35.100000', '1000000.000000'];
+        yield 'a weak rate of five digits' => [0.0061234, '6123.400000', '1000000.000000'];
+        yield 'a strong rate, read back as 16543.2' => [16543.21, '16543200.000000', '1000.000000'];
+        yield 'a quotient in tens of millions' => [0.0000351, '1000.000000', '28490028.490028'];
+    }
+
+    #[DataProvider('exchangeRates')]
+    public function testAForeignOrderIsBroughtBackToTheShopCurrencyAtItsRate(float $rate, string $price, string $worth): void
+    {
+        $foreign = $this->factory->currency(['code' => 'XTS', 'rate' => $rate]);
+        $order = $this->factory->order();
+        $order->setCurrencyId((int) $foreign->getId())->setCurrencyRate($rate)->save($this->getPropelConnection());
+        $this->line($order, $price, 1.0, '10.000000');
+
+        self::assertSame($worth, (new MarginCalculator())->forOrder((int) $order->getId())->revenue);
+    }
+
+    public function testTheRateOfAWeakDefaultCurrencyIsReadWhole(): void
+    {
+        $default = Currency::getDefaultCurrency();
+        $default->setRate(0.0000351)->save($this->getPropelConnection());
+        $foreign = $this->factory->currency(['code' => 'XTS', 'rate' => 1.0]);
+        $order = $this->factory->order();
+        $order->setCurrencyId((int) $foreign->getId())->setCurrencyRate(1.0)->save($this->getPropelConnection());
+        $this->line($order, '1000000.000000', 1.0, '10.000000');
+
+        self::assertSame('35.100000', (new MarginCalculator())->forOrder((int) $order->getId())->revenue);
     }
 
     public function testTheReportOfThePeriodIsTheSumOfItsPaidOrdersOnly(): void

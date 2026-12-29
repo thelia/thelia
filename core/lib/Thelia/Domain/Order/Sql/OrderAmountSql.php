@@ -46,6 +46,16 @@ final class OrderAmountSql
     public const int ROUNDING_MODE_LEGACY = 0;
 
     /**
+     * An exchange rate as PHP reads it, for the statements that convert an amount. The rate columns are
+     * FLOAT: divided as stored, or cut to a number of decimals a weak currency runs out of, the result
+     * is not the one the price was converted with.
+     */
+    public static function exchangeRate(string $column): string
+    {
+        return 'CAST(CONCAT('.$column.') AS DECIMAL(30,12))';
+    }
+
+    /**
      * The total of one order line, with or without its taxes, rounded by the rule of its
      * order. The expression is a floating point number for the lines of the frozen orders:
      * a caller that sums it casts the SUM to a DECIMAL, not each line, because a CASE takes
