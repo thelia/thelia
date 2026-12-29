@@ -20,6 +20,7 @@ use Symfony\Component\Routing\Exception\ExceptionInterface as RoutingException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\OrderApprovalRequest;
+use Thelia\Model\SaleUnit;
 
 /**
  * The two links the e-mails of a request carry, to the front office of the shop.
@@ -31,6 +32,9 @@ use Thelia\Model\OrderApprovalRequest;
  * the screen of a request is a plain one, to `account.approval.show` with the parameter
  * `approvalRequestId`: the screen is behind the sign-in, and the e-mail never carries a link that
  * decides by a click.
+ *
+ * The cart of a sale unit that has its own domain is resumed on that domain, the only one that sells
+ * at its prices and from its stock.
  *
  * A theme that does not declare the routes yet gets the paths below, under the address of the
  * shop.
@@ -61,7 +65,7 @@ final readonly class OrderApprovalLinks
 
     public function resumeUrl(OrderApprovalRequest $request): string
     {
-        $url = $this->absolute(self::RESUME_ROUTE, [], self::RESUME_FALLBACK_PATH);
+        $url = $this->absolute(self::RESUME_ROUTE, [], self::RESUME_FALLBACK_PATH, $request->getSaleUnit());
         $url .= (str_contains($url, '?') ? '&' : '?').self::REQUEST_PARAMETER.'='.(int) $request->getId();
 
         return $this->uriSigner->sign($url, $this->clock->now()->modify(\sprintf('+%d hours', self::RESUME_LINK_LIFETIME_HOURS)));
@@ -95,9 +99,9 @@ final readonly class OrderApprovalLinks
     /**
      * @param array<string, int|string> $parameters
      */
-    private function absolute(string $route, array $parameters, string $fallbackPath): string
+    private function absolute(string $route, array $parameters, string $fallbackPath, ?SaleUnit $saleUnit = null): string
     {
-        $siteUrl = rtrim($this->siteUrl ?? (string) ConfigQuery::read('url_site'), '/');
+        $siteUrl = $this->onTheDomainOf($saleUnit, rtrim($this->siteUrl ?? (string) ConfigQuery::read('url_site'), '/'));
 
         try {
             if ('' === $siteUrl) {
@@ -116,5 +120,28 @@ final readonly class OrderApprovalLinks
         } catch (RoutingException) {
             return $siteUrl.$fallbackPath;
         }
+    }
+
+    /**
+     * The address of the shop with the domain of the sale unit in place of its own: the unit keeps a
+     * bare host, the scheme, the port and the directory are those of the shop.
+     */
+    private function onTheDomainOf(?SaleUnit $saleUnit, string $siteUrl): string
+    {
+        $host = null !== $saleUnit && $saleUnit->getActive() ? (string) $saleUnit->getUrl() : '';
+
+        if ('' === $host) {
+            return $siteUrl;
+        }
+
+        $context = $this->urlGenerator->getContext();
+
+        if ('' === $siteUrl) {
+            return $context->getScheme().'://'.$host.$context->getBaseUrl();
+        }
+
+        $parts = parse_url($siteUrl) ?: [];
+
+        return ($parts['scheme'] ?? $context->getScheme()).'://'.$host.(isset($parts['port']) ? ':'.$parts['port'] : '').($parts['path'] ?? '');
     }
 }

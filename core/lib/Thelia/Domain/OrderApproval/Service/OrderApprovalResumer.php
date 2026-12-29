@@ -172,6 +172,7 @@ final readonly class OrderApprovalResumer
                 ->setDeliverySlotId($this->existing($request->getDeliverySlotId(), DeliverySlotQuery::class))
                 ->setQuoteId($request->getQuoteId())
                 ->setQuoteRevision($request->getQuoteRevision())
+                ->setSaleUnitId($request->getSaleUnitId())
                 ->setOrderApprovalRequestId((int) $request->getId());
             $cart->save($connection);
 

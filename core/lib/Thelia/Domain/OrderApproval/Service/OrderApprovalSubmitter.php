@@ -125,6 +125,7 @@ final readonly class OrderApprovalSubmitter
             ->setDeliverySlotId($cart->getDeliverySlotId())
             ->setQuoteId($cart->getQuoteId())
             ->setQuoteRevision($cart->getQuoteRevision())
+            ->setSaleUnitId($cart->getSaleUnitId())
             ->setExpiresAt($now->modify(\sprintf('+%d days', $this->settings->expiryDays())));
 
         $connection = Propel::getWriteConnection(OrderApprovalRequestTableMap::DATABASE_NAME);
