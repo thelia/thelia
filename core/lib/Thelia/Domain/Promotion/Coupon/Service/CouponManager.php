@@ -143,35 +143,40 @@ class CouponManager implements ResetInterface
         }
 
         $coupons = [];
-        $codesToRemove = [];
+        $keptCodes = [];
 
         foreach ($couponCodes as $couponCode) {
             // Only valid coupons are returned
             try {
                 if (false !== $couponInterface = $this->couponFactory->buildCouponFromCode($couponCode)) {
-                    $coupons[] = $couponInterface;
+                    // One coupon may stand there under several spellings (case, trailing space): it applies once.
+                    $code = $couponInterface->getCode();
+                    $coupons[$code] ??= $couponInterface;
+                    $keptCodes[$code] = $code;
                 }
             } catch (CouponExpiredException|InactiveCouponException|CouponNoUsageLeftException $ex) {
                 // The coupon can no longer become valid again in this session: remove it from the cart
                 // instead of leaving it there silently ignored on every calculation.
-                $codesToRemove[] = $couponCode;
-
                 Tlog::getInstance()->warning(
                     \sprintf('Coupon %s removed from cart, exception occurred: %s', $couponCode, $ex->getMessage()),
                 );
             } catch (\Exception $ex) {
                 // Just ignore the coupon and log the problem, just in case someone realize it.
+                $keptCodes[$couponCode] = $couponCode;
+
                 Tlog::getInstance()->warning(
                     \sprintf('Coupon %s ignored, exception occurred: %s', $couponCode, $ex->getMessage()),
                 );
             }
         }
 
-        if ([] !== $codesToRemove) {
-            $session->setConsumedCoupons(array_values(array_diff($couponCodes, $codesToRemove)));
+        $keptCodes = array_values($keptCodes);
+
+        if ($keptCodes !== array_values($couponCodes)) {
+            $session->setConsumedCoupons($keptCodes);
         }
 
-        return $coupons;
+        return array_values($coupons);
     }
 
     /**
