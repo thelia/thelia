@@ -35,6 +35,7 @@ final class OrderTaxExtension extends AbstractExtension
             new TwigFunction('order_tax_breakdown', $this->orderTaxBreakdown(...)),
             new TwigFunction('order_split_postage_taxes', $this->orderSplitPostageTaxes(...)),
             new TwigFunction('order_line_tax_rates', $this->orderLineTaxRates(...)),
+            new TwigFunction('order_fixed_taxes_in_base', $this->orderFixedTaxesInBase(...)),
         ];
     }
 
@@ -49,6 +50,16 @@ final class OrderTaxExtension extends AbstractExtension
         $order = null === $orderId || '' === $orderId ? null : OrderQuery::create()->findPk((int) $orderId);
 
         return null === $order ? [] : $this->breakdown->ofOrder($order);
+    }
+
+    /**
+     * What the bases of the breakdown hold of the taxes of a fixed amount.
+     */
+    public function orderFixedTaxesInBase(int|string|null $orderId): float
+    {
+        $order = null === $orderId || '' === $orderId ? null : OrderQuery::create()->findPk((int) $orderId);
+
+        return null === $order ? 0.0 : $this->breakdown->fixedTaxesInBaseOfOrder($order);
     }
 
     /**

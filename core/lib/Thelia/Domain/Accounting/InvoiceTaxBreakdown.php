@@ -60,6 +60,21 @@ final readonly class InvoiceTaxBreakdown
     }
 
     /**
+     * What the bases of {@see ofOrder()} hold of the taxes of a fixed amount (an eco-contribution):
+     * the totals of the invoice count them as taxes, so they say what a base adds to them.
+     */
+    public function fixedTaxesInBaseOfOrder(Order $order): float
+    {
+        $frozen = $this->frozenAmountsOf($order);
+
+        try {
+            return $this->salesPieceBuilder->amountsByRate($order, $this->chartOf($frozen), $frozen)['fixedTaxes'] / 100;
+        } catch (OrderNotExportableException) {
+            return 0.0;
+        }
+    }
+
+    /**
      * The rate each line of the order was taxed at, by order line id; a line without price nor tax,
      * as a component of a bundle, has none.
      *

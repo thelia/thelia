@@ -88,9 +88,10 @@ final class SalesPieceBuilder extends AbstractPieceBuilder
 
     /**
      * The invoice of an order split by tax rate, in whole cents of its own currency: what is booked for
-     * it, and what an invoice printed for it states rate by rate.
+     * it, and what an invoice printed for it states rate by rate. `fixedTaxes` is what the bases
+     * hold of the taxes of a fixed amount.
      *
-     * @return array{total: int, products: array<string, int>, shipping: array<string, int>, taxes: array<string, int>, productLines: array<string, int>, postageShares: int}
+     * @return array{total: int, products: array<string, int>, shipping: array<string, int>, taxes: array<string, int>, productLines: array<string, int>, postageShares: int, fixedTaxes: int}
      *
      * @throws OrderNotExportableException when the order amounts to nothing, or its discount is larger than its products
      */
@@ -120,6 +121,8 @@ final class SalesPieceBuilder extends AbstractPieceBuilder
             throw new OrderNotExportableException($this->trans('Order %ref: its discount is larger than its products, the invoice cannot be split by rate.', ['%ref' => $orderRef]));
         }
 
+        $fixedTaxCents = 0;
+
         if (0.0 !== $fixedTaxes) {
             // A discount takes off as much of the fixed taxes as of the products.
             $fixedTaxCents = min($productTaxCents, PieceAmounts::cents($untaxedAmount > 0.0 ? $fixedTaxes * $productCents / 100 / $untaxedAmount : $fixedTaxes));
@@ -143,6 +146,7 @@ final class SalesPieceBuilder extends AbstractPieceBuilder
             'taxes' => $taxes,
             'productLines' => $productLines,
             'postageShares' => \count($postageWeights),
+            'fixedTaxes' => $fixedTaxCents,
         ];
     }
 
