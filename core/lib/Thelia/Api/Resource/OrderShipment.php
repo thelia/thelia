@@ -150,7 +150,7 @@ class OrderShipment implements PropelResourceInterface
      * The carrier the parcel leaves with, the order's by default. Null once that
      * module is gone: the name it carried stays in deliveryModuleTitle.
      */
-    #[Relation(targetResource: Module::class)]
+    #[Relation(targetResource: Module::class, relationAlias: 'Module')]
     #[Column(propelSetter: 'setDeliveryModuleId')]
     #[Groups([self::GROUP_ADMIN_READ_SINGLE, self::GROUP_ADMIN_WRITE, self::GROUP_FRONT_READ_SINGLE])]
     public ?Module $deliveryModule = null;
