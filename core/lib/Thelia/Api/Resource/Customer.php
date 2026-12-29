@@ -207,6 +207,7 @@ class Customer implements PropelResourceInterface
         self::GROUP_FRONT_WRITE,
     ])]
     #[NotBlank(groups: [self::GROUP_ADMIN_WRITE, self::GROUP_FRONT_WRITE])]
+    #[Length(max: 255, groups: [self::GROUP_ADMIN_WRITE, self::GROUP_FRONT_WRITE])]
     public string $firstname;
 
     #[Groups([self::GROUP_ADMIN_READ,
@@ -218,6 +219,7 @@ class Customer implements PropelResourceInterface
         self::GROUP_FRONT_WRITE,
     ])]
     #[NotBlank(groups: [self::GROUP_ADMIN_WRITE, self::GROUP_FRONT_WRITE])]
+    #[Length(max: 255, groups: [self::GROUP_ADMIN_WRITE, self::GROUP_FRONT_WRITE])]
     public string $lastname;
 
     #[Groups([self::GROUP_ADMIN_READ_SINGLE,
@@ -228,6 +230,7 @@ class Customer implements PropelResourceInterface
     ])]
     #[NotBlank(groups: [self::GROUP_ADMIN_WRITE])]
     #[Email(groups: [self::GROUP_ADMIN_WRITE])]
+    #[Length(max: 255, groups: [self::GROUP_ADMIN_WRITE])]
     public ?string $email = null;
 
     #[Groups([self::GROUP_ADMIN_WRITE])]

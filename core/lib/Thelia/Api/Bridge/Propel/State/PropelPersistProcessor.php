@@ -24,6 +24,7 @@ use Propel\Runtime\ActiveRecord\ActiveRecordInterface;
 use Propel\Runtime\Collection\Collection;
 use Propel\Runtime\Propel;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Serializer\Mapping\Factory\ClassMetadataFactoryInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Api\Bridge\Propel\Attribute\Relation;
@@ -40,6 +41,9 @@ use Thelia\Config\DatabaseConfiguration;
 
 readonly class PropelPersistProcessor implements ProcessorInterface
 {
+    /** String too long, number out of range, invalid date: what was sent does not fit, the server did not fail. */
+    private const array VALUE_REFUSED_SQL_STATES = ['22001', '22003', '22007'];
+
     public function __construct(
         private ApiResourcePropelTransformerService $apiResourcePropelTransformerService,
         private RequestStack $requestStack,
@@ -100,7 +104,7 @@ readonly class PropelPersistProcessor implements ProcessorInterface
         } catch (\Throwable $exception) {
             $connection->rollBack();
 
-            throw $exception;
+            throw $this->valueRefusedByItsColumn($exception) ?? $exception;
         }
 
         // Written and committed, addons included: whatever keeps itself in step with
@@ -135,6 +139,22 @@ readonly class PropelPersistProcessor implements ProcessorInterface
         }
 
         return $data;
+    }
+
+    private function valueRefusedByItsColumn(\Throwable $failure): ?UnprocessableEntityHttpException
+    {
+        for ($current = $failure; null !== $current; $current = $current->getPrevious()) {
+            if ($current instanceof \PDOException && \in_array((string) ($current->errorInfo[0] ?? ''), self::VALUE_REFUSED_SQL_STATES, true)) {
+                $column = 1 === preg_match("/column '([^']+)'/", $current->getMessage(), $matches) ? $matches[1] : null;
+
+                return new UnprocessableEntityHttpException(
+                    null === $column ? 'A value is too long or out of range.' : \sprintf('The value of "%s" is too long or out of range.', $column),
+                    $failure,
+                );
+            }
+        }
+
+        return null;
     }
 
     private function beforeSave(mixed $data, Operation $operation, ActiveRecordInterface &$propelModel): void

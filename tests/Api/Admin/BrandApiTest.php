@@ -81,6 +81,18 @@ final class BrandApiTest extends ApiTestCase
         self::assertSame('<p>Kept.</p>', $stored->getPostscriptum());
     }
 
+    public function testATitleLongerThanItsColumnIsRefused(): void
+    {
+        $brand = $this->createFixtureFactory()->brand(['title' => 'Before']);
+
+        $response = $this->jsonRequest('PATCH', '/api/admin/brands/'.$brand->getId(), [
+            'i18ns' => ['en_US' => ['title' => str_repeat('a', 300)]],
+        ], $this->authenticateAsAdmin(), 'merge-patch+json');
+
+        self::assertSame(422, $response->getStatusCode(), $response->getContent());
+        self::assertStringContainsString('title', (string) $response->getContent());
+    }
+
     public function testDeleteBrand(): void
     {
         $token = $this->authenticateAsAdmin();
