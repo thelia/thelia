@@ -168,6 +168,17 @@ final class QuoteCartPlacementTest extends QuoteCartTestCase
         self::assertSame(1, OrderQuery::create()->filterByQuoteId($this->quote->getId())->count());
     }
 
+    public function testTheOrderIsWrittenInTheCurrencyOfTheQuoteWhateverTheOneOfTheSession(): void
+    {
+        $quoteCart = $this->quoteCart();
+        $this->session()->setCurrency($this->factory->currency(['code' => 'XQP', 'symbol' => 'XQ', 'rate' => 1.26]));
+
+        $order = $this->pay($quoteCart);
+
+        self::assertSame($this->quote->getCurrencyId(), $order->getCurrencyId());
+        self::assertSame((float) $this->quote->getCurrency()->getRate(), (float) $order->getCurrencyRate());
+    }
+
     private function setTheMode(string $mode): void
     {
         ConfigQuery::write('quote_mode', $mode);
