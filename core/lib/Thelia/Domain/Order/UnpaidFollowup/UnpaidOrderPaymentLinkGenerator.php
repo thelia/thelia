@@ -20,6 +20,7 @@ use Symfony\Component\Routing\Exception\RouteNotFoundException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Order;
+use Thelia\Tools\ShopUrl;
 
 /**
  * Builds the link a reminder brings the customer back to the payment of their order with.
@@ -42,6 +43,21 @@ final readonly class UnpaidOrderPaymentLinkGenerator
         private UrlGeneratorInterface $urlGenerator,
         private ClockInterface $clock,
     ) {
+    }
+
+    /**
+     * False when the shop has no `url_site` and is not served on an address either (no request, and
+     * a `DEFAULT_URI` that names the machine itself): a link would lead its reader to their own computer.
+     */
+    public function isShopAddressKnown(): bool
+    {
+        if ('' !== trim((string) ConfigQuery::read('url_site'))) {
+            return true;
+        }
+
+        $context = $this->urlGenerator->getContext();
+
+        return null !== ShopUrl::nonLocal($context->getScheme().'://'.$context->getHost());
     }
 
     public function generate(Order $order): ?string

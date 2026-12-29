@@ -125,6 +125,12 @@ final readonly class UnpaidOrderFollowup
 
     private function remind(Order $order, UnpaidFollowupStep $step): UnpaidFollowupOutcome
     {
+        if (!$this->paymentLinkGenerator->isShopAddressKnown()) {
+            Tlog::getInstance()->error(\sprintf('The reminder of the unpaid order %s was not sent, its links would lead nowhere: set the address of the shop (url_site).', $order->getRef()));
+
+            return UnpaidFollowupOutcome::FAILED;
+        }
+
         try {
             $this->mailer->sendEmailToCustomerOrFail((string) $step->messageCode, $order->getCustomer(), [
                 'order_id' => (int) $order->getId(),

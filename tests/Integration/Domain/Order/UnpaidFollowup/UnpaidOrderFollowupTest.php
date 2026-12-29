@@ -77,6 +77,7 @@ final class UnpaidOrderFollowupTest extends ActionIntegrationTestCase
         $this->mailer = $this->recordingMailer();
         $this->schedule('[{"delay_hours": 24, "type": "reminder", "message": "order_unpaid_reminder"}, {"delay_hours": 72, "type": "reminder", "message": "order_unpaid_reminder"}]');
         ConfigQuery::write(UnpaidFollowupSettings::EXCLUDED_PAYMENT_MODULES_CONFIG_KEY, '');
+        ConfigQuery::write('url_site', 'https://shop.example.com');
     }
 
     protected function tearDown(): void
@@ -273,6 +274,20 @@ final class UnpaidOrderFollowupTest extends ActionIntegrationTestCase
         $this->age($order, hoursAgo: 80);
 
         self::assertSame([UnpaidFollowupOutcome::CANCELLED], $this->followUpTheOrdersOfThisTest());
+    }
+
+    public function testNoReminderLeavesForAShopWhoseAddressIsUnknown(): void
+    {
+        $order = $this->unpaidOrder(hoursAgo: 25);
+        ConfigQuery::write('url_site', '');
+
+        self::assertSame([UnpaidFollowupOutcome::FAILED], $this->followUpTheOrdersOfThisTest());
+        self::assertSame([], $this->mailer->parametersOfMessagesSent(self::REMINDER));
+        self::assertSame([], $this->followupHistoryOf($order));
+
+        ConfigQuery::write('url_site', 'https://shop.example.com');
+
+        self::assertSame([UnpaidFollowupOutcome::REMINDED], $this->followUpTheOrdersOfThisTest());
     }
 
     public function testAnExcludedPaymentModuleIsNeverFollowedUp(): void
