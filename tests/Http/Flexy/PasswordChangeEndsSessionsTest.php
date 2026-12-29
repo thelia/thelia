@@ -26,9 +26,9 @@ use Thelia\Model\ConfigQuery;
 use Thelia\Model\Customer;
 use Thelia\Model\CustomerQuery;
 use Thelia\Test\FixtureFactory;
-use Thelia\Tests\Support\RowsKeptInMemory;
 use Thelia\Test\WebIntegrationTestCase;
 use Thelia\Tests\Support\Http\SeveralBrowsers;
+use Thelia\Tests\Support\RowsKeptInMemory;
 
 /**
  * A customer who chooses a new password locks out whoever signed in with the old one: the
