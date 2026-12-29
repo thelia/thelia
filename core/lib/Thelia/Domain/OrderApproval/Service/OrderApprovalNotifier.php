@@ -48,6 +48,7 @@ final readonly class OrderApprovalNotifier
         private OrderApprovalLineInspector $lineInspector,
         private OrderApprovalExpiry $expiry,
         private FormatService $format,
+        private OrderApprovalReasons $reasons,
     ) {
     }
 
@@ -111,6 +112,7 @@ final readonly class OrderApprovalNotifier
         $currencyId = (int) $request->getCurrencyId();
         $requester = $request->getRequester();
         $charges = OrderApprovalCharges::of($request, $lines);
+        $triggers = $this->reasons->of($request, $locale);
         // An amount of zero is not a line of the order: it is left out.
         $amount = fn (?string $value): ?string => null === $value || OrderApprovalAmount::isZero($value)
             ? null
@@ -127,8 +129,8 @@ final readonly class OrderApprovalNotifier
             'discount' => $amount(OrderApprovalAmount::normalize($request->getDiscount())),
             'gift_wrapping' => $amount($charges->giftWrappingAmount),
             'gift_wrapping_title' => $charges->giftWrappingTitle,
-            'triggers' => array_map(static fn (OrderApprovalTrigger $trigger): string => $trigger->message, OrderApprovalReader::triggersOf($request)),
-            'trigger_codes' => array_map(static fn (OrderApprovalTrigger $trigger): string => $trigger->code, OrderApprovalReader::triggersOf($request)),
+            'triggers' => array_map(static fn (OrderApprovalTrigger $trigger): string => $trigger->message, $triggers),
+            'trigger_codes' => array_map(static fn (OrderApprovalTrigger $trigger): string => $trigger->code, $triggers),
             'buyer_comment' => $request->getBuyerComment(),
             'created_at' => $this->format->date($request->getCreatedAt(), null, 'datetime', $locale),
             'expires_at' => $this->format->date($request->getExpiresAt(), null, 'datetime', $locale),
