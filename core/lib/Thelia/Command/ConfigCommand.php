@@ -20,6 +20,7 @@ use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
+use Thelia\Core\Security\Encryption\SecretCipher;
 use Thelia\Model\Config;
 use Thelia\Model\ConfigQuery;
 
@@ -94,6 +95,21 @@ class ConfigCommand extends ContainerAwareCommand
         }
     }
 
+    /**
+     * A secret is never printed: the output ends up in a terminal history or a support ticket,
+     * and a secret that needs a lost key would stop the whole listing.
+     */
+    private function shownValue(Config $config): string
+    {
+        $stored = (string) $config->getStoredValue();
+
+        if (ConfigQuery::isSecretName((string) $config->getName()) || SecretCipher::isEncrypted($stored)) {
+            return '' === $stored ? '' : '********';
+        }
+
+        return (string) $config->getValue();
+    }
+
     private function listConfig(OutputInterface $output): int
     {
         $output->writeln([
@@ -112,7 +128,7 @@ class ConfigCommand extends ContainerAwareCommand
         foreach ($vars as $var) {
             $rows[] = [
                 $var->getName(),
-                $var->getValue(),
+                $this->shownValue($var),
                 0 !== $var->getSecured() ? 'yes' : 'no',
                 0 !== $var->getHidden() ? 'yes' : 'no',
             ];
@@ -151,7 +167,7 @@ class ConfigCommand extends ContainerAwareCommand
         } else {
             $out = [
                 \sprintf('%12s: <%3$s>%s</%3$s>', 'Name', $var->getName(), 'info'),
-                \sprintf('%12s: <%3$s>%s</%3$s>', 'Value', $var->getValue(), 'info'),
+                \sprintf('%12s: <%3$s>%s</%3$s>', 'Value', $this->shownValue($var), 'info'),
                 \sprintf('%12s: <%3$s>%s</%3$s>', 'Secured', $var->getSecured() ? 'yes' : 'no', 'info'),
                 \sprintf('%12s: <%3$s>%s</%3$s>', 'Hidden', $var->getHidden() ? 'yes' : 'no', 'info'),
                 \sprintf('%12s: <%3$s>%s</%3$s>', 'Title', $var->getTitle(), 'info'),
