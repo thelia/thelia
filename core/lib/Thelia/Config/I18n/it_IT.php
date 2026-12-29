@@ -419,4 +419,5 @@ return [
     'The account of commercial credit notes "%account" is not an account number: letters and digits only, 20 at most.' => 'Il conto delle note di credito commerciali "%account" non è un numero di conto: solo lettere e cifre, 20 al massimo.',
     'This order of %total exceeds the %threshold above which your company approves every order.' => 'Questo ordine di %total supera la soglia di %threshold oltre la quale la sua azienda approva ogni ordine.',
     'Your company approves every order you place.' => 'La sua azienda approva ogni suo ordine.',
+    'Impossible to delete a customer who was sent a quote. Anonymize the account instead: its quotes are kept without its personal data.' => 'Impossibile eliminare un cliente a cui è stato inviato un preventivo. Anonimizza invece l’account: i suoi preventivi vengono conservati senza i suoi dati personali.',
 ];
