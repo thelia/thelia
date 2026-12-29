@@ -14,11 +14,14 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Api\Company;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Thelia\Domain\Company\CompanyRoleCode;
+use Thelia\Domain\Company\DTO\CompanyData;
 use Thelia\Model\Address;
 use Thelia\Model\AddressQuery;
 use Thelia\Model\Company;
 use Thelia\Model\CompanyQuery;
+use Thelia\Model\CountryQuery;
 use Thelia\Model\Customer;
 use Thelia\Model\Map\AddressTableMap;
 use Thelia\Model\Map\CompanyTableMap;
@@ -130,6 +133,56 @@ final class CompanyAddressSharingApiTest extends CompanyApiTestCase
         }
     }
 
+    /**
+     * @param array<string, string|null> $identity
+     */
+    #[DataProvider('anotherIdentity')]
+    public function testTheIdentityTheCompanyIsInvoicedUnderIsNotChangedOnItsBillingAddress(array $identity): void
+    {
+        $this->invoiceTheFirstCompanyAtTheWarehouse();
+
+        $response = $this->jsonRequest('PUT', '/api/front/account/addresses/'.$this->warehouse->getId(), $identity + $this->payload(), $this->token($this->creator));
+
+        AddressTableMap::clearInstancePool();
+        $address = AddressQuery::create()->findPk($this->warehouse->getId());
+        self::assertSame(['Acme', '73282932000074', 'FR44732829320'], [$address?->getCompany(), $address?->getSiret(), $address?->getVatNumber()]);
+        self::assertSame(409, $response->getStatusCode());
+    }
+
+    /**
+     * @return iterable<string, array{array<string, string|null>}>
+     */
+    public static function anotherIdentity(): iterable
+    {
+        yield 'another company' => [['company' => 'Other SARL', 'siret' => '30326504500003', 'vatNumber' => 'FR40303265045']];
+        yield 'another name' => [['company' => 'Other SARL', 'siret' => '73282932000074', 'vatNumber' => 'FR44732829320']];
+    }
+
+    /**
+     * @param array<string, string> $identity
+     */
+    #[DataProvider('sameIdentity')]
+    public function testTheRestOfTheBillingAddressIsStillChangedByItsCreator(array $identity): void
+    {
+        $this->invoiceTheFirstCompanyAtTheWarehouse();
+
+        self::assertJsonResponseSuccessful($this->jsonRequest('PUT', '/api/front/account/addresses/'.$this->warehouse->getId(), $identity + $this->payload(), $this->token($this->creator)));
+
+        AddressTableMap::clearInstancePool();
+        $address = AddressQuery::create()->findPk($this->warehouse->getId());
+        self::assertSame('Dock 9', $address?->getAddress1());
+        self::assertSame(['Acme', '73282932000074', 'FR44732829320'], [$address->getCompany(), $address->getSiret(), $address->getVatNumber()]);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, string>}>
+     */
+    public static function sameIdentity(): iterable
+    {
+        yield 'sent again' => [['company' => 'Acme', 'siret' => '73282932000074', 'vatNumber' => 'FR44732829320']];
+        yield 'left out' => [[]];
+    }
+
     public function testTheAdministratorOfTheCompanyChangesTheSharedAddressWithoutTakingItOver(): void
     {
         $response = $this->jsonRequest('PUT', '/api/front/account/addresses/'.$this->warehouse->getId(), $this->payload(), $this->token($this->administrator));
@@ -186,6 +239,14 @@ final class CompanyAddressSharingApiTest extends CompanyApiTestCase
         self::assertSame(404, $this->jsonRequest('GET', '/api/front/account/addresses/'.$this->warehouse->getId(), token: $token)->getStatusCode());
     }
 
+    private function invoiceTheFirstCompanyAtTheWarehouse(): void
+    {
+        $this->warehouse->setCountryId((int) CountryQuery::create()->findOneByIsoalpha3('FRA')?->getId())->save();
+        $this->facade->update($this->first, new CompanyData(name: 'Acme', siret: '73282932000074', vatNumber: 'FR44732829320', billingAddressId: (int) $this->warehouse->getId()));
+        AddressTableMap::clearInstancePool();
+        CompanyTableMap::clearInstancePool();
+    }
+
     private function storedBillingAddressId(): ?int
     {
         CompanyTableMap::clearInstancePool();
@@ -205,7 +266,7 @@ final class CompanyAddressSharingApiTest extends CompanyApiTestCase
      */
     private function payload(): array
     {
-        $country = \Thelia\Model\CountryQuery::create()->findOneByIsoalpha3('FRA');
+        $country = CountryQuery::create()->findOneByIsoalpha3('FRA');
         self::assertNotNull($country);
 
         return [

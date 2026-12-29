@@ -866,6 +866,7 @@ return [
     'Required address is missing' => 'Falta una dirección obligatoria',
     'The billing address is missing information an invoice requires' => 'A la dirección de facturación le faltan datos necesarios para emitir una factura',
     'This address is the billing address of a company: choose another one for the company before deleting it.' => 'Esta dirección es la dirección de facturación de una empresa: elija otra para la empresa antes de eliminarla.',
+    'The name, the registration number and the VAT number of this address are the ones the company is invoiced under: they are changed on the company, not on the address.' => 'El nombre, el número de registro y el número de IVA de esta dirección son los que figuran en las facturas de la empresa: se modifican en la ficha de la empresa, no en la dirección.',
     'This order cannot be placed yet.' => 'Este pedido todavía no se puede realizar.',
     'This order is already being placed. Please wait a moment and try again.' => 'Este pedido ya se está realizando. Por favor, espere un momento e inténtelo de nuevo.',
     'This order requires an account.' => 'Este pedido requiere una cuenta.',

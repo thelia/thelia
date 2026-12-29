@@ -164,9 +164,10 @@ final class QuoteOrderFlowTest extends QuoteAcceptanceTestCase
         [$quote] = $this->discountedQuoteInvoicedInBelgium(isVatNumberVerified: false, buyer: $buyer);
         $cart = $this->quotes->accept($quote, $buyer, 2);
         self::assertSame('120.000000', $this->reloaded($cart)->getDiscount());
+        $company->setVatNumber('BE0123456789')->save($this->getPropelConnection());
         AddressQuery::create()->findPk($company->getBillingAddressId())
             ?->setCountryId((int) CountryQuery::create()->findOneByIsoalpha2('BE')?->getId())
-            ->setCompany('Acme')
+            ->setCompany((string) $company->getName())
             ->setVatNumber('BE0123456789')
             ->setVatVerifiedAt(new \DateTime('-1 day'))
             ->save($this->getPropelConnection());

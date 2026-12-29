@@ -1453,6 +1453,7 @@ return [
     'A new company has no shared address yet: choose its billing address once it exists.' => 'A new company has no shared address yet: choose its billing address once it exists.',
     'The billing address of a company must be an address shared with it.' => 'The billing address of a company must be an address shared with it.',
     'This address is the billing address of a company: choose another one for the company before deleting it.' => 'This address is the billing address of a company: choose another one for the company before deleting it.',
+    'The name, the registration number and the VAT number of this address are the ones the company is invoiced under: they are changed on the company, not on the address.' => 'The name, the registration number and the VAT number of this address are the ones the company is invoiced under: they are changed on the company, not on the address.',
     'Only a stored account can join a company.' => 'Only a stored account can join a company.',
     'The e-mail address to invite is not valid.' => 'The e-mail address to invite is not valid.',
     'This e-mail address already belongs to a buyer of a company.' => 'This e-mail address already belongs to a buyer of a company.',
