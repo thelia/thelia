@@ -31,6 +31,7 @@ use Thelia\Domain\Checkout\Service\CheckoutPaymentService;
 use Thelia\Domain\Checkout\Service\UnpaidOrderCoupons;
 use Thelia\Domain\Promotion\Coupon\Type\BuyXGetY;
 use Thelia\Domain\Promotion\Coupon\Type\FreeProduct;
+use Thelia\Domain\Quote\Enum\QuoteState;
 use Thelia\Domain\Shipping\Service\PostageHandler;
 use Thelia\Model\Cart;
 use Thelia\Model\CartItemQuery;
@@ -43,6 +44,7 @@ use Thelia\Model\Order;
 use Thelia\Model\OrderCouponQuery;
 use Thelia\Model\OrderPostage;
 use Thelia\Model\OrderProductQuery;
+use Thelia\Model\Quote;
 use Thelia\Module\BaseModule;
 use Thelia\Tests\Integration\Domain\Promotion\ActionIntegrationPromotionTestCase;
 use Thelia\Tests\Support\Order\RetryingPaymentModule;
@@ -243,6 +245,24 @@ final class UnpaidOrderCouponTest extends ActionIntegrationPromotionTestCase
         $this->pay($cart);
 
         self::assertSame([], $this->session()->getConsumedCoupons());
+    }
+
+    public function testPayingTheOrderOfAQuoteAgainLeavesTheCodesOfTheOrdinaryCart(): void
+    {
+        $cart = $this->cartReadyToPay(RetryingPaymentModule::getModuleCode());
+        $coupon = $this->typeACode();
+        $quote = (new Quote())
+            ->setRef('QUO00000001')
+            ->setCustomerId($this->customer->getId())
+            ->setState(QuoteState::Ordered->value)
+            ->setCurrentRevision(1)
+            ->setCurrencyId($cart->getCurrencyId());
+        $quote->save($this->getPropelConnection());
+        $cart->setQuoteId($quote->getId())->save($this->getPropelConnection());
+
+        $this->getService(UnpaidOrderCoupons::class)->takeAwayFrom($cart);
+
+        self::assertSame([$coupon->getCode()], array_values($this->session()->getConsumedCoupons()));
     }
 
     private function cartReadyToPay(string $paymentModuleCode): Cart
