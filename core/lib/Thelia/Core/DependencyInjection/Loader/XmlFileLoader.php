@@ -324,7 +324,7 @@ class XmlFileLoader extends FileLoader
         }
 
         if (isset($service['decorates'])) {
-            $priority = isset($service['decoration-priority']) ? $this->getAttributeAsPhp($service, 'decorates') : 0;
+            $priority = isset($service['decoration-priority']) ? $this->getAttributeAsPhp($service, 'decoration-priority') : 0;
             $definition->setDecoratedService((string) $this->getAttributeAsPhp($service, 'decorates'), null, (int) $priority);
         }
 

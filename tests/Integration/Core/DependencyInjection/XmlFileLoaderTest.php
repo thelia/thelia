@@ -81,7 +81,13 @@ final class XmlFileLoaderTest extends IntegrationTestCase
         self::assertSame('__invoke', $factory[1]);
     }
 
-    private function load(string $content): Definition
+    public function testADecoratorIsAppliedAtThePriorityItDeclares(): void
+    {
+        self::assertSame(['acme.decorated', null, 5], $this->load('', ' decorates="acme.decorated" decoration-priority="5"')->getDecoratedService());
+        self::assertSame(['acme.decorated', null, 0], $this->load('', ' decorates="acme.decorated"')->getDecoratedService());
+    }
+
+    private function load(string $content, string $attributes = ''): Definition
     {
         file_put_contents($this->directory.'/config.xml', <<<XML
             <?xml version="1.0" encoding="UTF-8" ?>
@@ -89,7 +95,7 @@ final class XmlFileLoaderTest extends IntegrationTestCase
                     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                     xsi:schemaLocation="http://thelia.net/schema/dic/config http://thelia.net/schema/dic/config/thelia-1.0.xsd">
                 <services>
-                    <service id="acme.service" class="Acme\\Service">$content</service>
+                    <service id="acme.service" class="Acme\\Service"$attributes>$content</service>
                 </services>
             </config>
             XML);
