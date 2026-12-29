@@ -22,8 +22,10 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Thelia\Core\Event\ImportEvent;
 use Thelia\Domain\DataTransfer\Exception\JobRefusedException;
 use Thelia\Domain\DataTransfer\ImportHandler;
+use Thelia\Domain\SaleUnit\Access\AdminSaleUnitScope;
 use Thelia\Log\Tlog;
 use Thelia\Messenger\JobFailureMessage;
+use Thelia\Model\AdminQuery;
 use Thelia\Model\ImportJob;
 use Thelia\Model\ImportJobQuery;
 use Thelia\Model\Map\ImportJobTableMap;
@@ -46,6 +48,7 @@ final readonly class RunImportJobHandler
         private JobHeartbeat $heartbeat,
         private JobLifecycle $lifecycle,
         private ImportStorage $storage,
+        private AdminSaleUnitScope $saleUnitScope,
     ) {
     }
 
@@ -114,6 +117,8 @@ final readonly class RunImportJobHandler
         $import = $job->getImport();
         $path = $this->storage->pathOf($job);
 
+        $this->refuseARestrictedAdministrator($job);
+
         if (!is_file($path)) {
             throw new JobRefusedException('The uploaded file of this import is no longer on the server.');
         }
@@ -136,6 +141,21 @@ final readonly class RunImportJobHandler
                 $heartbeat->beat(JobTable::Import, $jobId);
             },
         );
+    }
+
+    /**
+     * An import writes what holds for every sale unit, national prices and stocks first: it is
+     * not open to an administrator restricted to some of them. The administrator is the one the
+     * row names, a worker has none; an import nobody signed for (the console) is not restricted.
+     */
+    private function refuseARestrictedAdministrator(ImportJob $job): void
+    {
+        $adminId = $job->getAdminId();
+        $admin = null === $adminId ? null : AdminQuery::create()->findPk($adminId);
+
+        if (null !== $admin && $this->saleUnitScope->isRestricted($admin)) {
+            throw new JobRefusedException('You are restricted to some sale units: this action is not available to you.');
+        }
     }
 
     private function recordOutcome(ImportJob $job, ImportEvent $event): void
