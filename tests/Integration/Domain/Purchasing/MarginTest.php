@@ -281,6 +281,34 @@ final class MarginTest extends IntegrationTestCase
         self::assertSame('45.000000', $margin->revenue, '50 left after the return, 5 excluding taxes off for the gesture.');
     }
 
+    public function testTheRefundOfASettledReturnRecordedInTheJournalLowersTheRevenueOnce(): void
+    {
+        $order = $this->factory->order(null, ['statusCode' => 'sent']);
+        $line = $this->taxedLine($order);
+        $this->returnOf($order, $line, 1.0, 'settled', resellable: true, refundAmount: '60.000000');
+        $calculator = new MarginCalculator();
+
+        $this->paymentRefund($order, '60.000000');
+        $refunded = $calculator->forOrder((int) $order->getId());
+        $this->paymentRefund($order, '6.000000');
+        $withAGesture = $calculator->forOrder((int) $order->getId());
+
+        self::assertSame('50.000000', $refunded->revenue, 'One article sold 50 is left.');
+        self::assertSame('30.000000', $refunded->margin?->amount);
+        self::assertSame('45.000000', $withAGesture->revenue, 'What the journal gives back beyond the return is a gesture: 5 excluding taxes.');
+    }
+
+    public function testAReturnNotYetSettledOrExchangedLeavesTheRefundsOfTheJournalAlone(): void
+    {
+        $order = $this->factory->order(null, ['statusCode' => 'sent']);
+        $line = $this->taxedLine($order);
+        $this->returnOf($order, $line, 1.0, 'received', resellable: true, refundAmount: '60.000000');
+        $this->returnOf($order, $line, 1.0, 'settled', resellable: true, resolution: OrderReturn::RESOLUTION_EXCHANGE, refundAmount: '60.000000');
+        $this->paymentRefund($order, '60.000000');
+
+        self::assertSame('50.000000', (new MarginCalculator())->forOrder((int) $order->getId())->revenue);
+    }
+
     public function testARefundedOrderIsNotLoweredASecondTimeByItsJournal(): void
     {
         $order = $this->factory->order(null, ['statusCode' => 'refunded']);
@@ -557,7 +585,7 @@ final class MarginTest extends IntegrationTestCase
         return $order;
     }
 
-    private function returnOf(Order $order, OrderProduct $line, float $quantity, string $statusCode, bool $resellable, string $resolution = OrderReturn::RESOLUTION_REFUND): void
+    private function returnOf(Order $order, OrderProduct $line, float $quantity, string $statusCode, bool $resellable, string $resolution = OrderReturn::RESOLUTION_REFUND, string $refundAmount = '0.000000'): void
     {
         $status = OrderReturnStatusQuery::create()->findOneByCode($statusCode) ?? throw new \RuntimeException('Missing return status '.$statusCode);
         $return = new OrderReturn();
@@ -567,6 +595,7 @@ final class MarginTest extends IntegrationTestCase
             ->setCustomerId($order->getCustomerId())
             ->setStatusId($status->getId())
             ->setExpectedResolution($resolution)
+            ->setRefundAmount($refundAmount)
             ->save($this->getPropelConnection());
 
         (new OrderReturnLine())

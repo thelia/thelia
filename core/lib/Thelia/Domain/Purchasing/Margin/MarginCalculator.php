@@ -44,9 +44,10 @@ use Thelia\Model\OrderStatusQuery;
  *   was given an exchange, or the whole line when the order status is refunded. So does a refund
  *   recorded in the payment journal of the order (a goodwill gesture made outside the payment
  *   provider included): its amount, taxes included, is brought back to an amount excluding taxes
- *   at the rates of the lines. Settling a return writes nothing in that journal, so the two never
- *   count the same money; a refund of a return's amount that an administrator records by hand in
- *   the journal as well is counted by both, the journal having no link to the return. A refund of
+ *   at the rates of the lines. The journal has no link to the returns, and the refund of a return
+ *   is often recorded in it: only what it gives back beyond the amounts to refund of the settled
+ *   returns lowers the revenue a second time. A gesture recorded on an order whose return was
+ *   refunded outside the journal is therefore covered by that return, up to its amount. A refund of
  *   the journal does not say what it gives back: it is shared between the goods and the postage in
  *   proportion to their part of the total of the order taxes included (goods after discount,
  *   postage), only the part of the goods lowers the revenue, and what it takes off the goods never
@@ -248,13 +249,13 @@ final readonly class MarginCalculator
                     CAST(COALESCE(o.postage, 0) AS DECIMAL(30,6)) AS postage,
                     CAST(CASE
                         WHEN '.ReportQuery::inList('o.status_id', OrderStatusQuery::getRefundedStatusIdList()).' THEN 0
-                        ELSE COALESCE((
+                        ELSE GREATEST(0, COALESCE((
                             SELECT SUM(payment_refund.amount)
                             FROM order_payment_transaction AS payment_refund
                             WHERE payment_refund.order_id = o.id
                                 AND payment_refund.type = \''.PaymentTransactionType::REFUND->value.'\'
                                 AND payment_refund.state = \''.PaymentTransactionState::SUCCEEDED->value.'\'
-                        ), 0)
+                        ), 0) - '.self::settledReturnsRefundSql().')
                     END AS DECIMAL(30,6)) AS payment_refund
                 FROM `order` AS o
                 WHERE '.$orderCondition.'
@@ -332,20 +333,44 @@ final readonly class MarginCalculator
      */
     private static function returnedQuantitySql(array $statusCodes, string $extraCondition): string
     {
-        $codes = implode(', ', array_map(static fn (string $code): string => "'".$code."'", $statusCodes));
-
         return '(
                         SELECT CAST(COALESCE(SUM(ROUND(return_line.quantity_received, 3)), 0) AS DECIMAL(20,3))
                         FROM order_return_line AS return_line
                         INNER JOIN order_return ON order_return.id = return_line.order_return_id
                         INNER JOIN order_return_status AS return_status ON return_status.id = order_return.status_id
                         WHERE return_line.order_product_id = op.id
-                            AND CASE
-                                WHEN return_status.protected_status = 1 OR COALESCE(return_status.equivalent_code, \'\') = \'\' THEN return_status.code
-                                ELSE return_status.equivalent_code
-                            END IN ('.$codes.')
+                            AND '.self::returnStatusSql($statusCodes).'
                             '.$extraCondition.'
                     )';
+    }
+
+    /**
+     * The amounts to refund, taxes included, of the settled returns of the order `o`, the
+     * exchanges left out: what the refunds of the journal give back a second time.
+     */
+    private static function settledReturnsRefundSql(): string
+    {
+        return '(
+                            SELECT COALESCE(SUM(order_return.refund_amount), 0)
+                            FROM order_return
+                            INNER JOIN order_return_status AS return_status ON return_status.id = order_return.status_id
+                            WHERE order_return.order_id = o.id
+                                AND '.self::returnStatusSql([OrderReturnStatus::CODE_SETTLED]).'
+                                AND COALESCE(order_return.expected_resolution, \'\') <> \''.OrderReturn::RESOLUTION_EXCHANGE.'\'
+                        )';
+    }
+
+    /**
+     * @param list<string> $statusCodes
+     */
+    private static function returnStatusSql(array $statusCodes): string
+    {
+        $codes = implode(', ', array_map(static fn (string $code): string => "'".$code."'", $statusCodes));
+
+        return 'CASE
+                                WHEN return_status.protected_status = 1 OR COALESCE(return_status.equivalent_code, \'\') = \'\' THEN return_status.code
+                                ELSE return_status.equivalent_code
+                            END IN ('.$codes.')';
     }
 
     /**
