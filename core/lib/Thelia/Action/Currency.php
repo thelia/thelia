@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Action;
 
+use Propel\Runtime\Propel;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Thelia\Core\Event\Currency\CurrencyCreateEvent;
@@ -25,15 +26,23 @@ use Thelia\Core\Event\UpdatePositionEvent;
 use Thelia\Core\Translation\Translator;
 use Thelia\CurrencyConverter\CurrencyConverter;
 use Thelia\CurrencyConverter\Exception\CurrencyNotFoundException;
+use Thelia\Domain\Pricing\DefaultCurrencySwitch;
 use Thelia\Log\Tlog;
 use Thelia\Math\Number;
 use Thelia\Model\Currency as CurrencyModel;
 use Thelia\Model\CurrencyQuery;
+use Thelia\Model\Map\CurrencyTableMap;
+use Thelia\Model\Map\CustomerGroupProductPriceTableMap;
+use Thelia\Model\Map\ProductPriceTableMap;
+use Thelia\Model\Map\SaleUnitProductPriceTableMap;
+use Thelia\Model\Map\SubscriptionPlanPriceTableMap;
 
 class Currency extends BaseAction implements EventSubscriberInterface
 {
-    public function __construct(protected CurrencyConverter $currencyConverter)
-    {
+    public function __construct(
+        protected CurrencyConverter $currencyConverter,
+        protected DefaultCurrencySwitch $defaultCurrencySwitch = new DefaultCurrencySwitch(),
+    ) {
     }
 
     /**
@@ -89,13 +98,33 @@ class Currency extends BaseAction implements EventSubscriberInterface
         if (null === $currency = CurrencyQuery::create()->findPk($event->getCurrencyId())) {
             return;
         }
-        // Reset default status
-        CurrencyQuery::create()->filterByByDefault(true)->update(['ByDefault' => false]);
 
-        $currency
-            ->setVisible($event->getVisible())
-            ->setByDefault($event->getIsDefault())
-            ->save();
+        $connection = Propel::getWriteConnection(CurrencyTableMap::DATABASE_NAME);
+        $connection->transaction(function () use ($event, $currency, $connection): void {
+            $previousDefault = CurrencyQuery::create()->filterByByDefault(true)->findOne($connection);
+
+            if (0 !== (int) $event->getIsDefault() && null !== $previousDefault && $previousDefault->getId() !== $currency->getId()) {
+                $this->defaultCurrencySwitch->prepare($previousDefault, $currency, $connection);
+                $currency->reload(false, $connection);
+            }
+
+            // Reset default status
+            CurrencyQuery::create()->filterByByDefault(true)->update(['ByDefault' => false], $connection);
+
+            $currency
+                ->setVisible($event->getVisible())
+                ->setByDefault($event->getIsDefault())
+                ->save($connection);
+        });
+
+        // The prices and the rates were written past the models already loaded, and the default
+        // currency is read once.
+        CurrencyModel::resetDefaultCurrencyCache();
+        CurrencyTableMap::clearInstancePool();
+        ProductPriceTableMap::clearInstancePool();
+        SaleUnitProductPriceTableMap::clearInstancePool();
+        CustomerGroupProductPriceTableMap::clearInstancePool();
+        SubscriptionPlanPriceTableMap::clearInstancePool();
 
         // Update rates when setting a new default currency
         if (0 !== $event->getIsDefault()) {
