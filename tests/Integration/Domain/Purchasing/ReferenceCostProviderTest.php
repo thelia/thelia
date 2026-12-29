@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Domain\Purchasing;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Propel\Runtime\Propel;
 use Thelia\Domain\Pricing\CurrencyConverter;
 use Thelia\Domain\Purchasing\Cost\ReferenceCostProvider;
@@ -98,6 +99,40 @@ final class ReferenceCostProviderTest extends IntegrationTestCase
         self::assertSame('15.000000', $inSql[$foreign->getId()]);
         self::assertNull($inSql[$none->getId()]);
         self::assertNull($inSql[$otherSupplierOnly->getId()], 'only the main supplier gives a cost');
+    }
+
+    /**
+     * @return iterable<string, array{float, float}> the rate of the shop currency, the one of the supplier's
+     */
+    public static function exchangeRates(): iterable
+    {
+        yield 'a very weak rate' => [1.0, 0.0000351];
+        yield 'a weak rate of five digits' => [1.0, 0.0061234];
+        yield 'a strong rate' => [1.0, 16543.21];
+        yield 'a weak shop currency' => [0.0000351, 1.0];
+    }
+
+    #[DataProvider('exchangeRates')]
+    public function testTheSqlExpressionConvertsAtTheWholeRate(float $defaultRate, float $rate): void
+    {
+        Currency::getDefaultCurrency()->setRate($defaultRate)->save($this->getPropelConnection());
+        $factory = $this->createFixtureFactory();
+        [$foreign] = $this->saleElements($factory, 1);
+        $currency = $factory->currency(['code' => 'QQS', 'symbol' => 'Q', 'rate' => $rate, 'byDefault' => 0]);
+        $this->link($this->supplier(['currencyId' => $currency->getId()]), $foreign, ['price' => '1000.000000', 'isMain' => 1]);
+
+        $statement = Propel::getConnection()->prepare(\sprintf(
+            'SELECT ROUND(%s, 6) FROM product_sale_elements pse WHERE pse.id = %d',
+            ReferenceCostProvider::sqlExpression('pse'),
+            $foreign->getId(),
+        ));
+        $statement->execute();
+
+        self::assertEqualsWithDelta(
+            (float) $this->provider()->forSaleElements([$foreign->getId()])[$foreign->getId()],
+            (float) $statement->fetchColumn(),
+            0.00001,
+        );
     }
 
     public function testThePurchasePriceColumnIsAlwaysThere(): void
