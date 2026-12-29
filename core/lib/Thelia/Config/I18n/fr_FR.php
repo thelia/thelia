@@ -1081,6 +1081,7 @@ return [
     '%products cannot be ordered with this invoice address. Remove them from your cart or choose another invoice address.' => '%products ne peuvent pas être commandés avec cette adresse de facturation. Retirez-les de votre panier ou choisissez une autre adresse de facturation.',
     '%product cannot be shipped to your address.' => '%product ne peut pas être livré à votre adresse.',
     'The value "%value" of the column %column is not a number (product sale element id %id)' => 'La valeur « %value » de la colonne %column n\'est pas un nombre (id de déclinaison de produit %id)',
+    'The purchase_price column was not imported: this import writes the selling prices only. The other columns were imported.' => 'La colonne purchase_price n\'a pas été importée : cet import n\'écrit que les prix de vente. Les autres colonnes l\'ont été.',
     'The delivery to replay is missing.' => 'L\'envoi à rejouer est introuvable.',
     'Only a failed delivery can be replayed.' => 'Seul un envoi en échec peut être rejoué.',
     'The subscription is not active: enable it before replaying a delivery.' => 'L\'abonnement n\'est pas actif : activez-le avant de rejouer un envoi.',

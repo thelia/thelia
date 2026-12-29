@@ -119,6 +119,7 @@
                        <li>promo: Si cette valeur est à 0, désactive la promotion, si elle est à 1, l'active</li>
                        <li>exchange_rate: Le taux auquel l'export a converti un prix qui suit la devise par défaut, à laisser tel quel : une ligne inchangée continue de la suivre, un montant modifié devient le prix de la devise</li>
                     </ul>
+                    La colonne purchase_price de l'export n'est pas importée.
                     ]]>
                 </description>
             </import_descriptive>
@@ -138,6 +139,7 @@
                        <li>promo: If this value is 0, set the product not in promo, if 1, it sets the product in promo</li>
                        <li>exchange_rate: the rate the export converted a price that follows the default currency at, to be left as it is: an unchanged row keeps following it, a changed amount becomes the price of the currency</li>
                     </ul>
+                    The purchase_price column of the export is not imported.
                     ]]>
                 </description>
             </import_descriptive>

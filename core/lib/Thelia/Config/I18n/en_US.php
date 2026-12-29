@@ -1061,6 +1061,7 @@ return [
     '%products cannot be ordered with this invoice address. Remove them from your cart or choose another invoice address.' => '%products cannot be ordered with this invoice address. Remove them from your cart or choose another invoice address.',
     '%product cannot be shipped to your address.' => '%product cannot be shipped to your address.',
     'The value "%value" of the column %column is not a number (product sale element id %id)' => 'The value "%value" of the column %column is not a number (product sale element id %id)',
+    'The purchase_price column was not imported: this import writes the selling prices only. The other columns were imported.' => 'The purchase_price column was not imported: this import writes the selling prices only. The other columns were imported.',
     'The code is lower case letters, digits, "-" and "_", 64 characters at most.' => 'The code is lower case letters, digits, "-" and "_", 64 characters at most.',
     'Another connection already has this code.' => 'Another connection already has this code.',
     'The title is required.' => 'The title is required.',
