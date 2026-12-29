@@ -14,15 +14,22 @@ declare(strict_types=1);
 
 use Thelia\Core\HttpFoundation\RequestSecretMasker;
 use Thelia\Domain\Order\Enum\OrderHistoryActorType;
+use Thelia\Domain\OrderReturn\Service\RefundAmountCalculator;
 use Thelia\Domain\Payment\Enum\PaymentTransactionState;
 use Thelia\Domain\Payment\Enum\PaymentTransactionType;
 use Thelia\Domain\Payment\Service\PaymentRefundService;
 use Thelia\Model\Map\OrderPaymentPartTableMap;
 use Thelia\Model\Map\OrderPaymentTransactionTableMap;
+use Thelia\Model\Map\OrderProductTableMap;
+use Thelia\Model\Map\OrderProductTaxTableMap;
+use Thelia\Model\Map\OrderReturnLineTableMap;
+use Thelia\Model\Map\OrderReturnTableMap;
 use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\OrderPaymentPartQuery;
 use Thelia\Model\OrderPaymentTransaction;
+use Thelia\Model\OrderProductQuery;
 use Thelia\Model\OrderQuery;
+use Thelia\Model\OrderReturnQuery;
 use Thelia\Module\InstantPaymentModuleInterface;
 use Thelia\Tools\TerminalText;
 
@@ -223,3 +230,60 @@ foreach ($settledReturns as $return) {
 
     OrderPaymentTransactionTableMap::clearInstancePool();
 }
+
+// Before 3.5.0 a line of a return kept the refund of the quantity first asked for, once the merchant
+// had lowered it or received less. The other returns of the same article are now capped by what
+// this line holds: it goes down to what its quantity is worth. A whole article returned holds its
+// price, a refused or expired return holds nothing. The total of a return still to be received follows its
+// lines; a reception already counted it again.
+$calculator = new RefundAmountCalculator();
+$setLineRefund = $pdo->prepare('UPDATE `order_return_line` SET `refund_amount` = ? WHERE `id` = ?');
+$setReturnRefund = $pdo->prepare('UPDATE `order_return` SET `refund_amount` = ? WHERE `id` = ? AND `refund_amount` > ?');
+$lastLineId = 0;
+
+do {
+    $lines = $pdo->query(sprintf(
+        "SELECT held.* FROM (
+            SELECT l.`id`, l.`order_return_id`, l.`order_product_id`, l.`refund_amount`, op.`quantity` AS `ordered`,
+                   (CASE WHEN s.`protected_status` = 1 THEN s.`code` ELSE COALESCE(NULLIF(s.`equivalent_code`, ''), s.`code`) END) AS `status_code`,
+                   (CASE WHEN (CASE WHEN s.`protected_status` = 1 THEN s.`code` ELSE COALESCE(NULLIF(s.`equivalent_code`, ''), s.`code`) END) IN ('received', 'settled')
+                         THEN COALESCE(l.`quantity_received`, 0) ELSE l.`quantity` END) AS `returned`
+              FROM `order_return_line` l
+             INNER JOIN `order_return` r ON r.`id` = l.`order_return_id`
+             INNER JOIN `order_return_status` s ON s.`id` = r.`status_id`
+             INNER JOIN `order_product` op ON op.`id` = l.`order_product_id`
+             WHERE l.`id` > %d AND l.`refund_amount` > 0
+        ) AS held
+        WHERE held.`status_code` NOT IN ('refused', 'expired') AND held.`returned` < held.`ordered`
+        ORDER BY held.`id` LIMIT 200",
+        $lastLineId,
+    ))->fetchAll(PDO::FETCH_ASSOC);
+
+    foreach ($lines as $line) {
+        $lastLineId = (int) $line['id'];
+        $orderProduct = OrderProductQuery::create()->findPk($line['order_product_id']);
+
+        if ($orderProduct === null) {
+            continue;
+        }
+
+        $worth = $calculator->lineRefundForProduct($orderProduct, (float) $line['returned']);
+
+        // A cent of rounding is no change of quantity.
+        if ((float) $line['refund_amount'] - $worth > 0.01) {
+            $setLineRefund->execute([number_format($worth, 6, '.', ''), $line['id']]);
+
+            if (!in_array($line['status_code'], ['received', 'settled'], true)) {
+                $return = OrderReturnQuery::create()->findPk($line['order_return_id']);
+                $total = number_format($return === null ? 0 : $calculator->compute($return), 6, '.', '');
+                $setReturnRefund->execute([$total, $line['order_return_id'], $total]);
+            }
+        }
+    }
+
+    OrderReturnTableMap::clearInstancePool();
+    OrderReturnLineTableMap::clearInstancePool();
+    OrderTableMap::clearInstancePool();
+    OrderProductTableMap::clearInstancePool();
+    OrderProductTaxTableMap::clearInstancePool();
+} while ($lines !== []);
