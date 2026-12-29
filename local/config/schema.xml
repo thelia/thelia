@@ -954,6 +954,7 @@
     <column defaultValue="0.000000" name="postage_tax" required="true" scale="6" size="16" type="DECIMAL" />
     <column defaultValue="NULL" name="postage_tax_rule_title" size="255" type="VARCHAR" />
     <column defaultValue="0.000000" name="discount" required="true" scale="6" size="16" type="DECIMAL" />
+    <column defaultValue="0" description="1 when the buyer was exempted of VAT when the cart was frozen: the request is approved for that regime alone" name="vat_exempted" required="true" type="TINYINT" />
     <column defaultValue="NULL" description="JSON copy of the delivery address of the cart; emptied when the buyer is anonymized" name="delivery_address" type="LONGVARCHAR" />
     <column defaultValue="NULL" description="JSON copy of the invoice address of the cart; emptied when the buyer is anonymized" name="invoice_address" type="LONGVARCHAR" />
     <column defaultValue="NULL" name="delivery_module_id" type="INTEGER" />
@@ -966,6 +967,7 @@
     <column defaultValue="NULL" description="the delivery slot the cart named, a plain column" name="delivery_slot_id" type="INTEGER" />
     <column defaultValue="NULL" description="the quote the cart carried, which the order is the order of; NULL for an ordinary cart" name="quote_id" type="INTEGER" />
     <column defaultValue="NULL" description="the number of the accepted revision of the quote" name="quote_revision" type="INTEGER" />
+    <column defaultValue="NULL" description="the sale unit the cart was priced and stocked for, NULL for a national cart" name="sale_unit_id" type="INTEGER" />
     <column description="a pending request is expired from this moment on, whether or not the expiry command ran" name="expires_at" required="true" type="DATETIME" />
     <column defaultValue="NULL" description="when the approvers were reminded, NULL while they were not" name="reminded_at" type="DATETIME" />
     <column defaultValue="NULL" name="decided_at" type="DATETIME" />
@@ -1000,6 +1002,9 @@
     <foreign-key foreignTable="quote" name="fk_order_approval_request_quote_id" onDelete="SET NULL" onUpdate="RESTRICT">
       <reference foreign="id" local="quote_id" />
     </foreign-key>
+    <foreign-key foreignTable="sale_unit" name="fk_order_approval_request_sale_unit_id" onDelete="SET NULL" onUpdate="RESTRICT">
+      <reference foreign="id" local="sale_unit_id" />
+    </foreign-key>
     <unique name="order_approval_request_order_id_unique">
       <unique-column name="order_id" />
     </unique>
@@ -1032,6 +1037,9 @@
     <index name="idx_order_approval_request_quote_id">
       <index-column name="quote_id" />
     </index>
+    <index name="idx_order_approval_request_sale_unit_id">
+      <index-column name="sale_unit_id" />
+    </index>
     <behavior name="timestampable" />
   </table>
   <table name="order_approval_request_item" namespace="Thelia\Model">
@@ -1052,6 +1060,8 @@
     <column defaultValue="NULL" description="the price list the cart line was priced by, a plain column" name="price_list_id" type="INTEGER" />
     <column defaultValue="NULL" description="the subscription plan of the cart line, a plain column" name="subscription_plan_id" type="INTEGER" />
     <column defaultValue="NULL" description="the line of the quote the cart line carried the price of; NULL for an ordinary line" name="quote_item_id" type="INTEGER" />
+    <column defaultValue="0" description="1 when a promotion offers the line, which the frozen discount pays for" name="is_offered" required="true" type="TINYINT" />
+    <column defaultValue="NULL" description="the coupon that offers the line, a plain column as on the cart line" name="offered_by_coupon_id" type="INTEGER" />
     <column defaultValue="0" name="position" required="true" type="INTEGER" />
     <foreign-key foreignTable="order_approval_request" name="fk_order_approval_request_item_request_id" onDelete="CASCADE" onUpdate="RESTRICT">
       <reference foreign="id" local="order_approval_request_id" />
