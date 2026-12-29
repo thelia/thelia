@@ -34,12 +34,16 @@ final class RequestSecretMasker
     /** The mailed link that sets a password carries its token in the path. */
     private const string PASSWORD_LINK = '#(/password-create/)[^/?\s"]+#';
 
+    /** Where a setting is written by its id: nothing in the body tells whether it holds a secret. */
+    private const string SETTINGS_ADDRESS = '#^\S+ \S*/admin/(?:configs|configuration/variables)[/?\s]#';
+
     public static function mask(string $request): string
     {
         [$head, $body] = array_pad(explode("\r\n\r\n", $request, 2), 2, null);
 
         $lines = explode("\r\n", $head);
         $contentType = '';
+        $writesASetting = 1 === preg_match(self::SETTINGS_ADDRESS, $lines[0]);
 
         foreach ($lines as $position => $line) {
             if (0 === $position) {
@@ -61,10 +65,10 @@ final class RequestSecretMasker
 
         $masked = implode("\r\n", $lines);
 
-        return null === $body ? $masked : $masked."\r\n\r\n".self::maskBody($body, $contentType);
+        return null === $body ? $masked : $masked."\r\n\r\n".self::maskBody($body, $contentType, $writesASetting);
     }
 
-    private static function maskBody(string $body, string $contentType): string
+    private static function maskBody(string $body, string $contentType, bool $writesASetting): string
     {
         if ('' === trim($body)) {
             return $body;
@@ -77,10 +81,10 @@ final class RequestSecretMasker
         $isJson = str_contains($contentType, 'json');
 
         if ($isJson || \in_array(ltrim($body)[0], ['{', '['], true)) {
-            return self::maskJson($body) ?? self::UNREADABLE_BODY;
+            return self::maskJson($body, $writesASetting) ?? self::UNREADABLE_BODY;
         }
 
-        return self::maskPairs($body);
+        return self::maskPairs($body, $writesASetting);
     }
 
     /** The query string of an address, up to the space or the fragment that ends it, and the link that sets a password. */
@@ -96,7 +100,7 @@ final class RequestSecretMasker
     }
 
     /** Pairs written as a form sends them, read one by one: parse_str() would rename some and drop others. */
-    private static function maskPairs(string $pairs): string
+    private static function maskPairs(string $pairs, bool $writesASetting = false): string
     {
         $fields = [];
         $secretValues = [];
@@ -122,7 +126,7 @@ final class RequestSecretMasker
                 continue;
             }
 
-            if ('' !== $value && ([] !== array_filter($path, self::isSecret(...)) || \in_array($path, $secretValues, true))) {
+            if ('' !== $value && ([] !== array_filter($path, self::isSecret(...)) || \in_array($path, $secretValues, true) || ($writesASetting && 'variable' === $path[0]))) {
                 $value = self::MASK;
             } elseif (null !== $json = self::maskNestedJson(urldecode($value))) {
                 $value = urlencode($json);
@@ -140,7 +144,7 @@ final class RequestSecretMasker
         return explode('[', str_replace(']', '', $name));
     }
 
-    private static function maskJson(string $json): ?string
+    private static function maskJson(string $json, bool $writesASetting): ?string
     {
         $data = json_decode($json, true, 512, \JSON_BIGINT_AS_STRING);
 
@@ -148,7 +152,7 @@ final class RequestSecretMasker
             return null;
         }
 
-        $masked = json_encode(self::maskValues($data), \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_PRESERVE_ZERO_FRACTION);
+        $masked = json_encode(self::maskValues($data, $writesASetting && !isset($data['name'])), \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_PRESERVE_ZERO_FRACTION);
 
         return false === $masked ? null : $masked;
     }
@@ -174,9 +178,10 @@ final class RequestSecretMasker
      *
      * @return array<mixed>
      */
-    private static function maskValues(array $data): array
+    private static function maskValues(array $data, bool $holdsASecret = false): array
     {
-        $holdsASecret = true === ($data['secret'] ?? null)
+        $holdsASecret = $holdsASecret
+            || true === ($data['secret'] ?? null)
             || (\is_string($data['name'] ?? null) && self::isSecret($data['name']));
 
         foreach ($data as $name => $value) {
