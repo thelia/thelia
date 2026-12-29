@@ -141,6 +141,11 @@ rebuilt cart takes it back, so the order placed is the order of the quote: one a
 promo code is frozen with it. The emptied cart no longer names the quote, and the ordinary cart set aside while the quote
 was being paid comes back into the session.
 
+A buyer who pays the same quote again while their request for this revision waits, or is accepted and still matches the
+cart, is answered with that request and nothing new is frozen. An accepted request that the cart no longer matches
+(another address, another VAT regime) gives a new one. Two colleagues who pay the same quote open one request each.
+Once the quote is ordered, the other open requests are closed without an e-mail.
+
 An accepted quote does not expire: the validity date only closes a quote still waiting for the answer of the buyer. The
 request of a quote can be decided, and the quote ordered, after that date.
 
@@ -201,6 +206,10 @@ sequenceDiagram
 The link is signed and dated (`UriSigner`, 72 hours): it names the request in its `request` query parameter and nothing
 else. Any fault — altered, expired, another buyer's request, a request not accepted or already ordered — gives the same
 `OrderApprovalResumeRefusedException`. The resume is rate limited per client (`order_approval_resume_per_client`).
+
+When stock is reserved, the resume releases what the other carts of the buyer hold of the approved sale elements, since
+that hold would refuse them the payment. Those carts keep their lines. A new sign-in does not hand the approved cart
+back: the link of the e-mail gives it again.
 
 The cart is rebuilt once: followed again, the link hands back the same cart while it still holds what was approved. Its
 lines keep the frozen prices (`CartLinePricer` leaves a cart naming a request alone) and the rules are not asked again.
