@@ -296,7 +296,7 @@ final readonly class SupplierOrderService
     }
 
     /**
-     * The quantity is raised to the minimum of the supplier and rounded up to its pack, as when the
+     * A new quantity is raised to the minimum of the supplier and rounded up to its pack, as when the
      * line is added: the line holds the quantity actually ordered.
      *
      * @param string|null $unitPrice excluding taxes, in the currency of the order; null: unknown
@@ -318,25 +318,29 @@ final readonly class SupplierOrderService
             $decimals = SaleElementsDecimals::of(self::saleElementsOf([$line]), $connection);
             $this->assertFits($quantity, $decimals[(int) $line->getProductSaleElementsId()] ?? QuantityScale::MAXIMUM_DECIMALS, (float) $line->getQuantity(), (float) $line->getReceivedQuantity());
 
-            // As when it is added: at least the minimum of the supplier, then a whole number of packs.
-            $link = self::linkOf($order, (int) $line->getProductSaleElementsId(), $connection);
-            $quantity = self::orderedQuantity(
-                $quantity,
-                null !== $link?->getMinimumQuantity() ? (float) $link->getMinimumQuantity() : null,
-                null !== $link?->getPackQuantity() ? (float) $link->getPackQuantity() : null,
-            );
-
-            if ($quantity < (float) $line->getReceivedQuantity() - ExpectedQuantityReader::NOTHING) {
-                throw SupplierOrderRefusedException::lineReceived($lineId);
-            }
-
-            // The supplier did not confirm the new quantity: what it confirmed for the old one goes.
+            // The quantity it has already is left alone, whatever the supplier or a reception made of it since.
             if (abs($quantity - (float) $line->getQuantity()) > ExpectedQuantityReader::NOTHING) {
-                $line->setConfirmedQuantity(null)->setConfirmedOn(null);
+                // As when it is added: at least the minimum of the supplier, then a whole number of packs.
+                $link = self::linkOf($order, (int) $line->getProductSaleElementsId(), $connection);
+                $quantity = self::orderedQuantity(
+                    $quantity,
+                    null !== $link?->getMinimumQuantity() ? (float) $link->getMinimumQuantity() : null,
+                    null !== $link?->getPackQuantity() ? (float) $link->getPackQuantity() : null,
+                );
+
+                if ($quantity < (float) $line->getReceivedQuantity() - ExpectedQuantityReader::NOTHING) {
+                    throw SupplierOrderRefusedException::lineReceived($lineId);
+                }
+
+                // The supplier did not confirm the new quantity: what it confirmed for the old one goes.
+                if (abs($quantity - (float) $line->getQuantity()) > ExpectedQuantityReader::NOTHING) {
+                    $line->setConfirmedQuantity(null)->setConfirmedOn(null);
+                }
+
+                $line->setQuantity($quantity);
             }
 
             $line
-                ->setQuantity($quantity)
                 ->setUnitPrice(null === $unitPrice ? null : self::decimal($unitPrice))
                 ->save($connection);
 
