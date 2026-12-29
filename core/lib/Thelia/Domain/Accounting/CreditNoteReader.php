@@ -55,16 +55,17 @@ final class CreditNoteReader
     }
 
     /**
-     * @param int|null $portfolioOfAdminId the administrator whose customer portfolio bounds the notes, none: every note
+     * @param int|null       $portfolioOfAdminId the administrator whose customer portfolio bounds the notes, none: every note
+     * @param list<int>|null $saleUnitIds        the sale units whose orders bound the notes, null: every note
      *
      * @return \Generator<int, CreditNoteRecord> by invoice date, then id
      */
-    public function invoiced(?\DateTimeInterface $from, ?\DateTimeInterface $to, ?int $portfolioOfAdminId = null): \Generator
+    public function invoiced(?\DateTimeInterface $from, ?\DateTimeInterface $to, ?int $portfolioOfAdminId = null, ?array $saleUnitIds = null): \Generator
     {
         $after = null;
 
         do {
-            $notes = $this->batch($from, $to, $after, $portfolioOfAdminId);
+            $notes = $this->batch($from, $to, $after, $portfolioOfAdminId, $saleUnitIds);
             $lines = $this->linesOf(array_keys($notes));
 
             foreach ($notes as $id => $note) {
@@ -93,7 +94,7 @@ final class CreditNoteReader
      *
      * @return array<int, array<string, mixed>> by id
      */
-    private function batch(?\DateTimeInterface $from, ?\DateTimeInterface $to, ?array $after, ?int $portfolioOfAdminId): array
+    private function batch(?\DateTimeInterface $from, ?\DateTimeInterface $to, ?array $after, ?int $portfolioOfAdminId, ?array $saleUnitIds): array
     {
         $conditions = ['cn.invoice_ref IS NOT NULL', "cn.invoice_ref <> ''", 'cn.invoice_date IS NOT NULL'];
         $parameters = [];
@@ -116,6 +117,10 @@ final class CreditNoteReader
         // The credit notes of the customers of a sales representative's portfolio, when asked for.
         if (null !== $portfolioOfAdminId) {
             $conditions[] = ReportQuery::portfolioCondition('cn.customer_id', $portfolioOfAdminId);
+        }
+
+        if (null !== $saleUnitIds) {
+            $conditions[] = ReportQuery::inList('o.sale_unit_id', $saleUnitIds);
         }
 
         $statement = $this->connection()->prepare(

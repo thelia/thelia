@@ -17,15 +17,20 @@ namespace Thelia\Domain\Credit\DTO;
 /**
  * What narrows the orders still to be settled: a customer, a company (the orders placed for it) and
  * a bracket of ageing, and the portfolio of a sales representative (the id of their administrator: only
- * the orders of the customers they see). No field set: every order that counts in an outstanding.
+ * the orders of the customers they see), and the sale units an administrator is restricted to (a national order is
+ * then left out). No field set: every order that counts in an outstanding.
  */
 final readonly class DuePaymentsFilter
 {
+    /**
+     * @param list<int>|null $saleUnitIds
+     */
     public function __construct(
         public ?int $customerId = null,
         public ?int $companyId = null,
         public ?AgeingBracket $bracket = null,
         public ?int $portfolioOfAdminId = null,
+        public ?array $saleUnitIds = null,
     ) {
     }
 }

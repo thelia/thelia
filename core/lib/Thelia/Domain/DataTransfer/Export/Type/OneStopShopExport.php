@@ -18,10 +18,12 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Core\Translation\Translator;
 use Thelia\Domain\Accounting\SalesJournal;
+use Thelia\Domain\DataTransfer\Exception\JobRefusedException;
 use Thelia\Domain\DataTransfer\Export\ArrayAbstractExport;
 use Thelia\Domain\DataTransfer\Export\ExportReport;
 use Thelia\Domain\DataTransfer\Export\ReportingExportInterface;
 use Thelia\Domain\DataTransfer\Export\ResourceRestrictedExportInterface;
+use Thelia\Domain\DataTransfer\Export\SaleUnitScopedExportInterface;
 use Thelia\Domain\DataTransfer\Export\ShopWideExportInterface;
 use Thelia\Domain\Taxation\OneStopShop\CountryRateTotal;
 use Thelia\Domain\Taxation\OneStopShop\OneStopShopLedger;
@@ -34,9 +36,10 @@ use Thelia\Model\Lang;
  * was kept on the order. The rows of the other member states are what the one-stop shop
  * return declares; all rows together are the sales journal to the cent.
  *
- * The shop declares its VAT as a whole: a sales representative never runs it.
+ * The shop declares its VAT as a whole: neither a sales representative nor an
+ * administrator restricted to some sale units runs it.
  */
-class OneStopShopExport extends ArrayAbstractExport implements ReportingExportInterface, ShopWideExportInterface, ResourceRestrictedExportInterface
+class OneStopShopExport extends ArrayAbstractExport implements ReportingExportInterface, ShopWideExportInterface, ResourceRestrictedExportInterface, SaleUnitScopedExportInterface
 {
     public const FILE_NAME = 'vat_by_country';
     public const USE_RANGE_DATE = true;
@@ -63,6 +66,13 @@ class OneStopShopExport extends ArrayAbstractExport implements ReportingExportIn
     public function requiredResource(): string
     {
         return AdminResources::ORDER;
+    }
+
+    public function restrictToSaleUnits(?array $saleUnitIds): void
+    {
+        if (null !== $saleUnitIds) {
+            throw new JobRefusedException(Translator::getInstance()->trans('The export "%ref" counts the whole shop: an administrator restricted to some sale units cannot run it.', ['%ref' => 'thelia.export.vat_by_country']));
+        }
     }
 
     public function report(): ExportReport

@@ -38,13 +38,20 @@ use Thelia\Model\OrderQuery;
  *
  * Given the administrator of a sales representative, the journal holds the pieces of the customers of
  * their portfolio only: the credit notes and the counts of the report included.
+ * Given sale units, it holds the pieces of their orders only: a national order is left out, and so is a
+ * credit note that names no order.
  */
 final class SalesJournal
 {
     private const int BATCH_SIZE = 200;
 
-    public function __construct(private readonly ?int $portfolioOfAdminId = null)
-    {
+    /**
+     * @param list<int>|null $saleUnitIds
+     */
+    public function __construct(
+        private readonly ?int $portfolioOfAdminId = null,
+        private readonly ?array $saleUnitIds = null,
+    ) {
     }
 
     /**
@@ -223,7 +230,7 @@ final class SalesJournal
     {
         $builder = new CreditPieceBuilder();
 
-        foreach ($reader->invoiced($from, $to, $this->portfolioOfAdminId) as $creditNote) {
+        foreach ($reader->invoiced($from, $to, $this->portfolioOfAdminId, $this->saleUnitIds) as $creditNote) {
             try {
                 yield $builder->build($creditNote, $chart, $shopCurrency, $locale);
             } catch (OrderNotExportableException $exception) {
@@ -313,7 +320,7 @@ final class SalesJournal
 
     private function placedIn(?\DateTimeInterface $from, ?\DateTimeInterface $to): OrderQuery
     {
-        $query = $this->inPortfolio(OrderQuery::create()->filterByInvoiceDate(null, Criteria::ISNULL));
+        $query = $this->inScope(OrderQuery::create()->filterByInvoiceDate(null, Criteria::ISNULL));
         $range = array_filter(['min' => $from, 'max' => $to]);
 
         return [] === $range ? $query : $query->filterByCreatedAt($range);
@@ -321,7 +328,7 @@ final class SalesJournal
 
     private function period(OrderQuery $query, ?\DateTimeInterface $from, ?\DateTimeInterface $to): OrderQuery
     {
-        $this->inPortfolio($query)->filterByInvoiceDate(null, Criteria::ISNOTNULL);
+        $this->inScope($query)->filterByInvoiceDate(null, Criteria::ISNOTNULL);
 
         $range = array_filter(['min' => $from, 'max' => $to]);
 
@@ -329,14 +336,18 @@ final class SalesJournal
     }
 
     /**
-     * The orders of the customers of the portfolio, when the journal is scoped to one.
+     * The orders of the customers of the portfolio and of the sale units, when the journal is scoped to some.
      */
-    private function inPortfolio(OrderQuery $query): OrderQuery
+    private function inScope(OrderQuery $query): OrderQuery
     {
         $subquery = null === $this->portfolioOfAdminId ? null : (new PortfolioResolver())->customerIdsSubqueryForAdminId($this->portfolioOfAdminId);
 
         if (null !== $subquery) {
             $query->addAnd(OrderTableMap::COL_CUSTOMER_ID, \sprintf('%s IN (%s)', OrderTableMap::COL_CUSTOMER_ID, $subquery), Criteria::CUSTOM);
+        }
+
+        if (null !== $this->saleUnitIds) {
+            $query->addAnd(OrderTableMap::COL_SALE_UNIT_ID, $this->saleUnitIds, Criteria::IN);
         }
 
         return $query;
