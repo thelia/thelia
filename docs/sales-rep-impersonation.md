@@ -135,7 +135,7 @@ elsewhere is not touched.
 
 | Value | Effect |
 |---|---|
-| `forbidden` (default) | no payment module is offered and no order can be placed: the representative prepares the cart, the customer pays it later |
+| `forbidden` (default) | no payment module is offered and no order can be placed. The representative sees the shop as the customer does. The cart they fill stays in the impersonation, the customer does not find it in their own session |
 | `deferred` | only modules implementing `DeferredPaymentModuleInterface`: payment on account for now, as Cheque and WireTransfer do not implement it yet |
 | `allowed` | every module the customer could use |
 
