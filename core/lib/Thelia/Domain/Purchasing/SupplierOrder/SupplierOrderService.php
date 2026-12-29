@@ -309,9 +309,10 @@ final readonly class SupplierOrderService
             throw SupplierOrderRefusedException::invalidPrice($unitPrice);
         }
 
-        return $this->write(function (ConnectionInterface $connection) use ($lineId, $quantity, $unitPrice): array {
-            $line = SupplierOrderLineQuery::create()->findPk($lineId, $connection) ?? throw SupplierOrderRefusedException::lineNotFound($lineId);
-            $order = $this->lockOpenOrder((int) $line->getSupplierOrderId(), $connection);
+        $orderId = self::orderIdOf($lineId);
+
+        return $this->write(function (ConnectionInterface $connection) use ($orderId, $lineId, $quantity, $unitPrice): array {
+            $order = $this->lockOpenOrder($orderId, $connection);
             $line = SupplierOrderLock::line($lineId, $connection) ?? throw SupplierOrderRefusedException::lineNotFound($lineId);
 
             $decimals = SaleElementsDecimals::of(self::saleElementsOf([$line]), $connection);
@@ -347,9 +348,10 @@ final readonly class SupplierOrderService
 
     public function removeLine(int $lineId): void
     {
-        $this->write(function (ConnectionInterface $connection) use ($lineId): array {
-            $line = SupplierOrderLineQuery::create()->findPk($lineId, $connection) ?? throw SupplierOrderRefusedException::lineNotFound($lineId);
-            $order = $this->lockOpenOrder((int) $line->getSupplierOrderId(), $connection);
+        $orderId = self::orderIdOf($lineId);
+
+        $this->write(function (ConnectionInterface $connection) use ($orderId, $lineId): array {
+            $order = $this->lockOpenOrder($orderId, $connection);
             $line = SupplierOrderLock::line($lineId, $connection) ?? throw SupplierOrderRefusedException::lineNotFound($lineId);
 
             if ((float) $line->getReceivedQuantity() > ExpectedQuantityReader::NOTHING) {
@@ -715,6 +717,17 @@ final readonly class SupplierOrderService
         $order->setState($to->value);
 
         return new SupplierOrderStateChangedEvent($order, $from, $to);
+    }
+
+    /**
+     * Read before the transaction: its first plain read fixes what it sees of the database, and
+     * that one must come once the order is held.
+     */
+    private static function orderIdOf(int $lineId): int
+    {
+        $line = SupplierOrderLineQuery::create()->findPk($lineId, Propel::getWriteConnection(SupplierOrderTableMap::DATABASE_NAME));
+
+        return (int) ($line ?? throw SupplierOrderRefusedException::lineNotFound($lineId))->getSupplierOrderId();
     }
 
     private function lockOrder(int $id, ConnectionInterface $connection): SupplierOrder

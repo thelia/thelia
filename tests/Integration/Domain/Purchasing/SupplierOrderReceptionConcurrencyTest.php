@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Domain\Purchasing;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Propel\Runtime\Connection\ConnectionFactory;
 use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Connection\ConnectionManagerSingle;
@@ -254,6 +255,43 @@ final class SupplierOrderReceptionConcurrencyTest extends IntegrationTestCase
         $row = $this->otherSession->query('SELECT `state`, `sent_at`, `expected_on`, `message` FROM `supplier_order` WHERE `id` = '.(int) $order->getId())->fetch(\PDO::FETCH_ASSOC);
         self::assertSame(['state' => 'draft', 'sent_at' => null, 'expected_on' => null, 'message' => null], $row);
         self::assertNull($this->otherSession->query('SELECT `expected_on` FROM `supplier_order_line` WHERE `id` = '.(int) $line->getId())->fetchColumn());
+    }
+
+    #[DataProvider('theWaysToTakeBackWhatWasOrdered')]
+    public function testALineBeingReceivedIsNeitherRemovedNorLoweredUnderWhatCameIn(callable $change): void
+    {
+        [$service, $orderId, $lineId, $saleElementsId] = $this->committedOrder();
+        $service->markSent($orderId, new \DateTimeImmutable('2026-12-01'));
+
+        $this->mainConnection->exec('SET SESSION innodb_lock_wait_timeout = 20');
+        $this->startCompetingRequest(
+            (int) $this->mainConnection->query('SELECT CONNECTION_ID()')->fetchColumn(),
+            [['lock', 'supplier_order', $orderId]],
+            [
+                ['update', 'product_sale_elements', $saleElementsId, ['quantity' => 4]],
+                ['update', 'supplier_order_line', $lineId, ['received_quantity' => 4]],
+                ['update', 'supplier_order', $orderId, ['state' => 'partially_received']],
+            ],
+        );
+
+        try {
+            $change($service, $lineId);
+            self::fail('Four units were received meanwhile.');
+        } catch (SupplierOrderRefusedException $refused) {
+            self::assertSame(SupplierOrderRefusedException::LINE_RECEIVED, $refused->getReason());
+        }
+
+        $this->finishCompetingRequest();
+        self::assertSame('5', (string) (float) $this->otherSession->query('SELECT `quantity` FROM `supplier_order_line` WHERE `id` = '.$lineId)->fetchColumn());
+    }
+
+    /**
+     * @return iterable<string, array{callable(SupplierOrderService, int): mixed}>
+     */
+    public static function theWaysToTakeBackWhatWasOrdered(): iterable
+    {
+        yield 'removed' => [static fn (SupplierOrderService $service, int $lineId) => $service->removeLine($lineId)];
+        yield 'lowered' => [static fn (SupplierOrderService $service, int $lineId) => $service->updateLine($lineId, 1.0, null)];
     }
 
     public function testTheArticlesOfAnOrderAreSoldWhileItIsBeingEmailed(): void
