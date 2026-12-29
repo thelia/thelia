@@ -23,7 +23,8 @@ use Thelia\Model\OrderStatusQuery;
  * Counts the six steps of the conversion funnel over a period. The four cart steps are
  * nested: a cart reaches a step only when it reached the one before, and a line offered
  * by a promotion does not make a cart one with items. The two order steps are read on the
- * orders created in the period, whatever cart they come from.
+ * orders created in the period, whatever cart they come from. Given sale units, the funnel counts
+ * their carts and their orders only: the national ones are left out.
  */
 final readonly class ConversionFunnelCalculator
 {
@@ -37,7 +38,10 @@ final readonly class ConversionFunnelCalculator
 
     private ConnectionInterface $connection;
 
-    public function __construct(?ConnectionInterface $connection = null)
+    /**
+     * @param list<int>|null $saleUnitIds the sale units whose carts and orders are counted, null: every one
+     */
+    public function __construct(?ConnectionInterface $connection = null, private ?array $saleUnitIds = null)
     {
         $this->connection = $connection ?? Propel::getConnection();
     }
@@ -99,7 +103,7 @@ final readonly class ConversionFunnelCalculator
                 COUNT(DISTINCT IF(cart.delivery_module_id IS NOT NULL AND cart.payment_module_id IS NOT NULL, cart_item.cart_id, NULL)) AS carts_with_payment
             FROM cart
             LEFT JOIN cart_item ON cart_item.cart_id = cart.id AND cart_item.is_offered = 0
-            WHERE cart.created_at BETWEEN :from AND :to'.($perDay ? '
+            WHERE cart.created_at BETWEEN :from AND :to'.$this->saleUnitCondition('cart.sale_unit_id').($perDay ? '
             GROUP BY DATE(cart.created_at)' : '');
     }
 
@@ -108,8 +112,17 @@ final readonly class ConversionFunnelCalculator
         return 'SELECT '.($perDay ? 'DATE(`order`.created_at) AS day, ' : '').'COUNT(*) AS orders_created,
                 COALESCE(SUM(IF(`order`.status_id IN ('.$this->paidStatusIdListSql().'), 1, 0)), 0) AS orders_paid
             FROM `order`
-            WHERE `order`.created_at BETWEEN :from AND :to'.($perDay ? '
+            WHERE `order`.created_at BETWEEN :from AND :to'.$this->saleUnitCondition('`order`.sale_unit_id').($perDay ? '
             GROUP BY DATE(`order`.created_at)' : '');
+    }
+
+    private function saleUnitCondition(string $column): string
+    {
+        if (null === $this->saleUnitIds) {
+            return '';
+        }
+
+        return [] === $this->saleUnitIds ? ' AND 1 = 0' : ' AND '.$column.' IN ('.implode(', ', array_map('intval', $this->saleUnitIds)).')';
     }
 
     /**

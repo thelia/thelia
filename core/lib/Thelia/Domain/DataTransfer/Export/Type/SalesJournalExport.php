@@ -24,6 +24,7 @@ use Thelia\Domain\DataTransfer\Export\ExportReport;
 use Thelia\Domain\DataTransfer\Export\MailableReportInterface;
 use Thelia\Domain\DataTransfer\Export\ReportingExportInterface;
 use Thelia\Domain\DataTransfer\Export\ReportSummaryLine;
+use Thelia\Domain\DataTransfer\Export\SaleUnitScopedExportInterface;
 use Thelia\Model\Lang;
 
 /**
@@ -35,7 +36,7 @@ use Thelia\Model\Lang;
  * dates them.
  * The rows are written as the pieces are read: a year of invoices is never held at once.
  */
-class SalesJournalExport extends AbstractExport implements ReportingExportInterface, MailableReportInterface
+class SalesJournalExport extends AbstractExport implements ReportingExportInterface, MailableReportInterface, SaleUnitScopedExportInterface
 {
     public const FILE_NAME = 'sales_journal';
     public const USE_RANGE_DATE = true;
@@ -48,6 +49,14 @@ class SalesJournalExport extends AbstractExport implements ReportingExportInterf
     public function __construct()
     {
         $this->report = new ExportReport();
+    }
+
+    /** @var list<int>|null */
+    private ?array $saleUnitIds = null;
+
+    public function restrictToSaleUnits(?array $saleUnitIds): void
+    {
+        $this->saleUnitIds = null === $saleUnitIds ? null : array_values(array_unique(array_map('intval', $saleUnitIds)));
     }
 
     public function report(): ExportReport
@@ -65,7 +74,7 @@ class SalesJournalExport extends AbstractExport implements ReportingExportInterf
     {
         $locale = $this->locale();
         $translator = Translator::getInstance();
-        $totals = (new SalesJournal())->totals(AccountingChart::fromSettings(), $this->rangeDate['start'] ?? null, $this->rangeDate['end'] ?? null, $locale);
+        $totals = (new SalesJournal(saleUnitIds: $this->saleUnitIds))->totals(AccountingChart::fromSettings(), $this->rangeDate['start'] ?? null, $this->rangeDate['end'] ?? null, $locale);
 
         $lines = [new ReportSummaryLine($translator->trans('Pieces', [], 'core', $locale), (string) $totals->pieces)];
 
@@ -126,7 +135,7 @@ class SalesJournalExport extends AbstractExport implements ReportingExportInterf
         $locale = $this->locale();
         $chart = AccountingChart::fromSettings();
         $translator = Translator::getInstance();
-        $pieces = (new SalesJournal())->pieces($chart, $this->rangeDate['start'] ?? null, $this->rangeDate['end'] ?? null, $this->report, $locale);
+        $pieces = (new SalesJournal(saleUnitIds: $this->saleUnitIds))->pieces($chart, $this->rangeDate['start'] ?? null, $this->rangeDate['end'] ?? null, $this->report, $locale);
 
         foreach ($pieces as $piece) {
             $date = $piece->invoiceDate->format('Y-m-d');

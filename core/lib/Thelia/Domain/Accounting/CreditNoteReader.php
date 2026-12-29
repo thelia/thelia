@@ -54,14 +54,16 @@ final class CreditNoteReader
     }
 
     /**
+     * @param list<int>|null $saleUnitIds the sale units whose orders bound the notes, null: every note
+     *
      * @return \Generator<int, CreditNoteRecord> by invoice date, then id
      */
-    public function invoiced(?\DateTimeInterface $from, ?\DateTimeInterface $to): \Generator
+    public function invoiced(?\DateTimeInterface $from, ?\DateTimeInterface $to, ?array $saleUnitIds = null): \Generator
     {
         $after = null;
 
         do {
-            $notes = $this->batch($from, $to, $after);
+            $notes = $this->batch($from, $to, $after, $saleUnitIds);
             $lines = $this->linesOf(array_keys($notes));
 
             foreach ($notes as $id => $note) {
@@ -90,7 +92,7 @@ final class CreditNoteReader
      *
      * @return array<int, array<string, mixed>> by id
      */
-    private function batch(?\DateTimeInterface $from, ?\DateTimeInterface $to, ?array $after): array
+    private function batch(?\DateTimeInterface $from, ?\DateTimeInterface $to, ?array $after, ?array $saleUnitIds): array
     {
         $conditions = ['cn.invoice_ref IS NOT NULL', "cn.invoice_ref <> ''", 'cn.invoice_date IS NOT NULL'];
         $parameters = [];
@@ -108,6 +110,10 @@ final class CreditNoteReader
         if (null !== $after) {
             $conditions[] = '(cn.invoice_date > ? OR (cn.invoice_date = ? AND cn.id > ?))';
             array_push($parameters, $after[0], $after[0], $after[1]);
+        }
+
+        if (null !== $saleUnitIds) {
+            $conditions[] = [] === $saleUnitIds ? '1 = 0' : 'o.sale_unit_id IN ('.implode(', ', array_map('intval', $saleUnitIds)).')';
         }
 
         $statement = $this->connection()->prepare(

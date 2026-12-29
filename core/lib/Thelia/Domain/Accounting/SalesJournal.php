@@ -34,10 +34,20 @@ use Thelia\Model\OrderQuery;
  * it is invoiced, not when it was placed. An order without invoice reference or without
  * invoice date has no piece; an order the chart of accounts cannot book is left out; the
  * report says how many and why.
+ *
+ * Given sale units, the journal holds the pieces of their orders only, the counts of the report
+ * included: a national order is left out, and so is a credit note that names no order.
  */
 final class SalesJournal
 {
     private const BATCH_SIZE = 200;
+
+    /**
+     * @param list<int>|null $saleUnitIds the sale units whose orders bound the journal, null: every order
+     */
+    public function __construct(private readonly ?array $saleUnitIds = null)
+    {
+    }
 
     /**
      * The pieces one by one, read by batches: a year of invoices is never held at once.
@@ -215,7 +225,7 @@ final class SalesJournal
     {
         $builder = new CreditPieceBuilder();
 
-        foreach ($reader->invoiced($from, $to) as $creditNote) {
+        foreach ($reader->invoiced($from, $to, $this->saleUnitIds) as $creditNote) {
             try {
                 yield $builder->build($creditNote, $chart, $shopCurrency, $locale);
             } catch (OrderNotExportableException $exception) {
@@ -305,7 +315,7 @@ final class SalesJournal
 
     private function placedIn(?\DateTimeInterface $from, ?\DateTimeInterface $to): OrderQuery
     {
-        $query = OrderQuery::create()->filterByInvoiceDate(null, Criteria::ISNULL);
+        $query = $this->inScope(OrderQuery::create()->filterByInvoiceDate(null, Criteria::ISNULL));
         $range = array_filter(['min' => $from, 'max' => $to]);
 
         return [] === $range ? $query : $query->filterByCreatedAt($range);
@@ -313,11 +323,23 @@ final class SalesJournal
 
     private function period(OrderQuery $query, ?\DateTimeInterface $from, ?\DateTimeInterface $to): OrderQuery
     {
-        $query->filterByInvoiceDate(null, Criteria::ISNOTNULL);
+        $this->inScope($query)->filterByInvoiceDate(null, Criteria::ISNOTNULL);
 
         $range = array_filter(['min' => $from, 'max' => $to]);
 
         return [] === $range ? $query : $query->filterByInvoiceDate($range);
+    }
+
+    /**
+     * The orders of the sale units, when the journal is scoped to some.
+     */
+    private function inScope(OrderQuery $query): OrderQuery
+    {
+        if (null !== $this->saleUnitIds) {
+            $query->addAnd(OrderTableMap::COL_SALE_UNIT_ID, $this->saleUnitIds, Criteria::IN);
+        }
+
+        return $query;
     }
 
     public static function amount(int $cents): string
