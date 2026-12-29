@@ -23,7 +23,12 @@ use Thelia\Condition\ConditionCollection;
 use Thelia\Condition\ConditionFactory;
 use Thelia\Condition\Operators;
 use Thelia\Core\HttpFoundation\Session\Session;
+use Thelia\Core\Security\SecurityContext;
+use Thelia\Domain\Checkout\CheckoutFacade;
+use Thelia\Domain\Checkout\DTO\CheckoutDTO;
 use Thelia\Domain\Checkout\Exception\OrderApprovalRequestedException;
+use Thelia\Domain\Checkout\Service\ConsentAcceptanceStore;
+use Thelia\Domain\Checkout\Service\ConsentProvider;
 use Thelia\Domain\OrderApproval\OrderApprovalActor;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalDecider;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalHistory;
@@ -37,6 +42,7 @@ use Thelia\Domain\Quote\Exception\QuoteAlreadyOrderedException;
 use Thelia\Model\Cart;
 use Thelia\Model\CartItemQuery;
 use Thelia\Model\ConfigQuery;
+use Thelia\Model\Consent;
 use Thelia\Model\Country;
 use Thelia\Model\Customer;
 use Thelia\Model\OrderApprovalRequest;
@@ -130,6 +136,40 @@ final class QuoteOrderApprovalTest extends QuoteAcceptanceTestCase
         self::assertNull($this->reloaded($quoteCart)->getQuoteId(), 'the emptied cart is an ordinary cart, which takes lines again');
     }
 
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function consents(): iterable
+    {
+        yield 'no consent asked' => [false];
+        yield 'a mandatory consent, ticked once for the quote' => [true];
+    }
+
+    #[DataProvider('consents')]
+    public function testTheOrderButtonClickedTwiceNeverOrdersTheCartThatWasSetAside(bool $asksForAConsent): void
+    {
+        [$quote, $buyer] = $this->quoteOverTheLimitOfItsBuyer();
+        $session = $this->payTheQuoteFromTheCheckout($quote, $buyer, $asksForAConsent);
+
+        $first = $this->clickOnOrder($session);
+        $second = $this->clickOnOrder($session);
+
+        self::assertSame($first, $second, 'the buyer is told to wait again');
+        self::assertSame(0, OrderQuery::create()->filterByCustomerId($buyer->getId())->count());
+    }
+
+    public function testTheCartThatWasSetAsideIsOrderedOnceTheBuyerChangedIt(): void
+    {
+        [$quote, $buyer] = $this->quoteOverTheLimitOfItsBuyer();
+        $session = $this->payTheQuoteFromTheCheckout($quote, $buyer);
+        $this->clickOnOrder($session);
+        $own = $this->cartOfTheSession($session);
+        CartItemQuery::create()->findOneByCartId($own->getId())?->setQuantity(2)->save($this->getPropelConnection());
+
+        self::assertNull($this->clickOnOrder($session));
+        self::assertSame(1, OrderQuery::create()->filterByCartId($own->getId())->count());
+    }
+
     public function testThePromoCodeOfTheCartSetAsideIsNotFrozenWithTheQuote(): void
     {
         [$quote, $buyer] = $this->quoteOverTheLimitOfItsBuyer();
@@ -151,6 +191,51 @@ final class QuoteOrderApprovalTest extends QuoteAcceptanceTestCase
         self::assertSame('30.000000', $request->getDiscount(), 'the discount of the quote');
         self::assertSame(0, OrderApprovalRequestCouponQuery::create()->filterByOrderApprovalRequestId($request->getId())->count());
         self::assertSame([$coupon->getCode()], array_values($session->getConsumedCoupons()), 'the buyer keeps the code they typed for their own cart');
+    }
+
+    /**
+     * The buyer left their own cart ready to be paid, and is about to order the quote.
+     */
+    private function payTheQuoteFromTheCheckout(Quote $quote, Customer $buyer, bool $asksForAConsent = false): Session
+    {
+        $own = $this->withAddresses($this->cartOf($buyer, [[$this->product('10', 'Something else'), 1.0, '10']]));
+        $own->setDeliveryModuleId($this->deliveryModuleId())->setPaymentModuleId($this->paymentModuleId())->setPostage('0')->save($this->getPropelConnection());
+        $quoteCart = $this->quotes->accept($quote, $buyer, 2);
+        $quoteCart->setPaymentModuleId($this->paymentModuleId())->save($this->getPropelConnection());
+        $this->getService(SecurityContext::class)->setCustomerUser($buyer);
+        $session = $this->session();
+        $session->setCustomerUser($buyer);
+        $session->setSessionCart($own);
+        self::assertTrue($this->getService(QuoteCartSwitcher::class)->putInSession($quoteCart, $session));
+
+        if ($asksForAConsent) {
+            (new Consent())->setCode('quote-terms')->setMandatory(1)->setActive(1)->setTitle('Terms')->save($this->getPropelConnection());
+            $this->getService(ConsentProvider::class)->forgetCache();
+            $this->getService(ConsentAcceptanceStore::class)->replace(['quote-terms' => ['accepted' => true, 'title' => 'Terms', 'description' => '']]);
+        }
+
+        return $session;
+    }
+
+    /**
+     * @return int|null the approval request the buyer is told to wait for, null when the order is placed
+     */
+    private function clickOnOrder(Session $session): ?int
+    {
+        $cart = $this->cartOfTheSession($session);
+
+        try {
+            $this->getService(CheckoutFacade::class)->pay(new CheckoutDTO($cart, deliveryAddressId: $cart->getAddressDeliveryId(), invoiceAddressId: $cart->getAddressInvoiceId()));
+        } catch (OrderApprovalRequestedException $requested) {
+            return (int) $requested->request->getId();
+        }
+
+        return null;
+    }
+
+    private function cartOfTheSession(Session $session): Cart
+    {
+        return $this->reloaded((new Cart())->setId((int) $session->get(Session::SESSION_CART_ID_NAME)));
     }
 
     /**

@@ -22,6 +22,7 @@ use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
+use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Domain\Checkout\DTO\OrderPaymentOutcome;
 use Thelia\Domain\Checkout\Exception\OrderApprovalRequestedException;
 use Thelia\Domain\Order\OrderFacade;
@@ -44,6 +45,8 @@ use Thelia\Model\OrderApprovalRequestQuery;
 final readonly class RepeatedPlacement
 {
     private const string SESSION_KEY = 'thelia.checkout.last_placement';
+
+    private const string APPROVAL_SESSION_KEY = 'thelia.checkout.last_approval_request';
 
     private const int LIFETIME_SECONDS = 60;
 
@@ -85,11 +88,36 @@ final readonly class RepeatedPlacement
     }
 
     /**
+     * The cart was sent to an approver, and when it took the place of another one (a quote), that
+     * other cart is back in the session: the second click comes with it, and would order it.
+     *
+     * @throws PropelException
+     */
+    public function rememberApprovalRequest(OrderApprovalRequest $request): void
+    {
+        $session = $this->session();
+        $cartId = $session?->get(Session::SESSION_CART_ID_NAME);
+        $cart = null === $cartId ? null : CartQuery::create()->findPk($cartId);
+
+        if (null === $cart) {
+            return;
+        }
+
+        $session->set(self::APPROVAL_SESSION_KEY, [
+            'request_id' => (int) $request->getId(),
+            'cart_id' => (int) $cart->getId(),
+            'cart' => $this->stateOf($cart),
+            'consents' => $this->consentAnswers->all(),
+            'at' => $this->clock->now()->getTimestamp(),
+        ]);
+    }
+
+    /**
      * @throws PropelException
      */
     public function isRepeated(Cart $cart): bool
     {
-        return null !== $this->placementOf($cart) || null !== $this->approvalRequestOf($cart);
+        return null !== $this->placementOf($cart) || null !== $this->approvalRequestAnswering($cart);
     }
 
     /**
@@ -100,7 +128,7 @@ final readonly class RepeatedPlacement
      */
     public function answerTo(Cart $cart): ?Response
     {
-        $approvalRequest = $this->approvalRequestOf($cart);
+        $approvalRequest = $this->approvalRequestAnswering($cart);
 
         if (null !== $approvalRequest) {
             throw new OrderApprovalRequestedException($approvalRequest);
@@ -138,6 +166,34 @@ final readonly class RepeatedPlacement
             ->filterByStatus(OrderApprovalStatus::Pending->value)
             ->filterByCreatedAt(max($aMomentAgo, $cart->getCreatedAt()), Criteria::GREATER_EQUAL)
             ->orderById(Criteria::DESC)
+            ->findOne();
+    }
+
+    /**
+     * @throws PropelException
+     */
+    private function approvalRequestAnswering(Cart $cart): ?OrderApprovalRequest
+    {
+        $frozenFromThisCart = $this->approvalRequestOf($cart);
+
+        if (null !== $frozenFromThisCart) {
+            return $frozenFromThisCart;
+        }
+
+        $remembered = $this->session()?->get(self::APPROVAL_SESSION_KEY);
+
+        if (!\is_array($remembered)
+            || $this->clock->now()->getTimestamp() - $remembered['at'] > self::LIFETIME_SECONDS
+            || $remembered['cart_id'] !== (int) $cart->getId()
+            || $remembered['consents'] !== $this->consentAnswers->all()
+            || $this->stateOf($cart) !== $remembered['cart']
+        ) {
+            return null;
+        }
+
+        return OrderApprovalRequestQuery::create()
+            ->filterById($remembered['request_id'])
+            ->filterByStatus(OrderApprovalStatus::Pending->value)
             ->findOne();
     }
 
