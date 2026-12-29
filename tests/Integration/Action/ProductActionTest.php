@@ -21,6 +21,7 @@ use Thelia\Core\Event\Product\ProductDeleteEvent;
 use Thelia\Core\Event\Product\ProductUpdateEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Shipping\ProductRule\ShippingSurchargeMode;
+use Thelia\Model\Currency;
 use Thelia\Model\ModuleQuery;
 use Thelia\Model\Product;
 use Thelia\Model\ProductDocument;
@@ -90,6 +91,55 @@ final class ProductActionTest extends IntegrationTestCase
 
         self::assertNotNull($price, 'Price must exist for the default PSE');
         self::assertEqualsWithDelta(29.99, (float) $price->getPrice(), 0.01);
+    }
+
+    public function testAProductCreatedInAnotherCurrencyIsAlsoPricedInTheDefaultOne(): void
+    {
+        $dollar = $this->factory->currency(['code' => 'XTS', 'rate' => 1.25]);
+
+        $event = new ProductCreateEvent();
+        $event
+            ->setRef('TEST-PROD-FOREIGN')
+            ->setTitle('Priced abroad')
+            ->setLocale('en_US')
+            ->setDefaultCategory($this->factory->category()->getId())
+            ->setBasePrice(100.0)
+            ->setCurrencyId($dollar->getId())
+            ->setTaxRuleId($this->factory->taxRule()->getId());
+
+        $this->dispatcher->dispatch($event, TheliaEvents::PRODUCT_CREATE);
+
+        $saleElements = $event->getProduct()->getDefaultSaleElements();
+        self::assertSame(
+            ['typed' => [100.0, 100.0, 0], 'default' => [80.0, 80.0, 0]],
+            [
+                'typed' => $this->priceRow($saleElements, $dollar),
+                'default' => $this->priceRow($saleElements, Currency::getDefaultCurrency()),
+            ],
+        );
+    }
+
+    public function testACombinationWaitingForItsPriceIsNotGivenAwayInTheDefaultCurrency(): void
+    {
+        $dollar = $this->factory->currency(['code' => 'XTS', 'rate' => 1.25]);
+        $product = $this->factory->product($this->factory->category(), $this->factory->taxRule(), Currency::getDefaultCurrency());
+
+        $saleElements = $product->createProductSaleElement($this->getPropelConnection(), 0, 0, 0, $dollar->getId(), false);
+
+        self::assertNull($this->priceRow($saleElements, Currency::getDefaultCurrency()));
+    }
+
+    /**
+     * @return array{0: float, 1: float, 2: int}|null price, promo price and whether the row follows the rate
+     */
+    private function priceRow(ProductSaleElements $saleElements, Currency $currency): ?array
+    {
+        $price = ProductPriceQuery::create()
+            ->filterByProductSaleElementsId($saleElements->getId())
+            ->filterByCurrencyId($currency->getId())
+            ->findOne();
+
+        return null === $price ? null : [(float) $price->getPrice(), (float) $price->getPromoPrice(), (int) $price->getFromDefaultCurrency()];
     }
 
     public function testCreateProductAssignsDefaultCategory(): void
