@@ -200,7 +200,7 @@ abstract class OrderApprovalTestCase extends OrderCompanyTestCase
         $this->registeredListeners[] = [$eventName, $listener];
     }
 
-    private function servedCountry(): Country
+    protected function servedCountry(): Country
     {
         if (null !== $this->servedCountry) {
             return $this->servedCountry;

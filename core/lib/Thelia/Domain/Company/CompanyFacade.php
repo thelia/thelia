@@ -45,6 +45,7 @@ use Thelia\Domain\Company\Service\CompanyRoleResolver;
 use Thelia\Domain\Legal\CompanyIdentifierRules;
 use Thelia\Model\Address;
 use Thelia\Model\AddressQuery;
+use Thelia\Model\CartQuery;
 use Thelia\Model\Company;
 use Thelia\Model\CompanyCustomer;
 use Thelia\Model\CompanyCustomerQuery;
@@ -261,6 +262,8 @@ final readonly class CompanyFacade
             if ([] !== $addressIds) {
                 $this->keepADefaultAddress($customerId, $connection);
             }
+
+            $this->takeTheCompanyOffTheInvoicesOfTheCarts($companyId, [$customerId], $connection);
 
             $buyer->delete($connection);
             CompanyCustomerTableMap::clearInstancePool();
@@ -520,6 +523,8 @@ final readonly class CompanyFacade
                 throw CompanyHasOrdersException::forCompany((int) $company->getId());
             }
 
+            $this->takeTheCompanyOffTheInvoicesOfTheCarts((int) $company->getId(), $this->buyerIdsOf((int) $company->getId(), $connection), $connection);
+
             $company->delete($connection);
             $this->forgetPooledRows();
         });
@@ -700,6 +705,51 @@ final readonly class CompanyFacade
         }
 
         return $addressIds;
+    }
+
+    /**
+     * The checkout put the billing address of the company on the carts of its buyers. A buyer who
+     * no longer orders for it would still be invoiced in its name: they choose an address again. A
+     * cart whose order is paid is left as it was ordered; one whose order was cancelled, or still
+     * waits for its payment and may be replaced, can be ordered again and is not.
+     *
+     * @param list<int> $customerIds
+     */
+    private function takeTheCompanyOffTheInvoicesOfTheCarts(int $companyId, array $customerIds, ConnectionInterface $connection): void
+    {
+        if ([] === $customerIds) {
+            return;
+        }
+
+        $carts = CartQuery::create()
+            ->filterByCustomerId($customerIds, Criteria::IN)
+            ->useCartAddressRelatedByAddressInvoiceIdQuery()
+                ->useAddressQuery()
+                    ->filterByCompanyId($companyId)
+                ->endUse()
+            ->endUse()
+            ->find($connection);
+
+        foreach ($carts as $cart) {
+            foreach (OrderQuery::create()->filterByCartId($cart->getId())->find($connection) as $order) {
+                if ($order->isPaymentSecured()) {
+                    continue 2;
+                }
+            }
+
+            $cart->setAddressInvoiceId(null)->save($connection);
+        }
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function buyerIdsOf(int $companyId, ConnectionInterface $connection): array
+    {
+        return array_map(
+            intval(...),
+            array_values(CompanyCustomerQuery::create()->filterByCompanyId($companyId)->select(['CustomerId'])->find($connection)->getData()),
+        );
     }
 
     /**
