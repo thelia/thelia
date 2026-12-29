@@ -175,7 +175,13 @@ final readonly class SupplierOrderProcessor implements ProcessorInterface
             $lines[self::integer($line, 'lineId')] = $confirmed;
         }
 
-        return $this->service->confirm($id, new SupplierAcknowledgement(self::day($body, 'acknowledgedOn'), self::text($body, 'acknowledgementRef'), $lines));
+        return $this->service->confirm($id, new SupplierAcknowledgement(
+            self::day($body, 'acknowledgedOn'),
+            self::text($body, 'acknowledgementRef'),
+            $lines,
+            keepsDate: !\array_key_exists('acknowledgedOn', $body),
+            keepsRef: !\array_key_exists('acknowledgementRef', $body),
+        ));
     }
 
     private function receive(int $id, ?int $adminId): \Thelia\Model\SupplierOrder

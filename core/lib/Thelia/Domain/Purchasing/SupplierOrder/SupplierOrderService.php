@@ -508,9 +508,13 @@ final readonly class SupplierOrderService
             // The dates the supplier confirmed move the date the order is expected.
             self::expectTheLatest($order, $lines);
 
-            $order
-                ->setAcknowledgedOn($acknowledgement->date)
-                ->setAcknowledgementRef(null === $acknowledgement->ref || '' === trim($acknowledgement->ref) ? null : mb_substr(trim($acknowledgement->ref), 0, 255));
+            if (!$acknowledgement->keepsDate) {
+                $order->setAcknowledgedOn($acknowledgement->date);
+            }
+
+            if (!$acknowledgement->keepsRef) {
+                $order->setAcknowledgementRef(null === $acknowledgement->ref || '' === trim($acknowledgement->ref) ? null : mb_substr(trim($acknowledgement->ref), 0, 255));
+            }
 
             // A confirmed quantity at or under what was received ends the waiting.
             $progress = ReceptionProgress::stateOf($lines);
