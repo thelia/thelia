@@ -149,8 +149,10 @@ readonly class PropelPersistProcessor implements ProcessorInterface
             $i18nRemove = 'remove'.end($array);
 
             if (method_exists($propelModel, $i18nGetter)) {
+                $sentTranslations = iterator_to_array($data->getI18ns());
+
                 foreach ($propelModel->{$i18nGetter}() as $i18n) {
-                    if (!$i18n->isNew() && method_exists($propelModel, $i18nRemove)) {
+                    if (!$i18n->isNew() && !isset($sentTranslations[$i18n->getLocale()]) && method_exists($propelModel, $i18nRemove)) {
                         $propelModel->{$i18nRemove}($i18n);
                     }
                 }
