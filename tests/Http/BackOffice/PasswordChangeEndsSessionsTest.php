@@ -19,9 +19,9 @@ use Thelia\Model\Admin;
 use Thelia\Model\AdminQuery;
 use Thelia\Model\ConfigQuery;
 use Thelia\Test\FixtureFactory;
-use Thelia\Tests\Support\RowsKeptInMemory;
 use Thelia\Test\WebIntegrationTestCase;
 use Thelia\Tests\Support\Http\SeveralBrowsers;
+use Thelia\Tests\Support\RowsKeptInMemory;
 
 /**
  * A new password for an administrator locks out whoever signed in with the old one: the
