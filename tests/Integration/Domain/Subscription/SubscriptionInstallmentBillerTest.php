@@ -21,6 +21,9 @@ use Symfony\Component\Lock\Store\InMemoryStore;
 use Thelia\Domain\Order\Enum\OrderHistoryEventType;
 use Thelia\Domain\Order\Enum\OrderStatusActionTrigger;
 use Thelia\Domain\Order\StatusAction\Effect\AdjustStockAction;
+use Thelia\Domain\Order\UnpaidFollowup\DueUnpaidFollowup;
+use Thelia\Domain\Order\UnpaidFollowup\UnpaidFollowupSettings;
+use Thelia\Domain\Order\UnpaidFollowup\UnpaidOrderFollowup;
 use Thelia\Domain\Subscription\Enum\ActorType;
 use Thelia\Domain\Subscription\Enum\BillingOutcome;
 use Thelia\Domain\Subscription\Enum\PeriodUnit;
@@ -30,6 +33,7 @@ use Thelia\Domain\Subscription\Enum\SubscriptionStatus;
 use Thelia\Domain\Subscription\SubscriptionBillingLock;
 use Thelia\Domain\Subscription\SubscriptionInstallmentBiller;
 use Thelia\Domain\Subscription\SubscriptionLifecycle;
+use Thelia\Model\ConfigQuery;
 use Thelia\Model\OrderHistoryQuery;
 use Thelia\Model\OrderQuery;
 use Thelia\Model\OrderStatusAction;
@@ -64,6 +68,7 @@ final class SubscriptionInstallmentBillerTest extends ActionIntegrationTestCase
     protected function tearDown(): void
     {
         $this->tearDownTheSubscriptionShop();
+        ConfigQuery::resetCache();
 
         parent::tearDown();
     }
@@ -86,6 +91,28 @@ final class SubscriptionInstallmentBillerTest extends ActionIntegrationTestCase
 
         self::assertSame(BillingOutcome::NothingDue, $this->biller()->bill((int) $subscription->getId()));
         self::assertSame([], RecurringTestPaymentModule::$charges);
+    }
+
+    /**
+     * The payment link of a reminder would have the customer pay the installment with an order of
+     * its own, then the next attempt would charge it a second time.
+     */
+    public function testTheUnpaidOrderFollowupLeavesADeclinedInstallmentToTheBilling(): void
+    {
+        ConfigQuery::write(UnpaidFollowupSettings::SCHEDULE_CONFIG_KEY, '[{"delay_hours": 24, "type": "cancel"}]');
+        [$subscription] = $this->aSubscription();
+        $this->moveTo('2028-02-29 10:00:00');
+        RecurringTestPaymentModule::$outcome = RecurringChargeOutcome::Declined;
+        self::assertSame(BillingOutcome::Failed, $this->biller()->bill((int) $subscription->getId()));
+        $installment = $this->installmentOrdersOf($subscription)[0];
+        $aDayLater = new \DateTimeImmutable($installment->getCreatedAt('Y-m-d H:i:s').' +25 hours');
+
+        $followedUp = array_map(
+            static fn (DueUnpaidFollowup $followup): int => $followup->orderId,
+            $this->getService(UnpaidOrderFollowup::class)->dueFollowups($aDayLater, 1000),
+        );
+
+        self::assertNotContains((int) $installment->getId(), $followedUp);
     }
 
     public function testATrialSubscriptionIsFirstChargedWhenTheTrialEnds(): void
