@@ -26,6 +26,7 @@ use Thelia\Domain\Taxation\Enum\VatRegime;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorFactoryInterface;
 use Thelia\Model\Cart;
 use Thelia\Model\CartAddress;
+use Thelia\Model\CartAddressQuery;
 use Thelia\Model\CartItem;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Country;
@@ -37,6 +38,7 @@ use Thelia\Model\OrderProductTax;
 use Thelia\Model\OrderProductTaxQuery;
 use Thelia\Model\Product;
 use Thelia\Model\ProductSaleElementsQuery;
+use Thelia\Model\State;
 use Thelia\Model\Tax;
 use Thelia\Model\TaxRule;
 use Thelia\Model\TaxRuleCountry;
@@ -218,6 +220,53 @@ final class VatRegimeOrderTest extends ActionIntegrationTestCase
         $this->taxes['DE']->setRequirements(['percent' => '16'])->save($this->getPropelConnection());
 
         self::assertSame([['19.0000', 'DE']], $this->taxTraceOf($order));
+    }
+
+    /**
+     * The Canary Islands: 7 % where the rest of Spain pays 21 %.
+     */
+    public function testALineDeliveredToAStateIsOrderedAtTheRateOfTheStateTheCartShowed(): void
+    {
+        $this->configure(VatRegime::PER_COUNTRY_RULES);
+        $fixtures = $this->cartDeliveredTo('ES');
+        $state = $this->taxedStateOf('ES', '7');
+        CartAddressQuery::create()->findPk($fixtures['deliveryAddressId'])?->setStateId($state->getId())->save($this->getPropelConnection());
+
+        $cartTotal = $fixtures['cart']->getTaxedAmount($this->countryOf('ES'), true, $state);
+        $order = $this->checkout($fixtures);
+
+        self::assertEqualsWithDelta(10.70, $cartTotal, 0.0001);
+        self::assertSame([['7.0000', 'ES']], $this->taxTraceOf($order));
+        self::assertEqualsWithDelta($cartTotal, (float) $order->getTotalAmount(), 0.0001);
+    }
+
+    public function testALineThatIsNotShippedIsTaxedInTheStateTheOrderIsInvoicedTo(): void
+    {
+        $this->configure(VatRegime::ONE_STOP_SHOP);
+        $fixtures = $this->cartDeliveredTo('DE', 'ES');
+        $this->addLine($fixtures['cart'], $this->product(virtual: true), '50.00');
+        $state = $this->taxedStateOf('ES', '7');
+        CartAddressQuery::create()->findPk($fixtures['invoiceAddressId'])?->setStateId($state->getId())->save($this->getPropelConnection());
+
+        $order = $this->checkout($fixtures);
+
+        self::assertSame([['19.0000', 'DE'], ['7.0000', 'ES']], $this->taxTraceOf($order));
+    }
+
+    private function taxedStateOf(string $isoAlpha2, string $percent): State
+    {
+        $state = (new State())->setCountryId($this->countryOf($isoAlpha2)->getId())->setIsocode('TF')->setVisible(1);
+        $state->save($this->getPropelConnection());
+
+        (new TaxRuleCountry())
+            ->setTaxRuleId($this->taxRule()->getId())
+            ->setCountryId($this->countryOf($isoAlpha2)->getId())
+            ->setStateId($state->getId())
+            ->setTaxId($this->factory->tax(['requirements' => ['percent' => $percent], 'title' => 'State VAT'])->getId())
+            ->setPosition(1)
+            ->save($this->getPropelConnection());
+
+        return $state;
     }
 
     /**

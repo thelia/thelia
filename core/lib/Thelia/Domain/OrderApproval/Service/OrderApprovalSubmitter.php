@@ -36,11 +36,11 @@ use Thelia\Domain\OrderApproval\OrderApprovalStatus;
 use Thelia\Domain\OrderApproval\Rule\OrderApprovalTrigger;
 use Thelia\Domain\Quote\Cart\QuoteCartSwitcher;
 use Thelia\Domain\Taxation\Service\TaxationCountryResolver;
+use Thelia\Model\Address;
 use Thelia\Model\Cart;
 use Thelia\Model\CartAddress;
 use Thelia\Model\CartItem;
 use Thelia\Model\CartItemQuery;
-use Thelia\Model\Country;
 use Thelia\Model\Currency;
 use Thelia\Model\Map\OrderApprovalRequestTableMap;
 use Thelia\Model\OrderApprovalRequest;
@@ -95,7 +95,7 @@ final readonly class OrderApprovalSubmitter
         $taxedFor = $this->checkoutTotal->addressTheCartIsTaxedFor($cart);
         $currency = $cart->getCurrency() ?? Currency::getDefaultCurrency();
         $total = $this->checkoutTotal->of($cart);
-        $lines = $this->linesOf($cart, $taxedFor?->getCountry(), $cart->getCartAddressRelatedByAddressInvoiceId()?->getCountry(), $locale);
+        $lines = $this->linesOf($cart, $taxedFor, $cart->getCartAddressRelatedByAddressInvoiceId(), $locale);
         $giftWrapping = null === $taxedFor?->getCountry() ? null : $this->giftWrappingLineFactory->freeze($cart, $taxedFor->getCountry(), $taxedFor->getState(), $locale, $cart->isVatExempted());
         // The discount of a quote is the one that was agreed: a code the session still holds was typed
         // for the ordinary cart of the buyer, and stays with it.
@@ -197,7 +197,7 @@ final readonly class OrderApprovalSubmitter
      *
      * @throws PropelException
      */
-    private function linesOf(Cart $cart, ?Country $taxCountry, ?Country $invoiceCountry, string $locale): array
+    private function linesOf(Cart $cart, Address|CartAddress|null $taxedFor, ?CartAddress $invoiceAddress, string $locale): array
     {
         /** @var list<CartItem> $items */
         $items = [...CartItemQuery::create()
@@ -221,6 +221,7 @@ final readonly class OrderApprovalSubmitter
 
         $vatExempted = $cart->isVatExempted();
         $taxationCountryResolver = TaxationCountryResolver::fromShopConfiguration();
+        $taxCountry = $taxedFor?->getCountry();
         $lines = [];
 
         foreach ($items as $position => $item) {
@@ -231,12 +232,10 @@ final readonly class OrderApprovalSubmitter
             $taxes = [];
 
             if (!$vatExempted && null !== $taxCountry) {
-                $lineTaxCountry = null === $invoiceCountry
-                    ? $taxCountry
-                    : $taxationCountryResolver->placeForLine(1 !== (int) $product->getVirtual(), $taxCountry, null, $invoiceCountry, null)->country;
+                $linePlace = $taxationCountryResolver->placeForLine(1 !== (int) $product->getVirtual(), $taxCountry, $taxedFor->getState(), $invoiceAddress?->getCountry(), $invoiceAddress?->getState());
 
                 /** @var OrderProductTax $tax */
-                foreach ($this->taxProvider->computeTaxesForCartItem($product, $lineTaxCountry, (float) $price, (float) $promoPrice, $locale) ?? [] as $tax) {
+                foreach ($this->taxProvider->computeTaxesForCartItem($product, $linePlace->country, (float) $price, (float) $promoPrice, $locale, $linePlace->state) ?? [] as $tax) {
                     $taxes[] = [
                         'title' => $tax->getTitle(),
                         'description' => $tax->getDescription(),

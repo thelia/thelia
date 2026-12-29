@@ -88,9 +88,9 @@ class CartNormalizer extends AbstractItemNormalizer
         $object
             ->setTotalWithoutTax($propelCart->getTotalAmount())
             ->setDeliveryTax($postageTax)
-            ->setTaxes($propelCart->getTotalVAT($country, null, false))
+            ->setTaxes($propelCart->getTotalVAT($country, $state, false))
             ->setDelivery($estimatedPostage)
-            ->setTotal($propelCart->getTaxedAmount($country, false, null))
+            ->setTotal($propelCart->getTaxedAmount($country, false, $state))
             ->setVirtual($propelCart->isVirtual())
             ->setIsVatExempted($vatExempted);
 

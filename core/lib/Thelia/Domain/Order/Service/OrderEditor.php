@@ -32,6 +32,7 @@ use Thelia\Domain\Shipping\DTO\PostageTaxLine;
 use Thelia\Domain\Shipping\Service\PostageTaxBreakdownCalculator;
 use Thelia\Domain\Taxation\Service\ExemptedVatCalculator;
 use Thelia\Domain\Taxation\Service\TaxationCountryResolver;
+use Thelia\Domain\Taxation\Service\TaxationPlace;
 use Thelia\Domain\Taxation\TaxEngine\Calculator;
 use Thelia\Exception\TheliaProcessException;
 use Thelia\Log\Tlog;
@@ -581,28 +582,26 @@ final readonly class OrderEditor
             return;
         }
 
-        foreach ($this->taxProvider->computeTaxesForCartItem($product, $this->lineTaxCountry($line, $product, $country), (float) $line->getPrice(), (float) $line->getPromoPrice(), $locale) ?? [] as $tax) {
+        $place = $this->lineTaxationPlace($line, $product, $country);
+
+        foreach ($this->taxProvider->computeTaxesForCartItem($product, $place->country, (float) $line->getPrice(), (float) $line->getPromoPrice(), $locale, $place->state) ?? [] as $tax) {
             $tax->setOrderProductId($line->getId());
             $tax->save($connection);
         }
     }
 
     /**
-     * The country an edited line is taxed in, as it would have been when the order was
+     * The country and state an edited line is taxed in, as it would have been when the order was
      * placed: a line that is not shipped is taxed where the order is invoiced under the
      * rules of the Union.
      */
-    private function lineTaxCountry(OrderProduct $line, Product $product, Country $deliveryCountry): Country
+    private function lineTaxationPlace(OrderProduct $line, Product $product, Country $deliveryCountry): TaxationPlace
     {
-        $resolver = TaxationCountryResolver::fromShopConfiguration();
+        $order = $line->getOrder();
+        $deliveryState = OrderAddressQuery::create()->findPk($order->getDeliveryOrderAddressId())?->getState();
+        $invoiceAddress = OrderAddressQuery::create()->findPk($order->getInvoiceOrderAddressId());
 
-        if (!$resolver->regime()->followsTheUnionRules() || 1 !== (int) $product->getVirtual()) {
-            return $deliveryCountry;
-        }
-
-        $invoiceCountry = OrderAddressQuery::create()->findPk($line->getOrder()->getInvoiceOrderAddressId())?->getCountry();
-
-        return $resolver->placeForLine(false, $deliveryCountry, null, $invoiceCountry, null)->country;
+        return TaxationCountryResolver::fromShopConfiguration()->placeForLine(1 !== (int) $product->getVirtual(), $deliveryCountry, $deliveryState, $invoiceAddress?->getCountry(), $invoiceAddress?->getState());
     }
 
     private function holdsStock(Order $order): bool

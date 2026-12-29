@@ -1154,6 +1154,27 @@ final class OrderEditorTest extends IntegrationTestCase
         return $factory->product($factory->category(), $this->taxRule(), $factory->currency(), $overrides + ['title' => 'Widget', 'baseQuantity' => 10]);
     }
 
+    public function testALineRepricedOnAnOrderDeliveredToAStateKeepsTheRateOfTheState(): void
+    {
+        $factory = $this->createFixtureFactory();
+        $state = (new \Thelia\Model\State())->setCountryId($this->country()->getId())->setIsocode('TF')->setVisible(1);
+        $state->save($this->getPropelConnection());
+        (new TaxRuleCountry())
+            ->setTaxRuleId($this->taxRule()->getId())
+            ->setCountryId($this->country()->getId())
+            ->setStateId($state->getId())
+            ->setTaxId($factory->tax(['requirements' => ['percent' => '7'], 'title' => 'State VAT'])->getId())
+            ->setPosition(1)
+            ->save($this->getPropelConnection());
+        OrderAddressQuery::create()->findPk($this->order->getDeliveryOrderAddressId())->setStateId($state->getId())->save();
+
+        $this->editor->edit($this->order, new OrderEdit(unitPrices: [(int) $this->line->getId() => '100']));
+
+        $taxes = OrderProductTaxQuery::create()->filterByOrderProductId($this->line->getId())->find($this->getPropelConnection());
+        self::assertCount(1, $taxes);
+        self::assertEqualsWithDelta(7.0, (float) $taxes->getFirst()->getPromoAmount(), 0.0001);
+    }
+
     private function taxRule(): \Thelia\Model\TaxRule
     {
         static $rule = null;
