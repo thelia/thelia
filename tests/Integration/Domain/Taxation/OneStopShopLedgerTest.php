@@ -152,6 +152,31 @@ final class OneStopShopLedgerTest extends ActionIntegrationTestCase
         self::assertSame(10000, $report->crossBorderCents);
     }
 
+    public function testAnEcoContributionIsDeclaredInTheBaseOfTheTaxAndNotAsVat(): void
+    {
+        $order = $this->invoicedOrder('FR');
+        $this->line($order, 10.0, 1, '20', 'FR', unitTax: 2.40, fixedTax: 2.0);
+
+        self::assertSame(['domestic FR 20.00 taxable 1200 tax 240 invoices 1 credit notes 0 reconstituted 0'], $this->described($this->read()));
+    }
+
+    public function testACheapShippingIsDeclaredAtTheRateOfItsOrderAndNotAtOneItsRoundedTaxAlsoFits(): void
+    {
+        $order = $this->invoicedOrder('BE', postage: 1.0, postageTax: 0.17);
+        $this->line($order, 100.0, 1, '21', 'BE');
+        $split = $this->invoicedOrder('BE', postage: 1.0, postageTax: 0.17);
+        $this->line($split, 100.0, 1, '6', 'BE');
+        $this->postageShare($split, 0.83, 0.17, '21', 'BE');
+        // A rate the shop knows, so that the rounded tax fits two of them.
+        $this->line($this->invoicedOrder('FR'), 10.0, 1, '20', 'FR');
+
+        self::assertSame([
+            'domestic FR 20.00 taxable 1000 tax 200 invoices 1 credit notes 0 reconstituted 0',
+            'other_member_state BE 21.00 taxable 10166 tax 2134 invoices 2 credit notes 0 reconstituted 0',
+            'other_member_state BE 6.00 taxable 10000 tax 600 invoices 1 credit notes 0 reconstituted 0',
+        ], $this->described($this->read()));
+    }
+
     public function testTheCountriesOfAPeriodAddUpToTheSalesJournalToTheCent(): void
     {
         $discounted = $this->invoicedOrder('DE', invoice: 'AT', discount: 15.0, postage: 7.0, postageTax: 1.12);
@@ -270,7 +295,7 @@ final class OneStopShopLedgerTest extends ActionIntegrationTestCase
      * A line taxed at a rate for a country, as the order keeps it; without rate, an untaxed
      * line, or a tax kept without rate nor country when its unit tax is given.
      */
-    private function line(Order $order, float $unitPrice, int $quantity, ?string $rate, ?string $country, bool $virtual = false, ?float $unitTax = null): void
+    private function line(Order $order, float $unitPrice, int $quantity, ?string $rate, ?string $country, bool $virtual = false, ?float $unitTax = null, ?float $fixedTax = null): void
     {
         $line = (new OrderProduct())
             ->setOrderId($order->getId())
@@ -300,6 +325,16 @@ final class OneStopShopLedgerTest extends ActionIntegrationTestCase
             ->setTaxRate($rate)
             ->setTaxCountry($country)
             ->save();
+
+        if (null !== $fixedTax) {
+            (new OrderProductTax())
+                ->setOrderProductId($line->getId())
+                ->setTitle('Eco-contribution')
+                ->setAmount((string) $fixedTax)
+                ->setPromoAmount((string) $fixedTax)
+                ->setTaxCountry($country)
+                ->save();
+        }
     }
 
     private function postageShare(Order $order, float $untaxed, float $tax, string $rate, string $country): void

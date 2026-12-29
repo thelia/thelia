@@ -32,6 +32,64 @@ final class PieceAmounts
     }
 
     /**
+     * How a frozen line is filed: under the percentage its order kept, and, for an order placed
+     * before that was kept, under the rate its amounts make. A tax of a fixed amount beside a
+     * percentage (an eco-contribution) is no VAT: it is part of the base the percentage taxed,
+     * or untaxed when it was added after it.
+     *
+     * @param list<float>  $unitTaxes
+     * @param list<?float> $unitTaxRates
+     *
+     * @return array{rate: string, fixedTaxRate: string, ratedTaxes: list<float>, fixedTax: float}
+     */
+    public static function lineFiling(AccountingChart $chart, float $unitPrice, array $unitTaxes, array $unitTaxRates): array
+    {
+        $rates = array_filter($unitTaxRates, static fn (?float $rate): bool => null !== $rate);
+
+        if ([] === $rates) {
+            $rate = self::rateOf($chart, $unitPrice, array_sum($unitTaxes));
+
+            return ['rate' => $rate, 'fixedTaxRate' => $rate, 'ratedTaxes' => $unitTaxes, 'fixedTax' => 0.0];
+        }
+
+        $ratedTaxes = array_values(array_intersect_key($unitTaxes, $rates));
+        $tax = array_sum($ratedTaxes);
+        $fixedTax = array_sum($unitTaxes) - $tax;
+        $base = $unitPrice + $fixedTax;
+        $percent = 1 === \count($rates) ? reset($rates) : null;
+        $fixedTaxIsUntaxed = null !== $percent && abs($tax - $unitPrice * $percent / 100) < abs($tax - $base * $percent / 100);
+        $rate = null !== $percent && null !== $chart->accountsOf(AccountingChart::rateKey($percent))
+            ? AccountingChart::rateKey($percent)
+            : self::rateOf($chart, $fixedTaxIsUntaxed ? $unitPrice : $base, $tax);
+
+        return [
+            'rate' => $rate,
+            'fixedTaxRate' => $fixedTaxIsUntaxed ? AccountingChart::rateKey(0.0) : $rate,
+            'ratedTaxes' => $ratedTaxes,
+            'fixedTax' => $fixedTax,
+        ];
+    }
+
+    /**
+     * The rate a postage is filed under. The tax of a low amount fits several rates to the
+     * cent: one that is known to be at work on the order is preferred to any other.
+     *
+     * @param list<?float> $knownRates
+     */
+    public static function postageRateOf(AccountingChart $chart, float $amount, float $tax, array $knownRates): string
+    {
+        foreach ($knownRates as $rate) {
+            if (null !== $rate && $tax > 0.0
+                && null !== $chart->accountsOf(AccountingChart::rateKey($rate))
+                && self::cents($amount * $rate / 100) === self::cents($tax)) {
+                return AccountingChart::rateKey($rate);
+            }
+        }
+
+        return self::rateOf($chart, $amount, $tax);
+    }
+
+    /**
      * Splits whole cents in proportion of the weights; the cents the rounding leaves go to
      * the largest remainders, so the shares add up to the total exactly. Nothing to weigh
      * puts everything on the first key.

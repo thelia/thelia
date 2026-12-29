@@ -193,15 +193,16 @@ final readonly class OneStopShopLedger
                 continue;
             }
 
-            $rate = PieceAmounts::rateOf($chart, $line['unitPrice'], $unitTax);
+            ['rate' => $rate, 'fixedTaxRate' => $fixedTaxRate, 'fixedTax' => $fixedTax] = PieceAmounts::lineFiling($chart, $line['unitPrice'], $line['unitTaxes'], $line['unitTaxRates']);
             $destination = $line['virtual'] ? $order['invoice'] : $order['delivery'];
             $place = ($reconstituted ? $order['delivery'] : $line['taxCountry'] ?? $order['taxCountry']).'|'.$destination;
             $weights[AccountingEntry::ROLE_PRODUCT][$rate][$place] = ($weights[AccountingEntry::ROLE_PRODUCT][$rate][$place] ?? 0.0) + $line['quantity'] * $line['unitPrice'];
-            $weights[AccountingEntry::ROLE_TAX][$rate][$place] = ($weights[AccountingEntry::ROLE_TAX][$rate][$place] ?? 0.0) + $line['quantity'] * $unitTax;
+            $weights[AccountingEntry::ROLE_PRODUCT][$fixedTaxRate][$place] = ($weights[AccountingEntry::ROLE_PRODUCT][$fixedTaxRate][$place] ?? 0.0) + $line['quantity'] * $fixedTax;
+            $weights[AccountingEntry::ROLE_TAX][$rate][$place] = ($weights[AccountingEntry::ROLE_TAX][$rate][$place] ?? 0.0) + $line['quantity'] * ($unitTax - $fixedTax);
         }
 
         foreach ($frozen->postageShares as $share) {
-            $rate = PieceAmounts::rateOf($chart, $share['untaxed'], $share['tax']);
+            $rate = PieceAmounts::postageRateOf($chart, $share['untaxed'], $share['tax'], [$share['rate']]);
             $place = ($reconstituted ? $order['delivery'] : $share['taxCountry'] ?? $order['taxCountry']).'|'.$order['delivery'];
             $weights[AccountingEntry::ROLE_SHIPPING][$rate][$place] = ($weights[AccountingEntry::ROLE_SHIPPING][$rate][$place] ?? 0.0) + $share['untaxed'];
             $weights[AccountingEntry::ROLE_TAX][$rate][$place] = ($weights[AccountingEntry::ROLE_TAX][$rate][$place] ?? 0.0) + $share['tax'];

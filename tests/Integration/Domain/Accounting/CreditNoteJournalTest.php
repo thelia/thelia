@@ -163,6 +163,24 @@ final class CreditNoteJournalTest extends ActionIntegrationTestCase
         );
     }
 
+    public function testACreditNoteOfALineWithAnEcoContributionReversesItsInvoice(): void
+    {
+        $order = $this->invoicedOrder('10', [[10.0, 2, 2.4]]);
+        $line = $this->linesOf($order)[0];
+        $line->getOrderProductTaxes()->getFirst()->setTaxRate('20')->save();
+        (new OrderProductTax())->setOrderProductId($line->getId())->setTitle('Eco-contribution')->setAmount('2')->setPromoAmount('2')->save();
+        $creditNote = $this->creditNote('order_full_refund', 'accepted', '20', $order, [['product', 10.0, 14.4, 2, $line]]);
+
+        $pieces = $this->pieces();
+
+        self::assertSame([
+            'customer 411000 - D0 C2880',
+            'product 706200 20.00 D2400 C0',
+            'tax 445720 20.00 D480 C0',
+        ], $this->described($this->pieceOf($pieces, $creditNote)));
+        self::assertSame($this->reversed($this->pieceOf($pieces, (string) $order->getInvoiceRef())), $this->described($this->pieceOf($pieces, $creditNote)));
+    }
+
     public function testAPartialCreditNoteOfAProductAndTheShippingDebitsTheirRates(): void
     {
         $order = $this->invoicedOrder('10', [[100.0, 1, 20.0], [10.0, 3, 0.55]], postage: 12.0, postageTax: 2.0);

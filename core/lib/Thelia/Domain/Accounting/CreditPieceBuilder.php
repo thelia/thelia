@@ -105,6 +105,7 @@ final class CreditPieceBuilder extends AbstractPieceBuilder
     private function amountsByRate(CreditNoteRecord $note, AccountingChart $chart): array
     {
         $amounts = [[], [], [], []];
+        $keptRates = array_map(static fn (CreditNoteLine $line): ?float => $line->rate, $note->lines);
 
         foreach ($note->lines as $line) {
             $amount = $line->unitPrice * $line->quantity;
@@ -114,13 +115,36 @@ final class CreditPieceBuilder extends AbstractPieceBuilder
                 continue;
             }
 
-            $rate = PieceAmounts::rateOf($chart, $line->unitPrice, $line->unitPriceWithTax - $line->unitPrice);
+            [$rate, $fixedTax] = $line->isShipping()
+                ? [PieceAmounts::postageRateOf($chart, $line->unitPrice, $line->unitPriceWithTax - $line->unitPrice, $keptRates), 0.0]
+                : self::lineRate($line, $chart);
+            $amount += $fixedTax * $line->quantity;
             $offset = $line->isShipping() ? 2 : 0;
             $amounts[$offset][$rate] = ($amounts[$offset][$rate] ?? 0.0) + $amount;
             $amounts[$offset + 1][$rate] = ($amounts[$offset + 1][$rate] ?? 0.0) + $amountWithTax;
         }
 
         return $amounts;
+    }
+
+    /**
+     * A line given back at the price it was sold goes where its invoice filed it: under the
+     * percentage the order kept, its taxes of a fixed amount being part of the base.
+     *
+     * @return array{string, float} the rate, and the fixed taxes of a unit
+     */
+    private static function lineRate(CreditNoteLine $line, AccountingChart $chart): array
+    {
+        if (null !== $line->rate && null !== $chart->accountsOf(AccountingChart::rateKey($line->rate))) {
+            $fixedTax = $line->unitPrice * $line->fixedTaxShare;
+            $base = $line->unitPrice + $fixedTax;
+
+            if (abs($line->unitPriceWithTax - $base * (1 + $line->rate / 100)) <= 0.0101) {
+                return [AccountingChart::rateKey($line->rate), $fixedTax];
+            }
+        }
+
+        return [PieceAmounts::rateOf($chart, $line->unitPrice, $line->unitPriceWithTax - $line->unitPrice), 0.0];
     }
 
     /**

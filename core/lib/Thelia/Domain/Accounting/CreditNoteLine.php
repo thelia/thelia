@@ -22,11 +22,17 @@ final readonly class CreditNoteLine
 {
     public const string SHIPPING = 'shipping';
 
+    /**
+     * @param float|null $rate          the percentage the order kept on the line given back, null when it kept none
+     * @param float      $fixedTaxShare the taxes of a fixed amount that percentage applied to, for one unit of price excluding tax
+     */
     public function __construct(
         public string $type,
         public float $unitPrice,
         public float $unitPriceWithTax,
         public float $quantity,
+        public ?float $rate = null,
+        public float $fixedTaxShare = 0.0,
     ) {
     }
 
