@@ -531,6 +531,11 @@ class OrderReturn extends BaseAction implements EventSubscriberInterface
                 continue;
             }
 
+            // What goes back to the stock is sold again: the margins read on the line whether its cost came back.
+            if (!$line->getResellable()) {
+                $line->setResellable(true)->save($connection);
+            }
+
             // A pack goes back as its components: the sale element of the pack holds no stock.
             // The line of the order is the one the refund reads right after: asking it costs nothing more.
             $orderProduct = $line->getOrderProduct();

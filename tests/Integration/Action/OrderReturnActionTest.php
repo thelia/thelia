@@ -35,12 +35,14 @@ use Thelia\Domain\OrderReturn\Service\OrderReturnStatusEmailDispatcher;
 use Thelia\Domain\OrderReturn\Service\RefundAmountCalculator;
 use Thelia\Domain\OrderReturn\Service\ReturnEligibilityChecker;
 use Thelia\Domain\OrderReturn\Service\StockIncrementer;
+use Thelia\Domain\Purchasing\Margin\MarginCalculator;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
 use Thelia\Model\Order;
 use Thelia\Model\OrderProduct as OrderProductModel;
 use Thelia\Model\OrderReturn;
 use Thelia\Model\OrderReturnLine;
+use Thelia\Model\OrderReturnLineQuery;
 use Thelia\Model\OrderReturnStatus;
 use Thelia\Model\OrderReturnStatusQuery;
 use Thelia\Model\OrderStatus;
@@ -213,6 +215,27 @@ final class OrderReturnActionTest extends ActionIntegrationTestCase
         $this->transition($return, OrderReturnStatus::CODE_RECEIVED);
 
         self::assertSame(10.0, $this->stockOf($pse));
+    }
+
+    /**
+     * The back office shows the box ticked and locked in this mode, and a locked box is not sent:
+     * the line would read as kept out of the stock it went back to, and the margin keep its cost.
+     */
+    public function testALineRestockedByTheAutoModeIsRecordedAsResellable(): void
+    {
+        ConfigQuery::write('order_return_restock_mode', OrderReturnAction::RESTOCK_MODE_AUTO);
+        [$return, $pse] = $this->acceptedReturn(receivedQuantity: 0.0, resellable: false);
+        $line = $return->getOrderReturnLines()->getFirst();
+        $line->getOrderProduct()->setUnitCost('4.000000')->save();
+
+        $this->dispatch((new OrderReturnEvent($return))->setReceivedLines([
+            (int) $line->getId() => ['quantity' => 2.0, 'resellable' => false],
+        ]), TheliaEvents::ORDER_RETURN_RECEIVE);
+        $this->transition($return, OrderReturnStatus::CODE_SETTLED);
+
+        self::assertSame(12.0, $this->stockOf($pse));
+        self::assertTrue((bool) OrderReturnLineQuery::create()->findPk($line->getId())?->getResellable());
+        self::assertSame('4.000000', (new MarginCalculator())->forOrder((int) $return->getOrderId())->cost, 'The cost of the only article the customer kept.');
     }
 
     public function testTheNeverModeKeepsTheStockUntouched(): void
