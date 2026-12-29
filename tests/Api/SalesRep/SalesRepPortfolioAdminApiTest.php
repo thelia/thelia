@@ -34,6 +34,8 @@ use Thelia\Model\PriceList;
 use Thelia\Model\PriceListAssignment;
 use Thelia\Model\PriceListAssignmentQuery;
 use Thelia\Model\QuoteQuery;
+use Thelia\Model\TagElement;
+use Thelia\Model\TagElementQuery;
 use Thelia\Tests\Api\Quote\QuoteApiTestCase;
 
 /**
@@ -242,10 +244,46 @@ final class SalesRepPortfolioAdminApiTest extends QuoteApiTestCase
             self::assertSame(200, $this->jsonRequest('GET', '/api/admin/'.$resource.'/'.$ids['group'], token: $token)->getStatusCode(), $resource);
             self::assertSame(404, $this->jsonRequest('GET', '/api/admin/'.$resource.'/'.$ids['theirs'], token: $token)->getStatusCode(), $resource);
             self::assertSame(404, $this->jsonRequest('DELETE', '/api/admin/'.$resource.'/'.$ids['theirs'], token: $token)->getStatusCode(), $resource);
+
+            $toMine = ['customer' => '/api/admin/customers/'.$this->mine->getId()];
+            $toTheirs = ['customer' => '/api/admin/customers/'.$this->theirs->getId()];
+            self::assertSame(404, $this->jsonRequest('PATCH', '/api/admin/'.$resource.'/'.$ids['theirs'], $toMine, $token, 'merge-patch+json')->getStatusCode(), $resource);
+            self::assertSame(400, $this->jsonRequest('PATCH', '/api/admin/'.$resource.'/'.$ids['mine'], $toTheirs, $token, 'merge-patch+json')->getStatusCode(), $resource);
+            self::assertSame(400, $this->jsonRequest('POST', '/api/admin/'.$resource, $toTheirs + ['priceList' => '/api/admin/price_lists/'.$list->getId(), 'category' => '/api/admin/categories/'.$category->getId(), 'mode' => 'deny'], $token)->getStatusCode(), $resource);
+            self::assertSame(204, $this->jsonRequest('DELETE', '/api/admin/'.$resource.'/'.$ids['mine'], token: $token)->getStatusCode(), $resource);
         }
 
         self::assertTrue(PriceListAssignmentQuery::create()->filterById($rows['price_list_assignments']['theirs'])->exists());
         self::assertTrue(CatalogRestrictionQuery::create()->filterById($rows['catalog_restrictions']['theirs'])->exists());
+    }
+
+    public function testTheTagsOfACustomerOutOfThePortfolioAreOutOfReach(): void
+    {
+        $factory = $this->createFixtureFactory();
+        $tag = $factory->tag();
+        $theirs = (int) $factory->tagElement($tag, TagElement::ELEMENT_KEY_CUSTOMER, (int) $this->theirs->getId())->getId();
+        $mine = (int) $factory->tagElement($tag, TagElement::ELEMENT_KEY_CUSTOMER, (int) $this->mine->getId())->getId();
+        $other = (int) $factory->tagElement($tag, 'product', (int) $this->theirs->getId())->getId();
+        $token = $this->authenticateAsAdmin($this->salesRep());
+
+        $listed = $this->ids('/api/admin/tag-elements?itemsPerPage=1000', $token);
+        self::assertContains($mine, $listed);
+        self::assertContains($other, $listed);
+        self::assertNotContains($theirs, $listed);
+        self::assertSame(404, $this->jsonRequest('GET', '/api/admin/tag-elements/'.$theirs, token: $token)->getStatusCode());
+        self::assertSame(404, $this->jsonRequest('DELETE', '/api/admin/tag-elements/'.$theirs, token: $token)->getStatusCode());
+        self::assertTrue(TagElementQuery::create()->filterById($theirs)->exists());
+
+        $second = '/api/admin/tags/'.$factory->tag()->getId();
+        $refused = $this->jsonRequest('POST', '/api/admin/tag-elements', ['tag' => $second, 'elementKey' => TagElement::ELEMENT_KEY_CUSTOMER, 'elementId' => $this->theirs->getId()], $token);
+        self::assertSame(404, $refused->getStatusCode(), (string) $refused->getContent());
+
+        // The column reads an accented letter as the plain one: this key names a customer too.
+        $disguised = $this->jsonRequest('POST', '/api/admin/tag-elements', ['tag' => $second, 'elementKey' => 'customér', 'elementId' => $this->theirs->getId()], $token);
+        self::assertSame(404, $disguised->getStatusCode(), (string) $disguised->getContent());
+
+        $accepted = $this->jsonRequest('POST', '/api/admin/tag-elements', ['tag' => $second, 'elementKey' => TagElement::ELEMENT_KEY_CUSTOMER, 'elementId' => $this->mine->getId()], $token);
+        self::assertSame(201, $accepted->getStatusCode(), (string) $accepted->getContent());
     }
 
     public function testEveryResourceNamingACustomerIsBoundedToThePortfolio(): void

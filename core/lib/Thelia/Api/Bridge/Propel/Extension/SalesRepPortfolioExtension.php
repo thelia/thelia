@@ -40,6 +40,7 @@ use Thelia\Api\Resource\OrderShipmentItem;
 use Thelia\Api\Resource\PriceListAssignment;
 use Thelia\Api\Resource\Quote;
 use Thelia\Api\Resource\Subscription;
+use Thelia\Api\Resource\TagElement;
 use Thelia\Domain\Sales\Service\PortfolioResolver;
 use Thelia\Model\Map\AddressTableMap;
 use Thelia\Model\Map\CartAddressTableMap;
@@ -63,11 +64,12 @@ use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\Map\PriceListAssignmentTableMap;
 use Thelia\Model\Map\QuoteTableMap;
 use Thelia\Model\Map\SubscriptionTableMap;
+use Thelia\Model\Map\TagElementTableMap;
 
 /**
  * Narrows the admin API of a sales representative to the customers of their portfolio: the
  * customers themselves, their addresses, orders, carts, quotes, company accounts, subscriptions and
- * stored payment methods, the price list assignments and assortment rules of a customer, and
+ * stored payment methods, the price list assignments, assortment rules and tags of a customer, and
  * everything that belongs to those orders and carts (lines and their taxes, addresses, coupons,
  * shipments and their lines, returns and their lines, payment parts and transactions). Collections
  * lose the other rows, items answer 404, and since a write loads its item
@@ -111,12 +113,14 @@ final readonly class SalesRepPortfolioExtension implements QueryCollectionExtens
     ];
 
     /**
-     * Rows that name a customer or nobody (a customer group): those that name none stay visible.
+     * Rows that name a customer or something else (a customer group, an object of another kind): those
+     * that name no customer stay visible.
      * Each entry is the condition a row meets, where %s stands for the customers of the portfolio.
      */
     private const array OWN_OR_SHARED = [
         PriceListAssignment::class => [PriceListAssignmentTableMap::COL_ID, '(`price_list_assignment`.`customer_id` IS NULL OR `price_list_assignment`.`customer_id` IN (%1$s))'],
         CatalogRestriction::class => [CatalogRestrictionTableMap::COL_ID, '(`catalog_restriction`.`customer_id` IS NULL OR `catalog_restriction`.`customer_id` IN (%1$s))'],
+        TagElement::class => [TagElementTableMap::COL_ID, '(`tag_element`.`element_key` <> \'customer\' OR `tag_element`.`element_id` IN (%1$s))'],
     ];
 
     private const string ORDERS = 'SELECT `order`.`id` FROM `order` WHERE `order`.`customer_id` IN (%1$s)';
