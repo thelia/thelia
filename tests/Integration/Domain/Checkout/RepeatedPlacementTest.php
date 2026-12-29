@@ -148,6 +148,33 @@ final class RepeatedPlacementTest extends ActionIntegrationTestCase
         self::assertSame(1, $this->payments);
     }
 
+    public function testAnErrorPageOfThePaymentModuleIsNotGivenAgainToABuyerWhoTriesAgain(): void
+    {
+        ConsentQuery::create()->update(['Active' => 0], $this->getPropelConnection());
+        $this->getService(ConsentProvider::class)->forgetCache();
+        $this->answerThePaymentWith(static fn (int $call): Response => new Response(1 === $call ? 'The provider does not answer.' : '<form></form>'));
+        $cart = $this->cart();
+
+        self::assertSame('The provider does not answer.', $this->pay($cart)?->getContent());
+        self::mockTime('+10 seconds');
+
+        self::assertSame('<form></form>', $this->pay($cart)?->getContent());
+    }
+
+    public function testTheBuyerIsStillSentToTheSamePaymentPageTenSecondsLater(): void
+    {
+        $this->answerThePaymentWith(static fn (int $call): Response => new RedirectResponse('https://psp.example.com/pay/'.$call));
+        $cart = $this->cart();
+        $this->acceptTheTerms(true);
+        $this->pay($cart);
+        self::mockTime('+10 seconds');
+
+        $second = $this->pay($cart);
+
+        self::assertInstanceOf(RedirectResponse::class, $second);
+        self::assertSame('https://psp.example.com/pay/1', $second->getTargetUrl());
+    }
+
     public function testACartChangedSinceIsAskedForItsConsentsAgain(): void
     {
         $this->answerThePaymentWith(null);
