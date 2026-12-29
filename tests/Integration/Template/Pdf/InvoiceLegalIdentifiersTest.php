@@ -85,6 +85,32 @@ final class InvoiceLegalIdentifiersTest extends IntegrationTestCase
         self::assertStringContainsString('<p>SIRET : 123 456</p><p>TVA du client : DE777</p><p>Autoliquidation : TVA due par le preneur</p>', $imprint);
     }
 
+    public function testTheCreditNoteNamesTheIdentifiersOfTheBuyerUnderTheirAddress(): void
+    {
+        if (!class_exists(CreditNoteCreator::class)) {
+            self::markTestSkipped('The credit note module is not installed.');
+        }
+
+        $pdfTemplate = $this->getService(TemplateHelperInterface::class)->getActivePdfTemplate();
+        $file = $pdfTemplate->getAbsolutePath().\DIRECTORY_SEPARATOR.'credit-note.html.twig';
+
+        if (!file_exists($file) || !str_contains((string) file_get_contents($file), 'invoiceAddress.SIRET')) {
+            self::markTestSkipped('The installed PDF theme prints no identifier of the buyer on the credit note.');
+        }
+
+        $factory = new FixtureFactory($this->getPropelConnection());
+        $order = $factory->order($factory->customer($factory->customerTitle()), ['statusCode' => OrderStatus::CODE_PAID]);
+        OrderAddressQuery::create()->findPk($order->getInvoiceOrderAddressId())?->setSiret('98765432100011')->setVatNumber('DE777')->save($this->getPropelConnection());
+        $factory->orderProduct($order);
+        $creditNote = $this->getService(CreditNoteCreator::class)->fromOrder((int) $order->getId(), 'order_full_refund', [], 'accepted');
+
+        $parser = $this->getService(ParserResolver::class)->getParser($pdfTemplate->getAbsolutePath(), 'credit-note');
+        $parser->setTemplateDefinition($pdfTemplate, true);
+        $html = $parser->render('credit-note', ['credit_note_id' => $creditNote->getId()]);
+
+        self::assertMatchesRegularExpression('#<table class="table-address">.*98765432100011.*DE777.*</table>#s', $html);
+    }
+
     /**
      * @param array<string, string> $values
      *
