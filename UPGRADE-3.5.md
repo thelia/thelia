@@ -20,6 +20,8 @@ WHERE `pse`.`promo` = 1 AND `price`.`promo_price` = 0 AND `price`.`price` > 0;
 ```
 
 - **Payment journal.** The update writes the payment capture of the orders paid before the journal existed, lowers the capture of an order paid with a gift card to what the provider took, and writes a refund for each return already settled. Check what is left to refund on the orders you care about.
+- **Credit notes issued before the update.** On a discounted order, a credit note issued before CreditNote 5.1.1 keeps its amounts when printed again, and its VAT differs from the one of the sales journal. Check with your accountant.
+- **Sales journal.** A new export of a period can differ from the one you already sent to your accountant, on credit notes with untaxed fees or a fixed tax. See "Fixed" in the CHANGELOG.
 - **Returns.** The update fills the new columns of `order_product` from the returns already received and from the refunded or cancelled orders. It changes no stock: an item received unfit for sale that an earlier refund put back in stock stays there until you correct the stock.
 - **Payment modules.** Update Cheque, WireTransfer, StripePayment, PayPal and PayzenEmbedded to the versions published with 3.5. With Stripe Checkout, add the events `checkout.session.async_payment_succeeded` and `checkout.session.async_payment_failed` to the webhook in the Stripe dashboard: without the first one, a bank debit order stays unpaid. If you follow up unpaid orders, delay the reminders of Stripe orders or exclude the module.
 - **Test e-mails.** With `MAILER_DSN=null://null`, the value shipped in `.env`, the two test sends of the back office are now refused. Set a mail server.
@@ -36,7 +38,7 @@ These changes ship in a minor release, which departs from `BC-PROMISE.md`. Each 
 - **LiipImagineBundle.** A project created before 3.5 sets `templating: false` under `liip_imagine` in `config/packages/liip_imagine.yaml`, or runs `composer recipes:update liip/imagine-bundle`.
 
 - **API Platform.** `thelia/core` requires `api-platform/symfony` `^4.4.13`. A project that pins an older version in its own `composer.json` raises it.
-- **A shop already on a 3.5 development version** runs `setup/update/sql/3.5.0.sql` again (it can be replayed), then empties `var/propel` and the cache.
+- **A shop already on a 3.5 development version** runs `setup/update/sql/3.5.0.sql` again (it can be replayed), then empties `var/propel` and the cache. An instance whose `trade_terms` table lacks the `restricts_payment_modules` column is reinstalled, since the script only creates it with the table.
 
 ### Customer passwords
 
@@ -94,6 +96,18 @@ A class built by the container, and a module that only reads a service from it, 
 - **A theme other than Flexy** that resumes the cart of a sale unit without a domain calls `Session::setSaleUnitId()` itself.
 - **`setCustomerDefaultDeliveryAddress()`** (`DeliverySetupService`, `ShippingFacade`) returns a `bool` instead of nothing. It does nothing for a guest customer.
 - **`OrderStatusTransitionRefusedException`** is no longer `final`.
+
+### PDF themes
+
+A theme that overrides the invoice or the credit note of the CreditNote module has three new Twig functions.
+
+- `order_fixed_taxes_in_base(order_id)` gives the part of the bases of `order_tax_breakdown` that is made of taxes of a fixed amount, such as an eco-contribution. Print it under the table by rate, otherwise the bases add up to more than the total without tax.
+- `order_line_totals(order_id)` gives the total without tax of each line, by order line id. They add up to the total of the items in both rounding modes.
+- `credit_note_amounts(credit_note_id)` gives `lines` (by credit note line id: `rate`, `untaxed`, `taxed`), `rates` (`rate`, `base`, `tax`), `rates_before_discount`, `fixed_taxes`, `gross`, `untaxed_discount`, `untaxed`, `tax` and `taxed`, or `null` for an unknown credit note. `rates_before_discount` is true for a credit note issued before CreditNote 5.1.1 on a discounted order: the amounts are the original ones and the rates come before the discount, so print them above it. A `credit-note.html.twig` that computes the taxes from the lines gives them before the discount.
+
+### Delivery modules
+
+`getAllDeliveryData()` and `clearDeliveryData()` now read the session. What a module stores with `setDeliveryData()` is erased once the order is placed, where it used to stay.
 
 ### Payment modules
 
