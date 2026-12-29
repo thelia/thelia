@@ -19,6 +19,7 @@ use Propel\Runtime\Connection\ConnectionInterface;
 use Thelia\Domain\Catalog\DTO\ReferenceQuantity;
 use Thelia\Domain\Catalog\DTO\ReferenceQuantityLines;
 use Thelia\Domain\Catalog\Quantity\QuantityScale;
+use Thelia\Domain\Company\Service\CompanyPermissionChecker;
 use Thelia\Domain\CustomerList\Enum\CustomerListType;
 use Thelia\Model\Cart;
 use Thelia\Model\CartItemQuery;
@@ -26,6 +27,7 @@ use Thelia\Model\Customer;
 use Thelia\Model\CustomerList;
 use Thelia\Model\CustomerListItemQuery;
 use Thelia\Model\CustomerListQuery;
+use Thelia\Model\Order;
 use Thelia\Model\OrderProduct;
 use Thelia\Model\OrderProductQuery;
 use Thelia\Model\OrderQuery;
@@ -39,6 +41,7 @@ final readonly class PurchaseListRepository
 {
     public function __construct(
         private PurchaseListAccessPolicy $accessPolicy,
+        private ?CompanyPermissionChecker $companyPermissionChecker = null,
     ) {
     }
 
@@ -167,8 +170,8 @@ final readonly class PurchaseListRepository
     /**
      * The lines of an order of this customer, read from what the order kept
      * rather than from the catalog: a sale element deleted since is dropped
-     * from the line, its reference stays. Null when the order is not one of
-     * the customer's.
+     * from the line, its reference stays. Null when the customer may not read
+     * the order: theirs, or one of their company they are allowed to see.
      *
      * A bundle is taken as its own line, the sale element of the bundle. The lines of its
      * components are never taken: they were written by the bundle, a list that held them
@@ -177,12 +180,9 @@ final readonly class PurchaseListRepository
      */
     public function linesOfOrder(Customer $customer, int $orderId): ?ReferenceQuantityLines
     {
-        $order = OrderQuery::create()
-            ->filterById($orderId)
-            ->filterByCustomerId((int) $customer->getId())
-            ->findOne();
+        $order = OrderQuery::create()->findPk($orderId);
 
-        if (null === $order) {
+        if (null === $order || !$this->mayRead($customer, $order)) {
             return null;
         }
 
@@ -246,5 +246,11 @@ final readonly class PurchaseListRepository
         $lock->bindValue(':id', $id, \PDO::PARAM_INT);
         $lock->execute();
         $lock->closeCursor();
+    }
+
+    private function mayRead(Customer $customer, Order $order): bool
+    {
+        return (int) $order->getCustomerId() === (int) $customer->getId()
+            || true === $this->companyPermissionChecker?->canAccessOrder($customer, $order);
     }
 }
