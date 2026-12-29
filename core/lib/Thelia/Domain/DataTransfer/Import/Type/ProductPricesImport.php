@@ -48,6 +48,9 @@ class ProductPricesImport extends AbstractImport implements ExportFileImportInte
     /** @var array<int, array{float, float}> price and promo price in the default currency before this file changed them, by product sale element */
     private array $defaultPricesBefore = [];
 
+    /** @var array<int, bool> whether the product sale element was on sale before this file, by id */
+    private array $onSaleBefore = [];
+
     /**
      * The file of the prices export, edited.
      */
@@ -138,12 +141,17 @@ class ProductPricesImport extends AbstractImport implements ExportFileImportInte
 
         $defaultCurrency = Currency::getDefaultCurrency();
         $keepsFollowing = false;
+        $wasOnSale = $this->onSaleBefore[(int) $pse->getId()] ??= (bool) $pse->getPromo();
+        $isOnSale = null === $promo ? (bool) $pse->getPromo() : 1 === $promo;
+        // A stored promo price of 0 stays out of a sale, and on one that was already running: an operation
+        // at 100 % off stores it. On a sale this file starts, in any of its rows, it would be sold at 0.
+        $keepsStoredZero = !$price->isNew() && 0.0 === (float) $price->getPromoPrice() && ($wasOnSale || !$isOnSale);
 
         if ($currency->getId() === $defaultCurrency->getId()) {
             $this->rememberDefaultPrice($price);
-            self::writeOwnAmounts($price, $data);
+            self::writeOwnAmounts($price, $data, $keepsStoredZero);
         } elseif (!$price->isNew() && !$price->getFromDefaultCurrency()) {
-            self::writeOwnAmounts($price, $data);
+            self::writeOwnAmounts($price, $data, $keepsStoredZero);
         } else {
             $keepsFollowing = $this->importFollowingPrice($price, $data, $currency, $defaultCurrency, null === $exchangeRate ? null : (float) $exchangeRate);
         }
@@ -172,9 +180,12 @@ class ProductPricesImport extends AbstractImport implements ExportFileImportInte
     }
 
     /**
+     * A promo price of 0 stands for none, as in a currency that follows: the price is written in its
+     * place, or the combination would be sold at 0 as soon as it is on sale.
+     *
      * @param array<string, mixed> $data
      */
-    private static function writeOwnAmounts(ProductPrice $price, array $data): void
+    private static function writeOwnAmounts(ProductPrice $price, array $data, bool $keepsStoredZero): void
     {
         $price
             ->setFromDefaultCurrency(0)
@@ -182,6 +193,10 @@ class ProductPricesImport extends AbstractImport implements ExportFileImportInte
 
         if (isset($data['promo_price'])) {
             $price->setPromoPrice((string) $data['promo_price']);
+        }
+
+        if (0.0 === (float) $price->getPromoPrice() && !$keepsStoredZero) {
+            $price->setPromoPrice($price->getPrice());
         }
     }
 
