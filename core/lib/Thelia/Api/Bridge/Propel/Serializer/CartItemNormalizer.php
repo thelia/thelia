@@ -81,7 +81,7 @@ class CartItemNormalizer extends AbstractItemNormalizer
             ->setCalculatedRealPrice($propelCartItem->getRealPrice())
             ->setCalculatedRealTaxedPrice(MoneyRounding::toTheCent($propelCartItem->getRealTaxedPrice($country, $state)))
             ->setCalculatedRealTotalPrice($propelCartItem->getTotalRealPrice())
-            ->setCalculatedRealTotalTaxedPrice($propelCartItem->getTotalTaxedPrice($country, $state))
+            ->setCalculatedRealTotalTaxedPrice($propelCartItem->getTotalRealTaxedPrice($country, $state))
             ->setIsPromo((bool) $propelCartItem->getPromo());
 
         return parent::normalize($object, $format, $context);
