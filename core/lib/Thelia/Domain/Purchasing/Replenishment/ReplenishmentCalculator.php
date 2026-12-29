@@ -36,7 +36,7 @@ use Thelia\Model\SupplierQuery;
  * stock and what is expected; at least what brings them back above the threshold. It is raised to
  * the minimum of the supplier, then rounded up to its pack, the need never rounded before.
  *
- * Left out: the products off line, the bundles and the virtual products, the items ordered from
+ * Left out: the products off line, the combinations hidden from the shop, the bundles and the virtual products, the items ordered from
  * the supplier at each sale, and the items whose suppliers are all marked not to order from again.
  * An item ordered at each sale whose last supplier was removed is listed once its stock is below
  * zero, with what brings it back to zero.

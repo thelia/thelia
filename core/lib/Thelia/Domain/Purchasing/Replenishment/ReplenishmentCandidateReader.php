@@ -21,8 +21,8 @@ use Thelia\Domain\Catalog\Stock\StockSettings;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
 
 /**
- * The product sale elements the replenishment looks at, in one query: those of the products on
- * line, neither bundles (their stock is the one of their components) nor virtual, and not ordered
+ * The product sale elements the replenishment looks at, in one query: the visible ones of the
+ * products on line, neither bundles (their stock is the one of their components) nor virtual, and not ordered
  * from the supplier at each sale (their stock below zero is expected). Those of them whose stock is
  * below zero and that have no supplier left are kept: nothing can be ordered for their sales.
  *
@@ -75,7 +75,7 @@ final readonly class ReplenishmentCandidateReader
                 INNER JOIN `supplier` ON `supplier`.`id` = `link`.`supplier_id` AND `supplier`.`active` = 1
                 WHERE `link`.`do_not_reorder` = 0
             ) `ordering` ON `ordering`.`product_sale_elements_id` = `pse`.`id` AND `ordering`.`rank` = 1
-            WHERE `product`.`visible` = 1 AND `product`.`is_bundle` = 0 AND `product`.`virtual` = 0
+            WHERE `product`.`visible` = 1 AND `pse`.`visible` = 1 AND `product`.`is_bundle` = 0 AND `product`.`virtual` = 0
                 AND (`pse`.`out_of_stock_policy` <> %d OR (`pse`.`quantity` < 0
                     AND NOT EXISTS (SELECT 1 FROM `product_sale_elements_supplier` `link`
                         WHERE `link`.`product_sale_elements_id` = `pse`.`id`)))%s
