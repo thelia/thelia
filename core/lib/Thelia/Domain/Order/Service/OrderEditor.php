@@ -14,11 +14,15 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Order\Service;
 
+use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Connection\ConnectionInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\Order\OrderEditEvent;
+use Thelia\Core\Event\ProductSaleElement\StockLevelChange;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Catalog\Quantity\QuantityScale;
+use Thelia\Domain\Catalog\Stock\StockLevelAnnouncer;
+use Thelia\Domain\Catalog\Stock\StockReservationService;
 use Thelia\Domain\Order\DTO\AddedOrderLine;
 use Thelia\Domain\Order\DTO\OrderEdit;
 use Thelia\Domain\Order\DTO\OrderEditPreview;
@@ -80,6 +84,8 @@ final readonly class OrderEditor
         private OrderHistoryRecorder $historyRecorder,
         private EventDispatcherInterface $dispatcher,
         private ?StockHeldByOrder $stockHeldByOrder = null,
+        private ?StockReservationService $stockReservation = null,
+        private ?StockLevelAnnouncer $stockLevelAnnouncer = null,
     ) {
     }
 
@@ -122,11 +128,15 @@ final readonly class OrderEditor
             throw new OrderEditRefusedException(OrderEditRefusal::NothingToEdit);
         }
 
+        // Read before the transaction, whose first plain read would freeze its view of the carts.
+        $stockRows = $this->stockRowsOf($order, $edit);
+        $movements = [];
+
         $nested = $simulation && $this->transactionManager->isInTransaction();
         $connection = $nested ? $this->transactionManager->savepoint() : $this->transactionManager->begin();
 
         try {
-            $this->lock($order, $connection);
+            $this->lock($order, $stockRows, $connection);
 
             $this->assertEditable($order, $edit);
 
@@ -143,7 +153,7 @@ final readonly class OrderEditor
             }
 
             $before = $simulation ? $this->totalsOf($order) : null;
-            $summary = $this->apply($order, $lines, $edit, $connection);
+            $summary = $this->apply($order, $lines, $edit, $connection, $movements);
             ProductSaleElementsTableMap::clearInstancePool();
 
             if ($this->changedNothing($summary)) {
@@ -176,6 +186,8 @@ final readonly class OrderEditor
 
             throw $throwable;
         }
+
+        $this->announce(StockMovement::foldIntoChanges($movements));
 
         try {
             $this->dispatcher->dispatch(new OrderEditEvent($order, $edit, $summary), TheliaEvents::ORDER_AFTER_EDIT);
@@ -259,10 +271,48 @@ final readonly class OrderEditor
         );
     }
 
-    private function lock(Order $order, ConnectionInterface $connection): void
+    /**
+     * @param list<int> $stockRows
+     */
+    private function lock(Order $order, array $stockRows, ConnectionInterface $connection): void
     {
         $order->lockForUpdate($connection);
+        $this->stockReservation?->lockStockRows($stockRows, $connection);
         $order->reload(false, $connection);
+    }
+
+    /**
+     * The sale elements whose stock the edit may move.
+     *
+     * @return list<int>
+     */
+    private function stockRowsOf(Order $order, OrderEdit $edit): array
+    {
+        $touchedLines = [...$edit->removedLines, ...array_keys($edit->quantities)];
+        $productSaleElementsIds = array_map(static fn (AddedOrderLine $added): int => $added->productSaleElementsId, $edit->addedLines);
+
+        if ([] !== $touchedLines) {
+            $productSaleElementsIds = [
+                ...$productSaleElementsIds,
+                ...PaymentStockLock::stockRowsOf(OrderProductQuery::create()->filterByOrderId($order->getId())->filterById($touchedLines, Criteria::IN)->find()->getData()),
+            ];
+        }
+
+        return array_values(array_unique($productSaleElementsIds));
+    }
+
+    /**
+     * @param list<StockLevelChange> $changes
+     */
+    private function announce(array $changes): void
+    {
+        if (null !== $this->stockLevelAnnouncer) {
+            $this->stockLevelAnnouncer->announceChanges($changes);
+
+            return;
+        }
+
+        StockLevelAnnouncer::tell($this->dispatcher, $changes);
     }
 
     private function assertEditable(Order $order, OrderEdit $edit): void
@@ -365,10 +415,11 @@ final readonly class OrderEditor
 
     /**
      * @param array<int, OrderProduct> $lines
+     * @param list<StockMovement|null> $movements what the edit did to the stock, filled here
      *
      * @return array<string, mixed>
      */
-    private function apply(Order $order, array $lines, OrderEdit $edit, ConnectionInterface $connection): array
+    private function apply(Order $order, array $lines, OrderEdit $edit, ConnectionInterface $connection, array &$movements): array
     {
         $holdsStock = $this->holdsStock($order);
         $saleUnitId = $order->getSaleUnitId();
@@ -380,7 +431,7 @@ final readonly class OrderEditor
 
         foreach (array_unique($edit->removedLines) as $lineId) {
             $line = $lines[$lineId];
-            $this->moveStock($order, $line, -(float) $line->getQuantity(), $holdsStock, $saleUnitId, $connection);
+            $movements[] = $this->moveStock($order, $line, -(float) $line->getQuantity(), $holdsStock, $saleUnitId, $connection);
 
             $summary['removed'][] = ['ref' => $line->getProductSaleElementsRef(), 'quantity' => (float) $line->getQuantity()];
 
@@ -393,7 +444,7 @@ final readonly class OrderEditor
             $line = $lines[$lineId];
             $before = (float) $line->getQuantity();
 
-            $this->moveStock($order, $line, $quantity - $before, $holdsStock, $saleUnitId, $connection);
+            $movements[] = $this->moveStock($order, $line, $quantity - $before, $holdsStock, $saleUnitId, $connection);
             $line->setQuantity($quantity)->save($connection);
 
             $summary['quantities'][] = ['ref' => $line->getProductSaleElementsRef(), 'from' => $before, 'to' => $quantity];
@@ -415,7 +466,7 @@ final readonly class OrderEditor
 
         foreach ($edit->addedLines as $added) {
             $country ?? throw new TheliaProcessException('The delivery address of the order has no country.');
-            $summary['added'][] = $this->addLine($order, $added, $country, $locale, $vatExempted, $holdsStock, $saleUnitId, $connection);
+            $summary['added'][] = $this->addLine($order, $added, $country, $locale, $vatExempted, $holdsStock, $saleUnitId, $connection, $movements);
         }
 
         if (null !== $edit->discount && 0 !== bccomp($edit->discount, (string) $order->getDiscount(), 6)) {
@@ -529,9 +580,11 @@ final readonly class OrderEditor
     }
 
     /**
+     * @param list<StockMovement|null> $movements
+     *
      * @return array<string, mixed>
      */
-    private function addLine(Order $order, AddedOrderLine $added, Country $country, string $locale, bool $vatExempted, bool $holdsStock, ?int $saleUnitId, ConnectionInterface $connection): array
+    private function addLine(Order $order, AddedOrderLine $added, Country $country, string $locale, bool $vatExempted, bool $holdsStock, ?int $saleUnitId, ConnectionInterface $connection, array &$movements): array
     {
         $productSaleElements = ProductSaleElementsQuery::create()->findPk($added->productSaleElementsId);
         $product = $productSaleElements?->getProduct();
@@ -572,7 +625,7 @@ final readonly class OrderEditor
 
         $this->replaceTaxes($line, $product, $country, $locale, $vatExempted, $connection);
         $this->orderProductFactory->persistAttributeCombinations($line, $productSaleElements, $locale, $connection);
-        $this->moveStock($order, $line, $added->quantity, $holdsStock, $saleUnitId, $connection, $virtual->useStock);
+        $movements[] = $this->moveStock($order, $line, $added->quantity, $holdsStock, $saleUnitId, $connection, $virtual->useStock);
 
         return ['ref' => $line->getProductSaleElementsRef(), 'quantity' => $added->quantity, 'price' => (string) ($wasInPromo ? $promoPrice : $price)];
     }
@@ -627,10 +680,10 @@ final readonly class OrderEditor
         return $order->isStockStillGovernedByCreation($this->dispatcher);
     }
 
-    private function moveStock(Order $order, OrderProduct $line, float $delta, bool $holdsStock, ?int $saleUnitId, ConnectionInterface $connection, ?bool $useStock = null): void
+    private function moveStock(Order $order, OrderProduct $line, float $delta, bool $holdsStock, ?int $saleUnitId, ConnectionInterface $connection, ?bool $useStock = null): ?StockMovement
     {
         if (!$holdsStock || abs($delta) < self::QUANTITY_TOLERANCE || !$line->isProductLine()) {
-            return;
+            return null;
         }
 
         if (null === $useStock) {
@@ -639,27 +692,43 @@ final readonly class OrderEditor
         }
 
         if (!$useStock) {
-            return;
+            return null;
         }
+
+        $productSaleElementsId = (int) $line->getProductSaleElementsId();
 
         if ($delta < 0) {
-            $this->stockDecrementer->increment((int) $line->getProductSaleElementsId(), -$delta, $connection, $saleUnitId);
+            $this->stockDecrementer->increment($productSaleElementsId, -$delta, $connection, $saleUnitId);
+            $change = $this->stockDecrementer->levelsAfterPutBack([$productSaleElementsId => -$delta], $connection, $saleUnitId)[0] ?? null;
 
-            return;
+            return null === $change ? null : new StockMovement($change->productSaleElementsId, $change->saleUnitId, $change->previousQuantity, $change->newQuantity);
         }
 
+        $checkAvailableStock = ConfigQuery::checkAvailableStock();
+        $cartId = (int) $order->getCartId();
+        $reservedByOtherCarts = $checkAvailableStock
+            ? $this->stockReservation?->reservedByOtherCartsOf([$productSaleElementsId], $saleUnitId, $cartId > 0 ? $cartId : null, $connection) ?? []
+            : [];
+
         try {
-            $this->stockDecrementer->decrement(
-                (int) $line->getProductSaleElementsId(),
+            $movement = $this->stockDecrementer->decrement(
+                $productSaleElementsId,
                 $delta,
-                guardAvailability: ConfigQuery::checkAvailableStock(),
+                guardAvailability: $checkAvailableStock,
                 allowNegativeStock: (bool) (int) ConfigQuery::read('allow_negative_stock', 0),
                 connection: $connection,
                 saleUnitId: $saleUnitId,
+                reservedByOtherCarts: $reservedByOtherCarts[$productSaleElementsId] ?? 0.0,
             );
         } catch (TheliaProcessException $shortage) {
             throw new StockShortageException($line->getProductRef(), previous: $shortage);
         }
+
+        if (true === $movement?->preorder) {
+            $line->setIsPreorder(1)->setRestockDate($movement->restockDate)->save($connection);
+        }
+
+        return $movement;
     }
 
     private function assertDiscountIsCovered(Order $order): void
