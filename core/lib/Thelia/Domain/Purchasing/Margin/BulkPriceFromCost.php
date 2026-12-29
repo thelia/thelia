@@ -23,6 +23,7 @@ use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Catalog\Bundle\BundleComposition;
 use Thelia\Domain\Catalog\Bundle\BundleCompositionResolver;
 use Thelia\Domain\Catalog\Bundle\BundleItemRepository;
+use Thelia\Domain\Catalog\Bundle\BundlePriceMode;
 use Thelia\Domain\Purchasing\Cost\ReferenceCostProvider;
 use Thelia\Model\Currency;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
@@ -37,7 +38,8 @@ use Thelia\Model\ProductSaleElementsQuery;
  * others keep following their own rule), the promotion price is never touched, and a
  * combination without a known cost is left alone, never priced from a cost of zero. A bundle
  * has no cost of its own: its combinations are priced from the sum of the costs of the
- * components of its default composition, and left alone without a resolver of compositions.
+ * components of its default composition, and left alone without a resolver of compositions. A
+ * bundle whose price is computed from its components is left alone: it sells at that price.
  *
  * Each price is written by the event of the price update of a combination, so the modules
  * that listen to it see the change as they see one made by hand; all of them in a single
@@ -87,6 +89,13 @@ final readonly class BulkPriceFromCost
         foreach ($saleElements as $row) {
             $id = (int) $row->getId();
             $product = $row->getProduct();
+
+            if ($product->getIsBundle() && BundlePriceMode::Computed->value === $product->getBundlePriceMode()) {
+                $skipped[] = new BulkPriceSkippedLine((int) $product->getId(), (string) $product->getRef(), $id, (string) $row->getRef(), BulkPriceSkippedLine::REASON_COMPUTED_PRICE);
+
+                continue;
+            }
+
             $cost = $product->getIsBundle() ? $bundleCosts[(int) $product->getId()] ?? null : $costs[$id] ?? null;
 
             if (null === $cost) {
