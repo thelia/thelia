@@ -592,26 +592,6 @@ final readonly class SupplierOrderService
     }
 
     /**
-     * The line of the order whose sale element has this EAN code, for a barcode scanner.
-     */
-    public function findOrderLineByEan(int $id, string $ean): ?SupplierOrderLine
-    {
-        $ean = trim($ean);
-
-        if ('' === $ean) {
-            return null;
-        }
-
-        return SupplierOrderLineQuery::create()
-            ->filterBySupplierOrderId($id)
-            ->useProductSaleElementsQuery()
-                ->filterByEanCode($ean)
-            ->endUse()
-            ->orderByPosition()
-            ->findOne();
-    }
-
-    /**
      * What is added: at least the minimum, rounded up to a whole number of packs.
      */
     public static function orderedQuantity(float $quantity, ?float $minimum, ?float $pack): float

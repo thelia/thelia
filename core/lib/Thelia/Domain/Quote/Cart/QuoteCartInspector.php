@@ -15,7 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Domain\Quote\Cart;
 
 use Thelia\Model\Cart;
-use Thelia\Model\CartItem;
 use Thelia\Model\Quote;
 use Thelia\Model\QuoteQuery;
 use Thelia\Model\QuoteRevision;
@@ -33,11 +32,6 @@ final readonly class QuoteCartInspector
     public function isQuoteCart(Cart $cart): bool
     {
         return null !== $cart->getQuoteId();
-    }
-
-    public function isFrozenLine(CartItem $line): bool
-    {
-        return null !== $line->getQuoteItemId();
     }
 
     public function quoteOf(Cart $cart): ?Quote
