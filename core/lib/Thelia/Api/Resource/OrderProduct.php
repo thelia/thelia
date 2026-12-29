@@ -461,7 +461,6 @@ class OrderProduct implements PropelResourceInterface
         Order::GROUP_ADMIN_WRITE,
         self::GROUP_FRONT_READ_SINGLE,
     ])]
-    #[NotBlank(groups: [Order::GROUP_ADMIN_WRITE])]
     public array $orderProductTaxes = [];
 
     #[Groups([
