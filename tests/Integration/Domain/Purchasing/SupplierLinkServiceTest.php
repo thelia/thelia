@@ -166,6 +166,22 @@ final class SupplierLinkServiceTest extends IntegrationTestCase
         self::assertSame(2.5, (float) $this->service->update($link->getId(), new SupplierLinkData(packQuantity: 2.5, leadTimeDays: 4))->getPackQuantity());
     }
 
+    public function testCopyingPutsNoFractionalPackOnACombinationSoldByThePiece(): void
+    {
+        [$byMeasure, $byPiece] = $this->saleElements($this->createFixtureFactory(), 2);
+        $byMeasure->setQuantityDecimals(2)->save($this->getPropelConnection());
+        $link = $this->service->attach($this->supplier()->getId(), $byMeasure->getId(), new SupplierLinkData(packQuantity: 2.5));
+
+        try {
+            $this->service->copyToSiblings((int) $link->getId());
+            self::fail('A combination sold by the piece takes no pack of 2.5.');
+        } catch (InvalidSupplierDataException $refusal) {
+            self::assertSame('A pack cannot carry more decimals than the combination is sold with.', $refusal->getMessage());
+        }
+
+        self::assertSame(0, ProductSaleElementsSupplierQuery::create()->filterByProductSaleElementsId($byPiece->getId())->count());
+    }
+
     public function testALinkIsCopiedOntoTheEightSizesOfATShirt(): void
     {
         $sizes = $this->saleElements($this->createFixtureFactory(), 8);
