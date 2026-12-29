@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Api\Admin;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
 use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
@@ -25,12 +26,15 @@ use Thelia\Model\Admin;
 use Thelia\Model\CartAddress;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Currency;
+use Thelia\Model\Map\OrderProductTableMap;
 use Thelia\Model\Map\OrderReturnLineTableMap;
+use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\Map\SaleUnitTableMap;
 use Thelia\Model\Order;
 use Thelia\Model\OrderPaymentPart;
 use Thelia\Model\OrderProduct;
 use Thelia\Model\OrderProductTax;
+use Thelia\Model\OrderQuery;
 use Thelia\Model\OrderReturn;
 use Thelia\Model\OrderReturnLine;
 use Thelia\Model\OrderReturnLineQuery;
@@ -371,6 +375,61 @@ final class SaleUnitAdminRestrictionApiTest extends ApiTestCase
         $return->clearOrderReturnLines();
 
         return $return;
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function administratorsWhoReachTheUnit(): iterable
+    {
+        yield 'restricted to the unit' => [true];
+        yield 'restricted to none' => [false];
+    }
+
+    #[DataProvider('administratorsWhoReachTheUnit')]
+    public function testAnOrderPatchedByAnAdministratorKeepsItsUnit(bool $restricted): void
+    {
+        $order = $this->orderOn($this->mine);
+        $line = $this->factory->orderProduct($order);
+        (new OrderProductTax())->setOrderProductId($line->getId())->setTitle('VAT')->setAmount('2')->save($this->getPropelConnection());
+        OrderTableMap::clearInstancePool();
+        OrderProductTableMap::clearInstancePool();
+        $token = $this->authenticateAsAdmin($restricted ? $this->restrictedTo($this->mine) : null);
+
+        $response = $this->jsonRequest('PATCH', '/api/admin/orders/'.$order->getId(), ['deliveryRef' => 'TRACK-1'], $token, 'merge-patch+json');
+
+        self::assertSame(200, $response->getStatusCode(), $response->getContent());
+        OrderTableMap::clearInstancePool();
+        $stored = OrderQuery::create()->findPk($order->getId(), $this->getPropelConnection());
+        self::assertSame('TRACK-1', $stored?->getDeliveryRef());
+        self::assertSame($this->mine->getId(), $stored->getSaleUnitId());
+
+        $read = json_decode((string) $this->jsonRequest('GET', '/api/admin/orders/'.$order->getId(), token: $token)->getContent(), true);
+        self::assertSame($this->mine->getId(), $read['saleUnitId'] ?? null);
+    }
+
+    public function testAnOrderReplacedByAnAdministratorOfItsUnitKeepsItsUnit(): void
+    {
+        $order = $this->orderOn($this->mine);
+        $line = $this->factory->orderProduct($order);
+        (new OrderProductTax())->setOrderProductId($line->getId())->setTitle('VAT')->setAmount('2')->save($this->getPropelConnection());
+        $foreign = $this->orderOn($this->theirs);
+        OrderTableMap::clearInstancePool();
+        OrderProductTableMap::clearInstancePool();
+        $token = $this->authenticateAsAdmin($this->restrictedTo($this->mine));
+        $body = json_decode((string) $this->jsonRequest('GET', '/api/admin/orders/'.$order->getId(), token: $token)->getContent(), true);
+        // Without its identifier, the body describes a new resource, which has no unit.
+        unset($body['@id'], $body['id']);
+        $body['deliveryRef'] = 'TRACK-1';
+
+        $response = $this->jsonRequest('PUT', '/api/admin/orders/'.$order->getId(), $body, $token);
+
+        self::assertSame(200, $response->getStatusCode(), $response->getContent());
+        OrderTableMap::clearInstancePool();
+        $stored = OrderQuery::create()->findPk($order->getId(), $this->getPropelConnection());
+        self::assertSame('TRACK-1', $stored?->getDeliveryRef());
+        self::assertSame($this->mine->getId(), $stored->getSaleUnitId());
+        self::assertSame(404, $this->jsonRequest('PUT', '/api/admin/orders/'.$foreign->getId(), $body, $token)->getStatusCode());
     }
 
     public function testThePaymentPartsOfAnOrderOfAnotherUnitAreOutOfReach(): void
