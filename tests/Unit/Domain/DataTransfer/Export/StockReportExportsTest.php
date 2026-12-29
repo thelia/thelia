@@ -48,10 +48,10 @@ final class StockReportExportsTest extends TestCase
             AND IF(os.protected_status = 1, os.code, COALESCE(NULLIF(os.equivalent_code, \'\'), os.code)) IN (:status0, :status1, :status2)';
 
     private const SOLD = 'COALESCE((SELECT SUM(op.quantity) FROM order_product op '.self::SALES_JOIN.' WHERE op.product_sale_elements_id = pse.id), 0)
-        + COALESCE((SELECT SUM(op.quantity) FROM order_product op '.self::SALES_JOIN.' WHERE COALESCE(op.product_sale_elements_id, 0) = 0 AND op.product_sale_elements_ref = pse.ref), 0)';
+        + COALESCE((SELECT SUM(op.quantity) FROM order_product op '.self::SALES_JOIN.' WHERE op.product_sale_elements_ref = pse.ref AND NOT EXISTS (SELECT 1 FROM product_sale_elements named WHERE named.id = op.product_sale_elements_id)), 0)';
 
     private const WITHOUT_SALE = 'NOT EXISTS (SELECT 1 FROM order_product op '.self::SALES_JOIN.' WHERE op.product_sale_elements_id = pse.id)
-        AND NOT EXISTS (SELECT 1 FROM order_product op '.self::SALES_JOIN.' WHERE COALESCE(op.product_sale_elements_id, 0) = 0 AND op.product_sale_elements_ref = pse.ref)';
+        AND NOT EXISTS (SELECT 1 FROM order_product op '.self::SALES_JOIN.' WHERE op.product_sale_elements_ref = pse.ref AND NOT EXISTS (SELECT 1 FROM product_sale_elements named WHERE named.id = op.product_sale_elements_id))';
 
     private string $previousDatasource;
 

@@ -33,7 +33,7 @@ The valuation uses the **current** cost: the history of purchase prices is not k
 
 ## Sales counted
 
-The rotation and the dormant stock read the order lines by the reference of the combination they kept (`order_product.product_sale_elements_ref`, indexed by `idx_order_product_sale_elements_ref`). An order counts when it was **created** in the period and its status is *paid*, *processing* or *sent*. Not paid, cancelled, refunded or failed orders do not count. The screen says it.
+The rotation and the dormant stock read the order lines by the combination they name (`order_product.product_sale_elements_id`). A line that names none (a wrapping, an order of the oldest versions) or one that no longer exists (combinations generated again) counts for the combination holding its reference (`order_product.product_sale_elements_ref`, indexed by `idx_order_product_sale_elements_ref`). Two combinations sharing a reference do not share the sales of the lines that name them. An order counts when it was **created** in the period and its status is *paid*, *processing* or *sent*. Not paid, cancelled, refunded or failed orders do not count. The screen says it.
 
 ## Rotation
 
