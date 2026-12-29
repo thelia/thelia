@@ -115,12 +115,10 @@ if (isset($options['url'])) {
 $defaultLocale = null;
 
 if (isset($options['default_language'])) {
-    $languages = DatabaseSetup::seededLanguages();
-    $asked = \is_string($options['default_language']) ? $options['default_language'] : '';
-    $defaultLocale = $languages[$asked] ?? (\in_array($asked, $languages, true) ? $asked : null);
+    $defaultLocale = DatabaseSetup::seededLocale(\is_string($options['default_language']) ? $options['default_language'] : '');
 
     if (null === $defaultLocale) {
-        fwrite(STDERR, 'ERROR: --default_language must be one of: '.implode(', ', array_keys($languages)).".\n");
+        fwrite(STDERR, 'ERROR: --default_language must be one of: '.implode(', ', array_keys(DatabaseSetup::seededLanguages())).".\n");
         exit(1);
     }
 }
@@ -546,6 +544,18 @@ foreach ($commands as $cmd) {
 }
 
 restore_error_handler();
+
+// The modules and the demonstration data are not written in every language either. The
+// connection may have been closed by the server during the commands.
+if (null !== $defaultLocale) {
+    try {
+        $setup->connect();
+        $setup->completeWording($defaultLocale);
+    } catch (\PDOException $e) {
+        fwrite(STDERR, "  ERROR: Completing the wording of the shop — {$e->getMessage()}\n");
+        ++$errors;
+    }
+}
 
 if (!is_file($jwtPrivateKeyPath) || !is_file($jwtPublicKeyPath)) {
     fwrite(STDERR, "  ERROR: JWT key pair missing ({$jwtPrivateKeyPath}, {$jwtPublicKeyPath}): the API login endpoints would answer 500. Run \"php bin/console lexik:jwt:generate-keypair --overwrite\".\n");

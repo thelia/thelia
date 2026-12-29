@@ -18,6 +18,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Process\Process;
+use Thelia\Install\Standalone\DatabaseSetup;
 
 /**
  * `bin/install` erases the database it installs into, and seeds a shop in English. It
@@ -142,6 +143,38 @@ final class InstallOptionsTest extends TestCase
             ['de_DE', 1, 1],
             $this->pdo->query("SELECT `locale`, `active`, `visible` FROM `{$this->database}`.`lang` WHERE `by_default` = 1")->fetch(\PDO::FETCH_NUM),
         );
+    }
+
+    public function testAShopInALanguageTheSeedBarelyNamesReadsTheRestInEnglish(): void
+    {
+        $this->install('--default_language=cs');
+        $wording = fn (string $table, string $column): array => $this->pdo->query(
+            "SELECT `shop`.`id`, `shop`.`{$column}` AS `shop`, `english`.`{$column}` AS `english` FROM `{$this->database}`.`{$table}` `shop`
+             INNER JOIN `{$this->database}`.`{$table}` `english` ON `english`.`id` = `shop`.`id` AND `english`.`locale` = 'en_US'
+             WHERE `shop`.`locale` = 'cs_CZ' AND `english`.`{$column}` IS NOT NULL",
+        )->fetchAll(\PDO::FETCH_ASSOC);
+
+        foreach (['order_status_i18n' => 'title', 'message_i18n' => 'subject', 'resource_i18n' => 'title', 'customer_title_i18n' => 'long'] as $table => $column) {
+            $rows = $wording($table, $column);
+            self::assertNotSame([], $rows);
+            self::assertNotContains(null, array_column($rows, 'shop'), $table);
+        }
+
+        // What the seed says in Czech stays in Czech.
+        self::assertContains('Jednání jménem zákazníka', array_column($wording('resource_i18n', 'title'), 'shop'));
+    }
+
+    public function testTheWordingAModuleBringsLaterIsCompletedInTheLanguageOfTheShop(): void
+    {
+        $this->install('--default_language=cs');
+        $this->pdo->exec("INSERT INTO `{$this->database}`.`module` (`id`, `code`, `type`, `activate`, `position`, `full_namespace`) VALUES (900, 'EnglishOnly', 1, 1, 1, 'EnglishOnly')");
+        $this->pdo->exec("INSERT INTO `{$this->database}`.`module_i18n` (`id`, `locale`, `title`) VALUES (900, 'en_US', 'English only')");
+        $setup = new DatabaseSetup($_SERVER['DATABASE_HOST'], (string) ($_SERVER['DATABASE_PORT'] ?? '3306'), $this->database, $_SERVER['DATABASE_USER'], $_SERVER['DATABASE_PASSWORD']);
+        $setup->connect();
+
+        $setup->completeWording('cs_CZ');
+
+        self::assertSame('English only', $this->pdo->query("SELECT `title` FROM `{$this->database}`.`module_i18n` WHERE `id` = 900 AND `locale` = 'cs_CZ'")->fetchColumn());
     }
 
     public function testAnUnknownLanguageStopsTheInstallBeforeAnythingIsCreated(): void
