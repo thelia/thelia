@@ -562,7 +562,7 @@ class Cart extends BaseCart
      */
     public function getUntaxedGiftWrapping(): float
     {
-        return $this->getGiftWrapping()?->getUntaxedPrice() ?? 0.0;
+        return $this->getGiftWrapping()?->getUntaxedPrice($this->getCurrency()) ?? 0.0;
     }
 
     /**
@@ -584,7 +584,7 @@ class Cart extends BaseCart
             return 0.0;
         }
 
-        $untaxedPrice = (float) $giftWrapping->getPrice();
+        $untaxedPrice = $giftWrapping->getPriceIn($this->getCurrency());
         $taxRule = $giftWrapping->getTaxRule();
 
         // No country to tax against — a cart with no delivery address yet — and the service

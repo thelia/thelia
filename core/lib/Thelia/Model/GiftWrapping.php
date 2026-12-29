@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Model;
 
 use Propel\Runtime\Connection\ConnectionInterface;
+use Thelia\Domain\Pricing\CurrencyConverter;
 use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Model\Base\GiftWrapping as BaseGiftWrapping;
 use Thelia\Model\Tools\PositionManagementTrait;
@@ -61,10 +62,27 @@ class GiftWrapping extends BaseGiftWrapping
     /**
      * What the service costs without tax, to the cent: the one reading of it, for the cart total
      * ({@see Cart::getUntaxedGiftWrapping()}) and for what a theme prints.
+     *
+     * @param Currency|null $currency the one the buyer pays in, the default one when null
      */
-    public function getUntaxedPrice(): float
+    public function getUntaxedPrice(?Currency $currency = null): float
     {
-        return MoneyRounding::toTheCent((float) $this->getPrice());
+        return MoneyRounding::toTheCent($this->getPriceIn($currency));
+    }
+
+    /**
+     * The price, typed in the default currency, at the rate the prices of the catalog follow, before
+     * any rounding: what the tax is computed on.
+     */
+    public function getPriceIn(?Currency $currency): float
+    {
+        $price = (float) $this->getPrice();
+
+        if (null === $currency || 1 === (int) $currency->getByDefault()) {
+            return $price;
+        }
+
+        return (new CurrencyConverter())->fromDefaultCurrency($price, $currency) ?? $price;
     }
 
     public function preInsert(?ConnectionInterface $con = null): bool
