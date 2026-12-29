@@ -461,10 +461,13 @@ final class ReplenishmentCalculatorTest extends IntegrationTestCase
         $this->link($this->supplier(['active' => 0]), $inactiveThenNotAgain, ['isMain' => 1]);
         $this->link($this->supplier(), $inactiveThenNotAgain, ['position' => 1, 'doNotReorder' => 1]);
         $kept = $this->stocked(0.0);
+        $hidden = $this->stocked(0.0);
+        $hidden->setVisible(0)->save($this->getPropelConnection());
 
         $plan = $this->plan();
 
         self::assertNull($plan->item($offline->getId()), 'a product off line');
+        self::assertNull($plan->item($hidden->getId()), 'a combination hidden from the shop');
         self::assertNull($plan->item($atEachSale->getId()), 'ordered at each sale: its stock below zero is expected');
         self::assertNull($plan->item($notAgain->getId()), 'its only supplier is not ordered from again');
         self::assertContains($inactiveThenNotAgain->getId(), $this->idsOf($plan, null), 'an inactive main supplier and the other one not ordered from again: listed without a supplier');
