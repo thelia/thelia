@@ -27,12 +27,14 @@ use Propel\Runtime\Map\TableMap;
 use Symfony\Component\Serializer\Annotation\Groups;
 use Thelia\Api\Bridge\Propel\Filter\OrderFilter;
 use Thelia\Api\Bridge\Propel\Filter\SearchFilter;
+use Thelia\Api\State\Processor\OrderStatusProcessor;
 use Thelia\Model\Map\OrderStatusTableMap;
 
 #[ApiResource(
     operations: [
         new Post(
             uriTemplate: '/admin/order_statutes',
+            processor: OrderStatusProcessor::class,
         ),
         new GetCollection(
             uriTemplate: '/admin/order_statutes',
@@ -49,12 +51,18 @@ use Thelia\Model\Map\OrderStatusTableMap;
         ),
         new Put(
             uriTemplate: '/admin/order_statutes/{id}',
+            uriVariables: ['id'],
+            processor: OrderStatusProcessor::class,
         ),
         new Patch(
             uriTemplate: '/admin/order_statutes/{id}',
+            uriVariables: ['id'],
+            processor: OrderStatusProcessor::class,
         ),
         new Delete(
             uriTemplate: '/admin/order_statutes/{id}',
+            uriVariables: ['id'],
+            processor: OrderStatusProcessor::class,
         ),
     ],
     normalizationContext: ['groups' => [self::GROUP_ADMIN_READ]],
