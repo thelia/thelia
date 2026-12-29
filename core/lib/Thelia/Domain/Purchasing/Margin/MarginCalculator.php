@@ -226,6 +226,9 @@ final readonly class MarginCalculator
      * One row per order line that can carry a cost (product and bundle lines), with its
      * revenue excluding taxes net of its share of the discount and of what was refunded, and
      * its cost net of what came back to the stock. `cost` is NULL when the line has none.
+     * MariaDB merges a common table expression into the query that reads it, and would compute
+     * the amounts of an order and of a line at each reading: DISTINCT, over rows their id makes
+     * unique, keeps each a table of its own.
      *
      * @param string $orderCondition a condition on the order `o`
      */
@@ -235,7 +238,7 @@ final readonly class MarginCalculator
         $refundedStatuses = ReportQuery::inList('margin_order.status_id', OrderStatusQuery::getRefundedStatusIdList());
 
         return 'margin_order AS (
-                SELECT
+                SELECT DISTINCT
                     o.id,
                     o.currency_id,
                     o.currency_rate,
@@ -257,7 +260,7 @@ final readonly class MarginCalculator
                 WHERE '.$orderCondition.'
             ),
             margin_line AS (
-                SELECT
+                SELECT DISTINCT
                     op.id AS line_id,
                     op.order_id,
                     op.product_ref,
