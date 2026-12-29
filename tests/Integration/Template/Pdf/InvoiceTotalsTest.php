@@ -1,0 +1,138 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * This file is part of the Thelia package.
+ * http://www.thelia.net
+ *
+ * (c) OpenStudio <info@thelia.net>
+ *
+ * For the full copyright and license information, please view the LICENSE
+ * file that was distributed with this source code.
+ */
+
+namespace Thelia\Tests\Integration\Template\Pdf;
+
+use CreditNote\Service\CreditNoteCreator;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Thelia\Core\Template\Parser\ParserResolver;
+use Thelia\Core\Template\TemplateHelperInterface;
+use Thelia\Model\LangQuery;
+use Thelia\Model\Order;
+use Thelia\Model\OrderProductTax;
+use Thelia\Model\OrderStatus;
+use Thelia\Test\FixtureFactory;
+use Thelia\Test\IntegrationTestCase;
+
+/**
+ * Every figure of the totals of the invoice adds up from the ones above it, whichever way the
+ * prices are shown to the group of the customer, a discount included.
+ */
+final class InvoiceTotalsTest extends IntegrationTestCase
+{
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function displays(): iterable
+    {
+        yield 'prices shown with tax' => [1];
+        yield 'prices shown without tax' => [0];
+    }
+
+    #[DataProvider('displays')]
+    public function testADiscountedInvoiceAddsUpAndStatesTheTotalWithoutTaxAfterTheDiscount(int $displayTaxedPrice): void
+    {
+        $this->skipUnlessTheInvoiceReads('Net total without tax');
+
+        $order = $this->order($displayTaxedPrice, '12');
+        $rows = $this->totalsOf($order);
+
+        self::assertSame(['100.00 €', '100.00 €'], $rows['Total without tax'], 'the items, then the items and postage before the discount');
+        self::assertSame(['20.00 €'], $rows['Total tax amount']);
+        self::assertSame(['120.00 €'], $rows['Taxed total']);
+        self::assertSame(['- 12.00 €'], $rows['Discount with tax']);
+        self::assertSame(['108.00 €'], $rows['Total']);
+        self::assertSame(['18.00 €'], $rows['Of which tax']);
+        self::assertSame(['90.00 €'], $rows['Net total without tax']);
+    }
+
+    public function testAnInvoiceWithoutDiscountHasNoSecondTotalWithoutTax(): void
+    {
+        $this->skipUnlessTheInvoiceReads('Net total without tax');
+
+        self::assertArrayNotHasKey('Net total without tax', $this->totalsOf($this->order(0, '0')));
+    }
+
+    #[DataProvider('displays')]
+    public function testADiscountedCreditNoteStatesTheLinesBeforeTheDiscountAndTheTotalAfter(int $displayTaxedPrice): void
+    {
+        $file = $this->getService(TemplateHelperInterface::class)->getActivePdfTemplate()->getAbsolutePath()
+            .\DIRECTORY_SEPARATOR.'credit-note.html.twig';
+
+        if (!class_exists(CreditNoteCreator::class) || !file_exists($file) || !str_contains((string) file_get_contents($file), 'Net total without tax')) {
+            self::markTestSkipped('The installed PDF theme does not state the total without tax after the discount of a credit note yet.');
+        }
+
+        $order = $this->order($displayTaxedPrice, '12');
+        $creditNote = $this->getService(CreditNoteCreator::class)->fromOrder((int) $order->getId(), 'order_full_refund', [], 'accepted');
+        $rows = $this->totalsOf($order, 'credit-note', ['credit_note_id' => $creditNote->getId()]);
+
+        self::assertSame(['100.00 €'], $rows['Total without tax']);
+        self::assertSame(['- 10.00 €'], $rows['Discount without tax']);
+        self::assertSame(['90.00 €'], $rows['Net total without tax']);
+        self::assertSame(['108.00 €'], $rows['Total incl. tax']);
+    }
+
+    private function order(int $displayTaxedPrice, string $discount): Order
+    {
+        $factory = new FixtureFactory($this->getPropelConnection());
+        $order = $factory->order($factory->customer($factory->customerTitle()), ['statusCode' => OrderStatus::CODE_PAID, 'postage' => 0.0, 'postageTax' => 0.0]);
+        $english = LangQuery::create()->findOneByLocale('en_US') ?? self::fail('The test database has no English.');
+        $order->setLangId($english->getId())->setDiscount($discount)->setCustomerGroupDisplayTaxedPrice($displayTaxedPrice)->save($this->getPropelConnection());
+        $line = $factory->orderProduct($order, ['price' => '100', 'promoPrice' => '100']);
+        (new OrderProductTax())
+            ->setOrderProductId($line->getId())
+            ->setTitle('VAT 20')
+            ->setAmount('20')
+            ->setPromoAmount('20')
+            ->setTaxRate('20')
+            ->save($this->getPropelConnection());
+
+        return $order;
+    }
+
+    /**
+     * @param array<string, mixed>|null $parameters
+     *
+     * @return array<string, list<string>> the values of the summary rows, by label, in their order
+     */
+    private function totalsOf(Order $order, string $documentName = 'invoice', ?array $parameters = null): array
+    {
+        $pdfTemplate = $this->getService(TemplateHelperInterface::class)->getActivePdfTemplate();
+        $parser = $this->getService(ParserResolver::class)->getParser($pdfTemplate->getAbsolutePath(), $documentName);
+        $parser->setTemplateDefinition($pdfTemplate, true);
+        $html = $parser->render($documentName, $parameters ?? ['order_id' => $order->getId()]);
+
+        $document = new \DOMDocument();
+        @$document->loadHTML('<?xml encoding="utf-8"?>'.$html);
+        $rows = [];
+
+        foreach ((new \DOMXPath($document))->query('//table[@class="table-3"]//tr[count(td)=2]') as $row) {
+            [$label, $value] = [...$row->getElementsByTagName('td')];
+            $rows[trim($label->textContent)][] = trim((string) preg_replace('/\s+/u', ' ', $value->textContent));
+        }
+
+        return $rows;
+    }
+
+    private function skipUnlessTheInvoiceReads(string $marker): void
+    {
+        $file = $this->getService(TemplateHelperInterface::class)->getActivePdfTemplate()->getAbsolutePath()
+            .\DIRECTORY_SEPARATOR.'invoice.html.twig';
+
+        if (!file_exists($file) || !str_contains((string) file_get_contents($file), $marker)) {
+            self::markTestSkipped('The installed PDF theme does not state the total without tax after the discount yet.');
+        }
+    }
+}
