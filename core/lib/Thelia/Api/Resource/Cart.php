@@ -148,9 +148,15 @@ class Cart implements PropelResourceInterface
     // which is an estimate over every carrier that could serve the cart. Read-only for
     // the same reason the discount is: a body able to name the postage is a body able to
     // choose what the delivery costs.
+    /**
+     * The postage of the cart, taxes included.
+     */
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_FRONT_READ_SINGLE])]
     public ?float $postage = null;
 
+    /**
+     * The part of the postage that is tax.
+     */
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_FRONT_READ_SINGLE])]
     public ?float $postageTax = null;
 
