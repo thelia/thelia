@@ -2963,20 +2963,21 @@ UPDATE `customer_title_i18n` SET `short` = 'Sig.na', `long` = 'Signorina' WHERE 
 -- `quantity_restocked` is what the returns received on a line put back, `quantity_released`
 -- what a change of order status put back and has not taken again: the same units never go
 -- back twice. `quantity_written_off` is what came back unfit for sale, which a change of status
--- does not put back either. The three are filled when `quantity_restocked` is created, then never
--- again, so replaying the script changes nothing: the first and the third from the returns
+-- does not put back either. The three are filled once, when `quantity_restocked` is created, so
+-- replaying a finished script changes nothing: the first and the third from the returns
 -- already received, as the shop restocks them (all, the resellable ones, none; a unit is known
 -- to be unfit in the second case only), the second from the refunded and cancelled orders, those
 -- without a return included, since the merchant may still open one. No stock is changed.
 -- ---------------------------------------------------------------------
 
 SET @add_quantity_restocked := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_product' AND `COLUMN_NAME` = 'quantity_restocked');
-SET @statement := IF(@add_quantity_restocked, 'ALTER TABLE `order_product` ADD `quantity_restocked` DOUBLE DEFAULT 0 NOT NULL COMMENT ''how much of the line the returns received on the order put back in stock'' AFTER `quantity_decimals`', 'DO 0');
+SET @statement := IF(@add_quantity_restocked, 'ALTER TABLE `order_product` ADD `quantity_restocked` DOUBLE DEFAULT 0 NOT NULL COMMENT ''returned units, count pending'' AFTER `quantity_decimals`', 'DO 0');
 PREPARE add_column_statement FROM @statement;
 EXECUTE add_column_statement;
 DEALLOCATE PREPARE add_column_statement;
 
-SET @returns_backfill := @add_quantity_restocked;
+-- The column says the count is pending until it is done, so a run cut in between counts on the replay.
+SET @returns_backfill := (SELECT COUNT(*) = 1 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_product' AND `COLUMN_NAME` = 'quantity_restocked' AND `COLUMN_COMMENT` = 'returned units, count pending');
 
 SET @add_quantity_released := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_product' AND `COLUMN_NAME` = 'quantity_released');
 SET @statement := IF(@add_quantity_released, 'ALTER TABLE `order_product` ADD `quantity_released` DOUBLE DEFAULT 0 NOT NULL COMMENT ''how much of the line a change of order status put back in stock and has not taken again'' AFTER `quantity_restocked`', 'DO 0');
@@ -3014,6 +3015,11 @@ SET @statement := IF(@returns_backfill, 'UPDATE `order_product` AS line INNER JO
 PREPARE returns_backfill_statement FROM @statement;
 EXECUTE returns_backfill_statement;
 DEALLOCATE PREPARE returns_backfill_statement;
+
+SET @statement := IF(@returns_backfill, 'ALTER TABLE `order_product` MODIFY COLUMN `quantity_restocked` DOUBLE DEFAULT 0 NOT NULL COMMENT ''how much of the line the returns received on the order put back in stock''', 'DO 0');
+PREPARE modify_column_statement FROM @statement;
+EXECUTE modify_column_statement;
+DEALLOCATE PREPARE modify_column_statement;
 
 SET FOREIGN_KEY_CHECKS = 1;
 
