@@ -239,6 +239,11 @@ a restricted administrator, and a mailing one of them saved is not sent until an
 administrator who is not restricted saves it again (`ReportMailingAuthorGuard`, read
 from the administration log).
 
+The exports a restricted administrator runs hold the orders of its units too: the
+orders and their lines, the sales reports, the returns, the due payments, the sales
+journal and the tax summary (`SaleUnitScopedExportInterface`). The VAT by country is
+what the whole shop declares: it is refused to a restricted administrator.
+
 A unit some administrator is restricted to cannot be deleted
 (`SaleUnitStillAssignedException`, 409 on the API, a `RESTRICT` key in the
 database): the administrator would be left with no row, which reads as every unit.

@@ -178,6 +178,9 @@ final readonly class DuePaymentsReader
         if (null !== $filter->portfolioOfAdminId) {
             $where .= ' AND '.ReportQuery::portfolioCondition('o.customer_id', $filter->portfolioOfAdminId);
         }
+        if (null !== $filter->saleUnitIds) {
+            $where .= ' AND '.ReportQuery::inList('o.sale_unit_id', $filter->saleUnitIds);
+        }
 
         $bracket = null === $filter->bracket ? '' : ' AND '.$filter->bracket->condition('priced.due_date', $this->day($today));
 
