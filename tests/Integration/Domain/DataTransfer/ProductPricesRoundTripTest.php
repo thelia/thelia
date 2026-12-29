@@ -21,9 +21,11 @@ use Thelia\Domain\DataTransfer\Export\Type\ProductPricesExport;
 use Thelia\Domain\DataTransfer\Export\Type\ProductTaxedPricesExport;
 use Thelia\Domain\DataTransfer\Import\Type\ProductPricesImport;
 use Thelia\Model\Lang;
+use Thelia\Model\LangQuery;
 use Thelia\Model\ProductPrice;
 use Thelia\Model\ProductPriceQuery;
 use Thelia\Model\ProductSaleElements;
+use Thelia\Model\TaxRuleI18nQuery;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\IntegrationTestCase;
 
@@ -171,6 +173,33 @@ final class ProductPricesRoundTripTest extends IntegrationTestCase
         self::assertSame(['8.325000', '4.165000'], $this->storedPrices($combination));
     }
 
+    public function testThePricesWithTaxAreExportedInALanguageTheTaxRuleHasNoTitleIn(): void
+    {
+        $taxRule = $this->factory->taxRule();
+        TaxRuleI18nQuery::create()->filterById($taxRule->getId())->filterByLocale('fr_FR')->delete($this->getPropelConnection());
+        $product = $this->factory->product($this->factory->category(), $taxRule, $this->factory->currency());
+        $combination = $this->factory->productSaleElement($product);
+        $this->storePrice($combination, $this->factory->currency(), '10.000000');
+
+        $lines = $this->exportedLines(new ProductTaxedPricesExport(), $combination, LangQuery::create()->findOneByLocale('fr_FR'));
+
+        self::assertCount(1, $lines);
+        self::assertEqualsWithDelta(12.0, (float) $lines[0]['price'], 0.000001);
+        self::assertSame($taxRule->getId(), (int) $lines[0]['tax_id']);
+        self::assertNull($lines[0]['tax_title']);
+    }
+
+    public function testAProductWithoutTaxRuleDoesNotStopTheExportOfThePricesWithTax(): void
+    {
+        $combination = $this->combination();
+        $this->storePrice($combination, $this->factory->currency(), '10.000000');
+        $combination->getProduct()->setTaxRuleId(null)->save($this->getPropelConnection());
+
+        $lines = $this->exportedLines(new ProductTaxedPricesExport(), $combination);
+
+        self::assertEqualsWithDelta(10.0, (float) $lines[0]['price'], 0.000001);
+    }
+
     /**
      * @return array{ProductSaleElements, \Thelia\Model\Currency} a combination on sale, 10 then 8, and a currency at 1.1 its price follows
      */
@@ -239,11 +268,11 @@ final class ProductPricesRoundTripTest extends IntegrationTestCase
     /**
      * @return list<array<string, mixed>> the lines of an export for one combination, as its file gives them
      */
-    private function exportedLines(AbstractExport $export, ProductSaleElements $combination): array
+    private function exportedLines(AbstractExport $export, ProductSaleElements $combination, ?Lang $lang = null): array
     {
         $english = Lang::getDefaultLanguage();
         self::assertSame('en_US', $english->getLocale(), 'The fixtures assume an English default language.');
-        $export->setLang($english);
+        $export->setLang($lang ?? $english);
 
         $lines = [];
         foreach ($export as $row) {

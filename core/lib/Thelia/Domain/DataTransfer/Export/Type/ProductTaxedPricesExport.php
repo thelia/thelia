@@ -114,7 +114,7 @@ class ProductTaxedPricesExport extends JsonFileAbstractExport implements Purchas
                         product_sale_elements.purchase_price as "product_sale_elements_purchase_price",
                         currency.code as "currency_code",
                         product_sale_elements.promo as "product_sale_elements_promo",
-                        tax_rule_i18n.id as "tax_rule_i18n_id",
+                        product.tax_rule_id as "tax_rule_i18n_id",
                         tax_rule_i18n.title as "tax_rule_i18n_title"
                     FROM product_sale_elements
                     LEFT JOIN product ON product.id = product_sale_elements.product_id
@@ -141,7 +141,7 @@ class ProductTaxedPricesExport extends JsonFileAbstractExport implements Purchas
             return $data;
         }
 
-        if (\array_key_exists('tax_rule_i18n_id', $data)) {
+        if (isset($data['tax_rule_i18n_id'])) {
             $taxRule = TaxRuleQuery::create()
                 ->filterById($data['tax_rule_i18n_id'])
                 ->findOne();
