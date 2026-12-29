@@ -74,6 +74,7 @@ $longOptions = [
     'database_user:',
     'database_password:',
     'url:',
+    'erase-existing-data',
 ];
 
 // getopt() drops whatever it does not recognise and leaves every value at its
@@ -122,6 +123,22 @@ if ('' === $host || '' === $dbName) {
 if (!preg_match('/^[a-zA-Z0-9_\-]+$/', $dbName)) {
     fwrite(STDERR, "ERROR: DATABASE_NAME contains invalid characters: {$dbName}\n");
     exit(1);
+}
+
+// Applying the schema drops every table: the customers and the orders of a shop are only
+// erased on explicit request. Nothing is asked, the script also runs without a terminal.
+if (!isset($options['erase-existing-data'])) {
+    try {
+        $shopData = (new DatabaseSetup($host, $port, $dbName, $user, $password))->countShopData();
+    } catch (\PDOException $e) {
+        fwrite(STDERR, "ERROR: Database operation failed — {$e->getMessage()}\n");
+        exit(1);
+    }
+
+    if ($shopData['customers'] > 0) {
+        fwrite(STDERR, "ERROR: database \"{$dbName}\" holds {$shopData['customers']} customer(s) and {$shopData['orders']} order(s) that are not demonstration data. Installing erases them for good: back the database up, then pass --erase-existing-data.\n");
+        exit(1);
+    }
 }
 
 // ── Phase 1: Check permissions ───────────────────────────────────────
@@ -173,6 +190,7 @@ try {
     $setup->connect();
     $setup->applyCoreSchemaAndSeed();
     $setup->generateFormSecret();
+
 } catch (\PDOException $e) {
     fwrite(STDERR, "ERROR: Database operation failed — {$e->getMessage()}\n");
     exit(1);
@@ -614,6 +632,8 @@ function usage(): string
               --admin_first_name=NAME  Administrator first name
               --admin_last_name=NAME   Administrator last name
               --admin_email=EMAIL      Administrator e-mail
+              --erase-existing-data    Install over a database that holds customers or orders of
+                                       a shop, which are lost
               --url=URL                Address the shop is served on, such as https://www.example.com
                                        (default: DEFAULT_URI, unless it is localhost or a loopback IP)
 
