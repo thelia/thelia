@@ -18,6 +18,7 @@ use Thelia\Domain\Taxation\Enum\VatRegime;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Country;
 use Thelia\Model\OrderApprovalRequestItemQuery;
+use Thelia\Model\State;
 use Thelia\Model\TaxRule;
 use Thelia\Model\TaxRuleCountry;
 
@@ -63,6 +64,38 @@ final class OrderApprovalVatRegimeTest extends OrderApprovalTestCase
         $taxes = json_decode((string) $item?->getTaxes(), true, flags: \JSON_THROW_ON_ERROR);
 
         self::assertSame([['21', 'ES']], array_map(static fn (array $tax): array => [$tax['tax_rate'], $tax['tax_country']], $taxes));
+    }
+
+    public function testALineDeliveredToAStateIsFrozenWithTheTaxOfTheState(): void
+    {
+        [$buyer] = $this->buyerAndApprover();
+        $cart = $this->readyCart($buyer, '300');
+        $address = $cart->getCartAddressRelatedByAddressDeliveryId() ?? throw new \LogicException('The cart is delivered.');
+        $country = $address->getCountry();
+        $state = (new State())->setCountryId($country->getId())->setIsocode('TF')->setVisible(1);
+        $state->save($this->getPropelConnection());
+        $address->setStateId($state->getId())->save($this->getPropelConnection());
+
+        $taxRule = $this->taxRuleOf([[$country, '21']]);
+        (new TaxRuleCountry())
+            ->setTaxRuleId($taxRule->getId())
+            ->setCountryId($country->getId())
+            ->setStateId($state->getId())
+            ->setTaxId($this->fixtures->tax(['requirements' => ['percent' => '7'], 'title' => 'State VAT'])->getId())
+            ->setPosition(1)
+            ->save($this->getPropelConnection());
+        $product = $this->fixtures->product($this->fixtures->category(), $taxRule, $cart->getCurrency() ?? $this->fixtures->currency(), ['baseQuantity' => 100]);
+        $this->fixtures->cartItem($cart, $product, null, ['price' => '50', 'promoPrice' => '50']);
+        $cart->clearCartItems();
+
+        $item = OrderApprovalRequestItemQuery::create()
+            ->filterByOrderApprovalRequestId($this->submit($cart, $buyer)->getId())
+            ->filterByProductId($product->getId())
+            ->findOne();
+        /** @var list<array{tax_rate: string|null}> $taxes */
+        $taxes = json_decode((string) $item?->getTaxes(), true, flags: \JSON_THROW_ON_ERROR);
+
+        self::assertSame(['7'], array_column($taxes, 'tax_rate'));
     }
 
     /**

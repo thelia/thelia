@@ -17,6 +17,7 @@ namespace Thelia\Domain\Order\Service;
 use Propel\Runtime\Exception\PropelException;
 use Thelia\Model\OrderProductTax;
 use Thelia\Model\Product;
+use Thelia\Model\State;
 
 readonly class TaxProvider
 {
@@ -31,13 +32,15 @@ readonly class TaxProvider
         float $price,
         ?float $promoPrice,
         string $locale,
+        ?State $state = null,
     ): ?iterable {
         return $product->getTaxRule()?->getTaxDetail(
             $product,
             $country,
             $price,
             $promoPrice,
-            $locale
+            $locale,
+            $state
         );
     }
 }
