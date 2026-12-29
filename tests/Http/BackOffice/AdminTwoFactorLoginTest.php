@@ -22,6 +22,8 @@ use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\HttpFoundation\Session\Session;
+use Thelia\Core\Security\Encryption\SecretCipher;
+use Thelia\Core\Security\Encryption\StoredSecret;
 use Thelia\Core\Security\Token\TokenFingerprint;
 use Thelia\Core\Template\TemplateHelperInterface;
 use Thelia\Domain\Admin\TwoFactor\AdminTwoFactorManager;
@@ -69,6 +71,7 @@ final class AdminTwoFactorLoginTest extends WebIntegrationTestCase
     protected function tearDown(): void
     {
         ConfigQuery::write(AdminTwoFactorManager::REQUIRED_CONFIG_KEY, '0');
+        StoredSecret::useCipher(static fn (): SecretCipher => static::getContainer()->get(SecretCipher::class));
 
         parent::tearDown();
     }
@@ -410,6 +413,19 @@ final class AdminTwoFactorLoginTest extends WebIntegrationTestCase
     private function admin(): Admin
     {
         return $this->createFixtureFactory()->admin(['password' => self::PASSWORD]);
+    }
+
+    /**
+     * The kernel hands the models the cipher of its container on every boot, so the change
+     * of key is applied once the request is booted.
+     */
+    private function shopRunsWith(SecretCipher $cipher): void
+    {
+        $dispatcher = $this->getService(EventDispatcherInterface::class);
+        \assert($dispatcher instanceof SymfonyEventDispatcherInterface);
+        $dispatcher->addListener(KernelEvents::CONTROLLER, static function () use ($cipher): void {
+            StoredSecret::useCipher(static fn (): SecretCipher => $cipher);
+        });
     }
 
     private function submitPassword(Admin $admin): void
