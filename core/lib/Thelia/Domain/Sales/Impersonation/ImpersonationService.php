@@ -25,10 +25,13 @@ use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Core\Security\SecurityContext;
+use Thelia\Domain\Checkout\Service\ConsentAcceptanceStore;
+use Thelia\Domain\Promotion\Coupon\Type\FreeProduct;
 use Thelia\Domain\Sales\Impersonation\Event\ImpersonationEndedEvent;
 use Thelia\Domain\Sales\Impersonation\Event\ImpersonationStartedEvent;
 use Thelia\Domain\Sales\Impersonation\Exception\ImpersonationRefusedException;
 use Thelia\Domain\Sales\Service\PortfolioResolver;
+use Thelia\Domain\Shipping\Service\DeliverySessionStorage;
 use Thelia\Model\Admin;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Customer;
@@ -54,6 +57,8 @@ use Thelia\Model\ImpersonationLogQuery;
  *
  * The impersonation opens its own visit: an empty cart for the customer, the cart and the customer
  * the session held before given back at the end, and the cart cookie of the browser left alone.
+ * The promotion codes, the order under way, the consents and the delivery and payment choices of
+ * the visit do not cross it either.
  * A session the customer opened elsewhere is not touched.
  */
 final readonly class ImpersonationService
@@ -72,6 +77,23 @@ final readonly class ImpersonationService
 
     private const string MARKER_KEY = 'thelia.impersonation';
     private const string PENDING_KEY = 'thelia.impersonation.pending';
+    private const string SET_ASIDE_KEY = 'thelia.impersonation.set_aside';
+
+    /**
+     * What one visit typed or chose and the next must not inherit: the codes, the order under way, the
+     * consents, then the pickup point and the payment options picked in the default front-office theme.
+     */
+    private const array VISIT_KEYS = [
+        'thelia.consumed_coupons',
+        'thelia.order',
+        ConsentAcceptanceStore::SESSION_KEY,
+        'pickup',
+        'pickup_address',
+        'payment_module_option_choices',
+    ];
+
+    /** The same, for the keys built on a name: delivery choices, offered products, order placed in the theme. */
+    private const array VISIT_KEY_PREFIXES = [DeliverySessionStorage::SESSION_PREFIX, FreeProduct::SESSION_VAR_PREFIX, 'flexy.'];
 
     /** How long an entry link stays valid: it is opened by a redirect, at once. */
     private const int ENTRY_LIFETIME_SECONDS = 120;
@@ -202,6 +224,7 @@ final readonly class ImpersonationService
         // which keeps every attribute, the administrator included.
         $this->securityContext->setCustomerUser($customer);
         $session->setSessionCart(null);
+        $this->setTheVisitAside($session);
         $session->set(self::MARKER_KEY, $marker->toSession());
 
         $this->dispatcher->dispatch(new ImpersonationStartedEvent($marker));
@@ -227,6 +250,7 @@ final readonly class ImpersonationService
         // Whoever the session holds as its customer was put there by the impersonation.
         $this->securityContext->clearCustomerUser();
         $session->setSessionCart(null);
+        $this->giveTheVisitBack($session);
 
         if (null === $marker) {
             return;
@@ -304,6 +328,49 @@ final readonly class ImpersonationService
         }
 
         return $customer;
+    }
+
+    private function setTheVisitAside(Session $session): void
+    {
+        $session->set(self::SET_ASIDE_KEY, $this->takeTheVisitOut($session));
+    }
+
+    private function giveTheVisitBack(Session $session): void
+    {
+        $visit = $session->remove(self::SET_ASIDE_KEY);
+        $this->takeTheVisitOut($session);
+
+        foreach (\is_array($visit) ? $visit : [] as $key => $value) {
+            $session->set($key, $value);
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function takeTheVisitOut(Session $session): array
+    {
+        $visit = [];
+
+        foreach ($session->all() as $key => $value) {
+            if ($this->belongsToTheVisit((string) $key)) {
+                $visit[$key] = $value;
+                $session->remove($key);
+            }
+        }
+
+        return $visit;
+    }
+
+    private function belongsToTheVisit(string $key): bool
+    {
+        foreach (self::VISIT_KEY_PREFIXES as $prefix) {
+            if (str_starts_with($key, $prefix)) {
+                return true;
+            }
+        }
+
+        return \in_array($key, self::VISIT_KEYS, true);
     }
 
     private static function fingerprint(string $token): string

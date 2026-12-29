@@ -55,7 +55,7 @@ class FreeProduct extends AbstractRemoveOnProducts
      */
     public const ADD_TO_CART_IN_PROCESS = -1;
 
-    private const string SESSION_VAR_PREFIX = 'coupon.free_product.cart_items.';
+    public const string SESSION_VAR_PREFIX = 'coupon.free_product.cart_items.';
 
     public function __construct(
         FacadeInterface $facade,
