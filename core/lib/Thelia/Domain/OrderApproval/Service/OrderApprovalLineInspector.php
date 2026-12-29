@@ -14,9 +14,14 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\OrderApproval\Service;
 
+use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Propel;
+use Thelia\Domain\Cart\Bundle\CartLineAvailability;
+use Thelia\Domain\Catalog\Bundle\BundleComposition;
+use Thelia\Domain\Catalog\Stock\SellableStock;
 use Thelia\Domain\OrderApproval\DTO\OrderApprovalLineView;
+use Thelia\Domain\SaleUnit\SaleUnitContext;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Currency;
 use Thelia\Model\CurrencyQuery;
@@ -24,6 +29,8 @@ use Thelia\Model\Map\OrderApprovalRequestTableMap;
 use Thelia\Model\OrderApprovalRequest;
 use Thelia\Model\OrderApprovalRequestItem;
 use Thelia\Model\OrderApprovalRequestItemQuery;
+use Thelia\Model\ProductSaleElements;
+use Thelia\Model\ProductSaleElementsQuery;
 
 /**
  * The frozen lines of a request, set against the catalog as it is now, by one statement over
@@ -31,10 +38,21 @@ use Thelia\Model\OrderApprovalRequestItemQuery;
  * deciding), and whether it can still be ordered — the sale element still exists, its product is
  * still shown, and, when the shop checks its stock, enough of it is left.
  *
+ * What is left is what the cart would be told: a bundle is supplied by its components, a sale
+ * element by its own stock, what its out-of-stock policy sells below it and nothing of what other
+ * carts reserve, on the sale unit the cart was frozen on whatever the one the reader is on.
+ *
  * The stock is not held while the request waits: an acceptance is refused when a line is short.
  */
 final readonly class OrderApprovalLineInspector
 {
+    public function __construct(
+        private SellableStock $sellableStock,
+        private CartLineAvailability $cartLineAvailability,
+        private SaleUnitContext $saleUnitContext,
+    ) {
+    }
+
     /**
      * @return list<OrderApprovalLineView>
      */
@@ -55,20 +73,21 @@ final readonly class OrderApprovalLineInspector
         }
 
         $catalog = $this->catalogOf(array_values(array_unique($pseIds)), (int) $request->getCurrencyId(), $connection);
-        $checkStock = ConfigQuery::checkAvailableStock();
+        $available = $this->availableOf([...$items], $request, $connection);
         $lines = [];
 
         foreach ($items as $item) {
-            $lines[] = $this->lineOf($item, $catalog[(int) $item->getProductSaleElementsId()] ?? null, $checkStock);
+            $lines[] = $this->lineOf($item, $catalog[(int) $item->getProductSaleElementsId()] ?? null, $available[(int) $item->getId()] ?? null);
         }
 
         return $lines;
     }
 
     /**
-     * @param array{quantity: float, visible: bool, virtual: bool, price: string|null}|null $catalog
+     * @param array{visible: bool, price: string|null}|null $catalog
+     * @param float|null                                    $available the units the shop can supply, null for no limit
      */
-    private function lineOf(OrderApprovalRequestItem $item, ?array $catalog, bool $checkStock): OrderApprovalLineView
+    private function lineOf(OrderApprovalRequestItem $item, ?array $catalog, ?float $available): OrderApprovalLineView
     {
         $promo = 1 === (int) $item->getPromo();
         $frozen = OrderApprovalAmount::normalize($promo ? $item->getPromoPrice() : $item->getPrice());
@@ -78,7 +97,7 @@ final readonly class OrderApprovalLineInspector
         $availability = match (true) {
             null === $item->getProductSaleElementsId() || null === $catalog => OrderApprovalLineView::DELETED,
             !$catalog['visible'] => OrderApprovalLineView::NOT_VISIBLE,
-            $checkStock && !$catalog['virtual'] && $catalog['quantity'] < $quantity => OrderApprovalLineView::OUT_OF_STOCK,
+            null !== $available && $available < $quantity => OrderApprovalLineView::OUT_OF_STOCK,
             default => OrderApprovalLineView::AVAILABLE,
         };
 
@@ -103,13 +122,69 @@ final readonly class OrderApprovalLineInspector
     }
 
     /**
+     * @param list<OrderApprovalRequestItem> $items
+     *
+     * @return array<int, float|null> the units the shop can supply, by line; null, or no answer, when nothing limits them
+     */
+    private function availableOf(array $items, OrderApprovalRequest $request, ?ConnectionInterface $connection): array
+    {
+        $current = $this->saleUnitContext->getSaleUnit();
+        $saleUnit = $request->getSaleUnit($connection);
+        // The cart of a unit turned off since is ordered on the shop.
+        $saleUnit = true === $saleUnit?->getActive() ? $saleUnit : null;
+        // The stock and the settings of the shop are read on the sale unit of the context.
+        $this->saleUnitContext->setSaleUnit($saleUnit);
+
+        try {
+            if (!ConfigQuery::checkAvailableStock()) {
+                return [];
+            }
+
+            $saleElements = [];
+
+            foreach (ProductSaleElementsQuery::create()
+                ->filterById(array_map(static fn (OrderApprovalRequestItem $item): int => (int) $item->getProductSaleElementsId(), $items), Criteria::IN)
+                ->joinWithProduct()
+                ->find($connection) as $one) {
+                $saleElements[(int) $one->getId()] = $one;
+            }
+
+            $bundles = [];
+            $lineSaleElements = [];
+
+            foreach ($items as $item) {
+                $one = $saleElements[(int) $item->getProductSaleElementsId()] ?? null;
+
+                if (null === $one) {
+                    continue;
+                }
+
+                $composition = (string) $item->getBundleComposition();
+
+                if ('' !== $composition) {
+                    $bundles[(int) $item->getId()] = [$one, BundleComposition::fromJson($composition)];
+                } elseif (1 !== (int) $one->getProduct()->getVirtual()) {
+                    $lineSaleElements[(int) $item->getId()] = $one;
+                }
+            }
+
+            $sellable = $this->sellableStock->forMany($lineSaleElements, null === $saleUnit ? null : (int) $saleUnit->getId());
+
+            return array_map(static fn (ProductSaleElements $one): ?float => $sellable[(int) $one->getId()] ?? null, $lineSaleElements)
+                + $this->cartLineAvailability->forBundleLines($bundles);
+        } finally {
+            $this->saleUnitContext->setSaleUnit($current);
+        }
+    }
+
+    /**
      * The sale elements as the catalog holds them now, with the price (the promotional one when
      * the sale element is on promotion) in the currency of the request: the price of that
      * currency when one is written for it, the price of the default currency at its rate otherwise.
      *
      * @param list<int> $pseIds
      *
-     * @return array<int, array{quantity: float, visible: bool, virtual: bool, price: string|null}>
+     * @return array<int, array{visible: bool, price: string|null}>
      */
     private function catalogOf(array $pseIds, int $currencyId, ?ConnectionInterface $connection): array
     {
@@ -124,7 +199,7 @@ final readonly class OrderApprovalLineInspector
 
         $placeholders = implode(', ', array_fill(0, \count($pseIds), '?'));
         $statement = $connection->prepare(
-            'SELECT pse.id, pse.quantity, pse.promo, product.visible, product.virtual, pp.currency_id, pp.price, pp.promo_price, pp.from_default_currency
+            'SELECT pse.id, pse.promo, product.visible, pp.currency_id, pp.price, pp.promo_price, pp.from_default_currency
             FROM product_sale_elements AS pse
             INNER JOIN product ON product.id = pse.product_id
             LEFT JOIN product_price AS pp ON pp.product_sale_elements_id = pse.id AND pp.currency_id IN (?, ?)
@@ -138,9 +213,7 @@ final readonly class OrderApprovalLineInspector
         foreach ($statement->fetchAll(\PDO::FETCH_ASSOC) as $row) {
             $pseId = (int) $row['id'];
             $catalog[$pseId] ??= [
-                'quantity' => (float) $row['quantity'],
                 'visible' => 1 === (int) $row['visible'],
-                'virtual' => 1 === (int) $row['virtual'],
                 'price' => null,
             ];
 
