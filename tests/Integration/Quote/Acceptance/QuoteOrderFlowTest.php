@@ -24,6 +24,8 @@ use Thelia\Domain\Checkout\Exception\CheckoutRefusedException;
 use Thelia\Domain\Checkout\Exception\OrderApprovalRequestedException;
 use Thelia\Domain\Checkout\Service\CheckoutPlacementService;
 use Thelia\Domain\Quote\Acceptance\QuotePlacement;
+use Thelia\Domain\Quote\DTO\QuoteDraftInput;
+use Thelia\Domain\Quote\DTO\QuoteDraftLine;
 use Thelia\Domain\Quote\DTO\QuoteRequestInput;
 use Thelia\Domain\Quote\Enum\QuoteState;
 use Thelia\Domain\Quote\Event\QuoteOrderedEvent;
@@ -47,6 +49,8 @@ use Thelia\Model\OrderQuery;
 use Thelia\Model\OrderStatusQuery;
 use Thelia\Model\Product;
 use Thelia\Model\Quote;
+use Thelia\Model\TaxRule;
+use Thelia\Model\TaxRuleCountry;
 
 /**
  * Where the accepted quote becomes an order: the checkout orders the cart of the quote like any
@@ -112,6 +116,28 @@ final class QuoteOrderFlowTest extends QuoteAcceptanceTestCase
 
         self::assertSame($cart->getId(), $acceptedAgain->getId());
         self::assertSame(900.0, round((float) $this->pay($acceptedAgain, $buyer)->getTotalAmount(), 2));
+    }
+
+    public function testADiscountOverTwoRatesLeavesTheOrderTheUntaxedTotalOfTheQuote(): void
+    {
+        $buyer = $this->buyerWithAnAddress();
+        $quote = $this->quotes->createForCustomer($buyer, null);
+        $lines = [];
+
+        foreach ([['20.000000', 10.0, '100'], ['5.500000', 1.0, '10']] as [$rate, $quantity, $price]) {
+            $product = $this->fixtures->product($this->fixtures->category(), $this->taxRuleAt($rate), $this->fixtures->currency(), ['basePrice' => (float) $price, 'baseQuantity' => 100]);
+            $lines[] = new QuoteDraftLine(null, $this->saleElementId($product), $quantity, $price);
+        }
+
+        $this->quotes->saveAndSend($quote, null, new QuoteDraftInput($lines, '100', '0', $this->deliveryModuleId()));
+        $totals = $this->quotes->totals($this->revisionOf($quote, 1));
+
+        $order = $this->pay($this->quotes->accept($quote, $buyer, 1));
+
+        self::assertSame(1110.55, round((float) $totals->totalTaxed, 2));
+        self::assertSame(1110.55, round((float) $order->getTotalAmountWithTaxesWithShipping(), 2));
+        self::assertSame(926.57, round((float) $totals->totalUntaxed, 2));
+        self::assertSame(926.57, round((float) $order->getTotalAmountWithoutTaxesWithShipping(), 2));
     }
 
     public function testTheQuoteIsOrderedWithItsOrderAndTheShopIsToldOnceTheOrderIsCommitted(): void
@@ -566,6 +592,15 @@ final class QuoteOrderFlowTest extends QuoteAcceptanceTestCase
         $this->quotes->send($quote, null);
 
         return [$quote, $buyer, $invoiceAddress];
+    }
+
+    private function taxRuleAt(string $percent): TaxRule
+    {
+        $rule = $this->fixtures->taxRule(['isDefault' => false]);
+        $tax = $this->fixtures->tax(['requirements' => ['percent' => $percent]]);
+        (new TaxRuleCountry())->setTaxRuleId($rule->getId())->setCountryId(Country::getDefaultCountry()->getId())->setTaxId($tax->getId())->setPosition(1)->save($this->getPropelConnection());
+
+        return $rule;
     }
 
     private function setTheStockOf(Product $product, int $quantity, OutOfStockPolicy $policy): void
