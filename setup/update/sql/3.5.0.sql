@@ -3003,3 +3003,22 @@ FROM `config` WHERE `config`.`name` = 'password.length';
 
 INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`, `updated_at`)
 SELECT 'last_unweighted_discount_tax_order_id', COALESCE(MAX(`id`), 0), 1, 1, NOW(), NOW() FROM `order`;
+
+-- ---------------------------------------------------------------------
+-- Promo prices of 0 left by a price written without one
+-- ---------------------------------------------------------------------
+-- A price sent to the API, imported or generated without a promo price stored 0, and the
+-- article was sold at 0 once put on sale. The promo price of what is not on sale is now the
+-- price, as for a new one. What is on sale is left alone: an operation at 100% off stores 0.
+-- Replaying the script changes nothing.
+-- ---------------------------------------------------------------------
+
+UPDATE `product_price` AS `priced`
+INNER JOIN `product_sale_elements` AS `sale_elements` ON `sale_elements`.`id` = `priced`.`product_sale_elements_id`
+SET `priced`.`promo_price` = `priced`.`price`
+WHERE COALESCE(`sale_elements`.`promo`, 0) = 0 AND COALESCE(`priced`.`promo_price`, 0) = 0 AND `priced`.`price` > 0;
+
+UPDATE `sale_unit_product_price` AS `priced`
+INNER JOIN `product_sale_elements` AS `sale_elements` ON `sale_elements`.`id` = `priced`.`product_sale_elements_id`
+SET `priced`.`promo_price` = `priced`.`price`
+WHERE COALESCE(`sale_elements`.`promo`, 0) = 0 AND `priced`.`promo_price` = 0 AND `priced`.`price` > 0;
