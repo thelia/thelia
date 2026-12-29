@@ -18,13 +18,16 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\Currency\CurrencyCreateEvent;
 use Thelia\Core\Event\Currency\CurrencyUpdateEvent;
 use Thelia\Core\Event\Currency\CurrencyUpdateRateEvent;
+use Thelia\Core\Event\Sale\ProductSaleStatusUpdateEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\CurrencyConverter\Provider\ECBProvider;
 use Thelia\Model\Currency;
 use Thelia\Model\CurrencyQuery;
 use Thelia\Model\CustomerGroupProductPriceQuery;
 use Thelia\Model\ProductPrice;
+use Thelia\Model\ProductPriceQuery;
 use Thelia\Model\ProductSaleElements;
+use Thelia\Model\Sale;
 use Thelia\Model\SaleUnitProductPriceQuery;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\IntegrationTestCase;
@@ -175,6 +178,59 @@ final class CurrencyActionTest extends IntegrationTestCase
         } finally {
             Currency::resetDefaultCurrencyCache();
         }
+    }
+
+    public function testTheNewDefaultCurrencyKeepsTheDiscountsOfTheOperations(): void
+    {
+        $this->serveTheFixedExchangeRates();
+        $factory = $this->createFixtureFactory();
+        $euro = Currency::getDefaultCurrency();
+        $dollar = $factory->currency(['code' => 'USD', 'symbol' => '$', 'rate' => 1.5]);
+        $following = $this->saleElementAt($factory, 20.0);
+        $typed = $this->saleElementAt($factory, 40.0);
+        $this->priceRow($typed, $dollar, '55', false);
+        $amount = $this->saleOn($factory, $following, Sale::OFFSET_TYPE_AMOUNT, [[$euro, 5.0], [$dollar, 0.0]]);
+        $percentage = $this->saleOn($factory, $following, Sale::OFFSET_TYPE_PERCENTAGE, [[$euro, 10.0]]);
+        $chosen = $this->saleOn($factory, $following, Sale::OFFSET_TYPE_AMOUNT, [[$euro, 5.0], [$dollar, 6.0]]);
+        $noneOnATypedPrice = $this->saleOn($factory, $typed, Sale::OFFSET_TYPE_AMOUNT, [[$euro, 5.0], [$dollar, 0.0]]);
+        $reserved = $this->saleOn($factory, $following, Sale::OFFSET_TYPE_AMOUNT, [[$euro, 5.0], [$dollar, 0.0]], Sale::AUDIENCE_MODE_CUSTOMERS);
+
+        $amount->setActive(true)->save($this->getPropelConnection());
+
+        $this->makeDefault($dollar);
+
+        try {
+            // The next recomputation of the operation reads the discount written for the new default currency.
+            $this->dispatcher->dispatch(new ProductSaleStatusUpdateEvent($amount), TheliaEvents::UPDATE_PRODUCT_SALE_STATUS);
+            $promoIn = static fn (Currency $currency): float => (float) ProductPriceQuery::create()->filterByProductSaleElementsId($following->getId())->filterByCurrencyId($currency->getId())->findOne()?->getPromoPrice();
+            self::assertLessThan(30.0, $promoIn($dollar), 'The operation still discounts in the new default currency.');
+            self::assertEqualsWithDelta(1.5 * $promoIn($euro), $promoIn($dollar), 0.001);
+
+            $offsetIn = static fn (Sale $sale): float => (float) ($sale->getPriceOffsets()[$dollar->getId()] ?? 0);
+
+            self::assertEqualsWithDelta(7.5, $offsetIn($amount), 0.001, 'An amount the shop took off at the rate.');
+            self::assertEqualsWithDelta(10.0, $offsetIn($percentage), 0.001, 'A percentage is the same in every currency.');
+            self::assertEqualsWithDelta(6.0, $offsetIn($chosen), 0.001, 'An amount typed in the currency.');
+            self::assertEqualsWithDelta(0.0, $offsetIn($noneOnATypedPrice), 0.001, 'No discount was taken off a price typed in the currency.');
+            self::assertEqualsWithDelta(0.0, $offsetIn($reserved), 0.001, 'A reserved operation never followed the rate.');
+        } finally {
+            Currency::resetDefaultCurrencyCache();
+        }
+    }
+
+    /**
+     * @param list<array{Currency, float}> $offsets
+     */
+    private function saleOn(FixtureFactory $factory, ProductSaleElements $saleElement, int $offsetType, array $offsets, int $audienceMode = Sale::AUDIENCE_MODE_PUBLIC): Sale
+    {
+        $sale = $factory->sale(['priceOffsetType' => $offsetType, 'audienceMode' => $audienceMode]);
+        $factory->saleProduct($sale, $saleElement->getProduct());
+
+        foreach ($offsets as [$currency, $value]) {
+            $factory->saleOffsetCurrency($sale, $currency, $value);
+        }
+
+        return $sale;
     }
 
     private function serveTheFixedExchangeRates(): void
