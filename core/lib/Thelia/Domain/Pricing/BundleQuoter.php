@@ -22,6 +22,7 @@ use Thelia\Model\Currency;
 use Thelia\Model\Customer;
 use Thelia\Model\Product;
 use Thelia\Model\ProductQuery;
+use Thelia\Model\State;
 use Thelia\Model\TaxRule;
 
 /**
@@ -56,6 +57,7 @@ final readonly class BundleQuoter
         Currency $currency,
         ?Customer $customer = null,
         ?Country $country = null,
+        ?State $state = null,
     ): ?BundleQuote {
         $effective = $this->bundleEffectivePriceSource->forLines([0 => [$bundleProductId, $saleElementsId, $composition]], $currency)[0] ?? null;
 
@@ -74,8 +76,13 @@ final readonly class BundleQuoter
         );
 
         $product = ProductQuery::create()->findPk($bundleProductId);
-        $country ??= $this->taxEngine->getDeliveryCountry();
-        $taxed = fn (float $untaxed): float => $this->taxed($product, $country, $untaxed, $currency);
+        // A caller naming its country names its state too: the visitor's state belongs to the visitor's country.
+        if (null === $country) {
+            $country = $this->taxEngine->getDeliveryCountry();
+            $state = $this->taxEngine->getDeliveryState();
+        }
+
+        $taxed = fn (float $untaxed): float => $this->taxed($product, $country, $state, $untaxed, $currency);
 
         $saving = $settled->untaxedSaving();
 
@@ -90,13 +97,13 @@ final readonly class BundleQuoter
         );
     }
 
-    private function taxed(?Product $product, Country $country, float $untaxed, Currency $currency): float
+    private function taxed(?Product $product, Country $country, ?State $state, float $untaxed, Currency $currency): float
     {
         // No tax rule means no tax applies: the taxed price is the untaxed one.
         if (!$product instanceof Product || !$product->getTaxRule() instanceof TaxRule) {
             return $untaxed;
         }
 
-        return (float) $product->getTaxedPrice($country, $untaxed, null, $currency);
+        return (float) $product->getTaxedPrice($country, $untaxed, $state, $currency);
     }
 }

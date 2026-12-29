@@ -60,6 +60,7 @@ use Thelia\Model\ProductI18n;
 use Thelia\Model\ProductI18nQuery;
 use Thelia\Model\ProductSaleElements;
 use Thelia\Model\ProductSaleElementsQuery;
+use Thelia\Model\State;
 use Thelia\Model\TaxRuleQuery;
 
 /**
@@ -155,11 +156,12 @@ final readonly class ReferenceResolver
         // Read once: it goes through the session cart and, for a signed-in customer
         // without a delivery address yet, their default address.
         $deliveryCountry = [] === $chosen ? null : $this->taxEngine->getDeliveryCountry();
+        $deliveryState = [] === $chosen ? null : $this->taxEngine->getDeliveryState();
 
         $tableLines = [];
 
         foreach ($decisions as $decision) {
-            $tableLines[] = $this->lineOf($decision['line'], $decision['chosen'], $decision['candidates'], $titles, $attributes, $prices, $deliveryCountry, $bundleStocks, $unitsOfTheUnpaidOrder, $ownStocks, $currency);
+            $tableLines[] = $this->lineOf($decision['line'], $decision['chosen'], $decision['candidates'], $titles, $attributes, $prices, $deliveryCountry, $deliveryState, $bundleStocks, $unitsOfTheUnpaidOrder, $ownStocks, $currency);
         }
 
         return new QuickOrderTable($tableLines);
@@ -182,6 +184,7 @@ final readonly class ReferenceResolver
         array $attributes,
         array $prices,
         ?Country $deliveryCountry,
+        ?State $deliveryState,
         array $bundleStocks = [],
         array $unitsOfTheUnpaidOrder = [],
         array $ownStocks = [],
@@ -234,7 +237,7 @@ final readonly class ReferenceResolver
         }
 
         $taxedUnitPrice = MoneyRounding::toTheCent((float) Calculator::forCurrency($this->taxCalculatorFactory->createTaxCalculator(), $currency)
-            ->load($chosen->getProduct(), $deliveryCountry ?? $this->taxEngine->getDeliveryCountry())
+            ->load($chosen->getProduct(), $deliveryCountry ?? $this->taxEngine->getDeliveryCountry(), $deliveryState)
             ->getTaxedPrice($price['untaxed']));
 
         return new QuickOrderLine(
