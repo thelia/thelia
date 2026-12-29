@@ -332,7 +332,7 @@ class BaseFacade implements FacadeInterface
     {
         $consumedCoupons = $this->getRequest()->getSession()->getConsumedCoupons();
 
-        if (!isset($consumedCoupons[$couponCode])) {
+        if (!\in_array($couponCode, $consumedCoupons, true)) {
             // Prevent accumulation of the same Coupon on a Checkout
             $consumedCoupons[$couponCode] = $couponCode;
 

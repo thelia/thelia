@@ -185,7 +185,8 @@ class Coupon extends BaseAction implements EventSubscriberInterface
 
         $isValid = $coupon->isMatching();
         if ($isValid) {
-            $this->couponManager->pushCouponInSession($event->getCode());
+            // The code of the coupon, not the one typed: the database reads them the same whatever the case.
+            $this->couponManager->pushCouponInSession($coupon->getCode());
             $totalDiscount = $this->couponManager->getDiscount();
 
             $this->getSession()?->getSessionCart($dispatcher)
@@ -263,7 +264,12 @@ class Coupon extends BaseAction implements EventSubscriberInterface
 
         $codesAfter = array_values($this->getSession()?->getConsumedCoupons() ?? []);
 
-        $event->setRemovedCouponCodes(array_values(array_diff($codesBefore, $codesAfter)));
+        // The promotion of the new unit may spell the code its own way: it is the same code.
+        $event->setRemovedCouponCodes(array_values(array_udiff(
+            $codesBefore,
+            $codesAfter,
+            static fn (string $before, string $after): int => CouponManager::readCode($before) <=> CouponManager::readCode($after),
+        )));
     }
 
     /**
