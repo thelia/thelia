@@ -306,7 +306,8 @@ final readonly class OrderApprovalSubmitter
     }
 
     /**
-     * The cart is free again: no line, no discount, and the stock it held handed back.
+     * The cart is free again: no line, no discount, nothing of what was asked for the delivery of the
+     * frozen order, and the stock it held handed back.
      */
     private function emptyTheCart(Cart $cart, ConnectionInterface $connection): void
     {
@@ -314,6 +315,12 @@ final readonly class OrderApprovalSubmitter
 
         CartItemQuery::create()->filterByCartId((int) $cart->getId())->delete($connection);
 
-        $cart->setDiscount('0')->save($connection);
+        $cart
+            ->setDiscount('0')
+            ->setGiftWrappingId(null)
+            ->setGiftMessage(null)
+            ->setDeliveryDate(null)
+            ->setDeliverySlotId(null)
+            ->save($connection);
     }
 }
