@@ -228,6 +228,10 @@ order brought back to life takes its request again when no other order did.
 A cart the buyer changed since loses its request and is priced and judged like any other: the approval is asked again
 when a rule still triggers, and the accepted request stays unordered.
 
+Two limits. A request closed while the buyer is on the payment page, on a cart that triggers no rule any more, gives an
+order without the frozen discount and without a message, as for a promotion that expired meanwhile. An approved cart of a
+sale unit without a domain, opened in another session without the link of the e-mail, goes back to the national shop.
+
 ## For a theme
 
 | Need | Call |
