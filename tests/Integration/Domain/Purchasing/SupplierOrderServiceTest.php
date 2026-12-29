@@ -680,6 +680,21 @@ final class SupplierOrderServiceTest extends IntegrationTestCase
         self::assertSame('2027-02-20', $this->freshLine($line)->getExpectedOn()?->format('Y-m-d'));
     }
 
+    public function testThePriceOfALineIsCorrectedWithoutTouchingItsQuantity(): void
+    {
+        [$saleElements] = $this->saleElements($this->factory);
+        $supplier = $this->supplier();
+        $link = $this->link($supplier, $saleElements, ['price' => '4.5']);
+        $order = $this->sentOrder($supplier->getId(), $saleElements->getId(), 10.0);
+        $line = SupplierOrderLineQuery::create()->findOneBySupplierOrderId($order->getId());
+
+        $link->setPackQuantity(12.0)->save($this->getPropelConnection());
+        self::assertSame(10.0, $this->service->updateLine($line->getId(), 10.0, '4.20')->getQuantity(), 'the pack changed since: what was ordered stays');
+
+        $this->freshLine($line)->setReceivedQuantity(12.0)->save($this->getPropelConnection());
+        self::assertSame('4.100000', $this->service->updateLine($line->getId(), 10.0, '4.10')->getUnitPrice(), 'two more than ordered were received');
+    }
+
     private function sentOrder(int $supplierId, int $productSaleElementsId, float $quantity = 1.0, string $sentOn = '2026-12-01'): SupplierOrder
     {
         $order = $this->service->createDraft($supplierId);
