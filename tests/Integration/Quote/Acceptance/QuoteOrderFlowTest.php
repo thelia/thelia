@@ -23,6 +23,7 @@ use Thelia\Domain\Checkout\Exception\CheckoutRefusedException;
 use Thelia\Domain\Checkout\Exception\OrderApprovalRequestedException;
 use Thelia\Domain\Checkout\Service\CheckoutPlacementService;
 use Thelia\Domain\Quote\Acceptance\QuotePlacement;
+use Thelia\Domain\Quote\DTO\QuoteRequestInput;
 use Thelia\Domain\Quote\Enum\QuoteState;
 use Thelia\Domain\Quote\Event\QuoteOrderedEvent;
 use Thelia\Domain\Quote\Exception\QuoteAlreadyOrderedException;
@@ -30,14 +31,19 @@ use Thelia\Domain\Quote\Exception\QuoteCartChangedException;
 use Thelia\Domain\Quote\Exception\QuoteLinesUnavailableException;
 use Thelia\Domain\Quote\Exception\QuoteTransitionRefusedException;
 use Thelia\Domain\Quote\Exception\UnknownQuoteException;
+use Thelia\Domain\Taxation\Enum\VatExemptionMode;
+use Thelia\Model\Address;
 use Thelia\Model\CartItemQuery;
+use Thelia\Model\ConfigQuery;
 use Thelia\Model\Country;
+use Thelia\Model\CountryQuery;
 use Thelia\Model\Customer;
 use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\OrderProductQuery;
 use Thelia\Model\OrderProductTaxQuery;
 use Thelia\Model\OrderQuery;
 use Thelia\Model\OrderStatusQuery;
+use Thelia\Model\Quote;
 
 /**
  * Where the accepted quote becomes an order: the checkout orders the cart of the quote like any
@@ -73,6 +79,36 @@ final class QuoteOrderFlowTest extends QuoteAcceptanceTestCase
             $lines,
         );
         self::assertSame([18.0, 9.0, 4.0], array_map(static fn (float $tax): float => round($tax, 6), $taxes), '20 % of the negotiated price');
+    }
+
+    public function testABuyerExemptedFromVatPaysTheUntaxedTotalOfTheQuoteItsDiscountIncluded(): void
+    {
+        [$quote, $buyer] = $this->discountedQuoteInvoicedInBelgium(isVatNumberVerified: true);
+        self::assertSame('900.000000', $this->quotes->totals($this->revisionOf($quote, 2))->totalUntaxed);
+
+        $order = $this->pay($this->quotes->accept($quote, $buyer, 2), $buyer);
+
+        self::assertSame('100.000000', $order->getDiscount(), 'The 120 of the quote hold 20 of VAT.');
+        self::assertSame(900.0, round((float) $order->getTotalAmount(), 2));
+    }
+
+    public function testABuyerExemptedSinceTheyAcceptedPaysTheUntaxedTotalToo(): void
+    {
+        [$quote, $buyer, $invoiceAddress] = $this->discountedQuoteInvoicedInBelgium(isVatNumberVerified: false);
+        $cart = $this->quotes->accept($quote, $buyer, 2);
+        self::assertSame('120.000000', $this->reloaded($cart)->getDiscount());
+        $cart->getCartAddressRelatedByAddressInvoiceId()?->copyFrom($invoiceAddress->setVatVerifiedAt(new \DateTime('-1 day')))->save($this->getPropelConnection());
+
+        try {
+            $this->pay($cart, $buyer);
+            self::fail('The discount with taxes was taken off an untaxed total.');
+        } catch (QuoteCartChangedException) {
+        }
+
+        $acceptedAgain = $this->quotes->accept($quote, $buyer, 2);
+
+        self::assertSame($cart->getId(), $acceptedAgain->getId());
+        self::assertSame(900.0, round((float) $this->pay($acceptedAgain, $buyer)->getTotalAmount(), 2));
     }
 
     public function testTheQuoteIsOrderedWithItsOrderAndTheShopIsToldOnceTheOrderIsCommitted(): void
@@ -463,5 +499,37 @@ final class QuoteOrderFlowTest extends QuoteAcceptanceTestCase
     private function cartAddressOf(Customer $buyer): int
     {
         return (int) $this->fixtures->cartAddress($buyer->getDefaultAddress())->getId();
+    }
+
+    /**
+     * 10 at 100 with 20 % of VAT, 120 off with taxes, sent in France and invoiced to a Belgian company.
+     *
+     * @return array{Quote, Customer, Address}
+     */
+    private function discountedQuoteInvoicedInBelgium(bool $isVatNumberVerified): array
+    {
+        ConfigQuery::write(VatExemptionMode::CONFIG_KEY, VatExemptionMode::VERIFIED_VAT_NUMBER->value);
+        ConfigQuery::write('store_vat_exempt', '0');
+        ConfigQuery::write('store_country', (string) Country::getDefaultCountry()->getId());
+        ConfigQuery::resetCache();
+
+        $buyer = $this->customer();
+        $invoiceAddress = $this->fixtures->address($buyer, CountryQuery::create()->findOneByIsoalpha2('BE'));
+        $invoiceAddress
+            ->setCompany('Acme')
+            ->setVatNumber('BE0123456789')
+            ->setVatVerifiedAt($isVatNumberVerified ? new \DateTime('-1 day') : null)
+            ->save($this->getPropelConnection());
+        $deliveryAddress = $this->fixtures->address($buyer, Country::getDefaultCountry());
+
+        $quote = $this->quotes->requestFromCart(
+            $this->cartOf($buyer, [[$this->product('100', 'Product A'), 10.0, '100']]),
+            $buyer,
+            new QuoteRequestInput(invoiceAddressId: (int) $invoiceAddress->getId(), deliveryAddressId: (int) $deliveryAddress->getId()),
+        );
+        $this->quotes->saveDraft($quote, null, $this->draftFrom($this->revisionOf($quote, 1), discount: '120', deliveryModuleId: $this->deliveryModuleId()));
+        $this->quotes->send($quote, null);
+
+        return [$quote, $buyer, $invoiceAddress];
     }
 }

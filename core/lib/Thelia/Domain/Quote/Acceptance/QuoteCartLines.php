@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Domain\Quote\Acceptance;
 
 use Propel\Runtime\Connection\ConnectionInterface;
+use Thelia\Domain\Quote\Cart\QuoteCartDiscount;
 use Thelia\Model\Cart;
 use Thelia\Model\CartItemQuery;
 use Thelia\Model\Map\CartItemTableMap;
@@ -28,6 +29,11 @@ use Thelia\Model\QuoteRevision;
  */
 final readonly class QuoteCartLines
 {
+    public function __construct(
+        private QuoteCartDiscount $discount = new QuoteCartDiscount(),
+    ) {
+    }
+
     /**
      * @return list<QuoteItem>
      */
@@ -44,7 +50,7 @@ final readonly class QuoteCartLines
      */
     public function holds(Cart $cart, QuoteRevision $revision, ConnectionInterface $connection): bool
     {
-        if (round((float) $cart->getDiscount(), 6) !== round((float) $revision->getDiscount(), 6)) {
+        if (round((float) $cart->getDiscount(), 6) !== round((float) $this->discount->of($cart, $revision), 6)) {
             return false;
         }
 
