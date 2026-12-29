@@ -321,6 +321,8 @@ use Thelia\Model\QuoteRevisionQuery;
 #[QueryParameter(key: 'ref', filter: SearchFilter::class, property: 'ref', filterContext: 'partial')]
 #[QueryParameter(key: 'customerId', filter: SearchFilter::class, property: 'customerId', filterContext: 'exact')]
 #[QueryParameter(key: 'customerId[]', filter: SearchFilter::class, property: 'customerId', filterContext: 'exact')]
+// The relation form the other resources use; customerId is the documented one.
+#[QueryParameter(key: 'customer.id', filter: SearchFilter::class, property: 'customer.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'quote.customer_id'], openApi: false, hydra: false)]
 #[QueryParameter(key: 'companyId', filter: SearchFilter::class, property: 'companyId', filterContext: 'exact')]
 #[QueryParameter(key: 'companyId[]', filter: SearchFilter::class, property: 'companyId', filterContext: 'exact')]
 #[QueryParameter(key: 'state', filter: QuoteStateFilter::class, property: 'state', filterContext: 'exact')]

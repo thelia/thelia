@@ -207,6 +207,8 @@ use Thelia\Model\SupplierOrderLineQuery;
 #[QueryParameter(key: 'ref[]', filter: SearchFilter::class, property: 'ref')]
 #[QueryParameter(key: 'supplierId', filter: SearchFilter::class, property: 'supplierId')]
 #[QueryParameter(key: 'supplierId[]', filter: SearchFilter::class, property: 'supplierId')]
+// The relation form the other resources use; supplierId is the documented one.
+#[QueryParameter(key: 'supplier.id', filter: SearchFilter::class, property: 'supplier.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'supplier_order.supplier_id'], openApi: false, hydra: false)]
 #[QueryParameter(key: 'state', filter: SearchFilter::class, property: 'state')]
 #[QueryParameter(key: 'state[]', filter: SearchFilter::class, property: 'state')]
 #[QueryParameter(key: 'orderId', filter: SearchFilter::class, property: 'orderId')]
