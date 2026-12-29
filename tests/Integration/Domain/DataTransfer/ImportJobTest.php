@@ -34,6 +34,8 @@ use Thelia\Domain\DataTransfer\Job\JobLifecycle;
 use Thelia\Domain\DataTransfer\Job\JobStatus;
 use Thelia\Domain\DataTransfer\Job\RunImportJob;
 use Thelia\Domain\DataTransfer\Job\RunImportJobHandler;
+use Thelia\Domain\SaleUnit\Access\AdminSaleUnitScope;
+use Thelia\Domain\SaleUnit\SaleUnitActivityChecker;
 use Thelia\Form\Exception\FormValidationException;
 use Thelia\Messenger\Event\FailedJobRemovedEvent;
 use Thelia\Messenger\Monitoring\BackgroundJobsMonitor;
@@ -236,6 +238,7 @@ final class ImportJobTest extends IntegrationTestCase
             $this->getService(JobHeartbeat::class),
             $this->inlineLifecycle(),
             $this->storage(),
+            $this->getService(AdminSaleUnitScope::class),
         );
 
         chmod($directory, 0o555);
@@ -573,6 +576,29 @@ final class ImportJobTest extends IntegrationTestCase
         $this->getService(ImportJobLauncher::class)->launch($this->stockImport(), $this->upload(1), 'stock.exe');
     }
 
+    /**
+     * A price or a stock imported is the national one, which holds for every sale unit.
+     */
+    public function testAnImportAskedForByAnAdministratorRestrictedToASaleUnitChangesNothing(): void
+    {
+        $factory = $this->createFixtureFactory();
+        $restricted = $factory->restrictedAdmin([]);
+        $factory->adminSaleUnit($restricted, $factory->saleUnit());
+        $this->getService(SaleUnitActivityChecker::class)->reset();
+        $launcher = $this->getService(ImportJobLauncher::class);
+
+        $refused = $launcher->launch($this->stockImport(), $this->upload(88), 'stock.csv', null, $restricted->getId());
+
+        self::assertSame(JobStatus::FAILED, $refused->getJobStatus());
+        self::assertStringContainsString('You are restricted to some sale units', (string) $refused->getError());
+        self::assertSame(5.0, $this->reloadedQuantity());
+
+        $accepted = $launcher->launch($this->stockImport(), $this->upload(88), 'stock.csv', null, $factory->restrictedAdmin([])->getId());
+
+        self::assertSame(JobStatus::DONE, $accepted->getJobStatus());
+        self::assertSame(88.0, $this->reloadedQuantity());
+    }
+
     private function stockImport(): Import
     {
         $import = ImportQuery::create()->findOneByRef('thelia.import.stock');
@@ -619,6 +645,7 @@ final class ImportJobTest extends IntegrationTestCase
             $this->getService(JobHeartbeat::class),
             $this->lifecycle($bus),
             $this->storage(),
+            $this->getService(AdminSaleUnitScope::class),
         );
     }
 
