@@ -101,6 +101,104 @@ final class ProductPricesRoundTripTest extends IntegrationTestCase
         self::assertSame(['8.325000', '4.165000'], $this->storedPrices($combination));
     }
 
+    /**
+     * @param class-string<AbstractExport> $exportClass
+     */
+    #[DataProvider('priceExports')]
+    public function testAPriceThatFollowsTheDefaultCurrencyIsExportedAsItIsSold(string $exportClass): void
+    {
+        [$combination] = $this->followedPrice();
+        $line = $this->lineOf(new $exportClass(), $combination, 'XTS');
+
+        // The tax rule of the fixtures is 20 %.
+        $tax = ProductTaxedPricesExport::class === $exportClass ? 1.2 : 1.0;
+
+        self::assertEqualsWithDelta(11.0 * $tax, (float) $line['price'], 0.000001);
+        self::assertEqualsWithDelta(8.8 * $tax, (float) $line['promo_price'], 0.000001);
+    }
+
+    public function testALineLeftAsExportedKeepsFollowingTheDefaultCurrencyWhateverTheRateIsSince(): void
+    {
+        [$combination, $currency] = $this->followedPrice();
+        $line = $this->lineOf(new ProductPricesExport(), $combination, 'XTS');
+        $currency->setRate(1.3)->save($this->getPropelConnection());
+
+        $this->import([$line]);
+
+        self::assertEqualsWithDelta(13.0, $combination->getPricesByCurrency($currency)->getPrice(), 0.000001);
+    }
+
+    public function testALineLeftAsExportedKeepsFollowingWhenItsConvertedPriceEndsHalfwayBetweenTwoDecimals(): void
+    {
+        $combination = $this->combination();
+        $this->storePrice($combination, $this->factory->currency(), '9.990018');
+        $currency = $this->factory->currency(['code' => 'XTS', 'rate' => 1.25]);
+        $this->storePrice($combination, $currency, '0.000000', '0.000000', true);
+        $line = $this->lineOf(new ProductPricesExport(), $combination, 'XTS');
+        self::assertSame('12.487523', $line['price'], 'Rounded up by the database, from 12.4875225.');
+        // Rounded from a float, the same amount gives one or the other.
+        $this->import([$line]);
+        $line['price'] = '12.487522';
+
+        $this->import([$line]);
+        $currency->setRate(2.0)->save($this->getPropelConnection());
+
+        self::assertEqualsWithDelta(19.980036, $combination->getPricesByCurrency($currency)->getPrice(), 0.000001);
+    }
+
+    public function testAPriceChangedOnTheLineOfACurrencyThatFollowsIsSold(): void
+    {
+        [$combination, $currency] = $this->followedPrice();
+        $line = $this->lineOf(new ProductPricesExport(), $combination, 'XTS');
+        $line['price'] = '15';
+
+        $this->import([$line]);
+
+        $sold = $combination->getPricesByCurrency($currency);
+        self::assertSame(15.0, $sold->getPrice());
+        self::assertEqualsWithDelta(8.8, $sold->getPromoPrice(), 0.000001);
+    }
+
+    public function testAnExportedPriceOfItsOwnIsImportedBackAsItIs(): void
+    {
+        $combination = $this->combination();
+        $this->storePrice($combination, $this->factory->currency(), '8.325000', '4.165000');
+        $line = $this->lineOf(new ProductPricesExport(), $combination, (string) $this->factory->currency()->getCode());
+
+        self::assertNull($line['exchange_rate']);
+        $this->import([['exchange_rate' => ''] + $line]);
+
+        self::assertSame(['8.325000', '4.165000'], $this->storedPrices($combination));
+    }
+
+    /**
+     * @return array{ProductSaleElements, \Thelia\Model\Currency} a combination on sale, 10 then 8, and a currency at 1.1 its price follows
+     */
+    private function followedPrice(): array
+    {
+        $combination = $this->combination();
+        $combination->setPromo(1)->save($this->getPropelConnection());
+        $this->storePrice($combination, $this->factory->currency(), '10.000000', '8.000000');
+        $currency = $this->factory->currency(['code' => 'XTS', 'rate' => 1.1]);
+        $this->storePrice($combination, $currency, '0.000000', '0.000000', true);
+
+        return [$combination, $currency];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function lineOf(AbstractExport $export, ProductSaleElements $combination, string $currencyCode): array
+    {
+        foreach ($this->exportedLines($export, $combination) as $line) {
+            if ($line['currency'] === $currencyCode) {
+                return $line;
+            }
+        }
+
+        self::fail('No line in '.$currencyCode);
+    }
+
     private function combination(): ProductSaleElements
     {
         $product = $this->factory->product($this->factory->category(), $this->factory->taxRule(), $this->factory->currency());
@@ -108,7 +206,7 @@ final class ProductPricesRoundTripTest extends IntegrationTestCase
         return $this->factory->productSaleElement($product);
     }
 
-    private function storePrice(ProductSaleElements $combination, \Thelia\Model\Currency $currency, string $price, string $promoPrice = '0.000000'): void
+    private function storePrice(ProductSaleElements $combination, \Thelia\Model\Currency $currency, string $price, string $promoPrice = '0.000000', bool $followsDefault = false): void
     {
         $productPrice = ProductPriceQuery::create()
             ->filterByProductSaleElementsId($combination->getId())
@@ -117,7 +215,7 @@ final class ProductPricesRoundTripTest extends IntegrationTestCase
                 ->setProductSaleElementsId($combination->getId())
                 ->setCurrencyId($currency->getId());
 
-        $productPrice->setPrice($price)->setPromoPrice($promoPrice)->save($this->getPropelConnection());
+        $productPrice->setPrice($price)->setPromoPrice($promoPrice)->setFromDefaultCurrency($followsDefault ? 1 : 0)->save($this->getPropelConnection());
     }
 
     /**
