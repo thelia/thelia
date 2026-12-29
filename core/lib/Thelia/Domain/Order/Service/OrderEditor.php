@@ -450,23 +450,26 @@ final readonly class OrderEditor
             $summary['quantities'][] = ['ref' => $line->getProductSaleElementsRef(), 'from' => $before, 'to' => $quantity];
         }
 
+        // Read once: the same for every line, whatever their number.
+        $taxationPlaces = null !== $country && ([] !== $edit->unitPrices || [] !== $edit->addedLines) ? $this->taxationPlacesOf($order, $country) : null;
+
         foreach ($edit->unitPrices as $lineId => $price) {
             $line = $lines[$lineId];
             $product = ProductQuery::create()->findOneByRef($line->getProductRef())
                 ?? throw new OrderEditRefusedException(OrderEditRefusal::UnknownProduct, $line->getProductRef());
-            $country ?? throw new TheliaProcessException('The delivery address of the order has no country.');
+            $taxationPlaces ?? throw new TheliaProcessException('The delivery address of the order has no country.');
 
             $previous = $this->unitPriceOf($line);
 
             $line->setPromoPrice($price)->setWasInPromo(1)->save($connection);
-            $this->replaceTaxes($line, $product, $country, $locale, $vatExempted, $connection);
+            $this->replaceTaxes($line, $product, $taxationPlaces, $locale, $vatExempted, $connection);
 
             $summary['prices'][] = ['ref' => $line->getProductSaleElementsRef(), 'from' => $previous, 'to' => $price];
         }
 
         foreach ($edit->addedLines as $added) {
-            $country ?? throw new TheliaProcessException('The delivery address of the order has no country.');
-            $summary['added'][] = $this->addLine($order, $added, $country, $locale, $vatExempted, $holdsStock, $saleUnitId, $connection, $movements);
+            $taxationPlaces ?? throw new TheliaProcessException('The delivery address of the order has no country.');
+            $summary['added'][] = $this->addLine($order, $added, $taxationPlaces, $locale, $vatExempted, $holdsStock, $saleUnitId, $connection, $movements);
         }
 
         if (null !== $edit->discount && 0 !== bccomp($edit->discount, (string) $order->getDiscount(), 6)) {
@@ -580,11 +583,12 @@ final readonly class OrderEditor
     }
 
     /**
-     * @param list<StockMovement|null> $movements
+     * @param array{shipped: TaxationPlace, notShipped: TaxationPlace} $taxationPlaces
+     * @param list<StockMovement|null>                                 $movements
      *
      * @return array<string, mixed>
      */
-    private function addLine(Order $order, AddedOrderLine $added, Country $country, string $locale, bool $vatExempted, bool $holdsStock, ?int $saleUnitId, ConnectionInterface $connection, array &$movements): array
+    private function addLine(Order $order, AddedOrderLine $added, array $taxationPlaces, string $locale, bool $vatExempted, bool $holdsStock, ?int $saleUnitId, ConnectionInterface $connection, array &$movements): array
     {
         $productSaleElements = ProductSaleElementsQuery::create()->findPk($added->productSaleElementsId);
         $product = $productSaleElements?->getProduct();
@@ -623,14 +627,17 @@ final readonly class OrderEditor
             $connection,
         );
 
-        $this->replaceTaxes($line, $product, $country, $locale, $vatExempted, $connection);
+        $this->replaceTaxes($line, $product, $taxationPlaces, $locale, $vatExempted, $connection);
         $this->orderProductFactory->persistAttributeCombinations($line, $productSaleElements, $locale, $connection);
         $movements[] = $this->moveStock($order, $line, $added->quantity, $holdsStock, $saleUnitId, $connection, $virtual->useStock);
 
         return ['ref' => $line->getProductSaleElementsRef(), 'quantity' => $added->quantity, 'price' => (string) ($wasInPromo ? $promoPrice : $price)];
     }
 
-    private function replaceTaxes(OrderProduct $line, Product $product, Country $country, string $locale, bool $vatExempted, ConnectionInterface $connection): void
+    /**
+     * @param array{shipped: TaxationPlace, notShipped: TaxationPlace} $taxationPlaces
+     */
+    private function replaceTaxes(OrderProduct $line, Product $product, array $taxationPlaces, string $locale, bool $vatExempted, ConnectionInterface $connection): void
     {
         OrderProductTaxQuery::create()->filterByOrderProductId($line->getId())->delete($connection);
 
@@ -638,7 +645,7 @@ final readonly class OrderEditor
             return;
         }
 
-        $place = $this->lineTaxationPlace($line, $product, $country);
+        $place = $taxationPlaces[1 === (int) $product->getVirtual() ? 'notShipped' : 'shipped'];
 
         foreach ($this->taxProvider->computeTaxesForCartItem($product, $place->country, (float) $line->getPrice(), (float) $line->getPromoPrice(), $locale, $place->state) ?? [] as $tax) {
             $tax->setOrderProductId($line->getId());
@@ -647,17 +654,24 @@ final readonly class OrderEditor
     }
 
     /**
-     * The country and state an edited line is taxed in, as it would have been when the order was
-     * placed: a line that is not shipped is taxed where the order is invoiced under the
+     * The country and state the edited lines are taxed in, as they would have been when the order
+     * was placed: a line that is not shipped is taxed where the order is invoiced under the
      * rules of the Union.
+     *
+     * @return array{shipped: TaxationPlace, notShipped: TaxationPlace}
      */
-    private function lineTaxationPlace(OrderProduct $line, Product $product, Country $deliveryCountry): TaxationPlace
+    private function taxationPlacesOf(Order $order, Country $deliveryCountry): array
     {
-        $order = $line->getOrder();
         $deliveryState = OrderAddressQuery::create()->findPk($order->getDeliveryOrderAddressId())?->getState();
         $invoiceAddress = OrderAddressQuery::create()->findPk($order->getInvoiceOrderAddressId());
+        $invoiceCountry = $invoiceAddress?->getCountry();
+        $invoiceState = $invoiceAddress?->getState();
+        $resolver = TaxationCountryResolver::fromShopConfiguration();
 
-        return TaxationCountryResolver::fromShopConfiguration()->placeForLine(1 !== (int) $product->getVirtual(), $deliveryCountry, $deliveryState, $invoiceAddress?->getCountry(), $invoiceAddress?->getState());
+        return [
+            'shipped' => $resolver->placeForLine(true, $deliveryCountry, $deliveryState, $invoiceCountry, $invoiceState),
+            'notShipped' => $resolver->placeForLine(false, $deliveryCountry, $deliveryState, $invoiceCountry, $invoiceState),
+        ];
     }
 
     private function holdsStock(Order $order): bool
