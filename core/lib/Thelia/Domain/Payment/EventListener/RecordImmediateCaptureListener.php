@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Payment\EventListener;
 
+use Propel\Runtime\ActiveQuery\Criteria;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Thelia\Core\Event\Order\OrderEditEvent;
 use Thelia\Core\Event\Order\OrderEvent;
@@ -31,6 +32,8 @@ use Thelia\Log\Tlog;
 use Thelia\Model\Order;
 use Thelia\Model\OrderPaymentTransactionQuery;
 use Thelia\Model\OrderQuery;
+use Thelia\Model\OrderSettlement;
+use Thelia\Model\OrderSettlementQuery;
 use Thelia\Model\OrderStatus;
 use Thelia\Model\OrderStatusQuery;
 use Thelia\Module\PaymentModuleWithCaptureInterface;
@@ -50,7 +53,9 @@ use Thelia\Module\PaymentModuleWithCaptureInterface;
  *
  * An order on account is the exception: it ships, and so reaches a paid status, long before its
  * customer pays. Its capture is written once nothing is left to settle on it, whether its status
- * says so or a settlement brings the balance to zero on an order already shipped.
+ * says so or a settlement brings the balance to zero on an order already shipped, and holds what
+ * was settled, which an order edited since may exceed or not reach. From then on the journal follows
+ * the settlements: one more is one more capture, one cancelled or lowered takes its amount off.
  *
  * Priority 4: after Thelia\Action\Order::updateStatus (128) has saved the status, and
  * after every core listener of the paid status — history and invoice numbering (64),
@@ -94,10 +99,35 @@ final readonly class RecordImmediateCaptureListener
     #[AsEventListener(event: TheliaEvents::CREDIT_SETTLEMENT_RECORD)]
     public function onSettlementRecorded(SettlementEvent $event): void
     {
-        $order = OrderQuery::create()->findPk($event->getSettlement()->getOrderId());
+        $settlement = $event->getSettlement();
+        $order = OrderQuery::create()->findPk($settlement->getOrderId());
+
+        if (null === $order) {
+            return;
+        }
+
+        $this->recordTheFirstCaptureOf($order);
+
+        $replacedId = $settlement->getReplacesSettlementId();
+        $replaced = null === $replacedId ? null : OrderSettlementQuery::create()->findPk($replacedId);
+
+        $this->followTheSettlement($order, $settlement, PaymentAmount::subtract((string) $settlement->getAmount(), (string) ($replaced?->getAmount() ?? '0')));
+    }
+
+    #[AsEventListener(event: TheliaEvents::CREDIT_SETTLEMENT_CANCEL)]
+    public function onSettlementCancelled(SettlementEvent $event): void
+    {
+        $settlement = $event->getSettlement();
+
+        // Replaced: the settlement that takes its place is announced next, and carries the difference.
+        if (OrderSettlementQuery::create()->filterByReplacesSettlementId($settlement->getId())->exists()) {
+            return;
+        }
+
+        $order = OrderQuery::create()->findPk($settlement->getOrderId());
 
         if (null !== $order) {
-            $this->recordTheFirstCaptureOf($order);
+            $this->followTheSettlement($order, $settlement, PaymentAmount::subtract('0', (string) $settlement->getAmount()));
         }
     }
 
@@ -124,6 +154,32 @@ final readonly class RecordImmediateCaptureListener
         $this->recordTheCaptureOf($order, null);
     }
 
+    /**
+     * @param string $change what the settlement adds to the amount settled on the order, negative when it takes some off
+     */
+    private function followTheSettlement(Order $order, OrderSettlement $settlement, string $change): void
+    {
+        if (!$this->isOnAccount($order) || $this->moduleCapturesByHand($order)) {
+            return;
+        }
+
+        try {
+            $this->recorder->recordSettlementChange(
+                $order,
+                $change,
+                fn (): string => $this->amountSettledOn($order),
+                'settlement-'.$settlement->getId(),
+            );
+        } catch (\Throwable $throwable) {
+            Tlog::getInstance()->error(\sprintf(
+                'The settlement %d of order %s could not be written to its payment journal: %s',
+                (int) $settlement->getId(),
+                (string) $order->getRef(),
+                $throwable->getMessage(),
+            ));
+        }
+    }
+
     private function recordTheCaptureOf(Order $order, ?string $sourceModuleCode): void
     {
         if ($this->moduleCapturesByHand($order)) {
@@ -137,7 +193,7 @@ final readonly class RecordImmediateCaptureListener
 
             $this->recorder->recordImmediateCaptureIfNone(
                 $order,
-                $this->isOnAccount($order) ? $this->amountPaidOnAccount($order) : ($this->partSettlement->balanceOf($order) ?? $order->getTotalAmount()),
+                $this->isOnAccount($order) ? $this->amountSettledOn($order) : ($this->partSettlement->balanceOf($order) ?? $order->getTotalAmount()),
                 $order->getTransactionRef(),
                 $sourceModuleCode ?? $this->paymentModuleCodeOf($order),
             );
@@ -179,14 +235,18 @@ final readonly class RecordImmediateCaptureListener
     }
 
     /**
-     * Read from what the order costs now: it may have been edited since its placement wrote the part
-     * left on account.
+     * What the customer paid the shop, the instant parts left out: neither what the order costs, which
+     * an edit moves, nor the part left on account at its placement.
      */
-    private function amountPaidOnAccount(Order $order): string
+    private function amountSettledOn(Order $order): string
     {
-        $amount = PaymentAmount::subtract($this->outstandingCalculator->totalOfOrder((int) $order->getId()), $this->partSettlement->amountOfSettledInstantParts($order));
+        $amount = '0.000000';
 
-        return PaymentAmount::isPositive($amount) ? $amount : '0.000000';
+        foreach (OrderSettlementQuery::create()->filterByOrderId($order->getId())->filterByCancelledAt(null, Criteria::ISNULL)->select('Amount')->find() as $settled) {
+            $amount = PaymentAmount::add($amount, (string) $settled);
+        }
+
+        return $amount;
     }
 
     private function isOnAccount(Order $order): bool
