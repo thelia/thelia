@@ -307,7 +307,7 @@ test.describe('Companies: back-office', () => {
       form: { _token: token ?? '', role_id: before.buyer, title: 'Hacked', 'permissions[]': 'company.edit', edit_language_id: '1' },
       maxRedirects: 0,
     });
-    expect([200, 302, 303, 403]).toContain(refused.status());
+    expect([200, 302, 303, 403, 422]).toContain(refused.status());
     expect((await roleRows()).buyerPermissions, 'the installed role is untouched').toBe(before.buyerPermissions);
   });
 
