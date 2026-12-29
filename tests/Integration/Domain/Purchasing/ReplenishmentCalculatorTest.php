@@ -69,6 +69,13 @@ final class ReplenishmentCalculatorTest extends IntegrationTestCase
         parent::tearDown();
     }
 
+    public function testAPackRecordedWithDecimalsTheStockNoLongerCountsIsProposedInWholeUnits(): void
+    {
+        self::assertSame(10.0, ReplenishmentCalculator::proposedQuantity(0.0, 0.0, 0.0, 5.0, null, 2.5, 0), 'three packs of 2.5 make half a piece: four');
+        self::assertSame(5.0, ReplenishmentCalculator::proposedQuantity(5.0, 0.0, 0.0, 0.0, null, 2.5, 0));
+        self::assertSame(3.0, ReplenishmentCalculator::proposedQuantity(2.0, 0.0, 0.0, 0.0, null, 0.333, 0), 'no reasonable number of packs is whole');
+    }
+
     public function testAnItemAtItsThresholdIsToOrderUntilWhatIsExpectedCoversIt(): void
     {
         $item = $this->stocked(3.0);

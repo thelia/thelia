@@ -155,10 +155,10 @@ final readonly class ReplenishmentCalculator
     /**
      * What to order of an item: what covers the need beyond the stock and what is expected, at least
      * what brings them above the threshold, raised to the minimum then rounded up to the pack. The
-     * need is never rounded first: a stock sold by weight keeps its decimals. Without a pack, the
-     * quantity is rounded up to the decimals the stock is counted in, when they are given.
+     * need is never rounded first: a stock sold by weight keeps its decimals. The quantity is rounded
+     * up to the decimals the stock is counted in, when they are given.
      *
-     * @param int|null $quantityDecimals the decimals of the stock; null: no rounding without a pack
+     * @param int|null $quantityDecimals the decimals of the stock; null: no rounding to them
      *
      * @return float zero when nothing is to order
      */
@@ -175,12 +175,22 @@ final readonly class ReplenishmentCalculator
 
         $quantity = SupplierOrderService::orderedQuantity($quantity, $minimum, $pack);
 
-        if ((null === $pack || $pack <= 0) && null !== $quantityDecimals) {
-            $scale = 10 ** max(0, $quantityDecimals);
-            $quantity = ceil(round($quantity * $scale, 6)) / $scale;
+        if (null === $quantityDecimals) {
+            return $quantity;
         }
 
-        return $quantity;
+        $scale = 10 ** max(0, $quantityDecimals);
+
+        // A pack of 2.5 recorded while the stock counted decimals: a few packs more make a quantity it still counts.
+        for ($morePacks = 0; null !== $pack && $pack > 0 && $morePacks < 10; ++$morePacks) {
+            $scaled = ($quantity + $morePacks * $pack) * $scale;
+
+            if (abs($scaled - round($scaled)) < ExpectedQuantityReader::NOTHING) {
+                return round($scaled) / $scale;
+            }
+        }
+
+        return ceil(round($quantity * $scale, 6)) / $scale;
     }
 
     /**

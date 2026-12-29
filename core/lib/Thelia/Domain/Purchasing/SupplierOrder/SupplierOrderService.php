@@ -224,7 +224,11 @@ final readonly class SupplierOrderService
 
         foreach ($quantitiesBySupplier as $quantities) {
             foreach ($quantities as $id => $quantity) {
-                $this->assertFits($quantity, (int) $saleElements[$id]->getQuantityDecimals());
+                try {
+                    $this->quantityPolicy->assertLineFits($quantity, (int) $saleElements[$id]->getQuantityDecimals());
+                } catch (QuantityRefusedException|UnreadableQuantityException $refusal) {
+                    throw SupplierOrderRefusedException::quantityDoesNotFit($refusal, (string) $saleElements[$id]->getRef());
+                }
             }
         }
 
