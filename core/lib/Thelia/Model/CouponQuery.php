@@ -31,6 +31,43 @@ use Thelia\Model\Map\CouponTableMap;
 class CouponQuery extends BaseCouponQuery
 {
     /**
+     * To call before a carrier is deleted. An empty list of carriers means every carrier: a promotion
+     * that offered the postage on this one alone stops offering it, rather than offering it on them all.
+     */
+    public static function withdrawThePostageOfferedOnlyOnTheCarrier(int $moduleId, ?ConnectionInterface $connection = null): void
+    {
+        $couponIds = CouponModuleQuery::create()->filterByModuleId($moduleId)->select('CouponId')->find($connection)->getData();
+        $stillLimited = CouponModuleQuery::create()->filterByCouponId($couponIds, Criteria::IN)->filterByModuleId($moduleId, Criteria::NOT_EQUAL)->select('CouponId')->find($connection)->getData();
+
+        self::withdrawThePostageOf(array_diff($couponIds, $stillLimited), $connection);
+    }
+
+    /**
+     * To call before a country is deleted, for the same reason: an empty list means every country.
+     */
+    public static function withdrawThePostageOfferedOnlyToTheCountry(int $countryId, ?ConnectionInterface $connection = null): void
+    {
+        $couponIds = CouponCountryQuery::create()->filterByCountryId($countryId)->select('CouponId')->find($connection)->getData();
+        $stillLimited = CouponCountryQuery::create()->filterByCouponId($couponIds, Criteria::IN)->filterByCountryId($countryId, Criteria::NOT_EQUAL)->select('CouponId')->find($connection)->getData();
+
+        self::withdrawThePostageOf(array_diff($couponIds, $stillLimited), $connection);
+    }
+
+    /**
+     * @param array<int|string> $couponIds
+     */
+    private static function withdrawThePostageOf(array $couponIds, ?ConnectionInterface $connection): void
+    {
+        if ([] === $couponIds) {
+            return;
+        }
+
+        foreach (self::create()->filterById($couponIds, Criteria::IN)->filterByIsRemovingPostage(true)->find($connection) as $coupon) {
+            $coupon->setIsRemovingPostage(false)->save($connection);
+        }
+    }
+
+    /**
      * Keeps the promotions a sale unit sells with: its own and the national ones
      * (no sale unit), which every unit falls back to. With no sale unit, the
      * national promotions alone: the promotions of a unit never leave it.

@@ -136,7 +136,13 @@ class Country extends BaseCountry
     {
         parent::preDelete($con);
 
-        return !$this->getByDefault();
+        if ($this->getByDefault()) {
+            return false;
+        }
+
+        CouponQuery::withdrawThePostageOfferedOnlyToTheCountry((int) $this->getId(), $con);
+
+        return true;
     }
 
     /**

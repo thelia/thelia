@@ -31,6 +31,13 @@ class Module extends BaseModule implements FileModelParentInterface
 
     public const ADMIN_INCLUDES_DIRECTORY_NAME = 'AdminIncludes';
 
+    public function preDelete(?ConnectionInterface $con = null): bool
+    {
+        CouponQuery::withdrawThePostageOfferedOnlyOnTheCarrier((int) $this->getId(), $con);
+
+        return parent::preDelete($con);
+    }
+
     public function postSave(?ConnectionInterface $con = null): void
     {
         ModuleQuery::resetActivated();
