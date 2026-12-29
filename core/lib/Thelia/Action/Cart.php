@@ -566,7 +566,8 @@ class Cart extends BaseAction implements EventSubscriberInterface
     public function updateCartPrices(CartModel $cart, CurrencyModel $currency): void
     {
         // The prices of a quote are in the currency it was written in: the cart stays there.
-        if ($this->quoteCartGuard?->isQuoteCart($cart)) {
+        // So are the prices an approver accepted, until the payment finds the cart changed since.
+        if ($this->quoteCartGuard?->isQuoteCart($cart) || null !== $cart->getOrderApprovalRequestId()) {
             return;
         }
 
