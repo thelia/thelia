@@ -342,6 +342,16 @@ class ProductSaleElement extends BaseAction implements EventSubscriberInterface
 
             $productPrice->save($con);
 
+            if (0 === $event->getFromDefaultCurrency()) {
+                $event->getProduct()->priceInTheDefaultCurrency(
+                    $salesElement,
+                    (int) $event->getCurrencyId(),
+                    (float) $productPrice->getPrice(),
+                    (float) $productPrice->getPromoPrice(),
+                    $con,
+                );
+            }
+
             // Store all the stuff !
             $con->commit();
         } catch (\Throwable $exception) {

@@ -88,6 +88,17 @@ final class ProductPricesImportCurrencyTest extends IntegrationTestCase
         self::assertSame(10.0, $this->defaultCurrencyPrice());
     }
 
+    public function testAPriceImportedInAnotherCurrencyAlsoPricesACombinationWithNoneInTheDefaultOne(): void
+    {
+        $other = $this->createFixtureFactory()->currency(['code' => 'ZZQ', 'symbol' => 'Q', 'rate' => 2.0]);
+        ProductPriceQuery::create()->filterByProductSaleElementsId($this->combination->getId())->delete();
+
+        self::assertNull($this->import(['price' => '55', 'currency' => 'ZZQ']));
+
+        self::assertSame(55.0, (float) $this->priceIn($other)->getPrice());
+        self::assertSame(27.5, $this->defaultCurrencyPrice());
+    }
+
     public function testAPriceGivenInAnotherCurrencyIsTheOneSoldAndNoLongerTheConvertedOne(): void
     {
         $other = $this->createFixtureFactory()->currency(['code' => 'ZZQ', 'symbol' => 'Q', 'rate' => 2.0]);

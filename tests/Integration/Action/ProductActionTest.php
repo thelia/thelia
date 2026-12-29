@@ -14,11 +14,13 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Action;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\Product\ProductCloneEvent;
 use Thelia\Core\Event\Product\ProductCreateEvent;
 use Thelia\Core\Event\Product\ProductDeleteEvent;
 use Thelia\Core\Event\Product\ProductUpdateEvent;
+use Thelia\Core\Event\ProductSaleElement\ProductSaleElementUpdateEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Shipping\ProductRule\ShippingSurchargeMode;
 use Thelia\Model\Currency;
@@ -127,6 +129,77 @@ final class ProductActionTest extends IntegrationTestCase
         $saleElements = $product->createProductSaleElement($this->getPropelConnection(), 0, 0, 0, $dollar->getId(), false);
 
         self::assertNull($this->priceRow($saleElements, Currency::getDefaultCurrency()));
+    }
+
+    #[DataProvider('laterWrites')]
+    public function testAPriceGivenLaterInAnotherCurrencyIsAlsoWrittenInTheDefaultOne(bool $combinationExists): void
+    {
+        $dollar = $this->factory->currency(['code' => 'XTS', 'rate' => 1.25]);
+        $product = $this->factory->product($this->factory->category(), $this->factory->taxRule(), Currency::getDefaultCurrency());
+        $waiting = $combinationExists ? $product->createProductSaleElement($this->getPropelConnection(), 0, 0, 0, $dollar->getId(), false) : null;
+
+        $saleElements = $this->priceTheCombination($product, $waiting, $dollar, 20.0, 'LATER-PRICE');
+
+        self::assertSame(
+            ['typed' => [20.0, 20.0, 0], 'default' => [16.0, 16.0, 0]],
+            [
+                'typed' => $this->priceRow($saleElements, $dollar),
+                'default' => $this->priceRow($saleElements, Currency::getDefaultCurrency()),
+            ],
+        );
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function laterWrites(): iterable
+    {
+        yield 'a combination waiting for its price' => [true];
+        yield 'a combination the write creates' => [false];
+    }
+
+    public function testAPriceTheMerchantSetInTheDefaultCurrencyIsLeftAsItIs(): void
+    {
+        $dollar = $this->factory->currency(['code' => 'XTS', 'rate' => 1.25]);
+        $product = $this->factory->product($this->factory->category(), $this->factory->taxRule(), Currency::getDefaultCurrency());
+        $free = $product->createProductSaleElement($this->getPropelConnection(), 0, 0, 0, Currency::getDefaultCurrency()->getId(), false);
+
+        $this->priceTheCombination($product, $free, $dollar, 20.0, 'FREE-HERE');
+
+        self::assertSame([0.0, 0.0, 0], $this->priceRow($free, Currency::getDefaultCurrency()));
+    }
+
+    public function testAPriceThatFollowsTheExchangeRateWritesNothingInTheDefaultCurrency(): void
+    {
+        $dollar = $this->factory->currency(['code' => 'XTS', 'rate' => 1.25]);
+        $product = $this->factory->product($this->factory->category(), $this->factory->taxRule(), Currency::getDefaultCurrency());
+        $waiting = $product->createProductSaleElement($this->getPropelConnection(), 0, 0, 0, $dollar->getId(), false);
+
+        $this->priceTheCombination($product, $waiting, $dollar, 20.0, 'FOLLOWING', fromDefaultCurrency: 1);
+
+        self::assertNull($this->priceRow($waiting, Currency::getDefaultCurrency()));
+    }
+
+    private function priceTheCombination(Product $product, ?ProductSaleElements $combination, Currency $currency, float $price, string $reference, int $fromDefaultCurrency = 0): ProductSaleElements
+    {
+        $event = (new ProductSaleElementUpdateEvent($product, (int) $combination?->getId()))
+            ->setReference($reference)
+            ->setPrice($price)
+            ->setCurrencyId($currency->getId())
+            ->setWeight(0.0)
+            ->setQuantity(1.0)
+            ->setSalePrice(0.0)
+            ->setOnsale(0)
+            ->setIsnew(0)
+            ->setIsdefault(false)
+            ->setEanCode('')
+            ->setTaxRuleId((int) $product->getTaxRuleId())
+            ->setFromDefaultCurrency($fromDefaultCurrency);
+
+        $this->dispatcher->dispatch($event, TheliaEvents::PRODUCT_UPDATE_PRODUCT_SALE_ELEMENT);
+
+        return ProductSaleElementsQuery::create()->filterByProductId($product->getId())->filterByRef($reference)->findOne()
+            ?? self::fail('No combination was written.');
     }
 
     /**
