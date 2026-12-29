@@ -142,6 +142,26 @@ final class AccountOrderReturnTest extends WebIntegrationTestCase
         );
     }
 
+    public function testAWeightUnderOneUnitCanBeReturned(): void
+    {
+        [$customer, $order, $line] = $this->paidOrderWithOneLine(0.5, daysAgo: 1);
+        $line->setQuantityDecimals(2)->save($this->getPropelConnection());
+
+        $this->injector?->setCustomer($customer);
+        $field = $this->client->request('GET', $this->url(self::FORM_ROUTE, ['orderId' => $order->getId()]))
+            ->filter('#return-quantity-'.$line->getId());
+
+        // Read as the browser validates them: a field out of its own bounds blocks the whole form.
+        self::assertSame(['0.01', '0.5', '0.01', '0.5'], [$field->attr('min'), $field->attr('max'), $field->attr('step'), $field->attr('value')]);
+        self::assertSame('decimal', $field->attr('inputmode'));
+
+        $this->submitReturn($order, $line, '0.25');
+
+        $return = OrderReturnQuery::create()->filterByOrderId($order->getId())->findOne();
+        self::assertNotNull($return);
+        self::assertSame(0.25, (float) $return->getOrderReturnLines()->getFirst()->getQuantity());
+    }
+
     public function testAQuantityAboveTheOrderedOneIsRefused(): void
     {
         [$customer, $order, $line] = $this->paidOrderWithOneLine(2.0, daysAgo: 1);

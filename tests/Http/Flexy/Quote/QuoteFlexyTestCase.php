@@ -219,9 +219,9 @@ abstract class QuoteFlexyTestCase extends CompanyAccountTestCase
         return (int) (ModuleQuery::create()->findOneByCode($code)?->getId() ?? self::fail(\sprintf('No "%s" module installed.', $code)));
     }
 
-    protected function listen(string $eventName, callable $listener): void
+    protected function listen(string $eventName, callable $listener, int $priority = 512): void
     {
-        $this->getService(EventDispatcherInterface::class)->addListener($eventName, $listener, 512);
+        $this->getService(EventDispatcherInterface::class)->addListener($eventName, $listener, $priority);
         $this->listeners[] = [$eventName, $listener];
     }
 

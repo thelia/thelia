@@ -19,6 +19,7 @@ use Thelia\Core\Event\Delivery\DeliveryPostageEvent;
 use Thelia\Core\Event\Payment\IsValidPaymentEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Cart\Service\CartAddressService;
+use Thelia\Domain\Checkout\Enum\CheckoutDisplayMode;
 use Thelia\Domain\Checkout\Service\CheckoutProgressionService;
 use Thelia\Domain\Company\Checkout\CompanySpendingStepProvider;
 use Thelia\Domain\Company\CompanyRoleCode;
@@ -28,6 +29,7 @@ use Thelia\Model\AreaDeliveryModule;
 use Thelia\Model\Cart;
 use Thelia\Model\CartQuery;
 use Thelia\Model\Company;
+use Thelia\Model\ConfigQuery;
 use Thelia\Model\CountryArea;
 use Thelia\Model\CountryQuery;
 use Thelia\Model\Customer;
@@ -160,6 +162,38 @@ final class CompanyCheckoutTest extends CompanyAccountTestCase
         self::assertStringContainsString('Your company has no billing address yet: orders can be placed once it is chosen.', $cart->filter('body')->text());
     }
 
+    public function testTheOnePageCheckoutTellsTheBuyerWhyTheirCompanyCannotOrder(): void
+    {
+        $this->layTheCheckoutOutOnOnePage();
+        $buyer = $this->buyer($this->company(), CompanyRoleCode::BUYER);
+        $this->signInWithCart($buyer, $this->cartAtThePaymentStep($buyer, '150'));
+
+        $page = $this->get('/checkout/cart');
+
+        self::assertSame(200, $this->statusCode());
+        self::assertStringContainsString('Your company has no billing address yet: orders can be placed once it is chosen.', $page->filter('[data-testid="checkout-step-refusal"]')->text());
+        self::assertCount(0, $page->filter('[data-live-name-value="Organisms:Payment:Base"]'), 'The payment stays locked.');
+    }
+
+    public function testTheOnePageCheckoutDrawsNoEmptySectionForTheSpendingStepOfACompanyThatMayOrder(): void
+    {
+        $this->layTheCheckoutOutOnOnePage();
+        $buyer = $this->buyer($this->companyWithBillingAddress(), CompanyRoleCode::BUYER);
+        $this->signInWithCart($buyer, $this->cartAtThePaymentStep($buyer, '150'));
+
+        $page = $this->get('/checkout/cart');
+
+        self::assertSame(200, $this->statusCode());
+        self::assertCount(1, $page->filter('[data-live-name-value="Organisms:Payment:Base"]'), 'Control: the payment is open.');
+        self::assertStringNotContainsString(CompanySpendingStepProvider::CODE, $page->html());
+    }
+
+    private function layTheCheckoutOutOnOnePage(): void
+    {
+        ConfigQuery::write('checkout_display_mode', CheckoutDisplayMode::OnePage->value);
+        ConfigQuery::resetCache();
+    }
+
     public function testThePaymentStepOffersToEditTheBillingAddressOnlyToWhoMayChangeIt(): void
     {
         $company = $this->companyWithBillingAddress();
@@ -179,6 +213,26 @@ final class CompanyCheckoutTest extends CompanyAccountTestCase
         $page = $this->get('/checkout/payment');
 
         self::assertStringContainsString('Edit the address', $page->filter('body')->text(), 'The one who made the address may change it.');
+    }
+
+    public function testTheDeliveryStepOffersToDeleteNoDefaultAddressAColleagueShared(): void
+    {
+        $company = $this->companyWithBillingAddress();
+        $administrator = $this->buyer($company, CompanyRoleCode::ADMINISTRATOR);
+        $colleague = $this->buyer($company);
+        $country = CountryQuery::create()->findOneByIsoalpha2('FR');
+        $default = $this->factory->address($colleague, $country, $colleague->getCustomerTitle(), ['label' => 'Depot', 'zipcode' => '69003', 'city' => 'Lyon']);
+        $default->setCompanyId($company->getId())->setIsDefault(1)->save($this->getPropelConnection());
+        $other = $this->factory->address($colleague, $country, $colleague->getCustomerTitle(), ['label' => 'Annex', 'zipcode' => '69003', 'city' => 'Lyon']);
+        $other->setCompanyId($company->getId())->setIsDefault(0)->save($this->getPropelConnection());
+
+        $this->signInWithCart($administrator, $this->cartAtThePaymentStep($administrator, '150'));
+        $page = $this->get('/checkout/delivery');
+
+        $delete = static fn (Address $address): string => \sprintf('button[data-live-event-param="DELETE_DELIVERY_ADDRESS"][data-live-address-id-param="%d"]', $address->getId());
+        self::assertSame(200, $this->statusCode());
+        self::assertGreaterThan(0, $page->filter($delete($other))->count(), 'Control: the administrator may delete a shared address.');
+        self::assertCount(0, $page->filter($delete($default)), 'The core keeps a default address: no button that does nothing.');
     }
 
     /**
@@ -268,5 +322,7 @@ final class CompanyCheckoutTest extends CompanyAccountTestCase
         }
 
         parent::tearDown();
+        // The display mode a test wrote went with its transaction, not out of the cache.
+        ConfigQuery::resetCache();
     }
 }
