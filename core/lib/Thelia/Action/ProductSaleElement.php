@@ -274,6 +274,8 @@ class ProductSaleElement extends BaseAction implements EventSubscriberInterface
                 $defaultStatus = true;
             }
 
+            $wasOnSale = (bool) $salesElement->getPromo();
+
             // Update sale element
             $salesElement
                 ->setRef($event->getReference())
@@ -322,9 +324,14 @@ class ProductSaleElement extends BaseAction implements EventSubscriberInterface
             $productPrice->setFromDefaultCurrency($event->getFromDefaultCurrency());
 
             if (0 === $event->getFromDefaultCurrency()) {
+                // A sale price of 0 stands for none: the combination is then sold at its price. Only one
+                // already given away, by an operation at 100 % off, stays so.
+                $isGivenAway = $wasOnSale && !$productPrice->isNew() && 0.0 === (float) $productPrice->getPromoPrice();
+                $salePrice = 0.0 === $event->getSalePrice() && !$isGivenAway ? $event->getPrice() : $event->getSalePrice();
+
                 // Store the price
                 $productPrice
-                    ->setPromoPrice((string) $event->getSalePrice())
+                    ->setPromoPrice((string) $salePrice)
                     ->setPrice((string) $event->getPrice());
             } else {
                 // Do not store the price.
