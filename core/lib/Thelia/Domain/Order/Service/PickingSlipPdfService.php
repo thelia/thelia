@@ -23,6 +23,7 @@ use Thelia\Core\Template\Parser\ParserResolver;
 use Thelia\Core\Template\TemplateHelperInterface;
 use Thelia\Domain\Order\Exception\PickingSlipException;
 use Thelia\Domain\SaleUnit\Config\SaleUnitConfigScope;
+use Thelia\Domain\Shipping\Service\ShippedQuantityCalculator;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Lang;
 use Thelia\Model\OrderQuery;
@@ -30,7 +31,8 @@ use Thelia\Model\OrderQuery;
 /**
  * Renders the `preparation` document of the active PDF theme for a list of orders in one PDF. The theme
  * template is rendered once with the whole list (`order_ids`, in the order asked) and loops over it, one page
- * per order; the service carries no layout.
+ * per order; the service carries no layout. `shipped_quantities` (order line id => quantity) is what already left
+ * in a shipped parcel, which a slip leaves out of what is left to pick.
  *
  * Nothing here needs the session of a request, but the parser reads the locale and the URL context of the
  * current request: outside HTTP (console), push a request first, as `pdf:render` does.
@@ -55,6 +57,7 @@ final readonly class PickingSlipPdfService
         private ParserResolver $parserResolver,
         private TemplateHelperInterface $templateHelper,
         private EventDispatcherInterface $eventDispatcher,
+        private ShippedQuantityCalculator $shippedQuantityCalculator = new ShippedQuantityCalculator(),
     ) {
     }
 
@@ -112,9 +115,15 @@ final readonly class PickingSlipPdfService
         $saleUnitIds = array_unique(array_map(static fn ($order) => $order->getSaleUnitId(), $orders));
         $saleUnitId = 1 === \count($saleUnitIds) ? $orders[0]->getSaleUnitId() : null;
 
+        // What already left in a parcel is not to be picked again.
+        $shippedQuantities = [];
+        foreach ($orders as $order) {
+            $shippedQuantities += $this->shippedQuantityCalculator->shippedByOrderProduct($order);
+        }
+
         $html = SaleUnitConfigScope::runFor(
             $saleUnitId,
-            static fn (): string => $parser->render($templateName, ['order_ids' => $foundIds, 'picking_slip_locale' => $locale]),
+            static fn (): string => $parser->render($templateName, ['order_ids' => $foundIds, 'picking_slip_locale' => $locale, 'shipped_quantities' => $shippedQuantities]),
         );
 
         $fileName = 1 === \count($orders)
