@@ -201,6 +201,21 @@ final class CreditNoteJournalTest extends ActionIntegrationTestCase
         ], $this->described($this->pieceOf($pieces, $light)));
     }
 
+    public function testAFeeTheMerchantKeepsIsTakenOffAtItsRate(): void
+    {
+        $order = $this->invoicedOrder('10', [[100.0, 1, 20.0]]);
+        $creditNote = $this->creditNote('back_product', 'accepted', '20', $order, [
+            ['product', 100.0, 120.0, 1, $this->linesOf($order)[0]],
+            ['fees', -10.0, -12.0, 1, null],
+        ]);
+
+        self::assertSame([
+            'customer 411000 - D0 C10800',
+            'product 706200 20.00 D9000 C0',
+            'tax 445720 20.00 D1800 C0',
+        ], $this->described($this->pieceOf($this->pieces(), $creditNote)));
+    }
+
     public function testTheDiscountOfACreditNoteIsUntaxedFromItsAmountWithTax(): void
     {
         $order = $this->invoicedOrder('10', [[100.0, 1, 20.0]], discount: 12.0);

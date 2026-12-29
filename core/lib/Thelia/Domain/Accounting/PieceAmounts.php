@@ -28,7 +28,7 @@ final class PieceAmounts
      */
     public static function rateOf(AccountingChart $chart, float $amount, float $tax): string
     {
-        return $chart->rateFor($amount, $tax) ?? AccountingChart::rateKey($amount > 0 ? $tax / $amount * 100 : 0.0);
+        return $chart->rateFor($amount, $tax) ?? AccountingChart::rateKey(0.0 !== $amount ? $tax / $amount * 100 : 0.0);
     }
 
     /**
