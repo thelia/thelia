@@ -17,6 +17,7 @@ namespace Thelia\Tests\Integration\Domain\Payment;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Propel\Runtime\Connection\ConnectionWrapper;
 use Propel\Runtime\Propel;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\Delivery\DeliveryPostageEvent;
 use Thelia\Core\Event\Order\OrderEvent;
@@ -26,6 +27,7 @@ use Thelia\Core\Event\Order\OrderPayTotalEvent;
 use Thelia\Core\Event\Payment\IsValidPaymentEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Checkout\DTO\OrderPaymentRequest;
+use Thelia\Domain\Checkout\Exception\OrderTotalRaisedException;
 use Thelia\Domain\Checkout\Service\CheckoutPaymentService;
 use Thelia\Domain\Checkout\Service\ConsentProvider;
 use Thelia\Domain\Order\DTO\OrderEdit;
@@ -69,6 +71,7 @@ use Thelia\Tests\Support\Payment\UsesInstantPaymentModules;
  */
 final class OrderPaymentPartSettlementTest extends IntegrationTestCase
 {
+    use ClockSensitiveTrait;
     use ForgetsPooledModels;
     use UsesInstantPaymentModules;
 
@@ -458,6 +461,16 @@ final class OrderPaymentPartSettlementTest extends IntegrationTestCase
         self::assertSame(70.0, $this->payTotalOf($order), 'A simulation leaves the parts as they are.');
 
         $this->editPrice($order, $price);
+
+        // The payment step shows a balance of 70: a buyer is told before being asked for more.
+        if ($balance > 70.0) {
+            try {
+                $this->pay($cart);
+                self::fail('The provider was asked for more than the cart shows.');
+            } catch (OrderTotalRaisedException) {
+                self::mockTime('+5 seconds');
+            }
+        }
 
         self::assertSame($order->getId(), $this->pay($cart)->getId());
         self::assertSame($balance, $this->payTotalOf($order));
