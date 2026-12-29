@@ -38,6 +38,7 @@ use Thelia\Api\Resource\TranslatableResourceInterface;
 use Thelia\Api\Security\AdminApiModuleAccess;
 use Thelia\Api\Security\NestedResourceReach;
 use Thelia\Config\DatabaseConfiguration;
+use Thelia\Core\Routing\Rewriting\Exception\RewrittenUrlNeedsTitleException;
 
 readonly class PropelPersistProcessor implements ProcessorInterface
 {
@@ -101,6 +102,10 @@ readonly class PropelPersistProcessor implements ProcessorInterface
             $propelModel->reload();
 
             $data->setId($propelModel->getId());
+        } catch (RewrittenUrlNeedsTitleException $exception) {
+            $connection->rollBack();
+
+            throw new UnprocessableEntityHttpException(\sprintf('i18ns[%s].title: a language is added with its title, which its url is built from.', $exception->locale), $exception);
         } catch (\Throwable $exception) {
             $connection->rollBack();
 
