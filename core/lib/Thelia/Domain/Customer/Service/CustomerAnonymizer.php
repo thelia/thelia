@@ -344,7 +344,11 @@ final readonly class CustomerAnonymizer
             ->delete($connection);
     }
 
-    private function deleteCarts(Customer $customer, ConnectionInterface $connection): void
+    /**
+     * The carts of the customer and the copies of the addresses they were given, which name the
+     * person and which nothing else would remove. Runs in the transaction of the caller.
+     */
+    public function deleteCarts(Customer $customer, ConnectionInterface $connection): void
     {
         $carts = CartQuery::create()->filterByCustomerId($customer->getId())->find($connection);
 
