@@ -16,6 +16,8 @@ namespace Thelia\Tests\Api\Admin;
 
 use Symfony\Component\HttpFoundation\Response;
 use Thelia\Action\ProductVideo as ProductVideoAction;
+use Thelia\Model\Map\ProductVideoI18nTableMap;
+use Thelia\Model\Map\ProductVideoTableMap;
 use Thelia\Model\Product;
 use Thelia\Model\ProductSaleElementsProductVideoQuery;
 use Thelia\Model\ProductVideoQuery;
@@ -225,6 +227,32 @@ final class ProductVideoApiTest extends ApiTestCase
         self::assertSame(0, $reloaded->getVisible());
         self::assertSame('Reworded', $reloaded->setLocale('en_US')->getTitle());
         self::assertSame('The bag, shown from every side', $reloaded->setLocale('en_US')->getAlt());
+    }
+
+    public function testReplacingAVideoRewritesTheOneOfTheAddress(): void
+    {
+        $product = $this->createProduct();
+        $video = $this->createFixtureFactory()->productVideo($product);
+
+        $response = $this->jsonRequest(
+            'PUT',
+            '/api/admin/product_videos/'.$video->getId(),
+            [
+                'product' => '/api/admin/products/'.$product->getId(),
+                'visible' => false,
+                'i18ns' => ['en_US' => ['title' => 'Replaced']],
+            ],
+            $this->authenticateAsAdmin(),
+        );
+
+        self::assertSame(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
+        self::assertSame($video->getId(), json_decode((string) $response->getContent(), true)['id']);
+        self::assertSame(1, ProductVideoQuery::create()->filterByProductId($product->getId())->count());
+        ProductVideoTableMap::clearInstancePool();
+        ProductVideoI18nTableMap::clearInstancePool();
+        $reloaded = ProductVideoQuery::create()->findPk($video->getId());
+        self::assertSame(0, (int) $reloaded?->getVisible());
+        self::assertSame('Replaced', $reloaded?->setLocale('en_US')->getTitle());
     }
 
     public function testAVideoIsDeleted(): void
