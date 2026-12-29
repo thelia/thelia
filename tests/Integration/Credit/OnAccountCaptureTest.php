@@ -21,12 +21,17 @@ use Thelia\Domain\Invoice\InvoiceRefAllocator;
 use Thelia\Domain\Order\DTO\OrderEdit;
 use Thelia\Domain\Order\Service\OrderEditor;
 use Thelia\Domain\Payment\Enum\OrderPaymentPartState;
+use Thelia\Domain\Payment\Enum\RefundReason;
+use Thelia\Domain\Payment\Service\PaymentRefundService;
 use Thelia\Domain\Payment\Service\PaymentTransactionRecorder;
+use Thelia\Domain\Payment\Service\PaymentTransactionTotalsReader;
 use Thelia\Model\ConfigQuery;
+use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\Order;
 use Thelia\Model\OrderPaymentTransactionQuery;
 use Thelia\Model\OrderQuery;
 use Thelia\Model\OrderSettlement;
+use Thelia\Model\OrderSettlementQuery;
 use Thelia\Model\OrderStatus;
 use Thelia\Model\OrderStatusQuery;
 
@@ -115,6 +120,116 @@ final class OnAccountCaptureTest extends CreditTestCase
         self::assertSame(['refund 500.000000', 'capture 500.000000'], $this->journalOf($order));
     }
 
+    public function testAnOrderEditedDownUnderWhatWasSettledCanGiveTheExcessBack(): void
+    {
+        $order = $this->orderOf($this->customer(), '800');
+        $this->settle($order, '500');
+        $this->discount($order, '600');
+        $this->move($order, OrderStatus::CODE_PROCESSING);
+
+        self::assertSame(['capture 500.000000'], $this->journalOf($order));
+
+        $this->refund($order, 300.0);
+
+        self::assertSame(OrderStatus::CODE_PROCESSING, $this->statusOf($order));
+    }
+
+    public function testASettlementMadeAfterTheOrderWasRaisedIsCapturedToo(): void
+    {
+        ConfigQuery::write(InvoiceRefAllocator::CONFIG_ENABLED, '0');
+        $order = $this->orderOf($this->customer(), '900');
+        $order->setDiscount('100')->save($this->getPropelConnection());
+        $this->settle($order, '800');
+        $this->discount($order, '0');
+
+        $this->settle($order, '100');
+
+        self::assertSame(['capture 100.000000', 'capture 800.000000'], $this->journalOf($order));
+
+        $this->refund($order, 800.0);
+
+        self::assertSame(OrderStatus::CODE_PAID, $this->statusOf($order), '100 are kept.');
+    }
+
+    public function testACancelledSettlementIsNoLongerRefundable(): void
+    {
+        $order = $this->shippedAndSettled();
+        $settlement = OrderSettlementQuery::create()->findOneByOrderId($order->getId());
+
+        $this->getService(SettlementService::class)->cancel($settlement, 'cheque bounced', $this->fixtures->admin());
+
+        self::assertSame(['void 800.000000', 'capture 800.000000'], $this->journalOf($order));
+        self::assertSame('0.000000', $this->refundableOf($order));
+        self::assertSame(OrderStatus::CODE_SENT, $this->statusOf($order));
+
+        $this->settle($order, '800');
+
+        self::assertSame('800.000000', $this->refundableOf($order));
+    }
+
+    public function testASettlementLoweredLeavesWhatItNowHoldsRefundable(): void
+    {
+        $order = $this->shippedAndSettled();
+        $settlement = OrderSettlementQuery::create()->findOneByOrderId($order->getId());
+
+        $replacement = $this->replace($settlement, '80');
+
+        self::assertSame(['void 720.000000', 'capture 800.000000'], $this->journalOf($order));
+        self::assertSame('80.000000', $this->refundableOf($order));
+
+        $this->replace($replacement, '200');
+
+        self::assertSame('200.000000', $this->refundableOf($order));
+    }
+
+    public function testASettlementCancelledAfterItWasGivenBackTakesNothingMoreOff(): void
+    {
+        $order = $this->shippedAndSettled();
+        $settlement = OrderSettlementQuery::create()->findOneByOrderId($order->getId());
+        $this->refund($order, 300.0);
+
+        $this->getService(SettlementService::class)->cancel($settlement, 'cheque bounced', $this->fixtures->admin());
+
+        self::assertSame(['void 500.000000', 'refund 300.000000', 'capture 800.000000'], $this->journalOf($order));
+        self::assertSame('0.000000', $this->refundableOf($order));
+    }
+
+    private function shippedAndSettled(): Order
+    {
+        $order = $this->orderOf($this->customer(), '800');
+        $this->move($order, OrderStatus::CODE_SENT);
+        $this->settle($order, '800');
+
+        return $order;
+    }
+
+    private function replace(OrderSettlement $settlement, string $amount): OrderSettlement
+    {
+        return $this->getService(SettlementService::class)->replace($settlement, 'typed wrong', $amount, new \DateTimeImmutable('2026-06-10'), 'transfer', null, null, $this->fixtures->admin());
+    }
+
+    private function refund(Order $order, float $amount): void
+    {
+        $this->getService(PaymentRefundService::class)->recordOfflineRefund($this->stored($order), $amount, RefundReason::Other);
+    }
+
+    private function refundableOf(Order $order): string
+    {
+        return $this->getService(PaymentTransactionTotalsReader::class)->forOrder((int) $order->getId())->refundable();
+    }
+
+    private function statusOf(Order $order): string
+    {
+        OrderTableMap::clearInstancePool();
+
+        return (string) $this->stored($order)->getOrderStatus()->getCode();
+    }
+
+    private function stored(Order $order): Order
+    {
+        return OrderQuery::create()->findPk($order->getId()) ?? throw new \LogicException('Placed.');
+    }
+
     private function orderPartlyPaidWithAGiftCard(): Order
     {
         $order = $this->orderOf($this->customer(), '800');
@@ -126,8 +241,7 @@ final class OnAccountCaptureTest extends CreditTestCase
 
     private function discount(Order $order, string $discount): void
     {
-        $stored = OrderQuery::create()->findPk($order->getId()) ?? throw new \LogicException('Placed.');
-        $this->getService(OrderEditor::class)->edit($stored, new OrderEdit(discount: $discount));
+        $this->getService(OrderEditor::class)->edit($this->stored($order), new OrderEdit(discount: $discount));
     }
 
     private function settle(Order $order, string $amount): OrderSettlement
