@@ -80,7 +80,11 @@ final readonly class CompanyRoleWriteProcessor implements ProcessorInterface
         $role->save();
 
         /** @var CompanyRoleResource $resource */
-        $resource = $this->transformer->modelToResource(CompanyRoleResource::class, CompanyRoleQuery::create()->findPk($role->getId()) ?? $role, $context);
+        $resource = $this->transformer->modelToResource(CompanyRoleResource::class, CompanyRoleQuery::create()->findPk($role->getId()) ?? $role, [
+            ...($operation->getNormalizationContext() ?? []),
+            // The provider joined the titles before the write.
+            ApiResourcePropelTransformerService::STALE_I18N_VIRTUAL_COLUMNS => true,
+        ]);
 
         return $resource;
     }
