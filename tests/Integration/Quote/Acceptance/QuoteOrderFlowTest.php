@@ -15,8 +15,11 @@ declare(strict_types=1);
 namespace Thelia\Tests\Integration\Quote\Acceptance;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Thelia\Core\Event\Cart\CartCheckoutEvent;
 use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Core\Security\SecurityContext;
 use Thelia\Domain\Catalog\Stock\OutOfStockPolicy;
 use Thelia\Domain\Checkout\DTO\CheckoutPlacementRequest;
 use Thelia\Domain\Checkout\Enum\CheckoutViolationCode;
@@ -36,6 +39,7 @@ use Thelia\Domain\Quote\Exception\QuoteTransitionRefusedException;
 use Thelia\Domain\Quote\Exception\UnknownQuoteException;
 use Thelia\Domain\Taxation\Enum\VatExemptionMode;
 use Thelia\Model\Address;
+use Thelia\Model\AddressQuery;
 use Thelia\Model\CartItemQuery;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Country;
@@ -116,6 +120,45 @@ final class QuoteOrderFlowTest extends QuoteAcceptanceTestCase
 
         self::assertSame($cart->getId(), $acceptedAgain->getId());
         self::assertSame(900.0, round((float) $this->pay($acceptedAgain, $buyer)->getTotalAmount(), 2));
+    }
+
+    public function testTheDiscountFollowsTheInvoiceAddressChosenInTheCheckout(): void
+    {
+        [$quote, $buyer, $invoiceAddress] = $this->discountedQuoteInvoicedInBelgium(isVatNumberVerified: false);
+        $cart = $this->reloaded($this->quotes->accept($quote, $buyer, 2));
+        $exempted = $this->fixtures->address($buyer, CountryQuery::create()->findOneByIsoalpha2('BE'));
+        $exempted->setCompany('Acme')->setVatNumber('BE0123456789')->setVatVerifiedAt(new \DateTime('-1 day'))->save($this->getPropelConnection());
+        $this->getService(SecurityContext::class)->setCustomerUser($buyer);
+        $dispatcher = $this->getService(EventDispatcherInterface::class);
+
+        $dispatcher->dispatch((new CartCheckoutEvent($cart))->setInvoiceAddressId((int) $exempted->getId()), TheliaEvents::CART_SET_INVOICE_ADDRESS);
+        self::assertSame('100.000000', $this->reloaded($cart)->getDiscount());
+
+        $dispatcher->dispatch((new CartCheckoutEvent($cart))->setInvoiceAddressId((int) $invoiceAddress->getId()), TheliaEvents::CART_SET_INVOICE_ADDRESS);
+        self::assertSame('120.000000', $this->reloaded($cart)->getDiscount());
+
+        $dispatcher->dispatch((new CartCheckoutEvent($cart))->setInvoiceAddressId((int) $exempted->getId()), TheliaEvents::CART_SET_INVOICE_ADDRESS);
+        self::assertSame(900.0, round((float) $this->pay($cart, $buyer)->getTotalAmount(), 2));
+    }
+
+    public function testTheBillingAddressOfAnExemptedCompanyLeavesTheUntaxedTotalOfTheQuote(): void
+    {
+        $company = $this->company();
+        $buyer = $this->buyerOf($company);
+        [$quote] = $this->discountedQuoteInvoicedInBelgium(isVatNumberVerified: false, buyer: $buyer);
+        $cart = $this->quotes->accept($quote, $buyer, 2);
+        self::assertSame('120.000000', $this->reloaded($cart)->getDiscount());
+        AddressQuery::create()->findPk($company->getBillingAddressId())
+            ?->setCountryId((int) CountryQuery::create()->findOneByIsoalpha2('BE')?->getId())
+            ->setCompany('Acme')
+            ->setVatNumber('BE0123456789')
+            ->setVatVerifiedAt(new \DateTime('-1 day'))
+            ->save($this->getPropelConnection());
+
+        $order = $this->pay($cart, $buyer);
+
+        self::assertSame(100.0, (float) $order->getDiscount());
+        self::assertSame(900.0, round((float) $order->getTotalAmount(), 2));
     }
 
     public function testADiscountOverTwoRatesLeavesTheOrderTheUntaxedTotalOfTheQuote(): void
@@ -567,14 +610,14 @@ final class QuoteOrderFlowTest extends QuoteAcceptanceTestCase
      *
      * @return array{Quote, Customer, Address}
      */
-    private function discountedQuoteInvoicedInBelgium(bool $isVatNumberVerified): array
+    private function discountedQuoteInvoicedInBelgium(bool $isVatNumberVerified, ?Customer $buyer = null): array
     {
         ConfigQuery::write(VatExemptionMode::CONFIG_KEY, VatExemptionMode::VERIFIED_VAT_NUMBER->value);
         ConfigQuery::write('store_vat_exempt', '0');
         ConfigQuery::write('store_country', (string) Country::getDefaultCountry()->getId());
         ConfigQuery::resetCache();
 
-        $buyer = $this->customer();
+        $buyer ??= $this->customer();
         $invoiceAddress = $this->fixtures->address($buyer, CountryQuery::create()->findOneByIsoalpha2('BE'));
         $invoiceAddress
             ->setCompany('Acme')
