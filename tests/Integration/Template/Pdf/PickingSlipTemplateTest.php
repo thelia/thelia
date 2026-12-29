@@ -22,6 +22,8 @@ use Thelia\Core\Template\TemplateHelperInterface;
 use Thelia\Domain\Order\Service\PickingSlipPdfService;
 use Thelia\Model\Order;
 use Thelia\Model\OrderProduct;
+use Thelia\Model\OrderShipment;
+use Thelia\Model\OrderShipmentItem;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\IntegrationTestCase;
 
@@ -132,6 +134,80 @@ final class PickingSlipTemplateTest extends IntegrationTestCase
         self::assertStringContainsString('Starter pack', $html);
         self::assertLessThan(strpos($html, 'Pack part'), strpos($html, 'Starter pack'));
         self::assertStringNotContainsString('Nothing to pick', $html);
+    }
+
+    public function testAPartiallyShippedOrderAsksOnlyForWhatIsLeft(): void
+    {
+        $this->skipUnlessTheThemeHasThePickingSlip('shipped_quantities');
+
+        $factory = $this->factory();
+        $order = $factory->order();
+        $partly = $factory->orderProduct($order, ['title' => 'Partly gone', 'quantity' => 7.0]);
+        $gone = $factory->orderProduct($order, ['title' => 'Gone entirely', 'quantity' => 4.0]);
+        $factory->orderProduct($order, ['title' => 'Still here', 'quantity' => 1.0]);
+        $drafted = $factory->orderProduct($order, ['title' => 'Only drafted', 'quantity' => 6.0]);
+        $bundle = $factory->orderProduct($order, ['title' => 'Shipped pack', 'lineType' => OrderProduct::LINE_TYPE_BUNDLE]);
+        $component = $factory->orderProduct($order, ['title' => 'Shipped pack part', 'lineType' => OrderProduct::LINE_TYPE_BUNDLE_COMPONENT, 'quantity' => 2.0]);
+        $component->setParent((int) $bundle->getId())->save($this->getPropelConnection());
+        $this->shipment($order, OrderShipment::STATUS_SHIPPED, [[$partly, 3.0], [$gone, 4.0], [$component, 2.0]]);
+        $this->shipment($order, OrderShipment::STATUS_DRAFT, [[$drafted, 6.0]]);
+
+        [$html] = $this->render([$order]);
+
+        self::assertSame(['Partly gone' => '4', 'Still here' => '1', 'Only drafted' => '6'], array_intersect_key($this->quantities($html), ['Partly gone' => 0, 'Still here' => 0, 'Only drafted' => 0]));
+        self::assertStringNotContainsString('Gone entirely', $html);
+        self::assertStringNotContainsString('Shipped pack', $html);
+        self::assertStringContainsString('Part of this order has already been shipped', $html);
+    }
+
+    public function testAnOrderThatLeftEntirelySaysThereIsNothingLeftToPick(): void
+    {
+        $this->skipUnlessTheThemeHasThePickingSlip('shipped_quantities');
+
+        $factory = $this->factory();
+        $order = $factory->order();
+        $line = $factory->orderProduct($order, ['title' => 'Gone entirely', 'quantity' => 4.0]);
+        $this->shipment($order, OrderShipment::STATUS_SHIPPED, [[$line, 4.0]]);
+
+        [$html] = $this->render([$order]);
+
+        self::assertStringContainsString('Everything of this order has already been shipped', $html);
+        self::assertStringNotContainsString('Gone entirely', $html);
+    }
+
+    /**
+     * @param list<array{OrderProduct, float}> $lines
+     */
+    private function shipment(Order $order, string $status, array $lines): void
+    {
+        $shipment = (new OrderShipment())->setOrderId((int) $order->getId())->setRef('SLIP-'.$order->getId().'-'.$status)->setStatus($status);
+        $shipment->save($this->getPropelConnection());
+
+        foreach ($lines as [$line, $quantity]) {
+            (new OrderShipmentItem())
+                ->setOrderShipmentId((int) $shipment->getId())
+                ->setOrderProductId((int) $line->getId())
+                ->setQuantity($quantity)
+                ->save($this->getPropelConnection());
+        }
+    }
+
+    /**
+     * @return array<string, string> the quantity asked for each title of the slip
+     */
+    private function quantities(string $html): array
+    {
+        $document = new \DOMDocument();
+        @$document->loadHTML('<?xml encoding="utf-8"?>'.$html);
+        $xpath = new \DOMXPath($document);
+        $quantities = [];
+
+        foreach ($xpath->query('//tbody/tr[td/p[contains(@class, "product-title")]]') ?: [] as $row) {
+            $cells = $row->getElementsByTagName('td');
+            $quantities[trim((string) $xpath->query('.//p[contains(@class, "product-title")]', $row)->item(0)?->textContent)] = trim((string) $cells->item($cells->length - 1)?->textContent);
+        }
+
+        return $quantities;
     }
 
     private function factory(): FixtureFactory
