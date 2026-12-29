@@ -25,6 +25,7 @@ use ApiPlatform\Metadata\Put;
 use ApiPlatform\Metadata\QueryParameter;
 use Propel\Runtime\Map\TableMap;
 use Symfony\Component\Serializer\Annotation\Groups;
+use Symfony\Component\Serializer\Exception\UnexpectedValueException;
 use Symfony\Component\Validator\Constraints\Callback;
 use Symfony\Component\Validator\Constraints\Choice;
 use Symfony\Component\Validator\Constraints\Length;
@@ -831,9 +832,16 @@ class ProductSaleElements implements PropelResourceInterface, KeepsUnsentPropert
         return $this->purchasePrice;
     }
 
-    public function setPurchasePrice(?float $purchasePrice): self
+    /**
+     * A decimal string is taken too, as every other purchase amount of the API is written.
+     */
+    public function setPurchasePrice(float|string|null $purchasePrice): self
     {
-        $this->purchasePrice = $purchasePrice;
+        if (\is_string($purchasePrice) && !is_numeric($purchasePrice)) {
+            throw new UnexpectedValueException('The purchase price is a number.');
+        }
+
+        $this->purchasePrice = null === $purchasePrice ? null : (float) $purchasePrice;
         $this->purchasePriceWasGiven = true;
 
         return $this;
