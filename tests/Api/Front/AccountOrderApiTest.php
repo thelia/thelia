@@ -16,14 +16,18 @@ namespace Thelia\Tests\Api\Front;
 
 use Thelia\Domain\Order\Service\OrderTrackingUrlResolver;
 use Thelia\Domain\Shipping\DestinationRestriction\DestinationRestrictionFacade;
+use Thelia\Model\Attribute;
+use Thelia\Model\AttributeAv;
 use Thelia\Model\Customer;
 use Thelia\Model\DestinationRestriction;
 use Thelia\Model\Module;
 use Thelia\Model\ModuleConfigQuery;
 use Thelia\Model\Order;
 use Thelia\Model\OrderProduct;
+use Thelia\Model\OrderProductAttributeCombination;
 use Thelia\Module\BaseModule;
 use Thelia\Test\ApiTestCase;
+use Thelia\Test\Trait\ForgetsPooledModels;
 
 /**
  * Payload coverage for /api/front/account/orders/{id}.
@@ -33,6 +37,8 @@ use Thelia\Test\ApiTestCase;
  */
 final class AccountOrderApiTest extends ApiTestCase
 {
+    use ForgetsPooledModels;
+
     private const string CARRIER_CODE = 'AccountOrderApiTestCarrier';
 
     protected function tearDown(): void
@@ -116,6 +122,36 @@ final class AccountOrderApiTest extends ApiTestCase
         $admin = $this->jsonRequest('GET', '/api/admin/orders/'.$order->getId(), token: $this->authenticateAsAdmin());
 
         self::assertJsonResponseSuccessful($admin);
+    }
+
+    /**
+     * The shop may have no text in the default locale of the models: the line reads the titles
+     * the order froze in its own language.
+     */
+    public function testOrderPayloadNamesTheAttributesOfItsLinesAsTheOrderFrozeThem(): void
+    {
+        $factory = $this->createFixtureFactory();
+        $customer = $factory->customer($factory->customerTitle(), ['password' => 'password']);
+        $product = $factory->product($factory->category(), $factory->taxRule(), $factory->currency());
+        $attribute = (new Attribute())->setLocale('fr_FR')->setTitle('Couleur');
+        $attribute->save($this->getPropelConnection());
+        $attributeAv = (new AttributeAv())->setAttributeId($attribute->getId())->setLocale('fr_FR')->setTitle('Rouge');
+        $attributeAv->save($this->getPropelConnection());
+        $factory->attributeCombination($product->getDefaultSaleElements(), $attributeAv);
+        $order = $factory->order($customer);
+        $line = $factory->orderProduct($order, ['productSaleElementsId' => $product->getDefaultSaleElements()->getId()]);
+        (new OrderProductAttributeCombination())
+            ->setOrderProductId($line->getId())
+            ->setAttributeTitle('Couleur')
+            ->setAttributeAvTitle('Rouge')
+            ->save($this->getPropelConnection());
+
+        self::forgetPooledModels();
+
+        $response = $this->jsonRequest('GET', '/api/front/account/orders/'.$order->getId(), token: $this->authenticateAsCustomer($customer));
+
+        self::assertJsonResponseSuccessful($response);
+        self::assertSame([['Couleur' => 'Rouge']], json_decode((string) $response->getContent(), true)['orderProducts'][0]['attribute'] ?? null);
     }
 
     public function testOrderPayloadExposesItsFrozenVatExemptionState(): void
