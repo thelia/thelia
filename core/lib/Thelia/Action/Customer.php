@@ -37,6 +37,7 @@ use Thelia\Domain\Company\CompanyFacade;
 use Thelia\Domain\Customer\Exception\CustomerException;
 use Thelia\Domain\Customer\Exception\InvalidCustomerDiscountException;
 use Thelia\Domain\Customer\Exception\InvalidPasswordResetTokenException;
+use Thelia\Domain\Customer\Service\CustomerAnonymizer;
 use Thelia\Domain\Customer\Service\CustomerCodeManager;
 use Thelia\Domain\Customer\Service\CustomerGroupAssignment;
 use Thelia\Domain\Customer\Service\CustomerGuestConversionService;
@@ -81,6 +82,7 @@ class Customer extends BaseAction implements EventSubscriberInterface
         /** @var iterable<CustomerPersonalDataProviderInterface> */
         #[AutowireIterator('thelia.customer.personal_data_provider')]
         protected iterable $personalDataProviders = [],
+        protected ?CustomerAnonymizer $customerAnonymizer = null,
     ) {
     }
 
@@ -379,6 +381,9 @@ class Customer extends BaseAction implements EventSubscriberInterface
             foreach ($this->personalDataProviders as $provider) {
                 $provider->anonymizePersonalData($customer);
             }
+
+            // The foreign key drops the carts, not the addresses copied on them at the checkout.
+            $this->customerAnonymizer?->deleteCarts($customer, $connection);
 
             $customer->delete($connection);
             $connection->commit();
