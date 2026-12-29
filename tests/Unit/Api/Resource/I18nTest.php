@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Tests\Unit\Api\Resource;
 
 use PHPUnit\Framework\TestCase;
+use Thelia\Api\Resource\BrandI18n;
 use Thelia\Api\Resource\I18n;
 
 /**
@@ -35,5 +36,24 @@ final class I18nTest extends TestCase
 
         self::assertSame($i18n, $i18n->setId(7));
         self::assertSame(7, $i18n->getId());
+    }
+
+    public function testOnlyTheFieldsMissingFromAPayloadAreLeftOut(): void
+    {
+        $received = new BrandI18n(['title' => 'New', 'chapo' => null]);
+
+        self::assertFalse($received->leavesOut('title'));
+        self::assertFalse($received->leavesOut('Chapo'), 'Sent null, to be emptied.');
+        self::assertTrue($received->leavesOut('Description'));
+        self::assertTrue((new BrandI18n([]))->leavesOut('title'), 'An empty payload sends nothing.');
+        self::assertFalse((new BrandI18n())->leavesOut('title'), 'No payload to compare with.');
+    }
+
+    public function testAFieldSetAfterwardsIsNotLeftOut(): void
+    {
+        $received = new BrandI18n(['title' => 'New']);
+        $received->setDescription('Set by a module');
+
+        self::assertFalse($received->leavesOut('description'));
     }
 }

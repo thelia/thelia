@@ -197,6 +197,7 @@ readonly class ApiResourcePropelTransformerService
         $this->processTranslations(
             data: $data,
             propelModel: $propelModel,
+            operation: $operation,
         );
 
         if ($this->hasCompositeIdentifiersAlready($data, $previousPropelModel)) {
@@ -777,7 +778,7 @@ readonly class ApiResourcePropelTransformerService
         }
     }
 
-    private function processTranslations(PropelResourceInterface $data, ActiveRecordInterface $propelModel): void
+    private function processTranslations(PropelResourceInterface $data, ActiveRecordInterface $propelModel, Operation $operation): void
     {
         if (is_subclass_of($data, TranslatableResourceInterface::class)) {
             foreach ($data->getI18ns() as $locale => $i18n) {
@@ -792,6 +793,11 @@ readonly class ApiResourcePropelTransformerService
 
                 foreach ($i18nGetters as $i18nGetter) {
                     if ('getId' === $i18nGetter) {
+                        continue;
+                    }
+
+                    // A PATCH only changes the texts it sends, a PUT replaces the whole translation.
+                    if ($operation instanceof Patch && $i18n->leavesOut(substr($i18nGetter, 3))) {
                         continue;
                     }
 
