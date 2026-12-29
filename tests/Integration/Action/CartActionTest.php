@@ -29,6 +29,7 @@ use Thelia\Model\CartItemQuery;
 use Thelia\Model\CartQuery;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Customer;
+use Thelia\Model\GiftWrapping;
 use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Test\ActionIntegrationTestCase;
 use Thelia\Tests\Integration\Action\Fixture\CartActionOverridingDoAddItem;
@@ -297,6 +298,27 @@ final class CartActionTest extends ActionIntegrationTestCase
 
         self::assertInstanceOf(Cart::class, $copy);
         self::assertSame([$address->getId(), $address->getId()], [$copy->getAddressDeliveryId(), $copy->getAddressInvoiceId()]);
+    }
+
+    public function testTheGiftWrappingAndItsNoteFollowTheCartOfTheirBuyerOnly(): void
+    {
+        $giftWrapping = (new GiftWrapping())->setCode('paper-'.uniqid())->setPrice('3')->setTaxRuleId((int) $this->factory->taxRule()->getId())->setActive(1);
+        $giftWrapping->setLocale('en_US')->setTitle('Paper');
+        $giftWrapping->save($this->getPropelConnection());
+
+        $visitorCart = $this->anonymousCartWithOneItem();
+        $visitorCart->setGiftWrappingId($giftWrapping->getId())->setGiftMessage('Happy birthday')->save();
+        $restored = $this->restoreCartAsLoggedInCustomer($this->customerWithDiscount('10.000000'));
+
+        self::assertNotSame($visitorCart->getId(), $restored->getId());
+        self::assertSame([$giftWrapping->getId(), 'Happy birthday'], [$restored->getGiftWrappingId(), $restored->getGiftMessage()]);
+
+        $guestCart = $this->anonymousCartWithOneItem();
+        $guestCart->setCustomerId($this->factory->guestCustomer($this->factory->customerTitle())->getId())->setGiftWrappingId($giftWrapping->getId())->setGiftMessage('For Alex only')->save();
+        $takenOver = $this->restoreCartAsLoggedInCustomer($this->customerWithDiscount('0.000000'));
+
+        self::assertNotSame($guestCart->getId(), $takenOver->getId());
+        self::assertSame([null, null], [$takenOver->getGiftWrappingId(), $takenOver->getGiftMessage()], 'The note belongs to who wrote it.');
     }
 
     public function testRestoreCurrentCartRealignsItemPricesWithTheCatalog(): void

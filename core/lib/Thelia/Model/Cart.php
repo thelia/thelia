@@ -114,11 +114,13 @@ class Cart extends BaseCart
 
         $cart = new self();
 
-        // The addresses belong to who chose them: another customer taking the cart over chooses their own.
-        // A visitor who signs in keeps the ones of the cart they filled before the shop knew them.
+        // The addresses and the gift choices belong to who made them: another customer taking the cart over makes
+        // their own. A visitor who signs in keeps the ones of the cart they filled before the shop knew them.
         if (null === $this->getCustomerId() || $this->getCustomerId() === $customer?->getId()) {
             $cart->setAddressDeliveryId($this->getAddressDeliveryId());
             $cart->setAddressInvoiceId($this->getAddressInvoiceId());
+            $cart->setGiftWrappingId($this->getGiftWrappingId());
+            $cart->setGiftMessage($this->getGiftMessage());
         }
 
         $cart->setToken($token);
