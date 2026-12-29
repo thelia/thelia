@@ -455,6 +455,13 @@ class SessionController extends BaseAdminController
             return $this->redirectToSessionRoute('admin.login');
         }
 
+        // A shop that lost or changed its key: the code is not wrong, it cannot be checked, and
+        // the backup codes, which are not encrypted, still sign in. The refusal still counts as
+        // an attempt, so backup codes cannot be guessed without limit.
+        if (!$this->twoFactorManager->isSecretReadable($admin)) {
+            return $this->renderTwoFactorPage(['two_factor_secret_unreadable' => true]);
+        }
+
         $this->setupFormErrorContext(
             'Second factor verification',
             $this->getTranslator()->trans('Login failed. Please check your username and password.'),
@@ -575,9 +582,9 @@ class SessionController extends BaseAdminController
         return null !== $successUrl ? $this->generateRedirect($successUrl) : $this->redirectToSessionRoute('admin');
     }
 
-    private function renderTwoFactorPage(): Response
+    private function renderTwoFactorPage(array $parameters = []): Response
     {
-        return $this->noStore($this->render('two-factor-verify'));
+        return $this->noStore($this->render('two-factor-verify', $parameters));
     }
 
     private function renderTwoFactorSetupPage(Admin $admin): Response
