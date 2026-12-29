@@ -14,11 +14,13 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Domain\Shipping;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Domain\Order\Enum\OrderHistoryEventType;
+use Thelia\Domain\Order\Service\OrderStatusTransitionWriter;
 use Thelia\Domain\Shipping\DTO\ShipmentLine;
 use Thelia\Domain\Shipping\Exception\ShipmentNotAllowedException;
 use Thelia\Domain\Shipping\Service\OrderShipmentManager;
@@ -206,6 +208,35 @@ final class OrderShipmentManagerTest extends ActionIntegrationTestCase
         self::assertSame(OrderStatus::CODE_SENT, $this->statusCodeOf($order));
         self::assertSame('PARCEL-1', $this->reloaded($order)->getDeliveryRef(), 'The second parcel leaves the order number alone.');
         self::assertCount(2, OrderShipmentQuery::create()->filterByOrderId($order->getId())->filterByStatus(OrderShipment::STATUS_SHIPPED)->find());
+    }
+
+    #[DataProvider('statusesTheGraphRefuses')]
+    public function testAParcelLeavesEvenWhenTheGraphRefusesTheStatusItWouldMoveTheOrderTo(float $shippedQuantity, string $onlyReachable): void
+    {
+        [$order, $first, $second] = $this->paidOrderOfTwoLines(3.0, 2.0);
+        $this->getService(OrderStatusTransitionWriter::class)->replaceTargets(
+            $this->orderStatus(OrderStatus::CODE_PAID)->getId(),
+            [$this->orderStatus($onlyReachable)->getId()],
+        );
+        $lines = [new ShipmentLine((int) $first->getId(), 3.0)];
+
+        if ($shippedQuantity > 3.0) {
+            $lines[] = new ShipmentLine((int) $second->getId(), 2.0);
+        }
+
+        $parcel = $this->manager->ship($this->manager->open($order, $lines));
+
+        self::assertTrue($this->reloadedShipment($parcel)->isShipped());
+        self::assertSame(OrderStatus::CODE_PAID, $this->statusCodeOf($order), 'The order stays where the graph keeps it.');
+    }
+
+    /**
+     * @return iterable<string, array{float, string}>
+     */
+    public static function statusesTheGraphRefuses(): iterable
+    {
+        yield 'partially shipped' => [3.0, OrderStatus::CODE_SENT];
+        yield 'sent' => [5.0, OrderStatus::CODE_PROCESSING];
     }
 
     public function testADraftKeptForLaterNeitherSendsTheOrderNorLeavesWithTheOtherParcel(): void
