@@ -545,7 +545,8 @@ class ProductSaleElement extends BaseAction implements EventSubscriberInterface
             self::cloneSupplierLinks((int) $originalProductPSE->getId(), $clonedProductPSEId);
             // The clone sells as the original does, even when its supplier was set aside since:
             // a duplication never fails on a choice the merchant made earlier.
-            ProductSaleElementsQuery::create()->findPk($clonedProductPSEId)?->setOutOfStockPolicy($originalProductPSE->getOutOfStockPolicy())->save();
+            // A combination hidden from the shop stays hidden.
+            ProductSaleElementsQuery::create()->findPk($clonedProductPSEId)?->setOutOfStockPolicy($originalProductPSE->getOutOfStockPolicy())->setVisible($originalProductPSE->getVisible())->save();
 
             $this->updateClonePSE($event, $clonedProductPSEId, $originalProductPSE, $key);
             self::clonePrices((int) $originalProductPSE->getId(), $clonedProductPSEId);
