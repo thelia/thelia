@@ -18,6 +18,7 @@ use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\HttpFoundation\Request;
 use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Domain\Customer\Service\CustomerAnonymizer;
+use Thelia\Domain\Customer\Service\CustomerPurger;
 use Thelia\Domain\OrderApproval\DTO\OrderApprovalListFilter;
 use Thelia\Domain\OrderApproval\Exception\OrderApprovalAlreadyDecidedException;
 use Thelia\Domain\OrderApproval\Exception\OrderApprovalNotFoundException;
@@ -27,7 +28,9 @@ use Thelia\Domain\OrderApproval\Service\OrderApprovalAdministration;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalCommenter;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalReader;
 use Thelia\Model\AdminLogQuery;
+use Thelia\Model\CustomerQuery;
 use Thelia\Model\Event\CustomerEvent;
+use Thelia\Model\Map\CustomerTableMap;
 use Thelia\Model\OrderApprovalRequestEventQuery;
 
 /**
@@ -156,4 +159,36 @@ final class OrderApprovalAdministrationTest extends OrderApprovalTestCase
         self::assertSame(0, OrderApprovalRequestEventQuery::create()->filterByCustomerId($buyer->getId())->filterByActorName(null, \Propel\Runtime\ActiveQuery\Criteria::ISNOTNULL)->count());
         self::assertNotNull($approver->getId());
     }
+    public function testAnApproverWhoStillDecidesIsNotPurgedAsAnIdleAccount(): void
+    {
+        [$buyer, $approver, $company] = $this->buyerAndApprover();
+        $idleApprover = $this->buyerOf($company, 'approver');
+        $request = $this->submit($this->readyCart($buyer, '300'), $buyer);
+        $this->accept($request, $approver);
+
+        foreach ([$approver, $idleApprover] as $customer) {
+            $customer->setCreatedAt(new \DateTime('-400 days'))->save();
+        }
+
+        self::assertSame(1, $this->getService(CustomerPurger::class)->anonymizeAccountsWithoutOrder(365));
+        CustomerTableMap::clearInstancePool();
+        self::assertNull(CustomerQuery::create()->findPk($approver->getId())?->getAnonymizedAt(), 'The role orders nothing: deciding is how the account is used.');
+        self::assertNotNull(CustomerQuery::create()->findPk($idleApprover->getId())?->getAnonymizedAt());
+    }
+
+    public function testAnApproverWhoOrderedLongAgoAndStillDecidesIsNotPurged(): void
+    {
+        [$buyer, $approver, $company] = $this->buyerAndApprover();
+        $this->orderInTheBooks($approver, $company, '50', createdAt: new \DateTimeImmutable('-400 days'));
+        $request = $this->submit($this->readyCart($buyer, '300'), $buyer);
+        $this->accept($request, $approver);
+        $purger = $this->getService(CustomerPurger::class);
+
+        self::assertSame(0, $purger->countAccountsAfterLastOrder(365));
+
+        OrderApprovalRequestEventQuery::create()->update(['CreatedAt' => new \DateTime('-400 days')]);
+
+        self::assertSame(1, $purger->countAccountsAfterLastOrder(365), 'A decision as old as the order keeps nothing.');
+    }
+
 }
