@@ -36,9 +36,11 @@ use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Shipping\DTO\PostageTaxLine;
 use Thelia\Domain\Shipping\PostageStateScope;
 use Thelia\Domain\Shipping\Service\PostageTaxBreakdownCalculator;
+use Thelia\Domain\Taxation\Enum\VatRegime;
 use Thelia\Domain\Taxation\Service\ExemptedVatCalculator;
 use Thelia\Domain\Taxation\Service\TaxationCountryResolver;
 use Thelia\Domain\Taxation\Service\TaxationPlace;
+use Thelia\Domain\Taxation\Service\VatRegimeScope;
 use Thelia\Domain\Taxation\TaxEngine\Calculator;
 use Thelia\Exception\TheliaProcessException;
 use Thelia\Log\Tlog;
@@ -153,7 +155,12 @@ final readonly class OrderEditor
             }
 
             $before = $simulation ? $this->totalsOf($order) : null;
-            $summary = $this->apply($order, $lines, $edit, $connection, $movements);
+            $summary = VatRegimeScope::within(
+                $this->vatRegimeOf($order),
+                function () use ($order, $lines, $edit, $connection, &$movements): array {
+                    return $this->apply($order, $lines, $edit, $connection, $movements);
+                },
+            );
             ProductSaleElementsTableMap::clearInstancePool();
 
             if ($this->changedNothing($summary)) {
@@ -672,6 +679,20 @@ final readonly class OrderEditor
             'shipped' => $resolver->placeForLine(true, $deliveryCountry, $deliveryState, $invoiceCountry, $invoiceState),
             'notShipped' => $resolver->placeForLine(false, $deliveryCountry, $deliveryState, $invoiceCountry, $invoiceState),
         ];
+    }
+
+    /**
+     * The regime the shop declared may have changed since the order was placed: its lines and its
+     * postage stay taxed by the rules of one country. An exempted order holds no tax to keep.
+     */
+    private function vatRegimeOf(Order $order): VatRegime
+    {
+        $deliveryCountry = OrderAddressQuery::create()->findPk($order->getDeliveryOrderAddressId())?->getCountry();
+        $vatExempted = 1 === (int) OrderAddressQuery::create()->findPk($order->getInvoiceOrderAddressId())?->getVatExempted();
+
+        return null === $deliveryCountry || $vatExempted
+            ? VatRegime::fromShopConfiguration()
+            : TaxationCountryResolver::regimeOfPlacedOrder($order->getTaxCountry(), $deliveryCountry);
     }
 
     private function holdsStock(Order $order): bool
