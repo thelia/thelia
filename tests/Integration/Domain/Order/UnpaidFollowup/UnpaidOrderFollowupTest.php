@@ -253,6 +253,28 @@ final class UnpaidOrderFollowupTest extends ActionIntegrationTestCase
         self::assertSame([UnpaidFollowupOutcome::REMINDED], $this->followUpTheOrdersOfThisTest());
     }
 
+    /**
+     * The first attempt on a cart was replaced, then its payment was confirmed late: the customer
+     * has paid that cart, and the order that replaced it has nothing to ask them for.
+     */
+    public function testAnOrderWhoseCartIsPaidByAnotherOrderIsCancelledButNeverReminded(): void
+    {
+        $this->schedule('[{"delay_hours": 24, "type": "reminder", "message": "order_unpaid_reminder"}, {"delay_hours": 72, "type": "cancel"}]');
+        $cart = $this->factory->cart();
+        $paid = $this->unpaidOrder(hoursAgo: 26, statusCode: OrderStatus::CODE_PAID);
+        $paid->setCartId($cart->getId())->save($this->getPropelConnection());
+        $order = $this->unpaidOrder(hoursAgo: 25);
+        $order->setCartId($cart->getId())->save($this->getPropelConnection());
+
+        self::assertSame([], $this->followUpTheOrdersOfThisTest());
+        self::assertSame(UnpaidFollowupOutcome::SKIPPED, $this->followup()->apply($this->firstReminderOf($order)));
+        self::assertSame([], $this->mailer->parametersOfMessagesSent(self::REMINDER));
+
+        $this->age($order, hoursAgo: 80);
+
+        self::assertSame([UnpaidFollowupOutcome::CANCELLED], $this->followUpTheOrdersOfThisTest());
+    }
+
     public function testAnExcludedPaymentModuleIsNeverFollowedUp(): void
     {
         ConfigQuery::write(UnpaidFollowupSettings::EXCLUDED_PAYMENT_MODULES_CONFIG_KEY, 'Cheque, NoSuchModule');
