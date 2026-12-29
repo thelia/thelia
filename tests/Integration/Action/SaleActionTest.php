@@ -156,6 +156,36 @@ final class SaleActionTest extends ActionIntegrationTestCase
         self::assertSame([80.0, true], $this->promoOf($product), 'after the product left it');
     }
 
+    public function testAnOperationLimitedToSomeValuesLeavesTheOtherCombinationsToTheRunningOne(): void
+    {
+        $product = $this->pricedProduct();
+        $attribute = $this->factory->attribute();
+        $red = $this->factory->attributeAv($attribute);
+        $default = ProductSaleElementsQuery::create()->filterByProductId($product->getId())->findOne();
+        $this->factory->attributeCombination($default, $red);
+        $other = $this->factory->productSaleElement($product);
+        $this->factory->productPrice($other, Currency::getDefaultCurrency(), ['price' => '100.000000', 'promoPrice' => '100.000000']);
+        $this->factory->attributeCombination($other, $this->factory->attributeAv($attribute));
+        $everyCombination = $this->runningSale($product, 20);
+
+        $onRed = $this->factory->sale(['active' => false]);
+        $this->factory->saleProduct($onRed, $product, $red);
+        (new SaleOffsetCurrency())->setSaleId($onRed->getId())->setCurrencyId(Currency::getDefaultCurrency()->getId())->setPriceOffsetValue(50)->save();
+        $this->dispatch(new SaleToggleActivityEvent($onRed), TheliaEvents::SALE_TOGGLE_ACTIVITY);
+
+        self::assertSame([50.0, true], $this->promoOfCombination((int) $default->getId()), 'the combination the new operation selects');
+        self::assertSame([80.0, true], $this->promoOfCombination((int) $other->getId()), 'the combination it does not select');
+
+        $update = $this->saleUpdate($onRed, $product, true)->setProductAttributes([$product->getId() => [$red->getId()]]);
+        $this->dispatch($update, TheliaEvents::SALE_UPDATE);
+        self::assertSame([50.0, true], $this->promoOfCombination((int) $default->getId()), 'selected, after the new operation was saved');
+        self::assertSame([80.0, true], $this->promoOfCombination((int) $other->getId()), 'not selected, after the new operation was saved');
+
+        $this->dispatch(new SaleToggleActivityEvent($everyCombination), TheliaEvents::SALE_TOGGLE_ACTIVITY);
+        self::assertSame([50.0, true], $this->promoOfCombination((int) $default->getId()), 'selected, after the first operation stopped');
+        self::assertSame([100.0, false], $this->promoOfCombination((int) $other->getId()), 'not selected, after the first operation stopped');
+    }
+
     private function pricedProduct(): Product
     {
         return $this->factory->product($this->factory->category(), $this->factory->taxRule(), Currency::getDefaultCurrency(), ['basePrice' => 100.0]);
@@ -200,9 +230,17 @@ final class SaleActionTest extends ActionIntegrationTestCase
      */
     private function promoOf(Product $product): array
     {
+        return $this->promoOfCombination((int) ProductSaleElementsQuery::create()->filterByProductId($product->getId())->findOne()?->getId());
+    }
+
+    /**
+     * @return array{float, bool}
+     */
+    private function promoOfCombination(int $productSaleElementsId): array
+    {
         ProductSaleElementsTableMap::clearInstancePool();
         ProductPriceTableMap::clearInstancePool();
-        $pse = ProductSaleElementsQuery::create()->filterByProductId($product->getId())->findOne();
+        $pse = ProductSaleElementsQuery::create()->findPk($productSaleElementsId);
         $price = ProductPriceQuery::create()->filterByProductSaleElementsId($pse->getId())->filterByCurrencyId(Currency::getDefaultCurrency()->getId())->findOne();
 
         return [round((float) $price->getPromoPrice(), 2), (bool) $pse->getPromo()];

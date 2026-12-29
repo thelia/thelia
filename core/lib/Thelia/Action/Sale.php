@@ -207,9 +207,13 @@ class Sale extends BaseAction implements EventSubscriberInterface
                     ->update(['Promo' => 0], $con);
             }
 
-            $this->applyToSelection($sale, $saleProducts, $taxCalculator, $con);
-
-            if (!$sale->getActive() && [] !== $saleProductIds) {
+            // The reset also wiped what the other running operations wrote on the combinations this
+            // one does not select. On those both select, the operation being started has the last word.
+            if ($sale->getActive()) {
+                $this->restoreOtherRunningSales($sale, $saleProductIds, $dispatcher, $taxCalculator, $con);
+                $this->applyToSelection($sale, $saleProducts, $taxCalculator, $con);
+            } else {
+                $this->applyToSelection($sale, $saleProducts, $taxCalculator, $con);
                 $this->restoreOtherRunningSales($sale, $saleProductIds, $dispatcher, $taxCalculator, $con);
             }
 
@@ -279,23 +283,27 @@ class Sale extends BaseAction implements EventSubscriberInterface
     }
 
     /**
-     * Taking an operation off its products puts them back at their catalog price, which wipes
-     * what another running operation wrote on those it shares with it: that one is written again.
+     * Starting an operation or taking it off resets its products, which wipes what another running
+     * operation wrote on those it shares with it: that one is written again.
      *
      * @param list<int> $resetProductIds
      *
      * @throws PropelException
      */
     private function restoreOtherRunningSales(
-        SaleModel $removed,
+        SaleModel $sale,
         array $resetProductIds,
         ?EventDispatcherInterface $dispatcher,
         TaxCalculatorInterface $taxCalculator,
         ConnectionInterface $con,
     ): void {
+        if ([] === $resetProductIds) {
+            return;
+        }
+
         $others = SaleQuery::create()
             ->filterByActive(true)
-            ->filterById($removed->getId(), Criteria::NOT_EQUAL)
+            ->filterById($sale->getId(), Criteria::NOT_EQUAL)
             ->useSaleProductQuery()
                 ->filterByProductId($resetProductIds, Criteria::IN)
             ->endUse()
