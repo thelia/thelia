@@ -22,6 +22,8 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Condition\ConditionCollection;
 use Thelia\Condition\ConditionFactory;
 use Thelia\Condition\Operators;
+use Thelia\Core\Event\Order\OrderEvent;
+use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Core\Security\SecurityContext;
 use Thelia\Domain\Checkout\CheckoutFacade;
@@ -29,6 +31,8 @@ use Thelia\Domain\Checkout\DTO\CheckoutDTO;
 use Thelia\Domain\Checkout\Exception\OrderApprovalRequestedException;
 use Thelia\Domain\Checkout\Service\ConsentAcceptanceStore;
 use Thelia\Domain\Checkout\Service\ConsentProvider;
+use Thelia\Domain\Company\Service\CompanyMembershipReader;
+use Thelia\Domain\Order\Exception\OrderStatusRefusedByQuoteException;
 use Thelia\Domain\OrderApproval\OrderApprovalActor;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalDecider;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalHistory;
@@ -41,6 +45,7 @@ use Thelia\Domain\Quote\Enum\QuoteState;
 use Thelia\Domain\Quote\Exception\QuoteAlreadyOrderedException;
 use Thelia\Model\Cart;
 use Thelia\Model\CartItemQuery;
+use Thelia\Model\CompanyCustomerQuery;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Consent;
 use Thelia\Model\Country;
@@ -48,6 +53,7 @@ use Thelia\Model\Customer;
 use Thelia\Model\OrderApprovalRequest;
 use Thelia\Model\OrderApprovalRequestCouponQuery;
 use Thelia\Model\OrderQuery;
+use Thelia\Model\OrderStatusQuery;
 use Thelia\Model\Quote;
 
 /**
@@ -168,6 +174,30 @@ final class QuoteOrderApprovalTest extends QuoteAcceptanceTestCase
 
         self::assertNull($this->clickOnOrder($session));
         self::assertSame(1, OrderQuery::create()->filterByCartId($own->getId())->count());
+    }
+
+    public function testTheUnpaidOrderAnApprovalReplacedDoesNotComeBackNextToTheOneOfTheQuote(): void
+    {
+        $company = $this->company();
+        $buyer = $this->buyerOf($company, 'buyer');
+        $this->fixtures->address($buyer, Country::getDefaultCountry())->setIsDefault(1)->save($this->getPropelConnection());
+        $quote = $this->quotedScenario($buyer)['quote'];
+        $cart = $this->quotes->accept($quote, $buyer, 2);
+        $replaced = $this->pay($cart, $buyer);
+        CompanyCustomerQuery::create()->findOneByCustomerId($buyer->getId())?->setOrderLimit('100')->save($this->getPropelConnection());
+        $this->getService(CompanyMembershipReader::class)->reset();
+        // The cheque cannot be presented again: the unpaid order is replaced, by a request this time.
+        $request = $this->submit($cart);
+        $order = $this->pay($this->approveAndResume($request, $this->buyerOf($company, 'approver'), $buyer), $buyer);
+        self::assertSame($quote->getId(), $order->getQuoteId());
+        $replaced = OrderQuery::create()->findPk($replaced->getId()) ?? self::fail('The order is gone.');
+        self::assertTrue($replaced->isCancelled());
+
+        $this->expectException(OrderStatusRefusedByQuoteException::class);
+        $this->getService(EventDispatcherInterface::class)->dispatch(
+            (new OrderEvent($replaced))->setStatus((int) OrderStatusQuery::getNotPaidStatus()?->getId()),
+            TheliaEvents::ORDER_UPDATE_STATUS,
+        );
     }
 
     public function testThePromoCodeOfTheCartSetAsideIsNotFrozenWithTheQuote(): void

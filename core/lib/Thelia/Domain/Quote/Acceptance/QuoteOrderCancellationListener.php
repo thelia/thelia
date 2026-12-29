@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Quote\Acceptance;
 
+use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Propel;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Thelia\Core\Event\Order\OrderEvent;
@@ -28,13 +29,15 @@ use Thelia\Model\Map\QuoteTableMap;
 use Thelia\Model\Order;
 use Thelia\Model\OrderStatus;
 use Thelia\Model\OrderStatusQuery;
+use Thelia\Model\OrderVersionQuery;
+use Thelia\Model\QuoteQuery;
 
 /**
  * The order of a quote that is cancelled gives the quote back to its buyer: it stands accepted
  * again, and the payment can be tried again. An order that comes back to life takes it again.
  *
  * An order that let go of its quote (the next order was begun) names it no more, but its cart
- * still does. Brought back to life while another order holds the quote, it is refused, before the
+ * still does, or else its versions. Brought back to life while another order holds the quote, it is refused, before the
  * status is written (the core action is at 128): a quote gives one order at most. Brought back to
  * life while the quote has no live order, it takes the quote again, from the one that was
  * cancelled and still held it, if any.
@@ -71,7 +74,7 @@ final readonly class QuoteOrderCancellationListener implements EventSubscriberIn
             return;
         }
 
-        $quoteId = (int) CartQuery::create()->findPk($order->getCartId())?->getQuoteId();
+        $quoteId = (int) (CartQuery::create()->findPk($order->getCartId())?->getQuoteId() ?? $this->lastQuoteOf($order));
 
         if (0 === $quoteId) {
             return;
@@ -91,6 +94,22 @@ final readonly class QuoteOrderCancellationListener implements EventSubscriberIn
         }
 
         throw new OrderStatusRefusedByQuoteException((string) $order->getRef(), $codes[(int) $order->getStatusId()] ?? (string) $order->getStatusId(), $codes[(int) $toStatusId] ?? (string) $toStatusId);
+    }
+
+    /**
+     * The quote the order was placed from, read off its versions: a cart sent to an approver lets go
+     * of its quote. Null when the order never had one, or when the quote is gone.
+     */
+    private function lastQuoteOf(Order $order): ?int
+    {
+        $quoteId = OrderVersionQuery::create()
+            ->filterById($order->getId())
+            ->filterByQuoteId(null, Criteria::ISNOTNULL)
+            ->orderByVersion(Criteria::DESC)
+            ->findOne()
+            ?->getQuoteId();
+
+        return null !== $quoteId && QuoteQuery::create()->filterById($quoteId)->exists() ? (int) $quoteId : null;
     }
 
     /**
