@@ -12,6 +12,7 @@ declare(strict_types=1);
  * file that was distributed with this source code.
  */
 
+use Thelia\Core\HttpFoundation\RequestSecretMasker;
 use Thelia\Domain\Order\Enum\OrderHistoryActorType;
 use Thelia\Domain\Payment\Enum\PaymentTransactionState;
 use Thelia\Domain\Payment\Enum\PaymentTransactionType;
@@ -21,6 +22,33 @@ use Thelia\Model\OrderPaymentTransaction;
 use Thelia\Model\OrderQuery;
 use Thelia\Module\InstantPaymentModuleInterface;
 use Thelia\Tools\TerminalText;
+
+$pdo = $database->getConnection();
+
+// `admin_log`.`request` keeps the request behind each entry. The forms that carry a
+// password, a key or a token used to be written there as they were sent: the entries
+// written before are masked the way the new ones are.
+//
+// A masked entry stays as it is, so replaying this script changes nothing. Read by the
+// primary key and a few at a time: the table may hold several hundred thousand rows.
+
+$read = $pdo->prepare('SELECT `id`, `request` FROM `admin_log` WHERE `id` > :id AND `request` IS NOT NULL ORDER BY `id` LIMIT 200');
+$write = $pdo->prepare('UPDATE `admin_log` SET `request` = :request WHERE `id` = :id');
+$lastId = 0;
+
+do {
+    $read->execute(['id' => $lastId]);
+    $entries = $read->fetchAll(PDO::FETCH_ASSOC);
+
+    foreach ($entries as $entry) {
+        $lastId = (int) $entry['id'];
+        $masked = RequestSecretMasker::mask((string) $entry['request']);
+
+        if ($masked !== $entry['request']) {
+            $write->execute(['request' => $masked, 'id' => $lastId]);
+        }
+    }
+} while ($entries !== []);
 
 // The payment journal came with 3.4.0, and refunds read it to know what an order collected.
 // Orders paid before it have none: each paid, processing or sent order without a journal
@@ -35,8 +63,6 @@ use Thelia\Tools\TerminalText;
 //
 // An order flagged `outstanding` is left alone: the flag comes with 3.5.0, so only a replay meets one,
 // and it ships before its customer pays. Its capture is written once it is settled.
-
-$pdo = $database->getConnection();
 
 // A status is read for what it stands for, as Order::isPaid(false) reads it: a custom status
 // declaring itself equivalent to paid, processing or sent (partially_shipped, a merchant's own)
