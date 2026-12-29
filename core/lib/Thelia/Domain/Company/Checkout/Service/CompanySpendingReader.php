@@ -86,7 +86,7 @@ final readonly class CompanySpendingReader
             )
             SELECT CAST(COALESCE(SUM(
                 CAST('.OrderAmountSql::orderTotal('placed_order', 'placed_order.items_total').' AS DECIMAL(16,6))
-                / CASE WHEN placed_order.currency_rate > 0 THEN placed_order.currency_rate ELSE 1 END
+                / CASE WHEN placed_order.currency_rate > 0 THEN '.OrderAmountSql::exchangeRate('placed_order.currency_rate').' ELSE 1 END
             ), 0) AS DECIMAL(16,6)) AS spent
             FROM placed_order';
 
