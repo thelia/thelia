@@ -234,6 +234,11 @@ again (422), and the state about to be written is voted on (`SaleUnitScopeVoter`
 403) before it is persisted. The rights of the profile still apply first: the
 restriction narrows what a right reaches, it grants nothing.
 
+The scheduled report mailings count the whole shop: the back office keeps them from
+a restricted administrator, and a mailing one of them saved is not sent until an
+administrator who is not restricted saves it again (`ReportMailingAuthorGuard`, read
+from the administration log).
+
 A unit some administrator is restricted to cannot be deleted
 (`SaleUnitStillAssignedException`, 409 on the API, a `RESTRICT` key in the
 database): the administrator would be left with no row, which reads as every unit.

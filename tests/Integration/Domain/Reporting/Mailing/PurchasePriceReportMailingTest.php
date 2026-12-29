@@ -19,7 +19,9 @@ use Thelia\Core\Serializer\SerializerManager;
 use Thelia\Domain\DataTransfer\ExportHandler;
 use Thelia\Domain\Reporting\Mailing\ReportDownloadLinkGenerator;
 use Thelia\Domain\Reporting\Mailing\ReportMailer;
+use Thelia\Domain\Reporting\Mailing\ReportMailingAuthorGuard;
 use Thelia\Domain\Reporting\Mailing\ReportMailingSettings;
+use Thelia\Domain\SaleUnit\Access\AdminSaleUnitScope;
 use Thelia\Log\Tlog;
 use Thelia\Model\ConfigQuery;
 use Thelia\Tests\Support\Log\CollectingTlogDestination;
@@ -86,6 +88,7 @@ final class PurchasePriceReportMailingTest extends ReportMailingTestCase
             $this->mailerFactory(),
             new ReportMailingSettings(),
             $this->getService(ReportDownloadLinkGenerator::class),
+            new ReportMailingAuthorGuard($this->getService(AdminSaleUnitScope::class)),
         );
     }
 }

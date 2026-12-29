@@ -1501,4 +1501,5 @@ return [
     'An amount must be under 10,000,000,000.' => 'An amount must be under 10,000,000,000.',
     'The new combination has no supplier to order from: link an active supplier still ordered from to it before ordering from the supplier at each sale.' => 'The new combination has no supplier to order from: link an active supplier still ordered from to it before ordering from the supplier at each sale.',
     'The combination %combination has no supplier to order from: link an active supplier still ordered from to it before ordering from the supplier at each sale.' => 'The combination %combination has no supplier to order from: link an active supplier still ordered from to it before ordering from the supplier at each sale.',
+    'This report holds the figures of the whole shop and was saved by an administrator restricted to some sale units: an administrator who is not restricted must save it again.' => 'This report holds the figures of the whole shop and was saved by an administrator restricted to some sale units: an administrator who is not restricted must save it again.',
 ];
