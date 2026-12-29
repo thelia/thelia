@@ -36,14 +36,15 @@ final readonly class SupplierCalendar
     /**
      * @template TKey of array-key
      *
-     * @param array<TKey, LeadTime> $leadTimes
+     * @param array<TKey, LeadTime>            $leadTimes
+     * @param list<SupplierClosurePeriod>|null $closures  the closures of the supplier as closuresOfSuppliers() gives them for the departure; null: read here
      *
      * @return array<TKey, \DateTimeImmutable> the arrival date of each lead time, under its key
      */
-    public function arrivalDates(int $supplierId, \DateTimeImmutable $departure, array $leadTimes): array
+    public function arrivalDates(int $supplierId, \DateTimeImmutable $departure, array $leadTimes, ?array $closures = null): array
     {
         $departureDay = self::day($departure);
-        $closures = $this->closures($supplierId, $departureDay);
+        $closures ??= $this->closuresOfSuppliers([$supplierId], $departureDay)[$supplierId];
 
         $arrivals = [];
 
@@ -76,7 +77,7 @@ final readonly class SupplierCalendar
      */
     public function nextClosure(int $supplierId, \DateTimeImmutable $from): ?SupplierClosurePeriod
     {
-        return $this->closures($supplierId, self::day($from))[0] ?? null;
+        return $this->closuresOfSuppliers([$supplierId], $from)[$supplierId][0] ?? null;
     }
 
     /**
@@ -122,22 +123,30 @@ final readonly class SupplierCalendar
     }
 
     /**
-     * The closures of the supplier that are not over on the day, sorted and merged.
+     * The closures that are not over on the day of several suppliers, sorted and merged, read in
+     * one query: for a caller that dates many suppliers at once.
      *
-     * @return list<SupplierClosurePeriod>
+     * @param list<int> $supplierIds
+     *
+     * @return array<int, list<SupplierClosurePeriod>> by supplier id, one entry per id asked
      */
-    private function closures(int $supplierId, \DateTimeImmutable $from): array
+    public function closuresOfSuppliers(array $supplierIds, \DateTimeImmutable $from): array
     {
+        $periods = array_fill_keys($supplierIds, []);
+
+        if ([] === $periods) {
+            return [];
+        }
+
         $rows = SupplierClosureQuery::create()
-            ->filterBySupplierId($supplierId)
-            ->filterByEndsOn($from->format('Y-m-d'), Criteria::GREATER_EQUAL)
+            ->filterBySupplierId(array_keys($periods), Criteria::IN)
+            ->filterByEndsOn(self::day($from)->format('Y-m-d'), Criteria::GREATER_EQUAL)
             ->orderByStartsOn()
             ->orderByEndsOn()
             ->find();
 
-        $periods = [];
-
         foreach ($rows as $row) {
+            $supplierId = (int) $row->getSupplierId();
             $startsOn = self::day($row->getStartsOn());
             $endsOn = self::day($row->getEndsOn());
 
@@ -145,19 +154,19 @@ final readonly class SupplierCalendar
                 continue;
             }
 
-            $last = array_key_last($periods);
+            $last = array_key_last($periods[$supplierId]);
 
             // A closure that overlaps the previous one, or starts the day after it ends,
             // extends it: the same days are never skipped twice.
-            if (null !== $last && $startsOn <= $periods[$last]->endsOn->modify('+1 day')) {
-                if ($endsOn > $periods[$last]->endsOn) {
-                    $periods[$last] = new SupplierClosurePeriod($periods[$last]->startsOn, $endsOn);
+            if (null !== $last && $startsOn <= $periods[$supplierId][$last]->endsOn->modify('+1 day')) {
+                if ($endsOn > $periods[$supplierId][$last]->endsOn) {
+                    $periods[$supplierId][$last] = new SupplierClosurePeriod($periods[$supplierId][$last]->startsOn, $endsOn);
                 }
 
                 continue;
             }
 
-            $periods[] = new SupplierClosurePeriod($startsOn, $endsOn);
+            $periods[$supplierId][] = new SupplierClosurePeriod($startsOn, $endsOn);
         }
 
         return $periods;
