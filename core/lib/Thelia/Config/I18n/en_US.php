@@ -180,6 +180,7 @@ return [
     'Current Password' => 'Current Password',
     'Customer' => 'Customer',
     'Customer is %op% <strong>%customer_list%</strong>' => 'Customer is %op% <strong>%customer_list%</strong>',
+    '%count% customer(s) outside your portfolio' => '%count% customer(s) outside your portfolio',
     'Customer group is %op% <strong>%customer_group_list%</strong>' => 'Customer group is %op% <strong>%customer_group_list%</strong>',
     'Customer rating' => 'Customer rating',
     'Customer title' => 'Title',

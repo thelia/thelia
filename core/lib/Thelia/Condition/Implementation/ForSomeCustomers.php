@@ -14,12 +14,15 @@ declare(strict_types=1);
 
 namespace Thelia\Condition\Implementation;
 
+use Propel\Runtime\ActiveQuery\Criteria;
 use Thelia\Condition\Exception\InvalidConditionValueException;
 use Thelia\Condition\Exception\UnmatchableConditionException;
 use Thelia\Condition\Operators;
 use Thelia\Domain\Promotion\Coupon\FacadeInterface;
+use Thelia\Domain\Sales\Service\PortfolioResolver;
 use Thelia\Model\Customer;
 use Thelia\Model\CustomerQuery;
+use Thelia\Model\Map\CustomerTableMap;
 
 /**
  * Check a Checkout against its Product number.
@@ -30,8 +33,10 @@ class ForSomeCustomers extends ConditionAbstract
 {
     public const CUSTOMERS_LIST = 'customers';
 
-    public function __construct(FacadeInterface $facade)
-    {
+    public function __construct(
+        FacadeInterface $facade,
+        private readonly ?PortfolioResolver $portfolioResolver = null,
+    ) {
         $this->availableOperators = [
             self::CUSTOMERS_LIST => [
                 Operators::IN,
@@ -110,25 +115,32 @@ class ForSomeCustomers extends ConditionAbstract
             $this->operators[self::CUSTOMERS_LIST],
         );
 
-        $custStrList = '';
-
         $custIds = $this->values[self::CUSTOMERS_LIST];
 
-        if (null !== $custList = CustomerQuery::create()->findPks($custIds)) {
-            /** @var Customer $cust */
-            foreach ($custList as $cust) {
-                $custStrList .= $this->escapeSummaryValue($cust->getLastname())
-                    .' '.$this->escapeSummaryValue($cust->getFirstname())
-                    .' ('.$this->escapeSummaryValue($cust->getRef()).'), ';
-            }
+        // A sales representative reads the names of their portfolio only.
+        $reached = CustomerQuery::create();
+        $this->portfolioResolver?->restrictQuery($reached, CustomerTableMap::COL_ID);
 
-            $custStrList = rtrim($custStrList, ', ');
+        $entries = [];
+        /** @var Customer $cust */
+        foreach ($reached->findPks($custIds) as $cust) {
+            $entries[] = $this->escapeSummaryValue($cust->getLastname())
+                .' '.$this->escapeSummaryValue($cust->getFirstname())
+                .' ('.$this->escapeSummaryValue($cust->getRef()).')';
+        }
+
+        if ($this->portfolioResolver?->isRestricted()) {
+            $outside = CustomerQuery::create()->filterById($custIds, Criteria::IN)->count() - \count($entries);
+
+            if ($outside > 0) {
+                $entries[] = $this->translator->trans('%count% customer(s) outside your portfolio', ['%count%' => $outside]);
+            }
         }
 
         return $this->translator->trans(
             'Customer is %op% <strong>%customer_list%</strong>',
             [
-                '%customer_list%' => $custStrList,
+                '%customer_list%' => implode(', ', $entries),
                 '%op%' => $i18nOperator,
             ],
         );

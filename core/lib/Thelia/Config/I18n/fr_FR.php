@@ -183,6 +183,7 @@ return [
     'Current Password' => 'Mot de passe actuel',
     'Customer' => 'Client',
     'Customer is %op% <strong>%customer_list%</strong>' => 'Le client est %op% <strong>%customer_list%</strong> ',
+    '%count% customer(s) outside your portfolio' => '%count% client(s) hors de votre portefeuille',
     'Customer group is %op% <strong>%customer_group_list%</strong>' => 'Le groupe de clients est %op% <strong>%customer_group_list%</strong>',
     'Customer rating' => 'Note client',
     'Customer title' => 'Titre',
