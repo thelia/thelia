@@ -158,6 +158,7 @@ return [
     'Current Password' => 'Текущий пароль',
     'Customer' => 'Клиент',
     'Customer is %op% <strong>%customer_list%</strong>' => 'Клиент %op% <strong>%customer_list%</strong>',
+    '%count% customer(s) outside your portfolio' => 'клиентов вне вашего портфеля: %count%',
     'Customer rating' => 'Оценка покупателей',
     'Customer title' => 'Заголовок',
     'Customers' => 'Клиенты',

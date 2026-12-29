@@ -151,6 +151,7 @@ return [
     'Current Password' => 'Aktuelles Passwort',
     'Customer' => 'Kunde',
     'Customer is %op% <strong>%customer_list%</strong>' => 'Der Kunde ist %op% <strong>%customer_list%</strong> ',
+    '%count% customer(s) outside your portfolio' => '%count% Kunde(n) außerhalb Ihres Portfolios',
     'Customer rating' => 'Kundenbewertung',
     'Customer title' => 'Anrede',
     'Customers' => 'Kunden',

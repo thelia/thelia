@@ -141,6 +141,7 @@ return [
     'Current Password' => 'رمزعبور فعلی',
     'Customer' => 'مشتری',
     'Customer is %op% <strong>%customer_list%</strong>' => 'مشتری %op% <strong>%customer_list%</strong>',
+    '%count% customer(s) outside your portfolio' => '%count% مشتری خارج از سبد شما',
     'Customer title' => 'عنوان',
     'Customers' => 'مشتریان',
     'Dashboard' => 'پیشخوان',

@@ -119,6 +119,7 @@ return [
     'Curency selection page' => 'Сторінка вибору валюти',
     'Current Password' => 'Поточний пароль',
     'Customer is %op% <strong>%customer_list%</strong>' => 'Клієнт є %op% <strong>%customer_list%</strong>',
+    '%count% customer(s) outside your portfolio' => 'клієнтів поза вашим портфелем: %count%',
     "Date '%date' is invalid, please enter a valid date using %fmt format" => 'Неприпустима Дата \'%date\', будь-ласка введіть дійсну дату у форматі %fmt',
     'Debug' => 'Налагодження',
     'Decimal places' => 'Десяткові розряди',
