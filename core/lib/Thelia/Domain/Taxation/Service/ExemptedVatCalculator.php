@@ -17,6 +17,7 @@ namespace Thelia\Domain\Taxation\Service;
 use Propel\Runtime\Exception\PropelException;
 use Thelia\Domain\Checkout\Service\GiftWrappingProvider;
 use Thelia\Domain\Pricing\MoneyRounding;
+use Thelia\Domain\Taxation\TaxEngine\Calculator;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorFactoryInterface;
 use Thelia\Model\Cart;
 use Thelia\Model\CartItem;
@@ -69,7 +70,7 @@ readonly class ExemptedVatCalculator
                 ? (float) $cartItem->getPromoPrice()
                 : (float) $cartItem->getPrice();
 
-            $taxedPrice = $this->taxCalculatorFactory->createTaxCalculator()
+            $taxedPrice = Calculator::forCurrency($this->taxCalculatorFactory->createTaxCalculator(), $cart->getCurrency())
                 ->load($productsById[$cartItem->getProductId()], $country, $state)
                 ->getTaxedPrice($untaxedPrice);
 
@@ -120,7 +121,7 @@ readonly class ExemptedVatCalculator
             }
 
             $untaxedPrice = (float) ($line->getWasInPromo() ? $line->getPromoPrice() : $line->getPrice());
-            $taxedPrice = $this->taxCalculatorFactory->createTaxCalculator()
+            $taxedPrice = Calculator::forCurrency($this->taxCalculatorFactory->createTaxCalculator(), $order->getCurrency())
                 ->load($product, $country, $state)
                 ->getTaxedPrice($untaxedPrice);
 

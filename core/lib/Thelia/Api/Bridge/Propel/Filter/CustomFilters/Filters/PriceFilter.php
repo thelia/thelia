@@ -327,7 +327,7 @@ final class PriceFilter implements TheliaFilterInterface, TheliaAggregatedFilter
                 continue;
             }
 
-            $calculator = $calculatorByTaxRule[$taxRuleId] ??= $this->productIndependentCalculator($taxRule, $country);
+            $calculator = $calculatorByTaxRule[$taxRuleId] ??= $this->productIndependentCalculator($taxRule, $country, $currency);
 
             if (false === $calculator) {
                 $pricedOneByOne[] = $productId;
@@ -354,7 +354,7 @@ final class PriceFilter implements TheliaFilterInterface, TheliaAggregatedFilter
                 ->filterById($pricedOneByOne, Criteria::IN)
                 ->find() as $product
             ) {
-                $displayed[(int) $product->getId()] = MoneyRounding::toTheCent((float) $product->getTaxedPrice($country, $untaxedByProduct[(int) $product->getId()]));
+                $displayed[(int) $product->getId()] = MoneyRounding::toTheCent((float) $product->getTaxedPrice($country, $untaxedByProduct[(int) $product->getId()], null, $currency));
             }
         }
 
@@ -391,9 +391,9 @@ final class PriceFilter implements TheliaFilterInterface, TheliaAggregatedFilter
      * products to hand each its own. A calculator a module supplies, or a tax that reads the product (a
      * feature amount, a type a module adds), answers false: those products are priced one by one.
      */
-    private function productIndependentCalculator(TaxRule $taxRule, Country $country): Calculator|false
+    private function productIndependentCalculator(TaxRule $taxRule, Country $country, Currency $currency): Calculator|false
     {
-        $calculator = $this->createTaxCalculator();
+        $calculator = $this->createTaxCalculator($currency);
 
         if (!$calculator instanceof Calculator || Calculator::class !== $calculator::class) {
             return false;

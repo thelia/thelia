@@ -62,14 +62,14 @@ class Product extends BaseProduct implements FileModelParentInterface
         return $amount;
     }
 
-    public function getTaxedPrice(Country $country, $price, ?State $state = null)
+    public function getTaxedPrice(Country $country, $price, ?State $state = null, ?Currency $currency = null)
     {
-        return $this->createTaxCalculator()->load($this, $country, $state)->getTaxedPrice((float) $price);
+        return $this->createTaxCalculator($currency)->load($this, $country, $state)->getTaxedPrice((float) $price);
     }
 
-    public function getTaxedPromoPrice(Country $country, $price, ?State $state = null)
+    public function getTaxedPromoPrice(Country $country, $price, ?State $state = null, ?Currency $currency = null)
     {
-        return $this->createTaxCalculator()->load($this, $country, $state)->getTaxedPrice((float) $price);
+        return $this->createTaxCalculator($currency)->load($this, $country, $state)->getTaxedPrice((float) $price);
     }
 
     /**

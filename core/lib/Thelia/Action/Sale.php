@@ -31,9 +31,11 @@ use Thelia\Core\Event\Sale\SaleUpdateEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Sale\Exception\InvalidSaleException;
 use Thelia\Domain\Sale\SaleDiscountCalculator;
+use Thelia\Domain\Taxation\TaxEngine\Calculator;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorFactoryInterface;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorInterface;
 use Thelia\Model\Country as CountryModel;
+use Thelia\Model\CurrencyQuery;
 use Thelia\Model\CustomerGroupQuery;
 use Thelia\Model\Map\SaleTableMap;
 use Thelia\Model\ProductPriceQuery;
@@ -118,7 +120,7 @@ class Sale extends BaseAction implements EventSubscriberInterface
                     (float) $productPrice->getPrice(),
                     $offsetType,
                     (float) $offset,
-                    $taxCalculator,
+                    Calculator::forCurrency($taxCalculator, CurrencyQuery::create()->findPk($currencyId)),
                 );
 
                 $productPrice
