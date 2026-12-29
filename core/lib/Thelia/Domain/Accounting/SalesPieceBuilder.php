@@ -49,6 +49,54 @@ final class SalesPieceBuilder extends AbstractPieceBuilder
         $this->locale = $locale;
         $orderRef = (string) $order->getRef();
         $frozen ??= FrozenOrderAmounts::ofOrders([(int) $order->getId()])[(int) $order->getId()];
+        ['total' => $totalCents, 'products' => $products, 'shipping' => $shipping, 'taxes' => $taxes, 'productLines' => $productLines, 'postageShares' => $postageShares]
+            = $this->amountsByRate($order, $chart, $frozen);
+
+        $notes = (float) $order->getDiscount() > 0.0 ? $this->taxesOffTheirRates($orderRef, $products, $shipping, $taxes, $productLines, $postageShares) : [];
+
+        $entries = $this->invoiceEntries($chart, $orderRef, $totalCents, $products, $shipping, $taxes);
+
+        $foreignCurrencyCode = null;
+
+        if ((int) $order->getCurrencyId() !== (int) $shopCurrency->getId()) {
+            $rate = (float) $order->getCurrencyRate();
+
+            if ($rate <= 0) {
+                throw new OrderNotExportableException($this->trans('Order %ref: it was placed in another currency without exchange rate, it cannot be booked in the shop currency.', ['%ref' => $orderRef]));
+            }
+
+            $foreignCurrencyCode = (string) $order->getCurrency()?->getCode();
+            $entries = PieceAmounts::inShopCurrency($entries, $rate);
+        }
+
+        $invoiceAddress = $order->getOrderAddressRelatedByInvoiceOrderAddressId();
+        $customer = $order->getCustomer();
+        $customerName = trim((string) $invoiceAddress?->getCompany()) ?: trim($invoiceAddress?->getFirstname().' '.$invoiceAddress?->getLastname());
+
+        return new AccountingPiece(
+            AccountingPiece::INVOICE,
+            (int) $order->getId(),
+            (string) $order->getInvoiceRef(),
+            $order->getInvoiceDate() ?? throw new OrderNotExportableException($this->trans('Order %ref has no invoice date.', ['%ref' => $orderRef])),
+            (string) $customer?->getRef(),
+            $customerName,
+            $foreignCurrencyCode,
+            $entries,
+            $notes,
+        );
+    }
+
+    /**
+     * The invoice of an order split by tax rate, in whole cents of its own currency: what is booked for
+     * it, and what an invoice printed for it states rate by rate.
+     *
+     * @return array{total: int, products: array<string, int>, shipping: array<string, int>, taxes: array<string, int>, productLines: array<string, int>, postageShares: int}
+     *
+     * @throws OrderNotExportableException when the order amounts to nothing, or its discount is larger than its products
+     */
+    public function amountsByRate(Order $order, AccountingChart $chart, FrozenOrderAmounts $frozen): array
+    {
+        $orderRef = (string) $order->getRef();
         [$productAmounts, $productTaxes, $productLines, $untaxedAmount, $fixedTaxes] = $this->productAmountsByRate($order, $frozen, $chart);
 
         $tax = 0.0;
@@ -88,38 +136,14 @@ final class SalesPieceBuilder extends AbstractPieceBuilder
             $taxes[$rate] = ($taxes[$rate] ?? 0) + $cents;
         }
 
-        $notes = $discounted ? $this->taxesOffTheirRates($orderRef, $products, $shipping, $taxes, $productLines, \count($postageWeights)) : [];
-
-        $entries = $this->invoiceEntries($chart, $orderRef, $totalCents, $products, $shipping, $taxes);
-
-        $foreignCurrencyCode = null;
-
-        if ((int) $order->getCurrencyId() !== (int) $shopCurrency->getId()) {
-            $rate = (float) $order->getCurrencyRate();
-
-            if ($rate <= 0) {
-                throw new OrderNotExportableException($this->trans('Order %ref: it was placed in another currency without exchange rate, it cannot be booked in the shop currency.', ['%ref' => $orderRef]));
-            }
-
-            $foreignCurrencyCode = (string) $order->getCurrency()?->getCode();
-            $entries = PieceAmounts::inShopCurrency($entries, $rate);
-        }
-
-        $invoiceAddress = $order->getOrderAddressRelatedByInvoiceOrderAddressId();
-        $customer = $order->getCustomer();
-        $customerName = trim((string) $invoiceAddress?->getCompany()) ?: trim($invoiceAddress?->getFirstname().' '.$invoiceAddress?->getLastname());
-
-        return new AccountingPiece(
-            AccountingPiece::INVOICE,
-            (int) $order->getId(),
-            (string) $order->getInvoiceRef(),
-            $order->getInvoiceDate() ?? throw new OrderNotExportableException($this->trans('Order %ref has no invoice date.', ['%ref' => $orderRef])),
-            (string) $customer?->getRef(),
-            $customerName,
-            $foreignCurrencyCode,
-            $entries,
-            $notes,
-        );
+        return [
+            'total' => $totalCents,
+            'products' => $products,
+            'shipping' => $shipping,
+            'taxes' => $taxes,
+            'productLines' => $productLines,
+            'postageShares' => \count($postageWeights),
+        ];
     }
 
     /**

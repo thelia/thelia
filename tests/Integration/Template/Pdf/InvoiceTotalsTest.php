@@ -20,6 +20,7 @@ use Thelia\Core\Template\Parser\ParserResolver;
 use Thelia\Core\Template\TemplateHelperInterface;
 use Thelia\Model\LangQuery;
 use Thelia\Model\Order;
+use Thelia\Model\OrderPostageTax;
 use Thelia\Model\OrderProductTax;
 use Thelia\Model\OrderStatus;
 use Thelia\Test\FixtureFactory;
@@ -84,22 +85,53 @@ final class InvoiceTotalsTest extends IntegrationTestCase
         self::assertSame(['108.00 €'], $rows['Total incl. tax']);
     }
 
+    public function testTheInvoiceStatesTheBaseAndTheTaxOfEachRateAndEachShareOfTheSplitPostage(): void
+    {
+        $this->skipUnlessTheInvoiceReads('order_tax_breakdown');
+
+        $order = $this->order(1, '0');
+        $order->setPostage('11.28')->setPostageTax('1.28')->save($this->getPropelConnection());
+        $this->taxedLine($order, '100', '5.5', '5.5');
+        foreach ([['5', '1', '20'], ['5', '0.28', '5.5']] as [$untaxed, $tax, $rate]) {
+            (new OrderPostageTax())
+                ->setOrderId($order->getId())
+                ->setTitle('VAT '.$rate)
+                ->setUntaxedAmount($untaxed)
+                ->setAmount($tax)
+                ->setTaxRate($rate)
+                ->save($this->getPropelConnection());
+        }
+
+        $html = $this->html($order, 'invoice');
+
+        self::assertMatchesRegularExpression('#20 %</p></td>\s*<td class="align-right"><p>105\.00 €</p></td>\s*<td class="align-right"><p>21\.00 €#', $html);
+        self::assertMatchesRegularExpression('#5\.5 %</p></td>\s*<td class="align-right"><p>105\.00 €</p></td>\s*<td class="align-right"><p>5\.78 €#', $html);
+        self::assertStringContainsString('Postage tax amount 20 %', $html);
+        self::assertStringContainsString('Postage tax amount 5.5 %', $html);
+        self::assertStringNotContainsString('12.8 %', $html);
+    }
+
     private function order(int $displayTaxedPrice, string $discount): Order
     {
         $factory = new FixtureFactory($this->getPropelConnection());
         $order = $factory->order($factory->customer($factory->customerTitle()), ['statusCode' => OrderStatus::CODE_PAID, 'postage' => 0.0, 'postageTax' => 0.0]);
         $english = LangQuery::create()->findOneByLocale('en_US') ?? self::fail('The test database has no English.');
         $order->setLangId($english->getId())->setDiscount($discount)->setCustomerGroupDisplayTaxedPrice($displayTaxedPrice)->save($this->getPropelConnection());
-        $line = $factory->orderProduct($order, ['price' => '100', 'promoPrice' => '100']);
-        (new OrderProductTax())
-            ->setOrderProductId($line->getId())
-            ->setTitle('VAT 20')
-            ->setAmount('20')
-            ->setPromoAmount('20')
-            ->setTaxRate('20')
-            ->save($this->getPropelConnection());
+        $this->taxedLine($order, '100', '20', '20');
 
         return $order;
+    }
+
+    private function taxedLine(Order $order, string $price, string $rate, string $tax): void
+    {
+        $line = (new FixtureFactory($this->getPropelConnection()))->orderProduct($order, ['price' => $price, 'promoPrice' => $price]);
+        (new OrderProductTax())
+            ->setOrderProductId($line->getId())
+            ->setTitle('VAT '.$rate)
+            ->setAmount($tax)
+            ->setPromoAmount($tax)
+            ->setTaxRate($rate)
+            ->save($this->getPropelConnection());
     }
 
     /**
@@ -109,10 +141,7 @@ final class InvoiceTotalsTest extends IntegrationTestCase
      */
     private function totalsOf(Order $order, string $documentName = 'invoice', ?array $parameters = null): array
     {
-        $pdfTemplate = $this->getService(TemplateHelperInterface::class)->getActivePdfTemplate();
-        $parser = $this->getService(ParserResolver::class)->getParser($pdfTemplate->getAbsolutePath(), $documentName);
-        $parser->setTemplateDefinition($pdfTemplate, true);
-        $html = $parser->render($documentName, $parameters ?? ['order_id' => $order->getId()]);
+        $html = $this->html($order, $documentName, $parameters);
 
         $document = new \DOMDocument();
         @$document->loadHTML('<?xml encoding="utf-8"?>'.$html);
@@ -124,6 +153,18 @@ final class InvoiceTotalsTest extends IntegrationTestCase
         }
 
         return $rows;
+    }
+
+    /**
+     * @param array<string, mixed>|null $parameters
+     */
+    private function html(Order $order, string $documentName, ?array $parameters = null): string
+    {
+        $pdfTemplate = $this->getService(TemplateHelperInterface::class)->getActivePdfTemplate();
+        $parser = $this->getService(ParserResolver::class)->getParser($pdfTemplate->getAbsolutePath(), $documentName);
+        $parser->setTemplateDefinition($pdfTemplate, true);
+
+        return $parser->render($documentName, $parameters ?? ['order_id' => $order->getId()]);
     }
 
     private function skipUnlessTheInvoiceReads(string $marker): void
