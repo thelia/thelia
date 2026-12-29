@@ -26,13 +26,20 @@ use Thelia\Core\Event\UpdatePositionEvent;
 use Thelia\Domain\Catalog\Stock\OutOfStockPolicy;
 use Thelia\Domain\Purchasing\Exception\NoSupplierToOrderFromException;
 use Thelia\Model\AttributeCombinationQuery;
+use Thelia\Model\CatalogRestriction;
+use Thelia\Model\CatalogRestrictionQuery;
 use Thelia\Model\Currency;
+use Thelia\Model\DestinationRestriction;
 use Thelia\Model\Map\ProductPriceTableMap;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
+use Thelia\Model\Map\ProductTableMap;
 use Thelia\Model\Product;
+use Thelia\Model\ProductDestinationRestriction;
+use Thelia\Model\ProductDestinationRestrictionQuery;
 use Thelia\Model\ProductDocument;
 use Thelia\Model\ProductPrice;
 use Thelia\Model\ProductPriceQuery;
+use Thelia\Model\ProductQuery;
 use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Model\ProductSaleElementsSupplier;
 use Thelia\Model\ProductSaleElementsSupplierQuery;
@@ -888,6 +895,39 @@ final class ProductSaleElementActionTest extends ActionIntegrationTestCase
                 'A document deleted with the source product must not be handed over to the clone',
             );
         }
+    }
+
+    public function testACloneKeepsTheSaleRestrictionsOfItsSource(): void
+    {
+        $product = $this->factory->product($this->factory->category(), $this->factory->taxRule(), Currency::getDefaultCurrency());
+        $product->setLocale('en_US')->setTitle('Sold under restrictions')->save();
+        $product->setPriceDisplayMode('on_request')->setGuestCheckoutForbidden(1)->save();
+        $pse = ProductSaleElementsQuery::create()->filterByProductId($product->getId())->findOne();
+        self::assertNotNull($pse);
+        $pse->setVisible(0)->save();
+        $destinations = (new DestinationRestriction())->setCode('clone-islands')->setLocale('en_US')->setTitle('Islands');
+        $destinations->save();
+        (new ProductDestinationRestriction())->setProductId($product->getId())->setDestinationRestrictionId($destinations->getId())->save();
+        $group = $this->factory->customerGroup();
+        (new CatalogRestriction())->setCustomerGroupId($group->getId())->setProductId($product->getId())->setMode('deny')->save();
+
+        $event = new ProductCloneEvent($product->getRef().'-CLONE', 'en_US', $product);
+        $this->dispatch($event, TheliaEvents::PRODUCT_CLONE);
+
+        ProductTableMap::clearInstancePool();
+        ProductSaleElementsTableMap::clearInstancePool();
+        $clone = ProductQuery::create()->findPk($event->getClonedProduct()?->getId());
+        self::assertNotNull($clone);
+        self::assertSame('on_request', $clone->getPriceDisplayMode());
+        self::assertSame(1, $clone->getGuestCheckoutForbidden());
+        self::assertFalse((bool) ProductSaleElementsQuery::create()->filterByProductId($clone->getId())->findOne()?->getVisible());
+        self::assertSame(
+            [(int) $destinations->getId()],
+            array_map(intval(...), ProductDestinationRestrictionQuery::create()->filterByProductId($clone->getId())->select('DestinationRestrictionId')->find()->getData()),
+        );
+        $rules = CatalogRestrictionQuery::create()->filterByProductId($clone->getId())->find();
+        self::assertCount(1, $rules);
+        self::assertSame([(int) $group->getId(), 'deny'], [(int) $rules->getFirst()->getCustomerGroupId(), $rules->getFirst()->getMode()]);
     }
 
     public function testACloneKeepsThePricesOfEveryCurrency(): void
