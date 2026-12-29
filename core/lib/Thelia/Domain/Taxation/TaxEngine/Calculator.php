@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Taxation\TaxEngine;
 
+use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Collection\ObjectCollection;
 use Propel\Runtime\Exception\PropelException;
 use Thelia\Domain\Taxation\TaxEngine\Exception\TaxEngineException;
@@ -32,7 +33,6 @@ use Thelia\Model\TaxI18n;
 use Thelia\Model\TaxI18nQuery;
 use Thelia\Model\TaxRule;
 use Thelia\Model\TaxRuleQuery;
-use Thelia\Tools\I18n;
 
 /**
  * Class Calculator.
@@ -433,7 +433,9 @@ class Calculator implements TaxCalculatorInterface
     }
 
     /**
-     * The title and description of a tax, in the asked language or else the default one.
+     * The title and description of a tax, in the asked language or else the default one, or else
+     * any language it has a title in: a translation may exist without a title, which an order
+     * line cannot be written with.
      *
      * Read by primary key, so that Propel's instance pool answers every call after the first of a
      * request: a cart of several lines prices each of them once or twice, each pricing lists the
@@ -441,18 +443,21 @@ class Calculator implements TaxCalculatorInterface
      */
     private function taxTranslation(?string $askedLocale, int $taxId): TaxI18n
     {
-        if (null !== $askedLocale && $translation = TaxI18nQuery::create()->findPk([$taxId, $askedLocale])) {
-            return $translation;
+        foreach ([$askedLocale, Lang::getDefaultLanguage()->getLocale()] as $locale) {
+            $translation = null === $locale ? null : TaxI18nQuery::create()->findPk([$taxId, $locale]);
+
+            if ($translation instanceof TaxI18n && '' !== (string) $translation->getTitle()) {
+                return $translation;
+            }
         }
 
-        if ($translation = TaxI18nQuery::create()->findPk([$taxId, Lang::getDefaultLanguage()->getLocale()])) {
-            return $translation;
-        }
+        $translation = TaxI18nQuery::create()
+            ->filterById($taxId)
+            ->filterByTitle('', Criteria::GREATER_THAN)
+            ->orderByLocale()
+            ->findOne();
 
-        /** @var TaxI18n $placeholder */
-        $placeholder = I18n::forceI18nRetrieving($askedLocale, 'Tax', $taxId);
-
-        return $placeholder;
+        return $translation ?? (new TaxI18n())->setId($taxId)->setTitle('DEFAULT TITLE');
     }
 
     /**
