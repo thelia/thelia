@@ -18,16 +18,16 @@ use Symfony\Component\Serializer\Annotation\Groups;
 
 class BrandDocumentI18n extends I18n
 {
-    #[Groups([ContentDocument::GROUP_ADMIN_READ, ContentDocument::GROUP_FRONT_READ, ContentDocument::GROUP_ADMIN_WRITE])]
+    #[Groups([BrandDocument::GROUP_ADMIN_READ, BrandDocument::GROUP_FRONT_READ, BrandDocument::GROUP_ADMIN_WRITE])]
     protected ?string $title = null;
 
-    #[Groups([ContentDocument::GROUP_ADMIN_READ, ContentDocument::GROUP_FRONT_READ, ContentDocument::GROUP_ADMIN_WRITE])]
+    #[Groups([BrandDocument::GROUP_ADMIN_READ, BrandDocument::GROUP_FRONT_READ, BrandDocument::GROUP_ADMIN_WRITE])]
     protected ?string $description = null;
 
-    #[Groups([ContentDocument::GROUP_ADMIN_READ, ContentDocument::GROUP_FRONT_READ, ContentDocument::GROUP_ADMIN_WRITE])]
+    #[Groups([BrandDocument::GROUP_ADMIN_READ, BrandDocument::GROUP_FRONT_READ, BrandDocument::GROUP_ADMIN_WRITE])]
     protected ?string $chapo = null;
 
-    #[Groups([ContentDocument::GROUP_ADMIN_READ, ContentDocument::GROUP_FRONT_READ, ContentDocument::GROUP_ADMIN_WRITE])]
+    #[Groups([BrandDocument::GROUP_ADMIN_READ, BrandDocument::GROUP_FRONT_READ, BrandDocument::GROUP_ADMIN_WRITE])]
     protected ?string $postscriptum = null;
 
     public function getTitle(): ?string
