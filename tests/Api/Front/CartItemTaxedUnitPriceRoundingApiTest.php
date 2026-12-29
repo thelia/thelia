@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Api\Front;
 
+use Thelia\Model\ConfigQuery;
 use Thelia\Model\Country;
 use Thelia\Model\TaxRuleCountry;
 use Thelia\Test\ApiTestCase;
@@ -24,6 +25,13 @@ use Thelia\Test\ApiTestCase;
  */
 final class CartItemTaxedUnitPriceRoundingApiTest extends ApiTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // The figures of this class are the ones of the historical rounding, not of a new shop.
+        ConfigQuery::write('order_rounding_mode', (string) ConfigQuery::ROUNDING_MODE_SUM_OF_ROUNDINGS);
+    }
+
     public function testTheTaxedUnitPriceOfACartLineIsPublishedToTheCent(): void
     {
         $factory = $this->createFixtureFactory();

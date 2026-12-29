@@ -38,6 +38,8 @@ final class OrderTextPromoPriceTest extends IntegrationTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // The figures of this class are the ones of the historical rounding, not of a new shop.
+        ConfigQuery::write('order_rounding_mode', (string) ConfigQuery::ROUNDING_MODE_SUM_OF_ROUNDINGS);
 
         $this->factory = $this->createFixtureFactory();
     }

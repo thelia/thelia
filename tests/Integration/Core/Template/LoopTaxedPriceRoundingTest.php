@@ -17,6 +17,7 @@ namespace Thelia\Tests\Integration\Core\Template;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Core\Template\Loop\LoopExecutor;
+use Thelia\Model\ConfigQuery;
 use Thelia\Model\Country;
 use Thelia\Model\Currency;
 use Thelia\Model\LangQuery;
@@ -39,6 +40,8 @@ final class LoopTaxedPriceRoundingTest extends ActionIntegrationTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // The figures of this class are the ones of the historical rounding, not of a new shop.
+        ConfigQuery::write('order_rounding_mode', (string) ConfigQuery::ROUNDING_MODE_SUM_OF_ROUNDINGS);
 
         $taxRule = $this->factory->taxRule(['isDefault' => false]);
         $tax = $this->factory->tax(['requirements' => ['percent' => '20.000000'], 'title' => 'VAT 20']);
