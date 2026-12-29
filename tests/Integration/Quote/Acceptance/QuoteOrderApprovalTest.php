@@ -34,6 +34,7 @@ use Thelia\Domain\Checkout\Service\ConsentProvider;
 use Thelia\Domain\Company\Service\CompanyMembershipReader;
 use Thelia\Domain\Order\Exception\OrderStatusRefusedByQuoteException;
 use Thelia\Domain\OrderApproval\OrderApprovalActor;
+use Thelia\Domain\OrderApproval\OrderApprovalStatus;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalDecider;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalHistory;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalLineInspector;
@@ -90,11 +91,18 @@ final class QuoteOrderApprovalTest extends QuoteAcceptanceTestCase
         self::assertSame((int) $order->getId(), (int) $this->fresh($request)->getOrderId());
     }
 
+    /**
+     * Two payments sent at the very same moment may still leave two requests: the second one is made
+     * here with the first one out of sight.
+     */
     public function testAQuoteSentToTheApproverTwiceGivesOneOrder(): void
     {
         [$quote, $buyer, $approver] = $this->quoteOverTheLimitOfItsBuyer();
         $first = $this->submit($this->quotes->accept($quote, $buyer, 2));
+        $this->setTheStatusOf($first, OrderApprovalStatus::Rejected);
         $second = $this->submit($this->quotes->accept($quote, $buyer, 2));
+        $this->setTheStatusOf($first, OrderApprovalStatus::Pending);
+        self::assertNotSame($first->getId(), $second->getId());
         $firstCart = $this->approveAndResume($first, $approver, $buyer);
         $secondCart = $this->approveAndResume($second, $approver, $buyer);
         $this->pay($firstCart, $buyer);
@@ -176,6 +184,58 @@ final class QuoteOrderApprovalTest extends QuoteAcceptanceTestCase
         self::assertSame(1, OrderQuery::create()->filterByCartId($own->getId())->count());
     }
 
+    /**
+     * What was approved can no longer be paid: answered with the same request again, the buyer would go
+     * round in circles between its link and the payment.
+     */
+    public function testAnApprovedQuoteWhoseCartNoLongerMatchesIsSentToTheApproverAgain(): void
+    {
+        [$quote, $buyer, $approver] = $this->quoteOverTheLimitOfItsBuyer();
+        $first = $this->submit($this->quotes->accept($quote, $buyer, 2));
+        $rebuilt = $this->approveAndResume($first, $approver, $buyer);
+        $rebuilt->getCartAddressRelatedByAddressDeliveryId()?->setAddress1('The other gate')->save($this->getPropelConnection());
+
+        $second = $this->submit($rebuilt);
+
+        self::assertNotSame($first->getId(), $second->getId());
+        self::assertStringContainsString('The other gate', (string) $second->getDeliveryAddress());
+        $order = $this->pay($this->approveAndResume($second, $approver, $buyer), $buyer);
+        self::assertSame($quote->getId(), $order->getQuoteId());
+        self::assertSame(OrderApprovalStatus::Cancelled->value, $this->fresh($first)->getStatus());
+    }
+
+    public function testAnApprovedQuotePaidFromItsPageIsAnsweredWithItsRequest(): void
+    {
+        [$quote, $buyer, $approver] = $this->quoteOverTheLimitOfItsBuyer();
+        $request = $this->submit($this->quotes->accept($quote, $buyer, 2));
+        $this->getService(OrderApprovalDecider::class)->accept((int) $request->getId(), OrderApprovalActor::customer($approver));
+
+        self::assertSame($request->getId(), $this->submit($this->quotes->accept($quote, $buyer, 2))->getId());
+    }
+
+    public function testTheBuyerFindsTheirOwnCartWhenTheRequestOfTheQuoteIsAlreadyOpen(): void
+    {
+        [$quote, $buyer] = $this->quoteOverTheLimitOfItsBuyer();
+        $this->submit($this->quotes->accept($quote, $buyer, 2));
+        $session = $this->payTheQuoteFromTheCheckout($quote, $buyer);
+        $quoteCart = $this->cartOfTheSession($session);
+
+        self::assertNotNull($this->clickOnOrder($session));
+
+        self::assertNull($this->cartOfTheSession($session)->getQuoteId());
+        self::assertNotSame($quoteCart->getId(), $this->cartOfTheSession($session)->getId());
+        self::assertSame(0, CartItemQuery::create()->filterByCartId($quoteCart->getId())->count());
+    }
+
+    public function testARefusedQuoteMayBeSentToTheApproverAgain(): void
+    {
+        [$quote, $buyer] = $this->quoteOverTheLimitOfItsBuyer();
+        $refused = $this->submit($this->quotes->accept($quote, $buyer, 2));
+        $this->setTheStatusOf($refused, OrderApprovalStatus::Rejected);
+
+        self::assertNotSame($refused->getId(), $this->submit($this->quotes->accept($quote, $buyer, 2))->getId());
+    }
+
     public function testTheUnpaidOrderAnApprovalReplacedDoesNotComeBackNextToTheOneOfTheQuote(): void
     {
         $company = $this->company();
@@ -221,6 +281,11 @@ final class QuoteOrderApprovalTest extends QuoteAcceptanceTestCase
         self::assertSame('30.000000', $request->getDiscount(), 'the discount of the quote');
         self::assertSame(0, OrderApprovalRequestCouponQuery::create()->filterByOrderApprovalRequestId($request->getId())->count());
         self::assertSame([$coupon->getCode()], array_values($session->getConsumedCoupons()), 'the buyer keeps the code they typed for their own cart');
+    }
+
+    private function setTheStatusOf(OrderApprovalRequest $request, OrderApprovalStatus $status): void
+    {
+        $this->fresh($request)->setStatus($status->value)->save($this->getPropelConnection());
     }
 
     /**

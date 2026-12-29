@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\OrderApproval\Service;
 
+use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Exception\PropelException;
 use Symfony\Contracts\EventDispatcher\Event;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
@@ -21,8 +22,13 @@ use Thelia\Action\Coupon as CouponAction;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Checkout\Exception\OrderApprovalRequestedException;
 use Thelia\Domain\Company\Checkout\Service\CompanyBillingAddressImposer;
+use Thelia\Domain\OrderApproval\OrderApprovalStatus;
+use Thelia\Domain\Quote\Exception\QuoteAlreadyOrderedException;
 use Thelia\Model\Cart;
 use Thelia\Model\CartQuery;
+use Thelia\Model\OrderApprovalRequest;
+use Thelia\Model\OrderApprovalRequestQuery;
+use Thelia\Model\OrderQuery;
 
 /**
  * Where the payment of a cart stops when the company of its buyer wants an approver to see the
@@ -42,6 +48,7 @@ final readonly class OrderApprovalGate
         private ?CouponAction $couponAction = null,
         private ?EventDispatcherInterface $dispatcher = null,
         private ?CompanyBillingAddressImposer $companyBillingAddress = null,
+        private ?OrderApprovalExpiry $expiry = null,
     ) {
     }
 
@@ -82,6 +89,7 @@ final readonly class OrderApprovalGate
      *                                  replaces: the limits of the buyer do not count it again
      *
      * @throws OrderApprovalRequestedException when a rule triggered: the cart is frozen in a request and emptied
+     * @throws QuoteAlreadyOrderedException
      * @throws PropelException
      */
     public function stopIfApprovalIsRequired(Cart $cart, ?int $replacedOrderId = null): void
@@ -96,9 +104,21 @@ final readonly class OrderApprovalGate
             return;
         }
 
+        // A quote another order already holds has nothing left to approve.
+        $this->refuseAQuoteAlreadyOrdered($cart, $replacedOrderId);
+
         // The request is frozen under the VAT regime of the address the order is invoiced to, as the order is.
         $wasVatExempted = $cart->isVatExempted();
         $this->companyBillingAddress?->imposeOn($cart, (int) $cart->getCustomerId());
+
+        // A quote is sent to the approvers once: whoever pays it again is answered with the request that stands for it.
+        $openRequest = $this->openRequestOfTheQuoteOf($cart);
+
+        if (null !== $openRequest) {
+            $this->submitter->letGoOfTheCart($cart);
+
+            throw new OrderApprovalRequestedException($openRequest);
+        }
 
         // Before the cart is frozen, the last pricing of the promotions the order would get on
         // ORDER_PAY: a coupon used up, expired or disabled since the cart was priced gives no
@@ -113,6 +133,60 @@ final readonly class OrderApprovalGate
         }
 
         throw new OrderApprovalRequestedException($this->submitter->submit($cart, $triggers));
+    }
+
+    /**
+     * The unpaid order of this cart holds its own quote until the request takes its place.
+     *
+     * @throws QuoteAlreadyOrderedException
+     * @throws PropelException
+     */
+    private function refuseAQuoteAlreadyOrdered(Cart $cart, ?int $replacedOrderId): void
+    {
+        if (null === $cart->getQuoteId()) {
+            return;
+        }
+
+        foreach (OrderQuery::create()->filterByQuoteId($cart->getQuoteId())->find() as $order) {
+            if ((int) $order->getId() !== $replacedOrderId && !$order->isCancelled()) {
+                throw new QuoteAlreadyOrderedException();
+            }
+        }
+    }
+
+    /**
+     * The request of the buyer that still waits for a decision, or was accepted and is not ordered yet,
+     * for the revision of the quote the cart pays. An accepted one the cart no longer matches (another
+     * address, another VAT regime) could not be paid: the cart is sent to the approvers again.
+     *
+     * @throws PropelException
+     */
+    private function openRequestOfTheQuoteOf(Cart $cart): ?OrderApprovalRequest
+    {
+        if (null === $cart->getQuoteId()) {
+            return null;
+        }
+
+        $requests = OrderApprovalRequestQuery::create()
+            ->filterByQuoteId($cart->getQuoteId())
+            ->filterByQuoteRevision($cart->getQuoteRevision())
+            ->filterByCustomerId($cart->getCustomerId())
+            ->filterByOrderId(null, Criteria::ISNULL)
+            ->filterByStatus([OrderApprovalStatus::Pending->value, OrderApprovalStatus::Accepted->value], Criteria::IN)
+            ->orderById(Criteria::DESC)
+            ->find();
+
+        foreach ($requests as $request) {
+            $status = $this->expiry?->statusOf($request) ?? OrderApprovalStatus::from((string) $request->getStatus());
+
+            if (OrderApprovalStatus::Pending === $status
+                || (OrderApprovalStatus::Accepted === $status && $this->placement->holdsWhatWasFrozen($cart, $request))
+            ) {
+                return $request;
+            }
+        }
+
+        return null;
     }
 
     /**

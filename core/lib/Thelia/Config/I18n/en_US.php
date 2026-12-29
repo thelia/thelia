@@ -1287,6 +1287,7 @@ return [
     'The quantity asked for must be a positive number.' => 'The quantity asked for must be a positive number.',
     'The quantity of a line must be a positive number.' => 'The quantity of a line must be a positive number.',
     'The quote has a more recent revision than the one you answered.' => 'The quote has a more recent revision than the one you answered.',
+    'The quote was ordered.' => 'The quote was ordered.',
     'The quote is not in a state that allows this.' => 'The quote is not in a state that allows this.',
     'The quote was not found.' => 'The quote was not found.',
     'There is no revision waiting to be sent.' => 'There is no revision waiting to be sent.',
