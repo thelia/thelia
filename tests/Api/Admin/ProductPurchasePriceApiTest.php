@@ -46,6 +46,22 @@ final class ProductPurchasePriceApiTest extends ApiTestCase
         self::assertSame(12.5, (float) $read['purchasePrice']);
     }
 
+    public function testThePurchasePriceIsTakenAsADecimalStringLikeTheOtherPurchaseAmounts(): void
+    {
+        $token = $this->authenticateAsAdmin();
+        $combination = $this->combination();
+        $url = '/api/admin/product_sale_elements/'.$combination->getId();
+
+        $response = $this->jsonRequest('PATCH', $url, ['purchasePrice' => '4.5'], $token, 'merge-patch+json');
+
+        self::assertJsonResponseSuccessful($response);
+        ProductSaleElementsTableMap::clearInstancePool();
+        self::assertSame('4.500000', (string) ProductSaleElementsQuery::create()->findPk($combination->getId())?->getPurchasePrice());
+
+        self::assertContains($this->jsonRequest('PATCH', $url, ['purchasePrice' => 'four'], $token, 'merge-patch+json')->getStatusCode(), [400, 422]);
+        self::assertSame(422, $this->jsonRequest('PATCH', $url, ['purchasePrice' => '-1'], $token, 'merge-patch+json')->getStatusCode());
+    }
+
     public function testAZeroCostIsKeptAndNotMistakenForNoCost(): void
     {
         $token = $this->authenticateAsAdmin();
