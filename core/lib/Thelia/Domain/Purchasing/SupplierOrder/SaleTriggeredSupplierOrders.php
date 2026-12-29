@@ -31,6 +31,7 @@ use Thelia\Model\Map\ProductSaleElementsTableMap;
 use Thelia\Model\Order;
 use Thelia\Model\OrderProduct;
 use Thelia\Model\OrderProductQuery;
+use Thelia\Model\OrderQuery;
 use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Model\ProductSaleElementsSupplierQuery;
 use Thelia\Model\Supplier;
@@ -193,7 +194,8 @@ final readonly class SaleTriggeredSupplierOrders
      * orders now count on them (a pack or a minimum ordered more than this order needed): those
      * drafts keep only what the stock and the other open orders leave short. The lines of articles
      * the customer order did not sell, added by the merchant, are left alone, and so is their draft.
-     * The orders already sent are flagged, for the shop to tell the supplier.
+     * The orders already sent are flagged, for the shop to tell the supplier. A draft kept earlier
+     * for this order, when the customer order it belongs to was cancelled, is reviewed too.
      *
      * @return list<SupplierOrder> the orders cancelled or flagged
      */
@@ -217,7 +219,50 @@ final readonly class SaleTriggeredSupplierOrders
             }
         }
 
+        foreach ($this->draftsKeptForOtherOrders((int) $order->getId(), $soldIds) as [$draft, $ids]) {
+            try {
+                $touched[] = $this->keepWhatIsStillShort($draft, $ids) ?? $this->service->cancel((int) $draft->getId());
+            } catch (\Throwable $failure) {
+                Tlog::getInstance()->error(\sprintf('Supplier order %s was left as it was when order %s was cancelled: %s', (string) $draft->getRef(), (string) $order->getRef(), $failure->getMessage()));
+            }
+        }
+
         return $touched;
+    }
+
+    /**
+     * The drafts of the other cancelled or refunded customer orders that hold an article of this one:
+     * they were kept for what paid orders still lacked, which may be this one.
+     *
+     * @param list<int> $soldIds
+     *
+     * @return list<array{0: SupplierOrder, 1: list<int>}> each draft with the sale elements its own customer order sold
+     */
+    private function draftsKeptForOtherOrders(int $orderId, array $soldIds): array
+    {
+        if ([] === $soldIds) {
+            return [];
+        }
+
+        $drafts = SupplierOrderQuery::create()
+            ->filterByState(SupplierOrderState::Draft->value)
+            ->filterByOrderId($orderId, Criteria::NOT_EQUAL)
+            ->useSupplierOrderLineQuery()
+                ->filterByProductSaleElementsId($soldIds, Criteria::IN)
+            ->endUse()
+            ->distinct()
+            ->find();
+        $kept = [];
+
+        foreach ($drafts as $draft) {
+            $source = OrderQuery::create()->findPk((int) $draft->getOrderId());
+
+            if (null !== $source && ($source->isCancelled(false) || $source->isRefunded(false))) {
+                $kept[] = [$draft, $this->saleElementsOf((int) $source->getId())];
+            }
+        }
+
+        return $kept;
     }
 
     /**
