@@ -19,22 +19,36 @@ use Thelia\Action\Coupon as CouponAction;
 use Thelia\Condition\ConditionCollection;
 use Thelia\Condition\ConditionFactory;
 use Thelia\Condition\Operators;
+use Thelia\Core\Event\Cart\CartCheckoutEvent;
+use Thelia\Core\Event\ProductSaleElement\StockReservationEvent;
+use Thelia\Core\Event\ProductSaleElement\StockReservationLine;
+use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Domain\Cart\Exception\CartPostageChangedException;
+use Thelia\Domain\Catalog\Stock\StockReservationService;
+use Thelia\Domain\Catalog\Stock\StockSettings;
 use Thelia\Domain\Company\CompanyFacade;
 use Thelia\Domain\Company\Service\CompanyMembershipReader;
 use Thelia\Domain\OrderApproval\OrderApprovalActor;
+use Thelia\Domain\OrderApproval\Service\OrderApprovalCoupons;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalDecider;
+use Thelia\Domain\OrderApproval\Service\OrderApprovalHistory;
+use Thelia\Domain\OrderApproval\Service\OrderApprovalPlacement;
 use Thelia\Domain\Promotion\Coupon\Type\BuyXGetY;
+use Thelia\Domain\Shipping\ProductRule\CartShippingRules;
+use Thelia\Domain\Shipping\ProductRule\ShippingSurchargeMode;
 use Thelia\Model\Cart;
 use Thelia\Model\CartItemQuery;
 use Thelia\Model\CartQuery;
+use Thelia\Model\ConfigQuery;
 use Thelia\Model\Coupon;
 use Thelia\Model\Customer;
 use Thelia\Model\Map\CartTableMap;
 use Thelia\Model\OrderApprovalRequest;
 use Thelia\Model\OrderCouponQuery;
 use Thelia\Model\OrderProductQuery;
+use Thelia\Model\ProductQuery;
+use Thelia\Tests\Support\Stock\TestCallerTransaction;
 
 /**
  * What a promotion gave the frozen cart (a discount, an offered line, a free delivery) follows the
@@ -107,6 +121,33 @@ final class OrderApprovalPromotionTest extends OrderApprovalTestCase
         self::assertSame([300.0, 2], [(float) $order->getTotalAmount(), $this->lineCountOf($order->getId())]);
     }
 
+    public function testTheStockAGiftHeldIsToldAsReleasedWhenItLeavesTheCart(): void
+    {
+        ConfigQuery::write('check-available-stock', '1');
+        ConfigQuery::write(StockSettings::RESERVATION_ENABLED, '1');
+        ConfigQuery::write(StockSettings::RESERVATION_SCOPE, 'checkout');
+        ConfigQuery::resetCache();
+        $this->getService(TestCallerTransaction::class)->ignoreTheLevelsOpenOn($this->getPropelConnection());
+        $released = [];
+        $this->listen(TheliaEvents::STOCK_RELEASED, static function (StockReservationEvent $event) use (&$released): void {
+            $released = [...$released, ...array_map(static fn (StockReservationLine $line): int => $line->cartItemId, $event->getLines())];
+        }, 0);
+        [$buyer, $approver] = $this->buyerAndApprover();
+        $rebuilt = $this->rebuiltInTheSession($this->submit($this->cartWithAGift($buyer), $buyer), $buyer, $approver);
+        $gift = CartItemQuery::create()->filterByCartId($rebuilt->getId())->filterByIsOffered(1)->findOne();
+        $this->getService(StockReservationService::class)->holdForCheckout($rebuilt);
+        $released = [];
+
+        (new OrderApprovalPlacement(
+            $this->getService(OrderApprovalHistory::class),
+            $this->getService(OrderApprovalCoupons::class),
+            $this->getService(StockReservationService::class),
+        ))->release($this->reread($rebuilt));
+
+        $this->getService(TestCallerTransaction::class)->reset();
+        self::assertSame([(int) $gift?->getId()], $released);
+    }
+
     public function testTheCartOfAClosedRequestDoesNotKeepADeliveryACouponOffered(): void
     {
         [$buyer, $approver] = $this->buyerAndApprover();
@@ -123,6 +164,28 @@ final class OrderApprovalPromotionTest extends OrderApprovalTestCase
         $this->expectException(CartPostageChangedException::class);
 
         $this->place($this->reread($rebuilt), $buyer);
+    }
+
+    public function testADeliveryACouponOffersButForItsSurchargeIsPaidAtTheFirstAttempt(): void
+    {
+        [$buyer, $approver] = $this->buyerAndApprover();
+        $this->carrierPostage = 12.0;
+        $cart = $this->readyCart($buyer, '300');
+        $product = $cart->getCartItems()->getFirst()->getProduct();
+        ProductQuery::create()->filterById($product->getId())->update(['ShippingSurcharge' => '10', 'ShippingSurchargeMode' => ShippingSurchargeMode::PerLine->value], $this->getPropelConnection());
+        $this->getService(CartShippingRules::class)->reset();
+        $coupon = $this->fixtures->coupon(['code' => 'FREE-'.uniqid(), 'effects' => ['amount' => 0.0], 'isRemovingPostage' => true, 'conditions' => $this->atLeastOneArticle()]);
+        $cart = $this->withCoupon($cart, $buyer, $coupon);
+        $this->dispatcher->dispatch(new CartCheckoutEvent($cart), TheliaEvents::CART_SET_POSTAGE);
+        $cart = $this->reread($cart);
+        self::assertSame(10.0, (float) $cart->getPostage(), 'The surcharge alone.');
+        $request = $this->submit($cart, $buyer);
+        $rebuilt = $this->rebuiltInTheSession($request, $buyer, $approver);
+
+        $order = $this->place($rebuilt, $buyer);
+
+        self::assertSame([10.0, 310.0], [(float) $order->getPostage(), (float) $order->getTotalAmount()]);
+        self::assertSame(10.0, (float) $this->reread($rebuilt)->getPostage());
     }
 
     private function cartWithAGift(Customer $buyer): Cart
