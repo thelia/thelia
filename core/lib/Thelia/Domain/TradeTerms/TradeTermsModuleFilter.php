@@ -25,6 +25,7 @@ use Thelia\Module\BaseModule;
  *
  * A module the terms deny is closed. Once the terms allow at least one module of a kind (payment
  * or delivery), only the modules of that kind they allow stay open; the other kind is left alone.
+ * Deleting the last module they allow opens nothing: the kind stays closed until one is allowed again.
  * The delivery the shop sets by itself on a cart of virtual products is closed by a deny only.
  * A customer with no terms, a visitor and a guest are not restricted. It comes on top of the
  * restriction by customer group, which stays what it is.
@@ -72,7 +73,9 @@ final class TradeTermsModuleFilter implements ResetInterface
 
         $allowed = $rules['allowed'][$moduleType] ?? [];
 
-        if ([] === $rules['denied'] && [] === $allowed) {
+        $isRestricted = [] !== $allowed || $applicable->terms->restrictsModulesOfType($moduleType);
+
+        if ([] === $rules['denied'] && !$isRestricted) {
             return true;
         }
 
@@ -82,7 +85,7 @@ final class TradeTermsModuleFilter implements ResetInterface
             return false;
         }
 
-        return [] === $allowed
+        return !$isRestricted
             || \in_array($moduleId, $allowed, true)
             || (BaseModule::DELIVERY_MODULE_TYPE === $moduleType && $moduleId === $this->virtualDeliveryModuleId());
     }
