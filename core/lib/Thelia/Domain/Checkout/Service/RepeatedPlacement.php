@@ -43,6 +43,7 @@ use Thelia\Model\OrderApprovalRequestQuery;
  * The second request is given the answer of the first. It is the same request when the order of
  * the first still waits for its payment, the cart says what it said, no consent was answered
  * since, and it comes within a minute: later, the buyer is back from the payment page and pays again.
+ * A page the module answered itself, rather than a redirection, is given again for a few seconds only.
  */
 final readonly class RepeatedPlacement
 {
@@ -51,6 +52,12 @@ final readonly class RepeatedPlacement
     private const string APPROVAL_SESSION_KEY = 'thelia.checkout.last_approval_request';
 
     private const int LIFETIME_SECONDS = 60;
+
+    /**
+     * A page of the payment module may be an error it had for a moment: it is only given again to a
+     * request that was already on its way, and the module is asked again after that.
+     */
+    private const int PAGE_LIFETIME_SECONDS = 5;
 
     public function __construct(
         private RequestStack $requestStack,
@@ -210,7 +217,7 @@ final readonly class RepeatedPlacement
         $placement = $this->session()?->get(self::SESSION_KEY);
 
         if (!\is_array($placement)
-            || $this->clock->now()->getTimestamp() - $placement['at'] > self::LIFETIME_SECONDS
+            || $this->clock->now()->getTimestamp() - $placement['at'] > (null === $placement['response'] || null !== $placement['response']['location'] ? self::LIFETIME_SECONDS : self::PAGE_LIFETIME_SECONDS)
             || [] !== $this->consentAnswers->answers()
             || $this->orderFacade->findUnpaidOrderOf($cart)?->getId() !== $placement['order_id']
             || $this->stateOf($cart) !== $placement['cart']
