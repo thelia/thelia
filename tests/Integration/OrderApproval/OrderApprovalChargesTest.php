@@ -87,6 +87,27 @@ final class OrderApprovalChargesTest extends OrderApprovalTestCase
         self::assertNull($sent[0]['gift_wrapping']);
     }
 
+    public function testTheEmptiedCartKeepsNothingOfTheDeliveryAndTheGiftOfTheFrozenOrder(): void
+    {
+        [$buyer] = $this->buyerAndApprover();
+        $wrapping = (new GiftWrapping())
+            ->setCode('approval-box-'.uniqid())
+            ->setPrice('5')
+            ->setTaxRuleId((int) $this->fixtures->taxRule(['isDefault' => false])->getId())
+            ->setActive(1)
+            ->setLocale('en_US')
+            ->setTitle('Box');
+        $wrapping->save($this->getPropelConnection());
+        $cart = $this->readyCart($buyer, '300');
+        $cart->setGiftWrappingId($wrapping->getId())->setGiftMessage('Happy birthday Paul')->setDeliveryDate('2027-01-15')->save($this->getPropelConnection());
+
+        $request = $this->submit($cart, $buyer);
+        $cart->reload();
+
+        self::assertSame('Happy birthday Paul', $request->getGiftMessage());
+        self::assertSame([null, null, null], [$cart->getGiftWrappingId(), $cart->getGiftMessage(), $cart->getDeliveryDate()]);
+    }
+
     private function notifier(MailerFactory $mailer): OrderApprovalNotifier
     {
         return new OrderApprovalNotifier(
