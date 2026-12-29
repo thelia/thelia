@@ -23,6 +23,7 @@ use Thelia\Domain\Catalog\Quantity\QuantityRefusedException;
 use Thelia\Domain\Catalog\Quantity\QuantityScale;
 use Thelia\Domain\Catalog\Quantity\SaleElementsDecimals;
 use Thelia\Domain\Catalog\Quantity\UnreadableQuantityException;
+use Thelia\Domain\Purchasing\Enum\SupplierOrderAlert;
 use Thelia\Domain\Purchasing\Enum\SupplierOrderState;
 use Thelia\Domain\Purchasing\Event\SupplierOrderCreatedEvent;
 use Thelia\Domain\Purchasing\Event\SupplierOrderEvent;
@@ -321,8 +322,9 @@ final readonly class SupplierOrderService
      * line is added: the line holds the quantity actually ordered.
      *
      * @param string|null $unitPrice excluding taxes, in the currency of the order; null: unknown
+     * @param bool        $onlyDraft refused once the order left the shop
      */
-    public function updateLine(int $lineId, float $quantity, ?string $unitPrice): SupplierOrderLine
+    public function updateLine(int $lineId, float $quantity, ?string $unitPrice, bool $onlyDraft = false): SupplierOrderLine
     {
         self::assertQuantity($quantity);
 
@@ -332,8 +334,8 @@ final readonly class SupplierOrderService
 
         $orderId = self::orderIdOf($lineId);
 
-        return $this->write(function (ConnectionInterface $connection) use ($orderId, $lineId, $quantity, $unitPrice): array {
-            $order = $this->lockOpenOrder($orderId, $connection);
+        return $this->write(function (ConnectionInterface $connection) use ($orderId, $lineId, $quantity, $unitPrice, $onlyDraft): array {
+            $order = $onlyDraft ? $this->lockDraft($orderId, $connection) : $this->lockOpenOrder($orderId, $connection);
             $line = SupplierOrderLock::line($lineId, $connection) ?? throw SupplierOrderRefusedException::lineNotFound($lineId);
 
             $decimals = SaleElementsDecimals::of(self::saleElementsOf([$line]), $connection);
@@ -371,12 +373,15 @@ final readonly class SupplierOrderService
         });
     }
 
-    public function removeLine(int $lineId): void
+    /**
+     * @param bool $onlyDraft refused once the order left the shop
+     */
+    public function removeLine(int $lineId, bool $onlyDraft = false): void
     {
         $orderId = self::orderIdOf($lineId);
 
-        $this->write(function (ConnectionInterface $connection) use ($orderId, $lineId): array {
-            $order = $this->lockOpenOrder($orderId, $connection);
+        $this->write(function (ConnectionInterface $connection) use ($orderId, $lineId, $onlyDraft): array {
+            $order = $onlyDraft ? $this->lockDraft($orderId, $connection) : $this->lockOpenOrder($orderId, $connection);
             $line = SupplierOrderLock::line($lineId, $connection) ?? throw SupplierOrderRefusedException::lineNotFound($lineId);
 
             if ((float) $line->getReceivedQuantity() > ExpectedQuantityReader::NOTHING) {
@@ -600,6 +605,33 @@ final readonly class SupplierOrderService
         return $this->transition($id, SupplierOrderState::Cancelled);
     }
 
+    /**
+     * The draft of a customer order given up is cancelled. One that left the shop meanwhile is not:
+     * it is flagged for the shop to tell the supplier. Decided under the lock, never on what was read
+     * before it.
+     */
+    public function giveUpDraft(int $id): SupplierOrder
+    {
+        return $this->write(function (ConnectionInterface $connection) use ($id): array {
+            $state = self::lockedState($id, $connection);
+            $order = $this->lockOrder($id, $connection);
+            $order->setState($state->value);
+
+            if (SupplierOrderState::Draft === $state) {
+                $events = [$this->moveTo($order, SupplierOrderState::Cancelled)];
+                $order->save($connection);
+
+                return [$order, self::saleElementsOf($this->linesOf($order, $connection)), $events];
+            }
+
+            if ($state->isAwaitingGoods()) {
+                $order->setAlert(SupplierOrderAlert::SourceOrderCancelled->value)->save($connection);
+            }
+
+            return [$order, [], []];
+        });
+    }
+
     /** A partially received order is closed: what was not received is given up. */
     public function close(int $id): SupplierOrder
     {
@@ -742,6 +774,30 @@ final readonly class SupplierOrderService
     private function lockOrder(int $id, ConnectionInterface $connection): SupplierOrder
     {
         return SupplierOrderLock::order($id, $connection);
+    }
+
+    /**
+     * A locking read sees what was committed last, whatever the transaction read before.
+     */
+    private static function lockedState(int $id, ConnectionInterface $connection): SupplierOrderState
+    {
+        $statement = $connection->prepare('SELECT `state` FROM `supplier_order` WHERE `id` = :id FOR UPDATE');
+        $statement->bindValue(':id', $id, \PDO::PARAM_INT);
+        $statement->execute();
+        $state = $statement->fetchColumn();
+
+        return false === $state ? throw SupplierOrderRefusedException::notFound($id) : SupplierOrderState::from((string) $state);
+    }
+
+    private function lockDraft(int $id, ConnectionInterface $connection): SupplierOrder
+    {
+        $state = self::lockedState($id, $connection);
+
+        if (SupplierOrderState::Draft !== $state) {
+            throw SupplierOrderRefusedException::notEditable($state);
+        }
+
+        return $this->lockOrder($id, $connection);
     }
 
     private function lockOpenOrder(int $id, ConnectionInterface $connection): SupplierOrder

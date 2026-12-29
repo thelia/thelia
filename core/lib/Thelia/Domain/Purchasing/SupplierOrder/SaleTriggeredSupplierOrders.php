@@ -24,6 +24,7 @@ use Thelia\Domain\Purchasing\Enum\SupplierOrderAlert;
 use Thelia\Domain\Purchasing\Enum\SupplierOrderState;
 use Thelia\Domain\Purchasing\Enum\SupplierSendingMode;
 use Thelia\Domain\Purchasing\Supplier\OrderingSupplierResolver;
+use Thelia\Domain\Purchasing\SupplierOrder\Exception\SupplierOrderRefusedException;
 use Thelia\Log\Tlog;
 use Thelia\Model\Lang;
 use Thelia\Model\Map\OrderProductTableMap;
@@ -209,7 +210,7 @@ final readonly class SaleTriggeredSupplierOrders
 
             try {
                 if (SupplierOrderState::Draft === $state) {
-                    $touched[] = $this->keepWhatIsStillShort($supplierOrder, $soldIds) ?? $this->service->cancel((int) $supplierOrder->getId());
+                    $touched[] = $this->cutOrGiveUp($supplierOrder, $soldIds);
                 } elseif (\in_array($state, [SupplierOrderState::Sent, SupplierOrderState::PartiallyReceived, SupplierOrderState::Received], true)) {
                     $this->flag($supplierOrder, SupplierOrderAlert::SourceOrderCancelled);
                     $touched[] = $supplierOrder;
@@ -221,13 +222,30 @@ final readonly class SaleTriggeredSupplierOrders
 
         foreach ($this->draftsKeptForOtherOrders((int) $order->getId(), $soldIds) as [$draft, $ids]) {
             try {
-                $touched[] = $this->keepWhatIsStillShort($draft, $ids) ?? $this->service->cancel((int) $draft->getId());
+                $touched[] = $this->cutOrGiveUp($draft, $ids);
             } catch (\Throwable $failure) {
                 Tlog::getInstance()->error(\sprintf('Supplier order %s was left as it was when order %s was cancelled: %s', (string) $draft->getRef(), (string) $order->getRef(), $failure->getMessage()));
             }
         }
 
         return $touched;
+    }
+
+    /**
+     * @param list<int> $soldIds
+     */
+    private function cutOrGiveUp(SupplierOrder $draft, array $soldIds): SupplierOrder
+    {
+        try {
+            return $this->keepWhatIsStillShort($draft, $soldIds) ?? $this->service->giveUpDraft((int) $draft->getId());
+        } catch (SupplierOrderRefusedException $refusal) {
+            // Sent while it was being cut down.
+            if (SupplierOrderRefusedException::NOT_EDITABLE !== $refusal->getReason()) {
+                throw $refusal;
+            }
+
+            return $this->service->giveUpDraft((int) $draft->getId());
+        }
     }
 
     /**
@@ -308,9 +326,9 @@ final readonly class SaleTriggeredSupplierOrders
             $lineId = (int) $line->getId();
 
             if ($short[$lineId] <= ExpectedQuantityReader::NOTHING) {
-                $this->service->removeLine($lineId);
+                $this->service->removeLine($lineId, true);
             } elseif ($short[$lineId] < (float) $line->getQuantity() - ExpectedQuantityReader::NOTHING) {
-                $this->service->updateLine($lineId, $short[$lineId], $line->getUnitPrice());
+                $this->service->updateLine($lineId, $short[$lineId], $line->getUnitPrice(), true);
             }
         }
 

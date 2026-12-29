@@ -20,11 +20,16 @@ use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Connection\ConnectionManagerSingle;
 use Propel\Runtime\Propel;
 use Thelia\Domain\Purchasing\SupplierOrder\Exception\SupplierOrderRefusedException;
+use Thelia\Domain\Purchasing\SupplierOrder\SaleTriggeredSupplierOrders;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderReceiver;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
 use Thelia\Model\CategoryQuery;
 use Thelia\Model\Currency;
+use Thelia\Model\CustomerQuery;
 use Thelia\Model\Map\SupplierOrderTableMap;
+use Thelia\Model\OrderProduct;
+use Thelia\Model\OrderQuery;
+use Thelia\Model\OrderStatus;
 use Thelia\Model\Product;
 use Thelia\Model\ProductQuery;
 use Thelia\Model\SupplierOrderQuery;
@@ -339,6 +344,36 @@ final class SupplierOrderReceptionConcurrencyTest extends IntegrationTestCase
 
         $this->finishCompetingRequest();
         self::assertCount(1, $drafts);
+    }
+
+    public function testACustomerOrderCancelledWhileItsSupplierOrderIsBeingSentFlagsIt(): void
+    {
+        [, $orderId, , $saleElementsId] = $this->committedOrder();
+        $factory = $this->createFixtureFactory();
+        $source = $factory->order(null, ['statusCode' => OrderStatus::CODE_CANCELED]);
+        $factory->orderProduct($source, ['productSaleElementsId' => $saleElementsId, 'quantity' => 5.0, 'lineType' => OrderProduct::LINE_TYPE_PRODUCT]);
+        $this->otherSession->exec('UPDATE `supplier_order` SET `order_id` = '.(int) $source->getId().' WHERE `id` = '.$orderId);
+        SupplierOrderTableMap::clearInstancePool();
+
+        try {
+            // The sending holds the order while the customer order is cancelled.
+            $this->mainConnection->exec('SET SESSION innodb_lock_wait_timeout = 20');
+            $this->startCompetingRequest(
+                (int) $this->mainConnection->query('SELECT CONNECTION_ID()')->fetchColumn(),
+                [['lock', 'supplier_order', $orderId]],
+                [['update', 'supplier_order', $orderId, ['state' => 'sent']]],
+            );
+
+            $this->getService(SaleTriggeredSupplierOrders::class)->cancelFor($source);
+
+            $this->finishCompetingRequest();
+            $row = $this->otherSession->query('SELECT `state`, `alert` FROM `supplier_order` WHERE `id` = '.$orderId)->fetch(\PDO::FETCH_ASSOC);
+            self::assertSame(['state' => 'sent', 'alert' => 'source_order_cancelled'], $row);
+        } finally {
+            $customerId = $source->getCustomerId();
+            OrderQuery::create()->filterById($source->getId())->delete();
+            CustomerQuery::create()->filterById($customerId)->delete();
+        }
     }
 
     private function committedProduct(): Product
