@@ -139,7 +139,8 @@ class OrderUnpaidFollowupCommand extends ContainerAwareCommand
             $counts[UnpaidFollowupOutcome::FAILED->value],
         ));
 
-        return self::SUCCESS;
+        // The step stays due and is tried again, but the scheduler has to say that it failed.
+        return $counts[UnpaidFollowupOutcome::FAILED->value] > 0 ? self::FAILURE : self::SUCCESS;
     }
 
     private function stepOf(DueUnpaidFollowup $followup): string
