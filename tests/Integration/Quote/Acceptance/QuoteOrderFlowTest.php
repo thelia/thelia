@@ -15,12 +15,15 @@ declare(strict_types=1);
 namespace Thelia\Tests\Integration\Quote\Acceptance;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\Cart\CartCheckoutEvent;
 use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\Security\SecurityContext;
 use Thelia\Domain\Catalog\Stock\OutOfStockPolicy;
+use Thelia\Domain\Catalog\Stock\StockReservationService;
+use Thelia\Domain\Catalog\Stock\StockSettings;
 use Thelia\Domain\Checkout\DTO\CheckoutPlacementRequest;
 use Thelia\Domain\Checkout\Enum\CheckoutViolationCode;
 use Thelia\Domain\Checkout\Exception\CheckoutRefusedException;
@@ -45,6 +48,7 @@ use Thelia\Model\ConfigQuery;
 use Thelia\Model\Country;
 use Thelia\Model\CountryQuery;
 use Thelia\Model\Customer;
+use Thelia\Model\Map\CartItemTableMap;
 use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
 use Thelia\Model\OrderProductQuery;
@@ -55,6 +59,7 @@ use Thelia\Model\Product;
 use Thelia\Model\Quote;
 use Thelia\Model\TaxRule;
 use Thelia\Model\TaxRuleCountry;
+use Thelia\Tests\Support\Stock\TestCallerTransaction;
 
 /**
  * Where the accepted quote becomes an order: the checkout orders the cart of the quote like any
@@ -437,6 +442,51 @@ final class QuoteOrderFlowTest extends QuoteAcceptanceTestCase
         self::assertSame(QuoteState::Accepted->value, $this->reread($scenario['quote'])->getState());
     }
 
+    #[TestWith(['not accepted yet'])]
+    #[TestWith(['accepted already'])]
+    public function testTheStockTheBuyerHoldsInTheirOwnCartDoesNotKeepThemFromTheirQuote(string $moment): void
+    {
+        $this->theShopHoldsStock();
+        $scenario = $this->quotedScenario();
+        $quote = $scenario['quote'];
+        $this->setTheStockOf($scenario['c'], 8, OutOfStockPolicy::Refuse);
+
+        if ('accepted already' === $moment) {
+            $this->quotes->accept($quote, $scenario['buyer'], 2);
+        }
+
+        $own = $this->cartOf($scenario['buyer'], [[$scenario['c'], 6.0, '20']]);
+        $this->getService(StockReservationService::class)->holdForCheckout($own);
+        self::assertNotNull(CartItemQuery::create()->filterByCartId($own->getId())->findOne()?->getReservedUntil());
+
+        $cart = $this->quotes->accept($quote, $scenario['buyer'], 2);
+        $this->getService(StockReservationService::class)->holdForCheckout($this->reloaded($cart));
+        $order = $this->pay($cart);
+
+        self::assertSame($quote->getId(), $order->getQuoteId());
+        CartItemTableMap::clearInstancePool();
+        self::assertNull(CartItemQuery::create()->filterByCartId($own->getId())->findOne()?->getReservedUntil(), 'The cart set aside holds nothing of what the quote takes.');
+    }
+
+    public function testTheStockAnotherBuyerHoldsStillRefusesTheQuote(): void
+    {
+        $this->theShopHoldsStock();
+        $scenario = $this->quotedScenario();
+        $this->setTheStockOf($scenario['c'], 8, OutOfStockPolicy::Refuse);
+        $other = $this->cartOf($this->customer(), [[$scenario['c'], 6.0, '20']]);
+        $this->getService(StockReservationService::class)->holdForCheckout($other);
+
+        try {
+            $this->quotes->accept($scenario['quote'], $scenario['buyer'], 2);
+            self::fail('The stock another buyer holds was taken.');
+        } catch (QuoteLinesUnavailableException $refusal) {
+            self::assertSame('quote_stock_shortage', $refusal->reason());
+        }
+
+        CartItemTableMap::clearInstancePool();
+        self::assertNotNull(CartItemQuery::create()->filterByCartId($other->getId())->findOne()?->getReservedUntil());
+    }
+
     public function testTheCheckoutAnswersAQuoteThatCannotBeOrderedAnyMoreLikeItAnswersEveryRefusal(): void
     {
         $scenario = $this->quotedScenario();
@@ -644,6 +694,24 @@ final class QuoteOrderFlowTest extends QuoteAcceptanceTestCase
         (new TaxRuleCountry())->setTaxRuleId($rule->getId())->setCountryId(Country::getDefaultCountry()->getId())->setTaxId($tax->getId())->setPosition(1)->save($this->getPropelConnection());
 
         return $rule;
+    }
+
+    private function theShopHoldsStock(): void
+    {
+        ConfigQuery::write('check-available-stock', '1');
+        ConfigQuery::write('allow_negative_stock', '0');
+        ConfigQuery::write(StockSettings::RESERVATION_ENABLED, '1');
+        ConfigQuery::write(StockSettings::RESERVATION_SCOPE, 'checkout');
+        // The transaction this test wraps itself in is not one of a caller: a hold runs in it.
+        $this->getService(TestCallerTransaction::class)->ignoreTheLevelsOpenOn($this->getPropelConnection());
+    }
+
+    protected function tearDown(): void
+    {
+        $this->getService(TestCallerTransaction::class)->reset();
+        ConfigQuery::resetCache();
+
+        parent::tearDown();
     }
 
     private function setTheStockOf(Product $product, int $quantity, OutOfStockPolicy $policy): void

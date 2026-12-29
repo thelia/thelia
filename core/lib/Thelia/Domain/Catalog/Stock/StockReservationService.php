@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Catalog\Stock;
 
+use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Propel;
 use Thelia\Core\Event\ProductSaleElement\StockReservationLine;
@@ -28,6 +29,7 @@ use Thelia\Model\Cart;
 use Thelia\Model\CartItemQuery;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Map\CartItemTableMap;
+use Thelia\Model\OrderQuery;
 
 /**
  * Holds the stock of the lines of a cart for a while, so that no other cart sells it meanwhile.
@@ -190,9 +192,63 @@ final readonly class StockReservationService
             return;
         }
 
+        $this->releaseLinesOf($cartId, null, $connection);
+    }
+
+    /**
+     * The buyer takes sale elements with a cart whose prices are settled (a quote, an approved order)
+     * rather than with the ordinary carts they left, whose hold of the same sale elements would be
+     * counted against them: those lines are released, the other lines keep theirs. A cart that became
+     * an order, whose hold covers its payment, and the cart of an approved order are left alone. In the
+     * transaction of the caller.
+     *
+     * @param list<int> $productSaleElementsIds
+     * @param list<int> $keptCartIds            carts that keep their hold too
+     */
+    public function releaseOrdinaryCartsOf(int $customerId, array $productSaleElementsIds, array $keptCartIds, ConnectionInterface $connection): void
+    {
+        if (!$this->isActive() || [] === $productSaleElementsIds) {
+            return;
+        }
+
+        $cartIds = CartItemQuery::create()
+            ->filterByProductSaleElementsId($productSaleElementsIds, Criteria::IN)
+            ->filterByReservedUntil(null, Criteria::ISNOTNULL)
+            ->useCartQuery()
+                ->filterByCustomerId($customerId)
+                ->filterByOrderApprovalRequestId(null, Criteria::ISNULL)
+            ->endUse()
+            ->select(['CartId'])
+            ->find($connection)
+            ->getData();
+        $cartIds = array_values(array_unique(array_diff(array_map('intval', $cartIds), $keptCartIds)));
+
+        if ([] === $cartIds) {
+            return;
+        }
+
+        $orderedCartIds = OrderQuery::create()->filterByCartId($cartIds, Criteria::IN)->select(['CartId'])->find($connection)->getData();
+        $cartIds = array_diff($cartIds, array_map('intval', $orderedCartIds));
+        sort($cartIds);
+
+        $this->lockStockRows($productSaleElementsIds, $connection);
+
+        foreach ($cartIds as $cartId) {
+            $this->releaseLinesOf($cartId, $productSaleElementsIds, $connection);
+        }
+    }
+
+    /**
+     * @param list<int>|null $productSaleElementsIds null for every line of the cart
+     */
+    private function releaseLinesOf(int $cartId, ?array $productSaleElementsIds, ConnectionInterface $connection): void
+    {
         // Locked by primary key, after the stock rows of the caller, and read under the lock: a
         // purge that cleared a line since the view of the caller was frozen has told it already.
-        $held = $this->heldLines->lockedOfCart($cartId, $connection);
+        $held = array_values(array_filter(
+            $this->heldLines->lockedOfCart($cartId, $connection),
+            static fn (StockReservationLine $line): bool => null === $productSaleElementsIds || \in_array($line->productSaleElementsId, $productSaleElementsIds, true),
+        ));
 
         $this->writeReleased(array_map(static fn (StockReservationLine $line): int => $line->cartItemId, $held), $connection);
 

@@ -19,6 +19,7 @@ use Propel\Runtime\Connection\ConnectionInterface;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\LockInterface;
 use Thelia\Domain\Catalog\Stock\SellableStock;
+use Thelia\Domain\Catalog\Stock\StockReservationService;
 use Thelia\Domain\Company\CompanyPermission;
 use Thelia\Domain\Company\Service\CompanyPermissionChecker;
 use Thelia\Domain\Quote\Exception\QuoteActionRefusedException;
@@ -28,6 +29,7 @@ use Thelia\Domain\Quote\Exception\UnknownQuoteException;
 use Thelia\Domain\Quote\Service\QuoteAccess;
 use Thelia\Domain\SaleUnit\SaleUnitContext;
 use Thelia\Model\Cart;
+use Thelia\Model\CartQuery;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Customer;
 use Thelia\Model\ProductSaleElementsQuery;
@@ -55,6 +57,7 @@ final readonly class QuoteAcceptance
         private QuoteCartBuilder $cartBuilder,
         private ?SellableStock $sellableStock = null,
         private ?SaleUnitContext $saleUnitContext = null,
+        private ?StockReservationService $stockReservation = null,
     ) {
     }
 
@@ -102,6 +105,31 @@ final readonly class QuoteAcceptance
             [...QuoteItemQuery::create()->filterByQuoteRevisionId($revision->getId())->orderByPosition()->find($connection)],
             $connection,
         );
+    }
+
+    /**
+     * What the ordinary carts of the buyer hold of the same sale elements would be held against their
+     * quote here and at the checkout. The cart that already pays this revision keeps its hold.
+     */
+    public function releaseTheStockTheBuyerHolds(Quote $quote, QuoteRevision $revision, Customer $buyer, ConnectionInterface $connection): void
+    {
+        if (null === $this->stockReservation || !$this->stockReservation->isActive()) {
+            return;
+        }
+
+        $saleElementIds = array_values(array_unique(array_map(
+            static fn (QuoteItem $line): int => (int) $line->getProductSaleElementsId(),
+            [...QuoteItemQuery::create()->filterByQuoteRevisionId($revision->getId())->find($connection)],
+        )));
+        $cartIdsOfTheRevision = CartQuery::create()
+            ->filterByQuoteId($quote->getId())
+            ->filterByQuoteRevision($revision->getNumber())
+            ->filterByCustomerId($buyer->getId())
+            ->select(['Id'])
+            ->find($connection)
+            ->getData();
+
+        $this->stockReservation->releaseOrdinaryCartsOf((int) $buyer->getId(), $saleElementIds, array_map('intval', $cartIdsOfTheRevision), $connection);
     }
 
     /**
