@@ -22,7 +22,7 @@ use Thelia\Model\ModuleQuery;
 
 /**
  * The numbered credit notes of the CreditNote module, read from its tables: the core does not
- * depend on the module, so it reads the columns of CreditNote 4.4.0 while the module is active.
+ * depend on the module, so it reads the columns of CreditNote 5.1.0 while the module is active.
  *
  * A credit note is in the journal once it has an invoice reference and a status the module
  * marks invoiced (accepted, used); the module also sets an invoice date at creation, so the
@@ -170,7 +170,7 @@ final class CreditNoteReader
         $lines = [];
 
         foreach ($statement->fetchAll(\PDO::FETCH_ASSOC) as $row) {
-            $lines[(int) $row['credit_note_id']][] = new CreditNoteLine((string) $row['type'], (float) $row['price'], (float) $row['price_with_tax'], (int) $row['quantity']);
+            $lines[(int) $row['credit_note_id']][] = new CreditNoteLine((string) $row['type'], (float) $row['price'], (float) $row['price_with_tax'], (float) $row['quantity']);
         }
 
         return $lines;
