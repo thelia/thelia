@@ -174,6 +174,7 @@ and knows nothing of the rules.
 | Brand, template, feature value, attribute value deleted | same | the rules naming it rematerialized |
 | Tax, tax rule, currency created, updated, made visible, rates | same | every turned-on rule marked dirty |
 | Catalog write through the admin API | `Api\EventListener\CatalogPriceRuleResourceSyncListener` on `ResourcePersistedEvent` | the product re-evaluated, as after a back-office edit |
+| Currency, tax or tax rule written through the admin API | same | every turned-on rule marked dirty |
 | Product or sale element deleted | foreign keys | scope rows and segments cascade |
 
 A change touching more sale elements than `catalog_price_rule_inline_recompute_limit`
