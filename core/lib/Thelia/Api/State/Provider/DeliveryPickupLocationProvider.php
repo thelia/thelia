@@ -59,12 +59,28 @@ readonly class DeliveryPickupLocationProvider implements ProviderInterface
             null !== $orderWeight ? (int) $orderWeight : null,
             $state,
             $country,
-            $this->requestParam('moduleIds', $context),
+            self::moduleIds($this->requestParam('moduleIds', $context)),
         );
 
         $this->dispatcher->dispatch($pickupLocationEvent, TheliaEvents::MODULE_DELIVERY_GET_PICKUP_LOCATIONS);
 
         return $pickupLocationEvent->getLocations();
+    }
+
+    /**
+     * One module or several: moduleIds=1, moduleIds=1,2 and moduleIds[]=1 all name modules.
+     *
+     * @return list<int>|null
+     */
+    private static function moduleIds(mixed $moduleIds): ?array
+    {
+        if (null === $moduleIds || '' === $moduleIds) {
+            return null;
+        }
+
+        $ids = \is_array($moduleIds) ? $moduleIds : explode(',', (string) $moduleIds);
+
+        return array_map(intval(...), array_values(array_filter($ids, is_scalar(...))));
     }
 
     /**
