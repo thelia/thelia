@@ -19,12 +19,16 @@ use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\Order\OrderPaymentEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Checkout\DTO\OrderPaymentRequest;
+use Thelia\Domain\Checkout\Exception\InvalidPaymentException;
 use Thelia\Domain\Checkout\Service\CheckoutPaymentService;
+use Thelia\Domain\Order\DTO\OrderEdit;
+use Thelia\Domain\Order\Service\OrderEditor;
 use Thelia\Model\Cart;
 use Thelia\Model\CartItem;
 use Thelia\Model\Module;
 use Thelia\Model\ModuleQuery;
 use Thelia\Model\Order;
+use Thelia\Model\OrderProductQuery;
 use Thelia\Model\OrderQuery;
 use Thelia\Model\Product;
 use Thelia\Model\ProductSaleElementsQuery;
@@ -174,6 +178,74 @@ final class PaymentRetryTest extends IntegrationTestCase
 
         $this->assertThePreviousOrderWasReplaced($cart, $first, $second);
         self::assertSame(2, $this->beforePaymentDispatches, 'A new order is a new placement, confirmation e-mail included.');
+    }
+
+    /**
+     * The merchant lowered the price of the order: replacing it by a new one would charge the
+     * price of the cart, which never heard of the edit.
+     */
+    public function testAnOrderTheMerchantEditedIsPresentedAsEdited(): void
+    {
+        [$cart] = $this->cartReadyToPay('Cheque');
+        $first = $this->pay($cart);
+        $edited = $this->lowerThePriceOf($first);
+
+        $second = $this->pay($cart);
+
+        self::assertSame($first->getId(), $second->getId());
+        self::assertSame($edited, $second->getTotalAmount());
+        self::assertCount(1, $this->ordersOf($cart));
+        self::assertSame(2, $this->modulePayDispatches);
+    }
+
+    /**
+     * The module wrote the reference of its first attempt on the order and does not take the same
+     * order twice; another module would get a new order. Neither may lose the edit in silence.
+     */
+    public function testAnEditedOrderThatCannotBePresentedAgainIsKeptAndItsBuyerTold(): void
+    {
+        [$cart] = $this->cartReadyToPay('Cheque');
+        $first = $this->pay($cart);
+        $first->setTransactionRef('session-1')->save($this->getPropelConnection());
+        $edited = $this->lowerThePriceOf($first);
+
+        foreach (['Cheque', RetryingPaymentModule::getModuleCode()] as $paymentModuleCode) {
+            $cart->setPaymentModuleId(ModuleQuery::create()->findOneByCode($paymentModuleCode)?->getId())->save($this->getPropelConnection());
+
+            try {
+                $this->pay($cart);
+                self::fail('The edited order was replaced: '.$paymentModuleCode);
+            } catch (InvalidPaymentException $refusal) {
+                self::assertStringContainsString('Contact the shop', $refusal->getMessage());
+            }
+        }
+
+        $kept = $this->ordersOf($cart);
+        self::assertCount(1, $kept);
+        self::assertTrue($kept[0]->isNotPaid());
+        self::assertSame($edited, $kept[0]->getTotalAmount());
+    }
+
+    public function testACartChangedSinceTheOrderWasEditedIsAnotherPurchase(): void
+    {
+        [$cart] = $this->cartReadyToPay('Cheque');
+        $first = $this->pay($cart);
+        $this->lowerThePriceOf($first);
+        $this->changeTheQuantityInTheCart($cart, 2.0);
+
+        $this->assertThePreviousOrderWasReplaced($cart, $first, $this->pay($cart));
+    }
+
+    private function lowerThePriceOf(Order $order): float
+    {
+        $order = OrderQuery::create()->findPk($order->getId(), $this->getPropelConnection()) ?? self::fail('The order is gone.');
+        $before = $order->getTotalAmount();
+        $line = OrderProductQuery::create()->filterByOrderId($order->getId())->findOne();
+        $this->getService(OrderEditor::class)->edit($order, new OrderEdit(unitPrices: [(int) $line?->getId() => '1']));
+        $after = (OrderQuery::create()->findPk($order->getId(), $this->getPropelConnection()) ?? $order)->getTotalAmount();
+        self::assertLessThan($before, $after);
+
+        return $after;
     }
 
     private function assertThePreviousOrderWasReplaced(Cart $cart, Order $first, Order $second): void

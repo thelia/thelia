@@ -40,6 +40,7 @@ use Thelia\Domain\Checkout\Exception\QuoteDeliveryImposedException;
 use Thelia\Domain\Checkout\Exception\QuoteRequiredException;
 use Thelia\Domain\Customer\Service\CustomerGroupPaymentPolicy;
 use Thelia\Domain\Module\Payment\PaymentCartContext;
+use Thelia\Domain\Order\Enum\OrderHistoryEventType;
 use Thelia\Domain\Order\Exception\CartAlreadyOrderedException;
 use Thelia\Domain\Order\OrderFacade;
 use Thelia\Domain\Order\Service\GuestOrderAccessLimiter;
@@ -63,6 +64,7 @@ use Thelia\Model\Customer;
 use Thelia\Model\Lang;
 use Thelia\Model\ModuleQuery;
 use Thelia\Model\Order;
+use Thelia\Model\OrderHistoryQuery;
 use Thelia\Model\OrderQuery;
 use Thelia\Module\PaymentModuleInterface;
 
@@ -131,7 +133,7 @@ readonly class CheckoutPaymentService
      * @throws CartLineUnavailableException            when the cart holds a product the buyer no longer sees (a restriction written since, a sign-in as a customer of another group)
      * @throws CartPostageChangedException             when the free delivery a coupon offered is gone: the postage is quoted again, nothing else is written, and the same call goes through next
      * @throws CartPricesChangedException              when a line of the cart is no longer at the price its buyer is owed: the lines are priced again, nothing else is written, and the same call goes through next
-     * @throws InvalidPaymentException                 when an unpaid order is presented again to a payment module its customer's group is now shut out of, or a subscription is paid with a module that cannot charge its installments
+     * @throws InvalidPaymentException                 when an unpaid order is presented again to a payment module its customer's group is now shut out of, an order the shop edited cannot be presented again, or a subscription is paid with a module that cannot charge its installments
      * @throws StoredMethodPaymentRateLimitedException when the customer already paid with a stored method too often this hour
      * @throws PaymentCompositionRefusedException      when the instant payment means of the cart and the payment module chosen cannot make up one payment
      * @throws CartAlreadyOrderedException             when this very cart was turned into an order by another request
@@ -198,6 +200,14 @@ readonly class CheckoutPaymentService
         $unpaidOrder = $this->orderFacade->findUnpaidOrderOf($cart);
 
         if ($unpaidOrder instanceof Order && $this->mayBePresentedAgain($unpaidOrder, $cart, $request, $composition)) {
+            return $this->payAgain($unpaidOrder, $cart);
+        }
+
+        if ($unpaidOrder instanceof Order && $this->wasEditedByTheShop($unpaidOrder) && $this->isTheSamePurchase($unpaidOrder, $cart, $request, $composition)) {
+            if (!$this->mayAnEditedOrderBePresentedAgain($unpaidOrder, $request)) {
+                throw new InvalidPaymentException(Translator::getInstance()->trans('The shop changed this order after it was placed, and it can no longer be paid here. Contact the shop to pay it.'));
+            }
+
             return $this->payAgain($unpaidOrder, $cart);
         }
 
@@ -324,6 +334,48 @@ readonly class CheckoutPaymentService
         }
 
         return !$this->orderPaymentPartSettlement->wasRefundedWhileHoldingInstantParts($unpaidOrder);
+    }
+
+    private function wasEditedByTheShop(Order $order): bool
+    {
+        return OrderHistoryQuery::create()
+            ->filterByOrderId($order->getId())
+            ->filterByEventType(OrderHistoryEventType::ORDER_EDITED->value)
+            ->exists();
+    }
+
+    /**
+     * Whether the cart is still the one the order was placed from, paid another way or not.
+     */
+    private function isTheSamePurchase(Order $unpaidOrder, Cart $cart, OrderPaymentRequest $request, PaymentComposition $composition): bool
+    {
+        foreach (array_unique([$request->customerPaymentMethodId, null]) as $customerPaymentMethodId) {
+            if ($this->orderFingerprint->matches(
+                $unpaidOrder,
+                $cart,
+                $request->deliveryModuleId,
+                (int) $unpaidOrder->getPaymentModuleId(),
+                $request->currency?->getId(),
+                $customerPaymentMethodId,
+                $composition,
+            )) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * An order the shop edited is not replaced by a new one, which would take the prices of the cart
+     * and lose the edit. Its module is asked again when it wrote no reference on the order: there is
+     * then none a second attempt could overwrite, which is what supportsPaymentRetry() warns about.
+     */
+    private function mayAnEditedOrderBePresentedAgain(Order $unpaidOrder, OrderPaymentRequest $request): bool
+    {
+        return (int) $unpaidOrder->getPaymentModuleId() === $request->paymentModuleId
+            && ($unpaidOrder->getPaymentModuleInstance()->supportsPaymentRetry() || '' === (string) $unpaidOrder->getTransactionRef())
+            && !$this->orderPaymentPartSettlement->wasRefundedWhileHoldingInstantParts($unpaidOrder);
     }
 
     /**

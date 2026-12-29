@@ -680,6 +680,7 @@ return [
     'The serializer identifier "%serializerId" doesn\’t exist' => 'L\'identifiant du serializer "%serializerId" n\'existe pas',
     'The service id that will handle the hook (defined in the config.xml file of the module).' => 'L\'ID du service qui va traiter le point d\'accroche (défini dans le fichier config.xml du module)',
     'The SIREN of this VAT number does not match the first 9 digits of the SIRET number.' => 'Le SIREN de ce numéro de TVA ne correspond pas aux 9 premiers chiffres du numéro SIRET.',
+    'The shop changed this order after it was placed, and it can no longer be paid here. Contact the shop to pay it.' => 'La boutique a modifié cette commande après sa création et elle ne peut plus être payée ici. Contactez la boutique pour la régler.',
     'The stock does not cover some lines of this quote, so it cannot be accepted for the moment.' => 'Le stock ne couvre pas certaines lignes de ce devis : il ne peut pas être accepté pour le moment.',
     'The store fax number.' => 'Numéro de fax',
     'The store phone number.' => 'Téléphone de la boutique',
