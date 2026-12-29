@@ -33,6 +33,8 @@ use Thelia\Model\Map\CountryTableMap;
     operations: [
         new Post(
             uriTemplate: '/admin/countries',
+            // Same as the collection: nothing exists yet to identify.
+            uriVariables: [],
         ),
         new GetCollection(
             uriTemplate: '/admin/countries',
