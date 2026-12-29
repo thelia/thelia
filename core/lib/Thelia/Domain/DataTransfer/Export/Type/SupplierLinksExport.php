@@ -15,20 +15,18 @@ declare(strict_types=1);
 namespace Thelia\Domain\DataTransfer\Export\Type;
 
 use Propel\Runtime\ActiveQuery\ModelCriteria;
+use Propel\Runtime\Propel;
 use Thelia\Core\Security\Resource\AdminResources;
-use Thelia\Domain\DataTransfer\Export\ArrayAbstractExport;
+use Thelia\Domain\DataTransfer\Export\JsonFileAbstractExport;
 use Thelia\Domain\DataTransfer\Export\ResourceRestrictedExportInterface;
 use Thelia\Domain\DataTransfer\Export\SpreadsheetFormulaGuard;
-use Thelia\Model\Map\ProductSaleElementsTableMap;
-use Thelia\Model\Map\SupplierTableMap;
-use Thelia\Model\ProductSaleElementsSupplierQuery;
 
 /**
  * The suppliers of every product sale element, one row per link, keyed by the reference of
  * the sale element and the id of the supplier: the file the supplier links import reads
  * back. It holds the purchase prices, so only an administrator who may see them gets it.
  */
-class SupplierLinksExport extends ArrayAbstractExport implements ResourceRestrictedExportInterface
+class SupplierLinksExport extends JsonFileAbstractExport implements ResourceRestrictedExportInterface
 {
     public const FILE_NAME = 'supplier_links';
 
@@ -60,38 +58,29 @@ class SupplierLinksExport extends ArrayAbstractExport implements ResourceRestric
 
     protected function getData(): array|string|ModelCriteria
     {
-        $links = ProductSaleElementsSupplierQuery::create()
-            ->joinWith(SupplierTableMap::getTableMap()->getPhpName())
-            ->joinWith('Supplier.Currency')
-            ->joinWith(ProductSaleElementsTableMap::getTableMap()->getPhpName())
-            ->joinWith('ProductSaleElements.Product')
-            ->orderByProductSaleElementsId()
-            ->orderByPosition()
-            ->orderById()
-            ->find();
+        $statement = Propel::getConnection()->prepare('
+            SELECT
+                product_sale_elements.ref AS "ref",
+                product.ref AS "product_ref",
+                link.supplier_id AS "supplier_id",
+                supplier.name AS "supplier",
+                link.supplier_ref AS "supplier_ref",
+                link.price AS "price",
+                currency.code AS "currency",
+                link.pack_quantity AS "pack_quantity",
+                link.minimum_quantity AS "minimum_quantity",
+                link.lead_time_days AS "lead_time_days",
+                link.is_main AS "is_main",
+                link.do_not_reorder AS "do_not_reorder"
+            FROM product_sale_elements_supplier link
+            INNER JOIN supplier ON supplier.id = link.supplier_id
+            INNER JOIN currency ON currency.id = supplier.currency_id
+            INNER JOIN product_sale_elements ON product_sale_elements.id = link.product_sale_elements_id
+            INNER JOIN product ON product.id = product_sale_elements.product_id
+            ORDER BY link.product_sale_elements_id, link.position, link.id
+        ');
+        $statement->execute();
 
-        $rows = [];
-
-        foreach ($links as $link) {
-            $saleElements = $link->getProductSaleElements();
-            $supplier = $link->getSupplier();
-
-            $rows[] = [
-                'ref' => $saleElements?->getRef(),
-                'product_ref' => $saleElements?->getProduct()?->getRef(),
-                'supplier_id' => $link->getSupplierId(),
-                'supplier' => $supplier?->getName(),
-                'supplier_ref' => $link->getSupplierRef(),
-                'price' => $link->getPrice(),
-                'currency' => $supplier?->getCurrency()?->getCode(),
-                'pack_quantity' => $link->getPackQuantity(),
-                'minimum_quantity' => $link->getMinimumQuantity(),
-                'lead_time_days' => $link->getLeadTimeDays(),
-                'is_main' => (int) $link->getIsMain(),
-                'do_not_reorder' => (int) $link->getDoNotReorder(),
-            ];
-        }
-
-        return $rows;
+        return $this->getDataJsonCache($statement, self::FILE_NAME);
     }
 }
