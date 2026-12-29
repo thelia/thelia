@@ -49,13 +49,10 @@ class RemoveXAmount extends AbstractRemove
 
     public function exec(): float
     {
-        $cartTotal = $this->facade->getCartTotalTaxPrice($this->isAvailableOnSpecialOffers());
-
-        if ($this->amount > $cartTotal) {
-            return $cartTotal;
-        }
-
-        return $this->amount;
+        return min(
+            $this->amountInTheCurrencyOfTheCart($this->amount),
+            $this->facade->getCartTotalTaxPrice($this->isAvailableOnSpecialOffers()),
+        );
     }
 
     public function drawBackOfficeInputs(): string
