@@ -27,14 +27,33 @@ final readonly class QuoteCartDiscount
 {
     public function of(Cart $cart, QuoteRevision $revision): string
     {
+        return $cart->isVatExempted() ? $this->withoutTaxes($revision) : $this->withTaxes($revision);
+    }
+
+    /**
+     * Whether the discount the cart carries is one this revision gives, to a buyer exempted from VAT or not.
+     */
+    public function isTheOneOf(Cart $cart, QuoteRevision $revision): bool
+    {
+        return \in_array($this->written((float) $cart->getDiscount()), [$this->withTaxes($revision), $this->withoutTaxes($revision)], true);
+    }
+
+    private function withTaxes(QuoteRevision $revision): string
+    {
+        return $this->written((float) $revision->getDiscount());
+    }
+
+    private function withoutTaxes(QuoteRevision $revision): string
+    {
         $discount = (float) $revision->getDiscount();
         $itemsUntaxed = (float) $revision->getItemsUntaxed();
         $itemsTaxed = $itemsUntaxed + (float) $revision->getItemsTax();
 
-        if ($discount > 0.0 && $itemsTaxed > 0.0 && $cart->isVatExempted()) {
-            $discount = MoneyRounding::toTheCent($discount * $itemsUntaxed / $itemsTaxed);
-        }
+        return $this->written($discount > 0.0 && $itemsTaxed > 0.0 ? MoneyRounding::toTheCent($discount * $itemsUntaxed / $itemsTaxed) : $discount);
+    }
 
+    private function written(float $discount): string
+    {
         return number_format($discount, 6, '.', '');
     }
 }
