@@ -172,7 +172,7 @@ and knows nothing of the rules.
 | Product created, updated, categories, template, feature values, sale elements, clone | `Thelia\Action\CatalogPriceRuleCatalogSync` | the product re-evaluated against every rule, its sale elements repriced |
 | Category updated or deleted | same | every rule naming a category rematerialized (the tree below may have moved) |
 | Brand, template, feature value, attribute value deleted | same | the rules naming it rematerialized |
-| Tax, tax rule, currency created, updated, rates | same | every turned-on rule marked dirty |
+| Tax, tax rule, currency created, updated, made visible, rates | same | every turned-on rule marked dirty |
 | Catalog write through the admin API | `Api\EventListener\CatalogPriceRuleResourceSyncListener` on `ResourcePersistedEvent` | the product re-evaluated, as after a back-office edit |
 | Product or sale element deleted | foreign keys | scope rows and segments cascade |
 

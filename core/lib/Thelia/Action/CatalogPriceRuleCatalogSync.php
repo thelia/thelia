@@ -208,6 +208,8 @@ class CatalogPriceRuleCatalogSync implements EventSubscriberInterface
             TheliaEvents::CURRENCY_CREATE => ['afterEveryPriceMoved', self::PRIORITY],
             TheliaEvents::CURRENCY_UPDATE => ['afterEveryPriceMoved', self::PRIORITY],
             TheliaEvents::CURRENCY_SET_DEFAULT => ['afterEveryPriceMoved', self::PRIORITY],
+            // Prices are stored per visible currency: one made visible has none yet.
+            TheliaEvents::CURRENCY_SET_VISIBLE => ['afterEveryPriceMoved', self::PRIORITY],
             TheliaEvents::CURRENCY_UPDATE_RATES => ['afterEveryPriceMoved', self::PRIORITY],
         ];
     }
