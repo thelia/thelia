@@ -21,11 +21,14 @@ use Thelia\Domain\Taxation\TaxEngine\OrderProductTaxCollection;
 use Thelia\Domain\Taxation\TaxEngine\TaxType\FixAmountTaxType;
 use Thelia\Model\Cart;
 use Thelia\Model\Country;
+use Thelia\Model\Lang;
 use Thelia\Model\Order;
 use Thelia\Model\OrderProduct;
 use Thelia\Model\OrderProductTax;
 use Thelia\Model\Product;
 use Thelia\Model\Tax;
+use Thelia\Model\TaxI18n;
+use Thelia\Model\TaxI18nQuery;
 use Thelia\Model\TaxRule;
 use Thelia\Model\TaxRuleCountry;
 use Thelia\Test\IntegrationTestCase;
@@ -67,6 +70,30 @@ final class CalculatorTest extends IntegrationTestCase
         }
         sort($listed);
         self::assertSame([['VAT 10', 10.0], ['VAT 5', 5.0]], $listed);
+    }
+
+    public function testATaxTranslatedWithoutATitleIsListedUnderItsTitleInTheDefaultLanguage(): void
+    {
+        $country = $this->country();
+        $defaultLocale = (string) Lang::getDefaultLanguage()->getLocale();
+        $tax = $this->percentTax('10');
+        $tax->setLocale($defaultLocale)->setTitle('Default VAT')->save($this->getPropelConnection());
+        $this->untitledTranslation($tax, 'it_IT');
+
+        self::assertSame(['Default VAT'], $this->titlesListedIn('it_IT', $country, $tax));
+    }
+
+    public function testATaxWithoutATitleInTheDefaultLanguageEitherIsListedUnderATitleItHas(): void
+    {
+        $country = $this->country();
+        $tax = $this->percentTax('10');
+        TaxI18nQuery::create()->filterById($tax->getId())->delete($this->getPropelConnection());
+        $this->untitledTranslation($tax, 'it_IT');
+        $this->untitledTranslation($tax, (string) Lang::getDefaultLanguage()->getLocale());
+        self::assertSame(['DEFAULT TITLE'], $this->titlesListedIn('it_IT', $country, $tax));
+
+        (new TaxI18n())->setId($tax->getId())->setLocale('es_ES')->setTitle('IVA')->save($this->getPropelConnection());
+        self::assertSame(['IVA'], $this->titlesListedIn('it_IT', $country, $tax));
     }
 
     public function testTheTitlesOfTheTaxesAreReadOnceHoweverManyLinesAreListed(): void
@@ -378,6 +405,29 @@ final class CalculatorTest extends IntegrationTestCase
                 $method.'() must say it is deprecated.',
             );
         }
+    }
+
+    private function untitledTranslation(Tax $tax, string $locale): void
+    {
+        (new TaxI18n())->setId($tax->getId())->setLocale($locale)->save($this->getPropelConnection());
+    }
+
+    /**
+     * @return list<?string>
+     */
+    private function titlesListedIn(string $locale, Country $country, Tax $tax): array
+    {
+        $taxes = new OrderProductTaxCollection();
+        (new Calculator())
+            ->load($this->productTaxedBy($country, [1 => [$tax]]), $country)
+            ->getTaxedPrice(100.0, $taxes, $locale);
+
+        $titles = [];
+        foreach ($taxes as $listed) {
+            $titles[] = $listed->getTitle();
+        }
+
+        return $titles;
     }
 
     private function country(): Country
