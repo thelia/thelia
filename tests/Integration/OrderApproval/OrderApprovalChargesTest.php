@@ -24,6 +24,9 @@ use Thelia\Domain\OrderApproval\Service\OrderApprovalReader;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalReasons;
 use Thelia\Mailer\MailerFactory;
 use Thelia\Model\GiftWrapping;
+use Thelia\Model\LangQuery;
+use Thelia\Model\OrderApprovalRequestItemQuery;
+use Thelia\Model\ProductSaleElementsQuery;
 
 /**
  * The delivery, the discount and the gift wrapping of a request, which the screen and the e-mails
@@ -86,6 +89,25 @@ final class OrderApprovalChargesTest extends OrderApprovalTestCase
         self::assertNull($sent[0]['postage']);
         self::assertNull($sent[0]['discount']);
         self::assertNull($sent[0]['gift_wrapping']);
+    }
+
+    public function testAQuantitySoldByMeasureIsWrittenInTheLanguageOfTheApproverWithItsUnit(): void
+    {
+        [$buyer, $approver] = $this->buyerAndApprover();
+        $approver->setLangId((int) LangQuery::create()->findOneByLocale('fr_FR')?->getId())->save($this->getPropelConnection());
+        $request = $this->submit($this->readyCart($buyer, '300'), $buyer);
+        $line = OrderApprovalRequestItemQuery::create()->filterByOrderApprovalRequestId($request->getId())->findOne($this->getPropelConnection()) ?? self::fail('No line.');
+        $line->setQuantity(1.25)->save($this->getPropelConnection());
+        ProductSaleElementsQuery::create()->findPk($line->getProductSaleElementsId())?->setQuantityDecimals(2)->setUnitCode('kg')->save($this->getPropelConnection());
+
+        $sent = [];
+        $mailer = $this->createMock(MailerFactory::class);
+        $mailer->method('sendEmailToCustomer')->willReturnCallback(static function (string $code, $customer, array $parameters) use (&$sent): void {
+            $sent[] = $parameters;
+        });
+        $this->notifier($mailer)->requestToApprovers($request);
+
+        self::assertSame('1,25 kg', $sent[0]['lines'][0]['quantity']);
     }
 
     public function testTheEmptiedCartKeepsNothingOfTheDeliveryAndTheGiftOfTheFrozenOrder(): void

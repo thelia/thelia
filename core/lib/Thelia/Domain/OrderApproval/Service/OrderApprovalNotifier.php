@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Domain\OrderApproval\Service;
 
 use Thelia\Core\Template\Helper\FormatService;
+use Thelia\Domain\Catalog\Quantity\LineQuantityFormatter;
 use Thelia\Domain\OrderApproval\DTO\OrderApprovalCharges;
 use Thelia\Domain\OrderApproval\DTO\OrderApprovalLineView;
 use Thelia\Domain\OrderApproval\OrderApprovalStatus;
@@ -49,6 +50,7 @@ final readonly class OrderApprovalNotifier
         private OrderApprovalExpiry $expiry,
         private FormatService $format,
         private OrderApprovalReasons $reasons,
+        private LineQuantityFormatter $lineQuantity = new LineQuantityFormatter(),
     ) {
     }
 
@@ -113,6 +115,7 @@ final readonly class OrderApprovalNotifier
         $requester = $request->getRequester();
         $charges = OrderApprovalCharges::of($request, $lines);
         $triggers = $this->reasons->of($request, $locale);
+        $saleElements = $this->lineQuantity->saleElementsOf(array_map(static fn (OrderApprovalLineView $line): ?int => $line->productSaleElementsId, $lines));
         // An amount of zero is not a line of the order: it is left out.
         $amount = fn (?string $value): ?string => null === $value || OrderApprovalAmount::isZero($value)
             ? null
@@ -137,7 +140,7 @@ final readonly class OrderApprovalNotifier
             'lines' => array_map(fn (OrderApprovalLineView $line): array => [
                 'title' => $line->title,
                 'product_ref' => $line->productRef,
-                'quantity' => $line->quantity,
+                'quantity' => $this->lineQuantity->format($line->quantity, $saleElements[(int) $line->productSaleElementsId] ?? null, $locale),
                 'unit_price' => $this->format->price($line->frozenTaxedUnitPrice, $currencyId, $locale),
                 'total' => $this->format->price($line->frozenTaxedTotal, $currencyId, $locale),
             ], $lines),
