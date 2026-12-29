@@ -143,6 +143,20 @@ final readonly class QuoteCartSwitcher
             ->save();
     }
 
+    /**
+     * The shop is read in the currency of the cart the session holds as long as that cart is the one
+     * of a quote or of an approved request, whose amounts cannot be converted.
+     */
+    public function keepTheCurrencyOfTheCart(Request|Session|null $from = null): void
+    {
+        $session = $this->sessionOf($from);
+        $current = null === $session ? null : $this->sessionCartOf($session);
+
+        if (null !== $current && $this->takesThePlaceOfAnotherCart($current)) {
+            $this->followTheCurrencyOf($session, $current);
+        }
+    }
+
     private function takesThePlaceOfAnotherCart(Cart $cart): bool
     {
         return $this->inspector->isQuoteCart($cart) || null !== $cart->getOrderApprovalRequestId();
