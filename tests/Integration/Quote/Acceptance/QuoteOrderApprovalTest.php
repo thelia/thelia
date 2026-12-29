@@ -91,6 +91,16 @@ final class QuoteOrderApprovalTest extends QuoteAcceptanceTestCase
         self::assertSame((int) $order->getId(), (int) $this->fresh($request)->getOrderId());
     }
 
+    public function testTheLinesOfAQuoteAreNotReadAsAPriceChange(): void
+    {
+        [$quote, $buyer] = $this->quoteOverTheLimitOfItsBuyer();
+        $request = $this->submit($this->quotes->accept($quote, $buyer, 2));
+
+        foreach ($this->getService(OrderApprovalLineInspector::class)->linesOf($request) as $line) {
+            self::assertSame([$line->frozenUnitPrice, '0.000000'], [$line->currentUnitPrice, $line->priceGap]);
+        }
+    }
+
     /**
      * Two payments sent at the very same moment may still leave two requests: the second one is made
      * here with the first one out of sight.
