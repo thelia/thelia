@@ -36,6 +36,7 @@ use Thelia\Model\CustomerGroupQuery;
 use Thelia\Model\CustomerListQuery;
 use Thelia\Model\CustomerVersionQuery;
 use Thelia\Model\Map\CustomerTableMap;
+use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\NewsletterQuery;
 use Thelia\Model\OrderAddressQuery;
 use Thelia\Model\OrderConsentQuery;
@@ -43,6 +44,7 @@ use Thelia\Model\OrderHistoryQuery;
 use Thelia\Model\OrderQuery;
 use Thelia\Model\OrderReturnQuery;
 use Thelia\Model\OrderReturnVersionQuery;
+use Thelia\Model\OrderVersionQuery;
 use Thelia\Model\SubscriptionQuery;
 use Thelia\Model\TagElement;
 use Thelia\Model\TagElementQuery;
@@ -55,7 +57,7 @@ use Thelia\Model\TagElementQuery;
  * reference, their invoice number and date, their amounts, their taxes, their
  * coupons and their status history. What disappears is who placed them: the
  * account identity, the address book, the identity frozen on the invoice and
- * delivery order addresses, the carts, the newsletter subscription, the stored
+ * delivery order addresses, the gift messages, the carts, the newsletter subscription, the stored
  * payment methods, the address the consents of the checkout were accepted from,
  * the label naming them as the author of an entry in the history of their own
  * orders, and the identity the administrator audit trail recorded about that
@@ -109,6 +111,7 @@ final readonly class CustomerAnonymizer
 
         try {
             $this->anonymizeOrderAddresses($customer, $connection);
+            $this->eraseGiftMessages($customer, $connection);
             $this->anonymizeOrderReturns($customer, $connection);
             $this->anonymizeOrderConsents($customer, $connection);
             $this->anonymizeOrderHistory($customer, $connection);
@@ -213,6 +216,27 @@ final readonly class CustomerAnonymizer
                 ->setCellphone(null)
                 ->save($connection);
         }
+    }
+
+    /**
+     * What the customer wrote on the gift card names people. The versions of an order keep a copy
+     * of it: they stay, for its amounts and its statuses, without the message.
+     */
+    private function eraseGiftMessages(Customer $customer, ConnectionInterface $connection): void
+    {
+        $orderIds = OrderQuery::create()
+            ->filterByCustomerId($customer->getId())
+            ->select('Id')
+            ->find($connection)
+            ->toArray();
+
+        if ([] === $orderIds) {
+            return;
+        }
+
+        OrderQuery::create()->filterById($orderIds)->update(['GiftMessage' => null], $connection);
+        OrderVersionQuery::create()->filterById($orderIds)->update(['GiftMessage' => null], $connection);
+        OrderTableMap::clearInstancePool();
     }
 
     /**
