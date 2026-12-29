@@ -407,6 +407,7 @@ class Order extends BaseLoop implements SearchLoopInterface, PropelSearchLoopInt
                 ->set('DELIVERY_ADDRESS', $order->getDeliveryOrderAddressId())
                 ->set('INVOICE_ADDRESS', $order->getInvoiceOrderAddressId())
                 ->set('INVOICE_DATE', $order->getInvoiceDate())
+                ->set('DUE_DATE', $order->getDueDate())
                 ->set('CURRENCY', $order->getCurrencyId())
                 ->set('CURRENCY_RATE', $order->getCurrencyRate())
                 ->set('TRANSACTION_REF', $order->getTransactionRef())
