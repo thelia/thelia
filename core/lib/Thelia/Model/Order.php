@@ -34,6 +34,7 @@ use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Pricing\OrderLineRounding;
 use Thelia\Domain\SaleUnit\Config\SaleUnitConfigScope;
 use Thelia\Domain\Sequence\GaplessSequenceGenerator;
+use Thelia\Domain\Taxation\TaxEngine\Calculator;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorResolverTrait;
 use Thelia\Exception\TheliaProcessException;
 use Thelia\Model\Base\Order as BaseOrder;
@@ -584,6 +585,7 @@ class Order extends BaseOrder
     {
         $this->totalsCache = [];
         $this->totalsCacheGeneration = self::$totalsGeneration;
+        Calculator::forgetOrderTaxFactor($this);
     }
 
     /**

@@ -145,9 +145,9 @@ final class SalesPieceBuilder extends AbstractPieceBuilder
     }
 
     /**
-     * The rates whose tax is not the rate of their base, a cent per line aside. Thelia takes
-     * the tax out of a discount at the average of the rates of the lines, not weighted by
-     * their amounts: on an order mixing rates, the invoice then collects more tax at one rate
+     * The rates whose tax is not the rate of their base, a cent per line aside. Before 3.5,
+     * Thelia took the tax out of a discount at the average of the rates of the lines, not weighted
+     * by their amounts: on an order mixing rates, the invoice then collects more tax at one rate
      * and less at another than its bases say. The journal books the invoice as it was issued
      * and names the order for the tax return.
      *

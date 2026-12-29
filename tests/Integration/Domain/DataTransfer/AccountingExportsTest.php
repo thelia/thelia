@@ -135,6 +135,7 @@ final class AccountingExportsTest extends ActionIntegrationTestCase
     {
         $this->chart('411000', '708500', '20:706200:445720,5.5:706055:445705');
         $order = $this->invoicedOrder('2026-02-13', [[100.0, 1, 20.0], [10.0, 3, 0.55]], discount: 15.0);
+        ConfigQuery::write('last_unweighted_discount_tax_order_id', (string) $order->getId());
 
         $export = new SalesJournalExport();
         $rows = $this->rows($export, '2026-02');
@@ -479,6 +480,7 @@ final class AccountingExportsTest extends ActionIntegrationTestCase
             $orders[] = $this->invoicedOrder('2026-02-13', [[100.0, 1, 20.0], [10.0, 3, 0.55]], discount: 15.0);
         }
 
+        ConfigQuery::write('last_unweighted_discount_tax_order_id', (string) end($orders)->getId());
         $export = ExportQuery::create()->findOneByRef('thelia.export.sales_journal') ?? self::fail('The sales journal is not in the catalogue.');
         $job = $this->getService(ExportJobLauncher::class)->launch(
             $export,

@@ -2987,3 +2987,17 @@ FROM `config` WHERE `config`.`name` = 'password.length'
 UNION ALL
 SELECT `config`.`id`, 'ru_RU', NULL, NULL, NULL, NULL
 FROM `config` WHERE `config`.`name` = 'password.length';
+
+-- ---------------------------------------------------------------------
+-- Discounts untaxed in proportion of what each rate weighs
+-- ---------------------------------------------------------------------
+-- The tax taken off with the discount of an order followed the plain average of the rates of
+-- its lines: an order of 100 at 20% and 10 at 5.5%, wholly offered, kept 5.79 of tax. It now
+-- follows what the lines come to with and without taxes. The orders already placed keep the
+-- tax of their invoice: the highest order id is stored in last_unweighted_discount_tax_order_id.
+-- INSERT IGNORE keeps the first value when the script is run again, so the pivot never moves
+-- past the orders placed since. A new shop has no such variable, and nothing to protect.
+-- ---------------------------------------------------------------------
+
+INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`, `updated_at`)
+SELECT 'last_unweighted_discount_tax_order_id', COALESCE(MAX(`id`), 0), 1, 1, NOW(), NOW() FROM `order`;

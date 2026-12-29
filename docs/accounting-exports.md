@@ -61,6 +61,11 @@ booked as its invoice says, and that invoice did not take the discount off the
 tax: the tax of such an order with a discount is the tax before discount, and the
 amount excluding tax carries the whole discount.
 
+An order placed before 3.5 (`last_unweighted_discount_tax_order_id`) had its
+discount untaxed at the plain average of the rates of its lines. When it mixes
+rates, its tax is not the one of its bases: it is booked as its invoice says and
+named in the report.
+
 An order the chart cannot book (a rate without account, a discount larger than
 the products, an invoice of zero) is left out and named in the report.
 

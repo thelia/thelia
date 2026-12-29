@@ -48,7 +48,7 @@ The back office lists such rules on the one-stop shop screen.
 postage; `OrderFacade` and `OrderEditor` when they write an order, and
 `OrderApprovalSubmitter` when it freezes an approval request. A cart that mixes
 shipped and non-shipped lines taxes each line at its own place, and its discount
-is untaxed at the rates of those places (`Calculator::computeCartTaxFactor()`).
+is untaxed at the rates of those places, in proportion of what each line weighs (`Calculator::computeCartTaxFactor()`).
 
 An exempt sale to a business with a verified VAT number keeps its own rule
 (`VatExemptionResolver`, setting `vat_exemption_mode`), whatever the regime.
