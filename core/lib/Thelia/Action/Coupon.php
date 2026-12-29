@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Action;
 
+use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Exception\PropelException;
 use Propel\Runtime\Propel;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -48,10 +49,13 @@ use Thelia\Model\CartItemQuery;
 use Thelia\Model\Coupon as CouponModel;
 use Thelia\Model\CouponCountry;
 use Thelia\Model\CouponCountryQuery;
+use Thelia\Model\CouponI18n;
+use Thelia\Model\CouponI18nQuery;
 use Thelia\Model\CouponModule;
 use Thelia\Model\CouponModuleQuery;
 use Thelia\Model\CouponQuery;
 use Thelia\Model\Event\AddressEvent;
+use Thelia\Model\Lang;
 use Thelia\Model\Map\CouponTableMap;
 use Thelia\Model\Map\OrderCouponTableMap;
 use Thelia\Model\ModuleQuery;
@@ -520,7 +524,9 @@ class Coupon extends BaseAction implements EventSubscriberInterface
             }
 
             foreach ($couponsToRecord as [$consumedCoupon, $couponModel]) {
-                $couponModel->setLocale($this->getSession()?->getLang()?->getLocale());
+                $locale = $this->getSession()?->getLang()?->getLocale();
+                $couponModel->setLocale($locale);
+                $wording = $this->wordingOf($couponModel, $locale);
 
                 /* memorize coupon. Its usage is not counted yet: this is done when the order is paid. */
                 $orderCoupon = new OrderCoupon();
@@ -530,9 +536,9 @@ class Coupon extends BaseAction implements EventSubscriberInterface
                     ->setCode($couponModel->getCode())
                     ->setType($couponModel->getType())
                     ->setAmount((string) MoneyRounding::toTheCent($consumedCoupon->exec()))
-                    ->setTitle($couponModel->getTitle())
-                    ->setShortDescription($couponModel->getShortDescription())
-                    ->setDescription($couponModel->getDescription())
+                    ->setTitle($wording?->getTitle() ?? 'DEFAULT TITLE')
+                    ->setShortDescription($wording?->getShortDescription() ?? '')
+                    ->setDescription($wording?->getDescription() ?? '')
                     ->setStartDate($couponModel->getStartDate())
                     ->setExpirationDate($couponModel->getExpirationDate())
                     ->setIsCumulative($couponModel->getIsCumulative())
@@ -696,5 +702,27 @@ class Coupon extends BaseAction implements EventSubscriberInterface
         $session = $request->getSession();
 
         return $session instanceof Session ? $session : null;
+    }
+
+    /**
+     * The wording an order keeps of a coupon: in the language of the buyer, or else in the
+     * default one, or else in any language it was written in. A coupon is often written in
+     * one language only, and an order cannot be recorded without its title.
+     */
+    private function wordingOf(CouponModel $coupon, ?string $locale): ?CouponI18n
+    {
+        foreach ([$locale, Lang::getDefaultLanguage()->getLocale()] as $candidate) {
+            $wording = null === $candidate ? null : CouponI18nQuery::create()->findPk([$coupon->getId(), $candidate]);
+
+            if ($wording instanceof CouponI18n && '' !== (string) $wording->getTitle()) {
+                return $wording;
+            }
+        }
+
+        return CouponI18nQuery::create()
+            ->filterById($coupon->getId())
+            ->filterByTitle('', Criteria::GREATER_THAN)
+            ->orderByLocale()
+            ->findOne();
     }
 }
