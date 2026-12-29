@@ -106,6 +106,9 @@ the euro area enters in `oss_threshold` the equivalent of 10,000 euros itself.
 - The destination is the delivery address, the invoice address for a line that
   is not shipped. It does not read the country of taxation: under the national
   regime that country is the shop's own.
+- A paid order counts by its invoice date whether or not it has an invoice
+  reference: a shop that numbers no invoice has sales all the same. The rows by
+  country stay those of the journal, numbered invoices only.
 - Exempt sales to businesses (`order_address.vat_exempted`) are not counted.
 - `state()` is `below`, `approaching` from 80% of the threshold
   (`APPROACHING_SHARE`), or `crossed` above it.

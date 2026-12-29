@@ -29,6 +29,7 @@ use Thelia\Model\Map\OrderProductTaxTableMap;
 use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\Order;
 use Thelia\Model\OrderQuery;
+use Thelia\Model\OrderStatusQuery;
 
 /**
  * The pieces of the invoices of a period, by their invoice date: the order is booked when
@@ -47,10 +48,12 @@ final class SalesJournal
 
     /**
      * @param list<int>|null $saleUnitIds
+     * @param bool           $withUnnumberedInvoices the paid orders without invoice reference too: a count of the sales needs them, a journal never holds them
      */
     public function __construct(
         private readonly ?int $portfolioOfAdminId = null,
         private readonly ?array $saleUnitIds = null,
+        private readonly bool $withUnnumberedInvoices = false,
     ) {
     }
 
@@ -118,7 +121,7 @@ final class SalesJournal
             ->where('(Order.InvoiceRef IS NULL OR Order.InvoiceRef = \'\')')
             ->count();
 
-        if ($withoutReference > 0) {
+        if ($withoutReference > 0 && !$this->withUnnumberedInvoices) {
             $report->addWarning($translator->trans('%count% order of the period has an invoice date but no invoice reference: it is not in the journal.|%count% orders of the period have an invoice date but no invoice reference: they are not in the journal.', ['%count%' => $withoutReference], null, $locale));
         }
 
@@ -295,9 +298,18 @@ final class SalesJournal
      */
     private function invoicedBatch(?\DateTimeInterface $from, ?\DateTimeInterface $to, ?array $after): iterable
     {
-        $query = $this->period(OrderQuery::create(), $from, $to)
-            ->where('Order.InvoiceRef IS NOT NULL')
-            ->where('Order.InvoiceRef <> \'\'');
+        $query = $this->period(OrderQuery::create(), $from, $to);
+
+        if ($this->withUnnumberedInvoices) {
+            $query
+                ->condition('numbered', 'Order.InvoiceRef <> \'\'')
+                ->condition('paid', 'Order.StatusId IN ?', OrderStatusQuery::getPaidStatusIdList())
+                ->where(['numbered', 'paid'], Criteria::LOGICAL_OR);
+        } else {
+            $query
+                ->where('Order.InvoiceRef IS NOT NULL')
+                ->where('Order.InvoiceRef <> \'\'');
+        }
 
         if (null !== $after) {
             $query

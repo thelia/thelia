@@ -60,9 +60,10 @@ final readonly class OneStopShopLedger
     }
 
     /**
-     * @param ExportReport|null $report where what the journal left out is said, a new one when not given
+     * @param ExportReport|null $report                 where what the journal left out is said, a new one when not given
+     * @param bool              $withUnnumberedInvoices the paid orders without invoice reference too, which the journal leaves out
      */
-    public function read(?\DateTimeInterface $from, ?\DateTimeInterface $to, string $locale, ?ExportReport $report = null): OneStopShopReport
+    public function read(?\DateTimeInterface $from, ?\DateTimeInterface $to, string $locale, ?ExportReport $report = null, bool $withUnnumberedInvoices = false): OneStopShopReport
     {
         $report ??= new ExportReport();
         $shopCountry = self::shopCountry();
@@ -72,7 +73,7 @@ final readonly class OneStopShopLedger
         $reconstituted = [];
         $batch = [];
 
-        foreach ((new SalesJournal())->pieces($chart, $from, $to, $report, $locale) as $piece) {
+        foreach ((new SalesJournal(withUnnumberedInvoices: $withUnnumberedInvoices))->pieces($chart, $from, $to, $report, $locale) as $piece) {
             $batch[] = $piece;
 
             if (self::BATCH_SIZE === \count($batch)) {
@@ -88,11 +89,12 @@ final readonly class OneStopShopLedger
 
     /**
      * The sales of the calendar year to consumers of other member states, against the
-     * threshold the shop configured.
+     * threshold the shop configured. An order paid is a sale whether or not the shop numbers
+     * its invoices.
      */
     public function threshold(int $year, string $locale): OneStopShopThreshold
     {
-        $report = $this->read(new \DateTimeImmutable($year.'-01-01 00:00:00'), new \DateTimeImmutable($year.'-12-31 23:59:59'), $locale);
+        $report = $this->read(new \DateTimeImmutable($year.'-01-01 00:00:00'), new \DateTimeImmutable($year.'-12-31 23:59:59'), $locale, withUnnumberedInvoices: true);
 
         return new OneStopShopThreshold($year, $report->crossBorderCents, OneStopShopThreshold::configuredCents(), $report->reconstitutedCount);
     }
@@ -145,7 +147,7 @@ final readonly class OneStopShopLedger
                     : self::sharesOfInvoice($piece, $order, $frozen[$piece->sourceId] ?? new FrozenOrderAmounts([], []), $chart);
             }
 
-            $pieceKey = $piece->kind.'|'.$piece->invoiceRef;
+            $pieceKey = $piece->kind.'|'.$piece->sourceId;
 
             foreach ($shares as ['taxCountry' => $taxCountry, 'destination' => $destination, 'exempted' => $exempted, 'reconstituted' => $isReconstituted, 'role' => $role, 'rate' => $rate, 'cents' => $cents]) {
                 $scope = $this->scopeOf($taxCountry, $exempted, $shopCountry);
