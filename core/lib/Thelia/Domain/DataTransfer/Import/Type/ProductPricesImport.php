@@ -40,6 +40,7 @@ class ProductPricesImport extends AbstractImport implements ExportFileImportInte
         'currency',
         'promo_price',
         'promo',
+        'exchange_rate',
     ];
 
     /** @var array<int, array{float, float}> price and promo price in the default currency before this file changed them, by product sale element */
@@ -82,6 +83,20 @@ class ProductPricesImport extends AbstractImport implements ExportFileImportInte
             return new TranslatableMessage(
                 'The value "%value" of the column %column is not a number (product sale element id %id)',
                 ['%value' => self::cellText($data[$column] ?? null), '%column' => $column, '%id' => self::cellText($data['id'] ?? null)],
+            );
+        }
+
+        // The export leaves it empty for a price that does not follow the default currency.
+        $exchangeRate = $data['exchange_rate'] ?? null;
+
+        if (\is_string($exchangeRate) && '' === trim($exchangeRate)) {
+            $exchangeRate = null;
+        }
+
+        if (null !== $exchangeRate && !self::isStorableNumber($exchangeRate)) {
+            return new TranslatableMessage(
+                'The value "%value" of the column %column is not a number (product sale element id %id)',
+                ['%value' => self::cellText($exchangeRate), '%column' => 'exchange_rate', '%id' => self::cellText($data['id'] ?? null)],
             );
         }
 
@@ -128,7 +143,7 @@ class ProductPricesImport extends AbstractImport implements ExportFileImportInte
         } elseif (!$price->isNew() && !$price->getFromDefaultCurrency()) {
             self::writeOwnAmounts($price, $data);
         } else {
-            $keepsFollowing = $this->importFollowingPrice($price, $data, $currency, $defaultCurrency);
+            $keepsFollowing = $this->importFollowingPrice($price, $data, $currency, $defaultCurrency, null === $exchangeRate ? null : (float) $exchangeRate);
         }
 
         if (null !== $promo) {
@@ -164,12 +179,13 @@ class ProductPricesImport extends AbstractImport implements ExportFileImportInte
      * A combination without a price of its own in the currency is sold at the converted price of the
      * default currency. A row that gives nothing else, 0 or the converted amounts, leaves it so; any
      * other amount is sold as given, and the amount the row does not give is the converted one, never 0.
+     * The rate the file was exported at tells its converted amounts when the rate has changed since.
      *
      * @param array<string, mixed> $data
      *
      * @return bool whether the price keeps following the default currency: nothing is written
      */
-    private function importFollowingPrice(ProductPrice $price, array $data, Currency $currency, Currency $defaultCurrency): bool
+    private function importFollowingPrice(ProductPrice $price, array $data, Currency $currency, Currency $defaultCurrency, ?float $exportedRate): bool
     {
         $pseId = (int) $price->getProductSaleElementsId();
         $default = ProductPriceQuery::create()
@@ -178,6 +194,7 @@ class ProductPricesImport extends AbstractImport implements ExportFileImportInte
         $current = null === $default ? null : [(float) $default->getPrice(), (float) $default->getPromoPrice()];
         $factor = (new CurrencyConverter())->factor($currency);
         $given = [(float) $data['price'], (float) ($data['promo_price'] ?? 0)];
+        $givenRate = $exportedRate ?? $factor;
         $isNew = $price->isNew();
         $follows = [true, true];
 
@@ -186,11 +203,12 @@ class ProductPricesImport extends AbstractImport implements ExportFileImportInte
                 continue;
             }
 
-            // The default price as it was before this file changed it counts as well: a price raised on the row of the
-            // default currency is not a reason to stop following it.
-            $follows[$index] = !$isNew && null !== $factor && (
-                (null !== $current && self::isSameAmount($given[$index], $current[$index] * $factor))
-                || (isset($this->defaultPricesBefore[$pseId]) && self::isSameAmount($given[$index], $this->defaultPricesBefore[$pseId][$index] * $factor))
+            // On a row that tells its rate, written by the export, the default price as it was before this file changed it
+            // counts as well: a price raised on the row of the default currency is not a reason to stop following it.
+            // Without a rate nothing says the amount is a converted one: it is sold as given.
+            $follows[$index] = !$isNew && null !== $givenRate && (
+                (null !== $current && self::isSameAmount($given[$index], $current[$index] * $givenRate))
+                || (null !== $exportedRate && isset($this->defaultPricesBefore[$pseId]) && self::isSameAmount($given[$index], $this->defaultPricesBefore[$pseId][$index] * $givenRate))
             );
         }
 
@@ -221,11 +239,12 @@ class ProductPricesImport extends AbstractImport implements ExportFileImportInte
     }
 
     /**
-     * Whether two amounts are the same once stored, with the six decimals of the column.
+     * Whether two amounts are the same but for the last of the six decimals of the column: the database
+     * rounded the one exported, on a decimal, and an amount computed here is a float.
      */
     private static function isSameAmount(float $given, float $expected): bool
     {
-        return number_format($given, 6, '.', '') === number_format($expected, 6, '.', '');
+        return abs($given - $expected) < 0.000001;
     }
 
     /**

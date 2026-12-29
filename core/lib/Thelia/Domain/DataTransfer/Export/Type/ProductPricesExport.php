@@ -16,12 +16,14 @@ namespace Thelia\Domain\DataTransfer\Export\Type;
 
 use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Propel\Runtime\Propel;
+use Thelia\Domain\DataTransfer\Export\ConvertedPriceSql;
 use Thelia\Domain\DataTransfer\Export\JsonFileAbstractExport;
 use Thelia\Domain\DataTransfer\Export\PurchasePriceScopedExportInterface;
 use Thelia\Domain\DataTransfer\Export\SpreadsheetFormulaGuard;
 
 /**
- * Class ProductPricesExport.
+ * The prices as they are sold: one that follows the default currency is written converted, with the
+ * exchange rate it was converted at, which the prices import reads to tell a line left as exported.
  *
  * @author Benjamin Perche <bperche@openstudio.fr>
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
@@ -46,6 +48,7 @@ class ProductPricesExport extends JsonFileAbstractExport implements PurchasePric
         'product_sale_elements_purchase_price' => 'purchase_price',
         'currency_code' => 'currency',
         'product_sale_elements_promo' => 'promo',
+        'exchange_rate' => 'exchange_rate',
     ];
 
     public function beforeSerialize(array $data): array
@@ -81,6 +84,7 @@ class ProductPricesExport extends JsonFileAbstractExport implements PurchasePric
     {
         $locale = $this->language->getLocale();
 
+        $convertedPrice = new ConvertedPriceSql();
         $con = Propel::getConnection();
         $query = 'SELECT
                         product_sale_elements.id as "product_sale_elements_id",
@@ -94,14 +98,16 @@ class ProductPricesExport extends JsonFileAbstractExport implements PurchasePric
                         ) as "attribute_av_i18n_title",
                         product_sale_elements.ean_code as "product_sale_elements_ean_code",
                         product_sale_elements.mpn as "product_sale_elements_mpn",
-                        product_price.price as "product_price_price",
-                        product_price.promo_price as "product_price_promo_price",
+                        '.$convertedPrice->amount('price').' as "product_price_price",
+                        '.$convertedPrice->amount('promo_price').' as "product_price_promo_price",
                         product_sale_elements.purchase_price as "product_sale_elements_purchase_price",
                         currency.code as "currency_code",
-                        product_sale_elements.promo as "product_sale_elements_promo"
+                        product_sale_elements.promo as "product_sale_elements_promo",
+                        '.$convertedPrice->rate().' as "exchange_rate"
                     FROM product_sale_elements
                     LEFT JOIN product_i18n ON product_i18n.id = product_sale_elements.product_id AND product_i18n.locale = :locale
                     LEFT JOIN product_price ON product_price.product_sale_elements_id = product_sale_elements.id
+                    '.$convertedPrice->join().'
                     LEFT JOIN currency ON currency.id = product_price.currency_id';
 
         $stmt = $con->prepare($query);

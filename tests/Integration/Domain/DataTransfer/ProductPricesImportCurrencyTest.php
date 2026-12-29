@@ -166,13 +166,33 @@ final class ProductPricesImportCurrencyTest extends IntegrationTestCase
     {
         $other = $this->createFixtureFactory()->currency(['code' => 'ZZQ', 'symbol' => 'Q', 'rate' => 2.0]);
         $this->storeFollowing($other);
-        $import = new ProductPricesImport();
 
-        foreach ([['price' => '12'], ['price' => '20', 'currency' => 'ZZQ']] as $row) {
-            self::assertNull($import->importData(['id' => $this->combination->getId()] + $row));
-        }
+        $this->importInOneFile([['price' => '12'], ['price' => '20', 'currency' => 'ZZQ', 'exchange_rate' => '2']]);
 
         self::assertSame(24.0, $this->soldPrice($other));
+    }
+
+    public function testAPriceGivenWithoutARateIsSoldAsGivenWhenTheSameFileRaisesTheDefaultOne(): void
+    {
+        $other = $this->createFixtureFactory()->currency(['code' => 'ZZQ', 'symbol' => 'Q', 'rate' => 2.0]);
+        $this->storeFollowing($other);
+
+        $this->importInOneFile([['price' => '12'], ['price' => '20', 'currency' => 'ZZQ']]);
+
+        self::assertSame(20.0, $this->soldPrice($other));
+        self::assertSame(12.0, $this->defaultCurrencyPrice());
+    }
+
+    /**
+     * @param list<array<string, string>> $rows
+     */
+    private function importInOneFile(array $rows): void
+    {
+        $import = new ProductPricesImport();
+
+        foreach ($rows as $row) {
+            self::assertNull($import->importData(['id' => $this->combination->getId()] + $row));
+        }
     }
 
     #[DataProvider('promoSwitches')]
