@@ -16,6 +16,7 @@ namespace Thelia\Domain\Checkout\Service;
 
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Thelia\Core\Event\Cart\CartEvent;
 use Thelia\Core\Event\Coupon\CouponConsumeEvent;
 use Thelia\Core\Event\DefaultActionEvent;
 use Thelia\Core\Event\TheliaEvents;
@@ -87,6 +88,10 @@ final readonly class UnpaidOrderCoupons
                 Tlog::getInstance()->info(\sprintf('Coupon %s of the unpaid order %s is not given back: %s', $code, $order->getRef(), $refusal->getMessage()));
             }
         }
+
+        // A line a code offers left the cart with it: it is back before the cart is compared with its order.
+        $this->dispatcher->dispatch(new CartEvent($cart), TheliaEvents::CART_LINES_REPRICED);
+        $cart->clearCartItems();
 
         // The listeners write on the cart of the session, which may be another instance.
         $sessionCart = $session->getSessionCart($this->dispatcher);
