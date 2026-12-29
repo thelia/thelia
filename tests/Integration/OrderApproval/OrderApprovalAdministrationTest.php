@@ -18,6 +18,7 @@ use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\HttpFoundation\Request;
 use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Domain\Customer\Service\CustomerAnonymizer;
+use Thelia\Domain\Customer\Service\CustomerPersonalDataExporter;
 use Thelia\Domain\Customer\Service\CustomerPurger;
 use Thelia\Domain\OrderApproval\DTO\OrderApprovalListFilter;
 use Thelia\Domain\OrderApproval\Exception\OrderApprovalAlreadyDecidedException;
@@ -126,7 +127,11 @@ final class OrderApprovalAdministrationTest extends OrderApprovalTestCase
     public function testADeletedBuyerLeavesNoAddressNorNameInTheRequests(): void
     {
         [$buyer] = $this->buyerAndApprover();
-        $request = $this->submit($this->readyCart($buyer, '300'), $buyer);
+        $cart = $this->readyCart($buyer, '300');
+        $cart->setGiftMessage('Happy birthday Zoe')->save();
+        $request = $this->submit($cart, $buyer);
+        self::assertSame('Happy birthday Zoe', $request->getGiftMessage());
+        self::assertSame('Happy birthday Zoe', $this->getService(CustomerPersonalDataExporter::class)->export($buyer)['order_approval_requests'][0]['gift_message'] ?? null);
         $this->getService(OrderApprovalCommenter::class)->comment((int) $request->getId(), $buyer, 'For the new office');
         self::assertNotNull($request->getDeliveryAddress());
         $buyerId = (int) $buyer->getId();
@@ -138,6 +143,7 @@ final class OrderApprovalAdministrationTest extends OrderApprovalTestCase
         self::assertNull($request->getDeliveryAddress());
         self::assertNull($request->getInvoiceAddress());
         self::assertNull($request->getBuyerComment());
+        self::assertNull($request->getGiftMessage());
         self::assertSame(0, OrderApprovalRequestEventQuery::create()->filterByOrderApprovalRequestId($request->getId())->filterByActorType(OrderApprovalActor::CUSTOMER)->filterByActorName(null, \Propel\Runtime\ActiveQuery\Criteria::ISNOTNULL)->count(), 'The name of the buyer is gone from the history.');
         self::assertGreaterThan(0, $buyerId);
     }
@@ -145,7 +151,11 @@ final class OrderApprovalAdministrationTest extends OrderApprovalTestCase
     public function testAnErasedBuyerLeavesNoAddressNorNameInTheRequests(): void
     {
         [$buyer, $approver] = $this->buyerAndApprover();
-        $request = $this->submit($this->readyCart($buyer, '300'), $buyer);
+        $cart = $this->readyCart($buyer, '300');
+        $cart->setGiftMessage('Happy birthday Zoe')->save();
+        $request = $this->submit($cart, $buyer);
+        self::assertSame('Happy birthday Zoe', $request->getGiftMessage());
+        self::assertSame('Happy birthday Zoe', $this->getService(CustomerPersonalDataExporter::class)->export($buyer)['order_approval_requests'][0]['gift_message'] ?? null);
         $this->getService(OrderApprovalCommenter::class)->comment((int) $request->getId(), $buyer, 'For the new office');
         self::assertNotNull($request->getDeliveryAddress());
 
@@ -155,10 +165,12 @@ final class OrderApprovalAdministrationTest extends OrderApprovalTestCase
         self::assertNull($request->getDeliveryAddress());
         self::assertNull($request->getInvoiceAddress());
         self::assertNull($request->getBuyerComment());
+        self::assertNull($request->getGiftMessage());
         self::assertSame(OrderApprovalStatus::Cancelled->value, $request->getStatus(), 'The buyer left the company with the erasure.');
         self::assertSame(0, OrderApprovalRequestEventQuery::create()->filterByCustomerId($buyer->getId())->filterByActorName(null, \Propel\Runtime\ActiveQuery\Criteria::ISNOTNULL)->count());
         self::assertNotNull($approver->getId());
     }
+
     public function testAnApproverWhoStillDecidesIsNotPurgedAsAnIdleAccount(): void
     {
         [$buyer, $approver, $company] = $this->buyerAndApprover();
@@ -190,5 +202,4 @@ final class OrderApprovalAdministrationTest extends OrderApprovalTestCase
 
         self::assertSame(1, $purger->countAccountsAfterLastOrder(365), 'A decision as old as the order keeps nothing.');
     }
-
 }

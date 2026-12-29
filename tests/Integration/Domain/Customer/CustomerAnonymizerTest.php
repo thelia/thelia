@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Domain\Customer;
 
+use Propel\Runtime\ActiveQuery\Criteria;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\Customer\CustomerAnonymizeEvent;
 use Thelia\Core\Event\Customer\CustomerGroupChangedEvent;
@@ -37,6 +38,7 @@ use Thelia\Model\CustomerPaymentMethodQuery;
 use Thelia\Model\CustomerQuery;
 use Thelia\Model\CustomerVersionQuery;
 use Thelia\Model\Map\OrderAddressTableMap;
+use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\Module;
 use Thelia\Model\ModuleQuery;
 use Thelia\Model\Newsletter;
@@ -48,6 +50,7 @@ use Thelia\Model\OrderConsentQuery;
 use Thelia\Model\OrderHistory;
 use Thelia\Model\OrderProduct;
 use Thelia\Model\OrderQuery;
+use Thelia\Model\OrderVersionQuery;
 use Thelia\Model\SubscriptionHistoryQuery;
 use Thelia\Model\SubscriptionQuery;
 use Thelia\Model\TagElement;
@@ -151,6 +154,21 @@ final class CustomerAnonymizerTest extends IntegrationTestCase
         self::assertNull($reloaded->getRememberMeSerial());
         self::assertNull($reloaded->getConfirmationToken());
         self::assertSame(0, $reloaded->getEnable());
+    }
+
+    public function testAnonymizeErasesTheGiftMessageOfTheOrdersAndOfTheirHistory(): void
+    {
+        $customer = $this->createCustomerWithHistory();
+        $order = $customer->getOrders()->getFirst();
+        self::assertInstanceOf(Order::class, $order);
+        $order->setDisableVersioning(false)->setGiftMessage('Happy birthday Zoe')->save();
+        self::assertGreaterThan(0, OrderVersionQuery::create()->filterById($order->getId())->filterByGiftMessage('Happy birthday Zoe')->count());
+
+        $this->anonymize($customer);
+
+        OrderTableMap::clearInstancePool();
+        self::assertNull(OrderQuery::create()->findPk($order->getId())?->getGiftMessage());
+        self::assertSame(0, OrderVersionQuery::create()->filterById($order->getId())->filterByGiftMessage(null, Criteria::ISNOTNULL)->count());
     }
 
     /**
