@@ -17,8 +17,6 @@ namespace Thelia\Core\Hook;
 use Iterator;
 
 /**
- * Class FragmentBag.
- *
  * @author  Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class FragmentBag implements \Iterator

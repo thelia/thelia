@@ -17,9 +17,7 @@ namespace Thelia\Core\Install;
 use Symfony\Component\Translation\Translator;
 
 /**
- * Class CheckPermission.
- *
- * Take care of integration tests (files permissions)
+ * Take care of integration tests (files permissions).
  *
  * @author  Manuel Raynaud <manu@raynaud.io>
  * @author  Guillaume MOREL <gmorel@openstudio.fr>
@@ -71,8 +69,6 @@ class CheckPermission extends BaseInstall
     protected bool $isValid = true;
 
     /**
-     * Constructor.
-     *
      * @param bool            $verifyInstall If verify install
      * @param Translator|null $translator    Translator Service necessary for the installation
      */
@@ -180,9 +176,6 @@ class CheckPermission extends BaseInstall
             && version_compare($version, $this->phpExpectedVersions['max'], '<');
     }
 
-    /**
-     * Get validation messages.
-     */
     public function getValidationMessages(): array
     {
         return $this->validationMessages;

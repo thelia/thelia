@@ -18,8 +18,6 @@ use Thelia\Core\Event\ActionEvent;
 use Thelia\Model\CartItem;
 
 /**
- * Class CartItemDuplicationItem.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class CartItemDuplicationItem extends ActionEvent

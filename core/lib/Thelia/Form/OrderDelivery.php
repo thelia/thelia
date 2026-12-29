@@ -26,8 +26,6 @@ use Thelia\Model\ModuleQuery;
 use Thelia\Module\BaseModule;
 
 /**
- * Class OrderDelivery.
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  */
 class OrderDelivery extends BaseForm

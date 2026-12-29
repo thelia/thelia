@@ -20,8 +20,6 @@ use Thelia\Module\Exception\InvalidXmlDocumentException;
 use Thelia\Tools\TerminalText;
 
 /**
- * Class ModuleDescriptorValidator.
- *
  * @author  Manuel Raynaud <manu@raynaud.io>
  */
 class ModuleDescriptorValidator

@@ -22,8 +22,6 @@ namespace Thelia\Core\Event\MetaData;
 class MetaDataDeleteEvent extends MetaDataEvent
 {
     /**
-     * MetaDataDeleteEvent constructor.
-     *
      * @param string|null $metaKey
      * @param string|null $elementKey
      * @param int|null    $elementId

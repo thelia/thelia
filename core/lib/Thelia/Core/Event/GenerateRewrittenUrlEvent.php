@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core\Event;
 
 /**
- * Class GenerateRewrittenUrlEvent.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class GenerateRewrittenUrlEvent extends ActionEvent

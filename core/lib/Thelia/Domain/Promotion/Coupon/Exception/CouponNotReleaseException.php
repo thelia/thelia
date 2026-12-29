@@ -18,8 +18,6 @@ use Thelia\Core\Translation\Translator;
 use Thelia\Log\Tlog;
 
 /**
- * Class CouponNotReleaseException.
- *
  * @author Baixas Alban <abaixas@openstudio.fr>
  */
 class CouponNotReleaseException extends \Exception

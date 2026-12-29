@@ -111,9 +111,6 @@ class DateFilter extends AbstractFilter
         return $description;
     }
 
-    /**
-     * Gets filter description.
-     */
     protected function getFilterDescription(string $property, string $period): array
     {
         $propertyName = $this->normalizePropertyName($property);

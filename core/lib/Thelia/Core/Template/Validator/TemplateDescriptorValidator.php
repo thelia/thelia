@@ -21,8 +21,6 @@ use Thelia\Log\Tlog;
 use Thelia\Tools\TerminalText;
 
 /**
- * Class TemplateDescriptorValidator.
- *
  * @author  Franck Allimant <franck@cqfdev.fr>
  */
 class TemplateDescriptorValidator
@@ -33,8 +31,6 @@ class TemplateDescriptorValidator
     protected Finder $xsdFinder;
 
     /**
-     * TemplateDescriptorValidator constructor.
-     *
      * @param string $xmlDescriptorPath the path to the template XML descriprot
      */
     public function __construct(protected string $xmlDescriptorPath)

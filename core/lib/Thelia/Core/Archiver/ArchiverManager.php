@@ -17,8 +17,6 @@ namespace Thelia\Core\Archiver;
 use Thelia\Core\Translation\Translator;
 
 /**
- * Class ArchiverManager.
- *
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
  */
 class ArchiverManager

@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Model\ExportCategoryQuery;
 
 /**
- * Class ExportCategoryIdType.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class ExportCategoryIdType extends AbstractIdType

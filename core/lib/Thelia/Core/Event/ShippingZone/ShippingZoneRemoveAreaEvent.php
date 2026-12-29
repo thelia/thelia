@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core\Event\ShippingZone;
 
 /**
- * Class ShippingZoneRemoveAreaEvent.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class ShippingZoneRemoveAreaEvent extends ShippingZoneAddAreaEvent

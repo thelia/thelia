@@ -38,8 +38,6 @@ use Thelia\Model\ProductQuery;
 use Thelia\Model\ProductSaleElementsQuery;
 
 /**
- * Class CartAdd.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class CartAdd extends BaseForm

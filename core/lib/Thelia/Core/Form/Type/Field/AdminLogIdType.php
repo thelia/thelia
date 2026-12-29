@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Model\AdminLogQuery;
 
 /**
- * Class AdminLogIdType.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class AdminLogIdType extends AbstractIdType

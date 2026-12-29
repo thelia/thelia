@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core\Serializer;
 
 /**
- * Interface SerializerInterface.
- *
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
  */
 interface SerializerInterface

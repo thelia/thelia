@@ -17,8 +17,6 @@ namespace Thelia\Core\Archiver\Archiver;
 use Thelia\Core\Archiver\AbstractArchiver;
 
 /**
- * Class TarArchiver.
- *
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
  */
 class TarArchiver extends AbstractArchiver

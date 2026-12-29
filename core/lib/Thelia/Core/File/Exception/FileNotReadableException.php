@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core\File\Exception;
 
 /**
- * Class FileNotReadableException.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 class FileNotReadableException extends \Exception

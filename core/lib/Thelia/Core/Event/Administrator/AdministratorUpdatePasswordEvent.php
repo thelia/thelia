@@ -18,8 +18,6 @@ use Thelia\Core\Event\ActionEvent;
 use Thelia\Model\Admin;
 
 /**
- * Class AdministratorUpdatePasswordEvent.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class AdministratorUpdatePasswordEvent extends ActionEvent

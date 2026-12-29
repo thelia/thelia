@@ -18,8 +18,6 @@ use Thelia\Model\Cart;
 use Thelia\Module\PaymentModuleInterface;
 
 /**
- * Class IsValidPaymentEvent.
- *
  * @author Julien Chanséaume <julien@thelia.net>
  */
 class IsValidPaymentEvent extends BasePaymentEvent
@@ -28,9 +26,6 @@ class IsValidPaymentEvent extends BasePaymentEvent
     protected ?float $minimumAmount = null;
     protected ?float $maximumAmount = null;
 
-    /**
-     * IsValidPaymentEvent constructor.
-     */
     public function __construct(PaymentModuleInterface $module, protected Cart $cart)
     {
         parent::__construct($module);

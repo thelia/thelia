@@ -18,8 +18,6 @@ use Thelia\Core\Event\ActionEvent;
 use Thelia\Model\CustomerTitle;
 
 /**
- * Class CustomerTitleEvent.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 class CustomerTitleEvent extends ActionEvent

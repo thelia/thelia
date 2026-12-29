@@ -22,8 +22,6 @@ use Symfony\Component\DependencyInjection\Reference;
 /**
  * this compiler can add many router to symfony-cms routing.
  *
- * Class RegisterRouterPass
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class RegisterRouterPass implements CompilerPassInterface

@@ -17,9 +17,7 @@ namespace Thelia\Core\Install;
 use Thelia\Core\Translation\Translator;
 
 /**
- * Class CheckDatabaseConnection.
- *
- * Take care of integration tests (database connection)
+ * Take care of integration tests (database connection).
  *
  * @author  Manuel Raynaud <manu@raynaud.io>
  * @author  Guillaume MOREL <gmorel@openstudio.fr>
@@ -35,8 +33,6 @@ class CheckDatabaseConnection extends BaseInstall
     protected \PDO $connection;
 
     /**
-     * Constructor.
-     *
      * @param string     $host          Database host information
      * @param string     $user          Database user information
      * @param string     $password      Database password information

@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Form\Definition;
 
 /**
- * Class FrontForm.
- *
  * @author Franck Allimant <franck@cqfdev.fr>
  */
 final class FrontForm

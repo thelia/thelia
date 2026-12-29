@@ -25,8 +25,6 @@ use Thelia\Model\ProductAssociationType;
 /**
  * Accessory loop.
  *
- * Class Accessory
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  *
  * @method int[]    getProduct()

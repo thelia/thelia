@@ -18,8 +18,6 @@ use Thelia\Core\Event\ActionEvent;
 use Thelia\Model\Lang;
 
 /**
- * Class LangEvent.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  *
  * @deprecated since 2.4, please use \Thelia\Model\Event\LangEvent

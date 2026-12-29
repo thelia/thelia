@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Model\ResourceQuery;
 
 /**
- * Class ResourceIdType.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class ResourceIdType extends AbstractIdType

@@ -30,8 +30,6 @@ use Thelia\Model\StateQuery;
 use Thelia\Model\Tools\ModelCriteriaTools;
 
 /**
- * Class AddressCreateForm.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class AddressCreateForm extends FirewallForm

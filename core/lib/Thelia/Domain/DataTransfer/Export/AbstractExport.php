@@ -22,8 +22,6 @@ use Thelia\Core\Translation\Translator;
 use Thelia\Model\Lang;
 
 /**
- * Class AbstractExport.
- *
  * @deprecated since 2.4, please use a specific AbstractExport (like JsonFileAbstractExport).
  *
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
@@ -276,8 +274,6 @@ abstract class AbstractExport implements \Iterator
     }
 
     /**
-     * Set export images.
-     *
      * @param bool $exportImages Whether to export images or not
      *
      * @return $this Return $this, allow chaining
@@ -290,8 +286,6 @@ abstract class AbstractExport implements \Iterator
     }
 
     /**
-     * Get images paths.
-     *
      * @return array|null Images paths list
      */
     public function getImagesPaths(): ?array
@@ -300,8 +294,6 @@ abstract class AbstractExport implements \Iterator
     }
 
     /**
-     * Set images paths.
-     *
      * @param array $imagesPaths Images paths list
      *
      * @return $this Return $this, allow chaining
@@ -332,8 +324,6 @@ abstract class AbstractExport implements \Iterator
     }
 
     /**
-     * Set export documents.
-     *
      * @param bool $exportDocuments Whether to export documents or not
      *
      * @return $this Return $this, allow chaining
@@ -346,8 +336,6 @@ abstract class AbstractExport implements \Iterator
     }
 
     /**
-     * Get documents paths.
-     *
      * @return array|null Documents paths list
      */
     public function getDocumentsPaths(): ?array
@@ -356,8 +344,6 @@ abstract class AbstractExport implements \Iterator
     }
 
     /**
-     * Set documents paths.
-     *
      * @param array $documentsPaths Documents paths list
      *
      * @return $this Return $this, allow chaining
@@ -370,8 +356,6 @@ abstract class AbstractExport implements \Iterator
     }
 
     /**
-     * Get range date.
-     *
      * @return array|null Array with date range
      */
     public function getRangeDate(): ?array
@@ -380,8 +364,6 @@ abstract class AbstractExport implements \Iterator
     }
 
     /**
-     * Set range date.
-     *
      * @param array|null $rangeDate Array with date range
      *
      * @return $this Return $this, allow chaining
@@ -402,8 +384,6 @@ abstract class AbstractExport implements \Iterator
     }
 
     /**
-     * Get file name.
-     *
      * @return string Export file name
      */
     public function getFileName(): string

@@ -33,8 +33,6 @@ use Thelia\Model\ModuleQuery;
 /**
  * Clean hook.
  *
- * Class HookCleanCommand
- *
  * @author Julien Chanséaume <julien@thelia.net>
  */
 #[AsCommand(name: 'hook:clean', description: 'Clean hooks. It will delete all hooks, then recreate them from the module declarations.')]

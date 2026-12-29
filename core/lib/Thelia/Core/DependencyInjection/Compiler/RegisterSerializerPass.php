@@ -21,8 +21,6 @@ use Symfony\Component\DependencyInjection\Reference;
 use Thelia\Core\Serializer\SerializerManager;
 
 /**
- * Class RegisterSerializerPass.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
  */

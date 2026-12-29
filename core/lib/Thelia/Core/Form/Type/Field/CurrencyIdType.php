@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Model\CurrencyQuery;
 
 /**
- * Class CurrencyIdType.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 class CurrencyIdType extends AbstractIdType

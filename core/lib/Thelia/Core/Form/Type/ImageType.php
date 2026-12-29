@@ -17,8 +17,6 @@ namespace Thelia\Core\Form\Type;
 use Symfony\Component\Form\FormBuilderInterface;
 
 /**
- * Class ImageType.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 class ImageType extends AbstractTheliaType

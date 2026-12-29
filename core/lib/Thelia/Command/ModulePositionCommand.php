@@ -28,7 +28,6 @@ use Thelia\Model\Module;
 use Thelia\Model\ModuleQuery;
 
 /**
- * Class ModulePositionCommand
  * Set modules position.
  *
  * @author  Jérôme Billiras <jerome.billiras+github@gmail.com>

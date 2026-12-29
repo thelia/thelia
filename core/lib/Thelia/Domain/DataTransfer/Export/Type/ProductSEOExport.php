@@ -20,8 +20,6 @@ use Thelia\Domain\DataTransfer\Export\JsonFileAbstractExport;
 use Thelia\Model\Product;
 
 /**
- * Class ProductSEOExport.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
  * @author Florian Bernard <fbernard@openstudio.fr>

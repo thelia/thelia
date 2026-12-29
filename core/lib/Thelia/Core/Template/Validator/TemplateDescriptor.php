@@ -17,8 +17,6 @@ namespace Thelia\Core\Template\Validator;
 use Thelia\Core\Template\TemplateDefinition;
 
 /**
- * Class TemplateDescriptor.
- *
  * @author  Franck Allimant <franck@cqfdev.fr>
  */
 class TemplateDescriptor
@@ -33,9 +31,6 @@ class TemplateDescriptor
     protected array $authors = [];
     protected string $assets = '';
 
-    /**
-     * TemplateDescriptor constructor.
-     */
     public function __construct(
         /** @var string the template directory name (e.g. 'default') */
         protected string $name,

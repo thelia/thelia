@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Model\LangQuery;
 
 /**
- * Class LangIdType.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 class LangIdType extends AbstractIdType

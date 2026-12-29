@@ -19,8 +19,6 @@ use Symfony\Component\HttpKernel\HttpKernelBrowser;
 use Thelia\Core\HttpFoundation\Request;
 
 /**
- * Class Client.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class Client extends HttpKernelBrowser

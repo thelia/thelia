@@ -22,8 +22,6 @@ use Thelia\Domain\DataTransfer\Import\AbstractImport;
 use Thelia\Model\Admin;
 
 /**
- * Class ImportEvent.
- *
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
  */
 class ImportEvent extends Event
@@ -32,8 +30,6 @@ class ImportEvent extends Event
     protected array $errors = [];
 
     /**
-     * Event constructor.
-     *
      * @param AbstractImport      $import     An import
      * @param SerializerInterface $serializer A serializer interface
      * @param Admin|null          $admin      The administrator who launched it, null for the console
@@ -48,8 +44,6 @@ class ImportEvent extends Event
     }
 
     /**
-     * Get import.
-     *
      * @return AbstractImport An import
      */
     public function getImport(): AbstractImport
@@ -58,8 +52,6 @@ class ImportEvent extends Event
     }
 
     /**
-     * Set import.
-     *
      * @param AbstractImport $import An import
      *
      * @return $this Return $this, allow chaining
@@ -72,8 +64,6 @@ class ImportEvent extends Event
     }
 
     /**
-     * Get serializer.
-     *
      * @return SerializerInterface A serializer interface
      */
     public function getSerializer(): SerializerInterface
@@ -82,8 +72,6 @@ class ImportEvent extends Event
     }
 
     /**
-     * Set serializer.
-     *
      * @param SerializerInterface $serializer A serializer interface
      *
      * @return $this Return $this, allow chaining

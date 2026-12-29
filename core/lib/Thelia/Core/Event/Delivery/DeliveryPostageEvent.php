@@ -27,8 +27,6 @@ use Thelia\Model\State;
 use Thelia\Module\BaseModuleInterface;
 
 /**
- * Class DeliveryPostageEvent.
- *
  * @author Julien Chanséaume <julien@thelia.net>
  */
 class DeliveryPostageEvent extends ActionEvent

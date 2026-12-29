@@ -31,8 +31,6 @@ use Thelia\Log\Tlog;
 use Thelia\Model\ConfigQuery;
 
 /**
- * Class ErrorListener.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 class ErrorListener

@@ -18,8 +18,6 @@ use Thelia\Core\Event\Hook\HookRenderBlockEvent;
 use Thelia\Core\Event\Hook\HookRenderEvent;
 
 /**
- * Class HookDefinition.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class HookDefinition

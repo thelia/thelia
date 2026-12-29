@@ -28,8 +28,6 @@ use Thelia\Core\Propel\PropelInitService;
 /**
  * generate class model for a specific module.
  *
- * Class ModuleGenerateModelCommand
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 #[AsCommand(name: 'module:generate:model', description: 'generate model for a specific module')]

@@ -28,8 +28,6 @@ use Thelia\Model\ModuleQuery;
 use Thelia\Module\BaseModule;
 
 /**
- * Class OrderPayment.
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  */
 class OrderPayment extends FirewallForm

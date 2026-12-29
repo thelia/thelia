@@ -16,9 +16,6 @@ namespace Thelia\Core\Event\ProductSaleElement;
 
 class ProductSaleElementDeleteEvent extends ProductSaleElementEvent
 {
-    /**
-     * ProductSaleElementDeleteEvent constructor.
-     */
     public function __construct(protected int $product_sale_element_id, protected int $currency_id)
     {
         parent::__construct();

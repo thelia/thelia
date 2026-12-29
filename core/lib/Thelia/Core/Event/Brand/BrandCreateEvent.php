@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core\Event\Brand;
 
 /**
- * Class BrandCreateEvent.
- *
  * @author  Franck Allimant <franck@cqfdev.fr>
  */
 class BrandCreateEvent extends BrandEvent

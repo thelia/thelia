@@ -17,17 +17,12 @@ namespace Thelia\Core\Event\Payment;
 use Thelia\Module\PaymentModuleInterface;
 
 /**
- * Class ManageStockOnCreationEvent.
- *
  * @author Julien Chanséaume <julien@thelia.net>
  */
 class ManageStockOnCreationEvent extends BasePaymentEvent
 {
     protected ?bool $manageStock = null;
 
-    /**
-     * ManageStockOnCreationEvent constructor.
-     */
     public function __construct(PaymentModuleInterface $module)
     {
         parent::__construct($module);

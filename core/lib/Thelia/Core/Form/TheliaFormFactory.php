@@ -27,8 +27,6 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 use Thelia\Form\BaseForm;
 
 /**
- * Class TheliaFormFactory.
- *
  * @author Benjamin Perche <benjamin@thelia.net>
  */
 class TheliaFormFactory

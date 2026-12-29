@@ -17,8 +17,6 @@ namespace Thelia\Core\Event\Sale;
 use Propel\Runtime\Util\PropelDateTime;
 
 /**
- * Class SaleUpdateEvent.
- *
  * @author  Franck Allimant <franck@cqfdev.fr>
  */
 class SaleUpdateEvent extends SaleCreateEvent

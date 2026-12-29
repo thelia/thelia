@@ -23,8 +23,6 @@ use Thelia\Model\ProductSaleElements;
  * A trait to manage a coupon which removes a constant amount from the order total.
  * Should be used on coupons classes which implements AmountAndPercentageCouponInterface.
  *
- * Class AmountCouponTrait
- *
  * @author Franck Allimant <franck@cqfdev.fr>
  */
 trait AmountCouponTrait

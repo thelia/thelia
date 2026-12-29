@@ -17,8 +17,6 @@ namespace Thelia\Core\Event\Hook;
 /**
  * HookRenderEvent is used by the hook template engine plugin function.
  *
- * Class HookRenderEvent
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class HookRenderEvent extends BaseHookRenderEvent

@@ -32,8 +32,6 @@ use Thelia\Type\BooleanOrBothType;
 /**
  * OrderProduct loop.
  *
- * Class OrderProduct
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  *
  * @method int         getOrder()

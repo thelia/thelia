@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core\Install\Exception;
 
 /**
- * Class UpToDateException.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class UpToDateException extends InstallException

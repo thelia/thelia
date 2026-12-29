@@ -18,8 +18,6 @@ use Symfony\Component\Serializer\Encoder\XmlEncoder;
 use Thelia\Core\Serializer\AbstractSerializer;
 
 /**
- * Class XMLSerializer.
- *
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
  */
 class XMLSerializer extends AbstractSerializer
@@ -29,9 +27,6 @@ class XMLSerializer extends AbstractSerializer
     private string $rootNodeName = 'root';
     private string $dataNodeName = 'data';
 
-    /**
-     * Class constructor.
-     */
     public function __construct()
     {
         $this->xmlEncoder = new XmlEncoder(

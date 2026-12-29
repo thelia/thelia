@@ -17,8 +17,6 @@ namespace Thelia\Core\Serializer\Serializer;
 use Thelia\Core\Serializer\AbstractSerializer;
 
 /**
- * Class JSONSerializer.
- *
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
  */
 class JSONSerializer extends AbstractSerializer

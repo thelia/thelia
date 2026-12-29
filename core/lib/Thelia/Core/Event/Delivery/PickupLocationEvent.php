@@ -22,8 +22,6 @@ use Thelia\Model\Country;
 use Thelia\Model\State;
 
 /**
- * Class PickupLocationEvent.
- *
  * @author Damien Foulhoux <dfoulhoux@openstudio.com>
  */
 class PickupLocationEvent extends ActionEvent
@@ -33,8 +31,6 @@ class PickupLocationEvent extends ActionEvent
     protected array $locations = [];
 
     /**
-     * PickupLocationEvent constructor.
-     *
      * @throws PropelException
      * @throws \Exception
      */

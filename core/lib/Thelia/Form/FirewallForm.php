@@ -21,8 +21,6 @@ use Thelia\Model\FormFirewall;
 use Thelia\Model\FormFirewallQuery;
 
 /**
- * Class FirewallForm.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 abstract class FirewallForm extends BaseForm

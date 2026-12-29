@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Model\AddressQuery;
 
 /**
- * Class AddressIdType.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class AddressIdType extends AbstractIdType

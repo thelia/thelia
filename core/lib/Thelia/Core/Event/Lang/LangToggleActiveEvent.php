@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core\Event\Lang;
 
 /**
- * Class LangToggleActiveEvent.
- *
  * @author Gilles Bourgeat <gbourgeat@openstudio.fr>
  */
 class LangToggleActiveEvent extends LangToggleDefaultEvent

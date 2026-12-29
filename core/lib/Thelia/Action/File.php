@@ -34,8 +34,6 @@ use Thelia\Model\ProductImageI18nQuery;
 use Thelia\Model\ProductImageQuery;
 
 /**
- * Class File.
- *
  * @author Etienne Perriere <eperriere@openstudio.fr>
  */
 class File extends BaseAction implements EventSubscriberInterface

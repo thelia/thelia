@@ -18,8 +18,6 @@ use Thelia\Core\Install\Exception\AlreadyInstallException;
 use Thelia\Core\TheliaKernel;
 
 /**
- * Class BaseInstall.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 abstract class BaseInstall
@@ -28,8 +26,6 @@ abstract class BaseInstall
     protected bool $isConsoleMode;
 
     /**
-     * Constructor.
-     *
      * @param bool $verifyInstall Verify if an installation already exists
      *
      * @throws AlreadyInstallException

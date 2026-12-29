@@ -32,8 +32,6 @@ use Thelia\Model\OrderStatus as OrderStatusModel;
 use Thelia\Model\OrderStatusQuery;
 
 /**
- * Class OrderStatus.
- *
  * @author Gilles Bourgeat <gbourgeat@openstudio.fr>
  */
 class OrderStatus extends BaseAction implements EventSubscriberInterface

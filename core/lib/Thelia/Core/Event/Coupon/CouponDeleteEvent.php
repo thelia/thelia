@@ -18,8 +18,6 @@ use Thelia\Core\Event\ActionEvent;
 use Thelia\Model\Coupon;
 
 /**
- * Class CouponDeleteEvent.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 class CouponDeleteEvent extends ActionEvent

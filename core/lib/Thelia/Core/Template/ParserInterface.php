@@ -92,8 +92,6 @@ interface ParserInterface
     public function setTemplateDefinition(TemplateDefinition $templateDefinition, bool $fallbackToDefaultTemplate = false);
 
     /**
-     * Get template definition.
-     *
      * @param bool|string $webAssetTemplateName false to use the current template path, or a template name to
      *                                          load assets from this template instead of the current one
      */

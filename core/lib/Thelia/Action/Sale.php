@@ -53,8 +53,6 @@ use Thelia\Model\SaleProductQuery;
 use Thelia\Model\SaleQuery;
 
 /**
- * Class Sale.
- *
  * @author  Franck Allimant <franck@cqfdev.fr>
  */
 class Sale extends BaseAction implements EventSubscriberInterface

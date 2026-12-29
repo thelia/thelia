@@ -17,8 +17,6 @@ namespace Thelia\Core\Template\Loop;
 use Thelia\Model\ExportCategoryQuery;
 
 /**
- * Class ExportCategory.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 class ExportCategory extends ImportExportCategory

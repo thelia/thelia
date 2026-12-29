@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Model\CustomerTitleQuery;
 
 /**
- * Class CustomerTitleIdType.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 class CustomerTitleIdType extends AbstractIdType

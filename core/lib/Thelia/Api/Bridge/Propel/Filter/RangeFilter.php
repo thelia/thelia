@@ -95,9 +95,6 @@ class RangeFilter extends AbstractFilter
         return $description;
     }
 
-    /**
-     * Gets filter description.
-     */
     private function getFilterDescription(string $fieldName, string $operator): array
     {
         $propertyName = $this->normalizePropertyName($fieldName);

@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Model\FormFirewallQuery;
 
 /**
- * Class FormFirewallIdType.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class FormFirewallIdType extends AbstractIdType

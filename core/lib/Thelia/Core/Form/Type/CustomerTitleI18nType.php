@@ -21,8 +21,6 @@ use Symfony\Component\Validator\Constraints\Length;
 use Symfony\Component\Validator\Constraints\NotBlank;
 
 /**
- * Class CustomerTitleI18nType.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 class CustomerTitleI18nType extends AbstractTheliaType

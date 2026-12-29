@@ -19,15 +19,10 @@ use Thelia\Module\AbstractPaymentModule;
 use Thelia\Module\PaymentModuleInterface;
 
 /**
- * Class BasePaymentEvent.
- *
  * @author Julien Chanséaume <julien@thelia.net>
  */
 class BasePaymentEvent extends ActionEvent
 {
-    /**
-     * BasePaymentEvent constructor.
-     */
     public function __construct(protected PaymentModuleInterface $module)
     {
     }

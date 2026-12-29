@@ -24,8 +24,6 @@ use Thelia\Model\Customer;
 use Thelia\Model\State;
 
 /**
- * Class TaxEngine.
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  */
 class TaxEngine

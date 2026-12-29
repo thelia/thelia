@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Model\FeatureAvQuery;
 
 /**
- * Class FeatureAvIdType.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class FeatureAvIdType extends AbstractIdType

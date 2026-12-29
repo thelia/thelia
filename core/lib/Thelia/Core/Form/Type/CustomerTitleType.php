@@ -19,8 +19,6 @@ use Symfony\Component\Validator\Constraints\Count;
 use Thelia\Core\Form\Type\Field\CustomerTitleIdType;
 
 /**
- * Class CustomerTitleType.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 class CustomerTitleType extends AbstractTheliaType

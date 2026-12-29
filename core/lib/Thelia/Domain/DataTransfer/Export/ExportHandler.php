@@ -17,8 +17,6 @@ namespace Thelia\Domain\DataTransfer\Export;
 use Thelia\Domain\DataTransfer\AbstractHandler;
 
 /**
- * Interface ExportHandler.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  *
  * @deprecated since 2.3, fore more information http://doc.thelia.net/en/documentation/features/import_export/export.html

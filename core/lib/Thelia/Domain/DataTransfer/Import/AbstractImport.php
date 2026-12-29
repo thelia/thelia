@@ -21,8 +21,6 @@ use Thelia\Domain\DataTransfer\Exception\MissingColumnsException;
 use Thelia\Model\Lang;
 
 /**
- * Class AbstractImport.
- *
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
  */
 abstract class AbstractImport implements \Iterator
@@ -64,8 +62,6 @@ abstract class AbstractImport implements \Iterator
     }
 
     /**
-     * Get data.
-     *
      * @return array Parsed data
      */
     public function getData(): array
@@ -74,8 +70,6 @@ abstract class AbstractImport implements \Iterator
     }
 
     /**
-     * Set data.
-     *
      * @param array $data Parsed data
      *
      * @return $this Return $this, allow chaining
@@ -87,17 +81,12 @@ abstract class AbstractImport implements \Iterator
         return $this;
     }
 
-    /**
-     * Get file.
-     */
     public function getFile(): File
     {
         return $this->file;
     }
 
     /**
-     * Set file.
-     *
      * @return $this Return $this, allow chaining
      */
     public function setFile(File $file)
@@ -132,8 +121,6 @@ abstract class AbstractImport implements \Iterator
     }
 
     /**
-     * Get mandatory columns.
-     *
      * @return array Columns the imported file must provide
      */
     public function getMandatoryColumns(): array
@@ -142,8 +129,6 @@ abstract class AbstractImport implements \Iterator
     }
 
     /**
-     * Get optional columns.
-     *
      * @return array Columns the import handles when they are provided
      */
     public function getOptionalColumns(): array
@@ -163,8 +148,6 @@ abstract class AbstractImport implements \Iterator
     }
 
     /**
-     * Check mandatory columns.
-     *
      * @param array $data Data
      *
      * @return bool Data contains mandatory columns or not
@@ -179,8 +162,6 @@ abstract class AbstractImport implements \Iterator
     }
 
     /**
-     * Get imported rows.
-     *
      * @return int Imported rows count
      */
     public function getImportedRows(): int
@@ -189,8 +170,6 @@ abstract class AbstractImport implements \Iterator
     }
 
     /**
-     * Set imported rows.
-     *
      * @param int $importedRows Imported rows count
      *
      * @return $this Return $this, allow chaining
@@ -203,8 +182,6 @@ abstract class AbstractImport implements \Iterator
     }
 
     /**
-     * Import data.
-     *
      * @param array $data Data to import
      *
      * @return string|TranslatableMessage|null why the row is refused, null otherwise; a

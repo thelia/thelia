@@ -63,9 +63,6 @@ class Message extends BaseMessage
         return $body;
     }
 
-    /**
-     * Get the HTML message body.
-     */
     public function getHtmlMessageBody(ParserInterface $parser): bool|string
     {
         return $this->getMessageBody(

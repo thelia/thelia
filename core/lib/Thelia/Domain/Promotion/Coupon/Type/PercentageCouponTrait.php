@@ -21,8 +21,6 @@ use Thelia\Model\CartItem;
  * A trait to manage a coupon which removes a percentage of cart items from the order total.
  * Should be used on coupons classes which implements AmountAndPercentageCouponInterface.
  *
- * Class PercentageCouponTrait
- *
  * @author Franck Allimant <franck@cqfdev.fr>
  */
 trait PercentageCouponTrait

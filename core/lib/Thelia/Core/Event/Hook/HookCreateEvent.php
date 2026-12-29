@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core\Event\Hook;
 
 /**
- * Class HookCreateEvent.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class HookCreateEvent extends HookEvent

@@ -24,8 +24,6 @@ use Symfony\Component\Filesystem\Filesystem;
 /**
  * generate a new Module.
  *
- * Class ModuleGenerateCommand
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 #[AsCommand(name: 'module:generate', description: 'generate all needed files for creating a new Module')]

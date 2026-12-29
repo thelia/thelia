@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core\Event\State;
 
 /**
- * Class StateToggleVisibilityEvent.
- *
  * @author Julien Chanséaume <julien@thelia.net>
  */
 class StateToggleVisibilityEvent extends StateEvent

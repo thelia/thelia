@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Tools\Version\Constraints;
 
 /**
- * Class BaseConstraint.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 abstract class BaseConstraint implements ConstraintInterface

@@ -19,8 +19,6 @@ use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Reference;
 
 /**
- * Class RegisterFormExtensionPass.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 class RegisterFormExtensionPass implements CompilerPassInterface

@@ -28,8 +28,6 @@ use Thelia\Model\ProductQuery;
 use Thelia\Model\TaxRuleQuery;
 
 /**
- * Class ProductTaxedPricesExport.
- *
  * @author Thomas Arnaud <tarnaud@openstudio.fr>
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
  * @author Florian Bernard <fbernard@openstudio.fr>

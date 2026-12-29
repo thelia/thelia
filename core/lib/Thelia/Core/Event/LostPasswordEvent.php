@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core\Event;
 
 /**
- * Class LostPasswordEvent.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class LostPasswordEvent extends ActionEvent

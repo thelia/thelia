@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Model\ImportQuery;
 
 /**
- * Class ImportIdType.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class ImportIdType extends AbstractIdType

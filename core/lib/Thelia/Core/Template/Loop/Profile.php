@@ -28,8 +28,6 @@ use Thelia\Model\ProfileQuery;
 /**
  * Profile loop.
  *
- * Class Profile
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  *
  * @method int[] getId()

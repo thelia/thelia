@@ -20,8 +20,6 @@ use Symfony\Component\HttpFoundation\RequestStack;
 /**
  * To override the methods of the symfony container.
  *
- * Class TheliaContainer
- *
  * @author Gilles Bourgeat <manu@raynaud.io>
  */
 class TheliaContainer extends Container

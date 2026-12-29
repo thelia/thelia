@@ -22,8 +22,6 @@ use Thelia\Core\Translation\Translator;
 use Thelia\Tools\Version\Version;
 
 /**
- * Class TemplateValidator.
- *
  * @author  Franck Allimant <franck@cqfdev.fr>
  */
 class TemplateValidator
@@ -39,8 +37,6 @@ class TemplateValidator
     protected ?\SimpleXMLElement $xmlDescriptorContent = null;
 
     /**
-     * TemplateValidator constructor.
-     *
      * @throws \Exception
      */
     public function __construct(string $templatePath)

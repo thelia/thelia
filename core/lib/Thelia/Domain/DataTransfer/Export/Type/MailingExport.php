@@ -23,8 +23,6 @@ use Thelia\Domain\DataTransfer\Export\ResourceRestrictedExportInterface;
 use Thelia\Domain\Sales\Service\PortfolioResolver;
 
 /**
- * Class MailingExport.
- *
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
  * @author Florian Bernard <fbernard@openstudio.fr>
  */

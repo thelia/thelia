@@ -28,8 +28,6 @@ use Thelia\Model\CustomerTitleQuery;
 /**
  * Title loop.
  *
- * Class Title
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  *
  * @method int[] getId()

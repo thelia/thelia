@@ -17,8 +17,6 @@ namespace Thelia\Core\Archiver;
 use Thelia\Core\Translation\Translator;
 
 /**
- * Class AbstractArchiver.
- *
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
  */
 abstract class AbstractArchiver implements ArchiverInterface, ClosableArchiverInterface

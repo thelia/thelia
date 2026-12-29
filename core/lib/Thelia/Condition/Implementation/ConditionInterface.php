@@ -27,8 +27,6 @@ use Thelia\Domain\Promotion\Coupon\FacadeInterface;
 interface ConditionInterface
 {
     /**
-     * Constructor.
-     *
      * @param FacadeInterface $adapter Service adapter
      */
     public function __construct(FacadeInterface $adapter);

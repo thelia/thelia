@@ -35,8 +35,6 @@ use Thelia\Type\TypeCollection;
 /**
  * Attribute loop.
  *
- * Class Attribute
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  *
  * @method int[]    getId()

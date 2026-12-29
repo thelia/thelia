@@ -24,8 +24,6 @@ use Thelia\Model\Newsletter as NewsletterModel;
 use Thelia\Model\NewsletterQuery;
 
 /**
- * Class Newsletter.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class Newsletter extends BaseAction implements EventSubscriberInterface

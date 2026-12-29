@@ -31,8 +31,6 @@ use Thelia\Type\EnumListType;
 use Thelia\Type\TypeCollection;
 
 /**
- * Class Folder.
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  *
  * @method int[]       getId()

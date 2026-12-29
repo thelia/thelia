@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core\Event\Content;
 
 /**
- * Class ContentRemoveFolderEvent.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class ContentRemoveFolderEvent extends ContentAddFolderEvent

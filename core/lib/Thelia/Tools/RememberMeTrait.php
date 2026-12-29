@@ -19,8 +19,6 @@ use Thelia\Core\Security\Token\CookieTokenProvider;
 use Thelia\Core\Security\User\UserInterface;
 
 /**
- * Trait RememberMeTrait.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 trait RememberMeTrait
@@ -49,9 +47,6 @@ trait RememberMeTrait
         );
     }
 
-    /**
-     * Clear the remember me cookie.
-     */
     protected function clearRememberMeCookie($cookieName): void
     {
         $ctp = new CookieTokenProvider();

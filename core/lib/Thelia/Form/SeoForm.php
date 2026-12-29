@@ -19,8 +19,6 @@ use Symfony\Component\Validator\Constraints\GreaterThan;
 use Symfony\Component\Validator\Constraints\NotBlank;
 
 /**
- * Class SeoForm.
- *
  * @author Christophe Laffont <claffont@openstudio.fr>
  */
 class SeoForm extends BaseForm

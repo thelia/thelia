@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Tools\FileDownload;
 
 /**
- * Trait FileDownloaderAwareTrait.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 trait FileDownloaderAwareTrait

@@ -40,8 +40,6 @@ use Thelia\Type\EnumType;
 use Thelia\Type\TypeCollection;
 
 /**
- * Class BaseLoop.
- *
  * @method string        getType()
  * @method bool          getForceReturn()
  * @method bool          getBackendContext()
@@ -702,17 +700,11 @@ abstract class BaseLoop implements LoopInterface
         return $loopResult;
     }
 
-    /**
-     * Get the argument collection.
-     */
     public function getArgumentCollection(): ArgumentCollection
     {
         return $this->args;
     }
 
-    /**
-     * Get the loop name.
-     */
     public function getLoopName(): ?string
     {
         return $this->loopName;

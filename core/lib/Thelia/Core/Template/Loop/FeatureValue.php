@@ -31,8 +31,6 @@ use Thelia\Type\TypeCollection;
 /**
  * FeatureValue loop.
  *
- * Class FeatureValue
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  *
  * @method int      getFeature()

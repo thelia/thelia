@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Form\Definition;
 
 /**
- * Class AdminForm.
- *
  * @author Franck Allimant <franck@cqfdev.fr>
  */
 final class AdminForm

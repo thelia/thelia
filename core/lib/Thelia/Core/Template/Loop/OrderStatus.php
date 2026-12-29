@@ -28,8 +28,6 @@ use Thelia\Model\OrderStatusQuery;
 /**
  * OrderStatus loop.
  *
- * Class OrderStatus
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  * @author Gilles Bourgeat <gbourgeat@gmail.com>
  *

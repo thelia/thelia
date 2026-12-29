@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Model\FolderQuery;
 
 /**
- * Class FolderIdType.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class FolderIdType extends AbstractIdType

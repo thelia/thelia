@@ -45,8 +45,6 @@ use Thelia\Module\BaseModule;
  * template file from different locations and allows you to override templates in your current
  * template.
  *
- * Class BaseHook
- *
  * @author  Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 abstract class BaseHook implements BaseHookInterface

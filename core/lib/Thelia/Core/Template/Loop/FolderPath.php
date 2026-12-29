@@ -24,8 +24,6 @@ use Thelia\Model\FolderQuery;
 use Thelia\Type\BooleanOrBothType;
 
 /**
- * Class FolderPath.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  *
  * @method int         getFolder()

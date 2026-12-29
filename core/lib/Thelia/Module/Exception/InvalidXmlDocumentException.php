@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Module\Exception;
 
 /**
- * Class InvalidXmlDocumentException.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class InvalidXmlDocumentException extends \RuntimeException

@@ -22,8 +22,6 @@ use Thelia\Model\MetaData as MetaDataModel;
 use Thelia\Model\MetaDataQuery;
 
 /**
- * Class MetaData.
- *
  * @author  Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class MetaData extends BaseAction implements EventSubscriberInterface

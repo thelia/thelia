@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core\Event\Sale;
 
 /**
- * Class SaleClearStatusEvent.
- *
  * @author  Franck Allimant <franck@cqfdev.fr>
  */
 class SaleClearStatusEvent extends SaleEvent

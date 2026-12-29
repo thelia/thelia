@@ -18,8 +18,6 @@ use Symfony\Contracts\EventDispatcher\Event;
 use Thelia\Form\BaseForm;
 
 /**
- * Class TheliaFormEvent.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 class TheliaFormEvent extends Event

@@ -30,8 +30,6 @@ use Thelia\Model\ExportQuery;
 use Thelia\Model\LangQuery;
 
 /**
- * Class ExportCommand.
- *
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
  */
 #[AsCommand(name: 'export', description: 'Export data')]

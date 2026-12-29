@@ -35,8 +35,6 @@ use Thelia\Model\FolderQuery;
 use Thelia\Model\Map\FolderTableMap;
 
 /**
- * Class Folder.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class Folder extends BaseAction implements EventSubscriberInterface

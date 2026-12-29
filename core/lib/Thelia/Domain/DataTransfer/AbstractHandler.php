@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Domain\DataTransfer;
 
 /**
- * Class AbstractHandler.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  *
  * @deprecated since 2.3

@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Propel\Runtime\Connection\ConnectionInterface;
 
 /**
- * Trait I18nTimestampableTrait.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 trait I18nTimestampableTrait

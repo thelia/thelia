@@ -17,8 +17,6 @@ namespace Thelia\Condition\Implementation;
 use Thelia\Condition\Operators;
 
 /**
- * Class MatchForXArticlesIncludeQuantity.
- *
  * @author Baixas Alban <abaixas@openstudio.fr>
  */
 class MatchForXArticlesIncludeQuantity extends MatchForXArticles

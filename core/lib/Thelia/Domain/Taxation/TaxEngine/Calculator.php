@@ -42,8 +42,6 @@ use Thelia\Model\TaxRule;
 use Thelia\Model\TaxRuleQuery;
 
 /**
- * Class Calculator.
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  * @author Franck Allimant <fallimant@openstudio.fr>
  * @author Vincent Lopes <vlopes@openstudio.fr>

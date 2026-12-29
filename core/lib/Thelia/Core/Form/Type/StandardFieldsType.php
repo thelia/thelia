@@ -19,8 +19,6 @@ use Symfony\Component\Form\FormBuilderInterface;
 use Thelia\Form\StandardDescriptionFieldsTrait;
 
 /**
- * Class StandardFieldsType.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 class StandardFieldsType extends AbstractType

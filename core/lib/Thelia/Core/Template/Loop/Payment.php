@@ -24,8 +24,6 @@ use Thelia\Model\Module;
 use Thelia\Module\BaseModule;
 
 /**
- * Class Payment.
- *
  * @author Etienne Roudeix <eroudeix@gmail.com>
  */
 class Payment extends BaseSpecificModule

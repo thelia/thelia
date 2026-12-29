@@ -21,8 +21,6 @@ use Thelia\Form\Exception\FormValidationException;
 use Thelia\Form\FirewallForm;
 
 /**
- * Class TheliaFormValidator.
- *
  * @author Benjamin Perche <benjamin@thelia.net>
  */
 class TheliaFormValidator

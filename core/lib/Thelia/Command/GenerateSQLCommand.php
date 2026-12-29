@@ -23,8 +23,6 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 use Thelia\Install\Generator\SeedSqlGenerator;
 
 /**
- * Class GenerateSQLCommand.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 #[AsCommand(name: 'generate:sql', description: 'Generate setup/insert.sql from setup/insert.sql.tpl')]

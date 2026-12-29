@@ -18,15 +18,10 @@ use Thelia\Core\Template\Element\BaseLoop;
 use Thelia\Core\Template\Element\LoopResult;
 
 /**
- * Class LoopExtendsParseResultsEvent.
- *
  * @author Julien Chanséaume <julien@thelia.net>
  */
 class LoopExtendsParseResultsEvent extends LoopExtendsEvent
 {
-    /**
-     * LoopExtendsParseResultsEvent constructor.
-     */
     public function __construct(BaseLoop $loop, protected LoopResult $loopResult)
     {
         parent::__construct($loop);

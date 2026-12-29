@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core\Install\Exception;
 
 /**
- * Class InstallException.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class InstallException extends \RuntimeException

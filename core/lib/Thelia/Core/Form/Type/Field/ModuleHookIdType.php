@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Model\ModuleHookQuery;
 
 /**
- * Class ModuleHookIdType.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class ModuleHookIdType extends AbstractIdType

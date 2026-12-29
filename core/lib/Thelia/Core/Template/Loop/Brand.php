@@ -36,8 +36,6 @@ use Thelia\Type\TypeCollection;
 /**
  * Brand loop.
  *
- * Class Brand
- *
  * @author Franck Allimant <franck@cqfdev.fr>
  *
  * @method int[]       getId()

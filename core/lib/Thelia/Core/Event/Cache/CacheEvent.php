@@ -17,8 +17,6 @@ namespace Thelia\Core\Event\Cache;
 use Thelia\Core\Event\ActionEvent;
 
 /**
- * Class CacheEvent.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  * @author Gilles Bourgeat <gilles.bourgeat@gmail.com>
  */

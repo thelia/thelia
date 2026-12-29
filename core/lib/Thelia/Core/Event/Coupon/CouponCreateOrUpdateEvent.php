@@ -393,8 +393,6 @@ class CouponCreateOrUpdateEvent extends ActionEvent
     }
 
     /**
-     * Set Coupon Model.
-     *
      * @param Coupon $couponModel Coupon Model
      *
      * @return $this
@@ -415,8 +413,6 @@ class CouponCreateOrUpdateEvent extends ActionEvent
     }
 
     /**
-     * Get Conditions.
-     *
      * @return ConditionCollection|null Array of ConditionInterface
      */
     public function getConditions(): ?ConditionCollection
@@ -425,8 +421,6 @@ class CouponCreateOrUpdateEvent extends ActionEvent
     }
 
     /**
-     * Set Conditions.
-     *
      * @param ConditionCollection $conditions Array of ConditionInterface
      *
      * @return $this

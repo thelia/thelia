@@ -28,8 +28,6 @@ use Thelia\Model\AdminQuery;
 /**
  * Admin loop.
  *
- * Class Admin
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  *
  * @method int[] getId()

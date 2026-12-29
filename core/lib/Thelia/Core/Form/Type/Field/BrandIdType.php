@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Model\BrandQuery;
 
 /**
- * Class BrandIdType.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class BrandIdType extends AbstractIdType

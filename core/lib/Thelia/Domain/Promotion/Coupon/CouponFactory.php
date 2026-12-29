@@ -36,9 +36,6 @@ use Thelia\Model\Customer;
  */
 class CouponFactory
 {
-    /**
-     * Constructor.
-     */
     public function __construct(
         /** @var ContainerInterface Service Container */
         protected ContainerInterface $container,

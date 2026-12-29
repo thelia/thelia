@@ -28,8 +28,6 @@ use Thelia\Core\Form\Type\Field\ProductSaleElementsIdType;
 use Thelia\Core\Form\Type\Field\TaxRuleIdType;
 
 /**
- * Class ProductSaleElementsType.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 class ProductSaleElementsType extends AbstractTheliaType

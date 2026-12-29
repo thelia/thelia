@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Model\CountryQuery;
 
 /**
- * Class CountryIdType.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 class CountryIdType extends AbstractIdType

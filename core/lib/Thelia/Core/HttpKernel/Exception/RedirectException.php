@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core\HttpKernel\Exception;
 
 /**
- * Class RedirectException.
- *
  * @author manuel raynaud <manu@raynaud.io>
  */
 class RedirectException extends \RuntimeException

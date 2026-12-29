@@ -26,8 +26,6 @@ use Thelia\Model\Country as CountryModel;
 use Thelia\Model\CountryQuery;
 
 /**
- * Class Country.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class Country extends BaseAction implements EventSubscriberInterface

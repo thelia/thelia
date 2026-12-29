@@ -20,8 +20,6 @@ use Symfony\Component\DependencyInjection\Reference;
 use Thelia\Core\Translation\Translator;
 
 /**
- * Class TranslatorPass.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class TranslatorPass implements CompilerPassInterface

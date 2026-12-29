@@ -30,8 +30,6 @@ use Thelia\Type\TypeCollection;
 /**
  * OrderProductOrderProductAttributeCombination loop.
  *
- * Class OrderProductAttributeCombination
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  *
  * @method int      getOrderProduct()

@@ -45,8 +45,6 @@ use Thelia\Model\Map\ImportTableMap;
 /**
  * Load, read and validate config xml files.
  *
- * Class XmlFileLoader
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class XmlFileLoader extends FileLoader
@@ -129,9 +127,6 @@ class XmlFileLoader extends FileLoader
         $this->container->setParameter('command.definition', $commandConfig);
     }
 
-    /**
-     * Parses parameters.
-     */
     protected function parseParameters(\SimpleXMLElement $xml): void
     {
         if (!$xml->parameters) {

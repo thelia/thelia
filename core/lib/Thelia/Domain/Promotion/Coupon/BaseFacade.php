@@ -48,9 +48,6 @@ class BaseFacade implements FacadeInterface
     protected CouponFactory $couponFactory;
     protected ?Request $request;
 
-    /**
-     * Constructor.
-     */
     public function __construct(
         protected SecurityContext $securityContext,
         protected TaxEngine $taxEngine,

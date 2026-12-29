@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Model\MessageQuery;
 
 /**
- * Class MessageIdType.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class MessageIdType extends AbstractIdType

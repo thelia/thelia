@@ -18,15 +18,10 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Core\Template\Element\BaseLoop;
 
 /**
- * Class LoopExtendsBuildModelCriteriaEvent.
- *
  * @author Julien Chanséaume <julien@thelia.net>
  */
 class LoopExtendsBuildModelCriteriaEvent extends LoopExtendsEvent
 {
-    /**
-     * LoopExtendsBuildModelCriteria constructor.
-     */
     public function __construct(BaseLoop $loop, protected ModelCriteria $modelCriteria)
     {
         parent::__construct($loop);

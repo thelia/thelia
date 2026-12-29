@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Tools;
 
 /**
- * Class Password.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class Password

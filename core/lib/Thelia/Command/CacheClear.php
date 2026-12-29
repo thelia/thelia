@@ -26,8 +26,6 @@ use Thelia\Model\ConfigQuery;
 /**
  * clear the cache.
  *
- * Class CacheClear
- *
  * The name is namespaced: `cache:clear` belongs to FrameworkBundle, which also
  * warms the container up, and registering a second command under that name only
  * makes one of the two reachable.

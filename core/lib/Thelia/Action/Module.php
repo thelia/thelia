@@ -56,8 +56,6 @@ use Thelia\Module\PaymentModuleWithStoredMethodsInterface;
 use Thelia\Module\Validator\ModuleValidator;
 
 /**
- * Class Module.
- *
  * @author  Manuel Raynaud <manu@raynaud.io>
  */
 class Module extends BaseAction implements EventSubscriberInterface

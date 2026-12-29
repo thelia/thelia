@@ -19,8 +19,6 @@ use Thelia\Model\RewritingUrlQuery;
 use Thelia\Tools\URL;
 
 /**
- * Class RewritingRetriever.
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  *
  * This class provides methods to retrieve a rewritten URL from a query

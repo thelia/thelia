@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Form;
 
 /**
- * Class AddressUpdateForm.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class AddressUpdateForm extends AddressCreateForm

@@ -33,8 +33,6 @@ use Thelia\Model\Map\ProductTableMap;
 use Thelia\Tools\Version\Version;
 
 /**
- * Class Update.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class Update

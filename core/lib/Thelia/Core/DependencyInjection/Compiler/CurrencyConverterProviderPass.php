@@ -19,8 +19,6 @@ use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Reference;
 
 /**
- * Class CurrencyConverterProviderPass.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class CurrencyConverterProviderPass implements CompilerPassInterface

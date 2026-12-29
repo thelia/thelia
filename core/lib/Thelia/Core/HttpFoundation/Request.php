@@ -22,8 +22,6 @@ use Thelia\Model\ConfigQuery;
 /**
  * extends Symfony\Component\HttpFoundation\Request for adding some helpers.
  *
- * Class Request
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class Request extends BaseRequest

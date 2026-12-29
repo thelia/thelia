@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Model\ContentQuery;
 
 /**
- * Class ContentIdType.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class ContentIdType extends AbstractIdType

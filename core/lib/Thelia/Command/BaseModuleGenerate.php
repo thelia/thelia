@@ -23,8 +23,6 @@ use Thelia\Module\Validator\ModuleValidator;
 /**
  * base class for module commands.
  *
- * Class BaseModuleGenerate
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 abstract class BaseModuleGenerate extends ContainerAwareCommand

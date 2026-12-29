@@ -29,8 +29,6 @@ class ConditionFactory
     protected array $conditions;
 
     /**
-     * Constructor.
-     *
      * @param ContainerInterface $container Service container
      */
     public function __construct(

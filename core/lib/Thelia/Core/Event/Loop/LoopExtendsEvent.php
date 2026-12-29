@@ -18,32 +18,22 @@ use Thelia\Core\Event\ActionEvent;
 use Thelia\Core\Template\Element\BaseLoop;
 
 /**
- * Class LoopExtendsEvent.
- *
  * @author Julien Chanséaume <julien@thelia.net>
  */
 class LoopExtendsEvent extends ActionEvent
 {
     /**
-     * LoopExtendsEvent constructor.
-     *
      * @param BaseLoop|null $loop
      */
     public function __construct(protected BaseLoop $loop)
     {
     }
 
-    /**
-     * Get the loop.
-     */
     public function getLoop(): BaseLoop
     {
         return $this->loop;
     }
 
-    /**
-     * Get the loop name.
-     */
     public function getLoopName(): ?string
     {
         return $this->loop->getLoopName();

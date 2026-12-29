@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Domain\Module\Exception;
 
 /**
- * Class InvalidModuleException.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class InvalidModuleException extends \RuntimeException

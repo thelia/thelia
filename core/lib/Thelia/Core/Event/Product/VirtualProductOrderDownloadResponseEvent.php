@@ -19,8 +19,6 @@ use Thelia\Core\Event\ActionEvent;
 use Thelia\Model\OrderProduct;
 
 /**
- * Class VirtualProductOrderDownloadResponseEvent.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class VirtualProductOrderDownloadResponseEvent extends ActionEvent

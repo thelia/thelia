@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Model\ProductQuery;
 
 /**
- * Class ProductIdType.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 class ProductIdType extends AbstractIdType

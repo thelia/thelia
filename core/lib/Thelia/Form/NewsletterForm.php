@@ -24,8 +24,6 @@ use Thelia\Core\Translation\Translator;
 use Thelia\Model\NewsletterQuery;
 
 /**
- * Class NewsletterForm.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class NewsletterForm extends BaseForm

@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core\Event\Country;
 
 /**
- * Class CountryUpdateEvent.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class CountryUpdateEvent extends CountryCreateEvent

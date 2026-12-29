@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Model\OrderProductAttributeCombinationQuery;
 
 /**
- * Class OrderProductAttributeCombinationIdType.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class OrderProductAttributeCombinationIdType extends AbstractIdType

@@ -44,8 +44,6 @@ class ProductCloneEvent extends ActionEvent
     protected array $clonedVideoIds = [];
 
     /**
-     * ProductCloneEvent constructor.
-     *
      * @param string $lang the locale (such as fr_FR)
      */
     public function __construct(protected string $ref, protected string $lang, protected Product $originalProduct)

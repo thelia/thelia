@@ -30,8 +30,6 @@ use Thelia\Exception\AdminAccessDenied;
 use Thelia\Model\ConfigQuery;
 
 /**
- * Class HttpException.
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  * @author Manuel Raynaud  <manu@raynaud.io>
  */

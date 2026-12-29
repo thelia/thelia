@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core\Event\Folder;
 
 /**
- * Class FolderCreateEvent.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class FolderCreateEvent extends FolderEvent

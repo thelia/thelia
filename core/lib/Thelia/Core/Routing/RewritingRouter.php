@@ -36,8 +36,6 @@ use Thelia\Model\RewritingUrlQuery;
 use Thelia\Tools\URL;
 
 /**
- * Class RewritingRouter.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  */

@@ -23,8 +23,6 @@ use Thelia\Core\Security\Exception\AuthenticationException;
 use Thelia\Tools\URL;
 
 /**
- * Class RedirectException.
- *
  * @author manuel raynaud <manu@raynaud.io>
  */
 class RedirectException extends BaseAction implements EventSubscriberInterface

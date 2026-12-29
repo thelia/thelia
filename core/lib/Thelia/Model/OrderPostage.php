@@ -18,8 +18,6 @@ use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Shipping\DTO\PostageTaxLine;
 
 /**
- * Class OrderPostage.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class OrderPostage

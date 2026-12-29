@@ -37,8 +37,6 @@ use Thelia\Module\DeliveryModuleWithStateInterface;
 use Thelia\Module\Exception\DeliveryException;
 
 /**
- * Class Delivery.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  * @author Etienne Roudeix <eroudeix@gmail.com>
  *

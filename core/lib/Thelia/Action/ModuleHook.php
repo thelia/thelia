@@ -37,8 +37,6 @@ use Thelia\Model\ModuleQuery;
 use Thelia\Module\BaseModule;
 
 /**
- * Class ModuleHook.
- *
  * @author  Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class ModuleHook extends BaseAction implements EventSubscriberInterface

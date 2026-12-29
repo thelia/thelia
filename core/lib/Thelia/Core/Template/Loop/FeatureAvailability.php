@@ -30,8 +30,6 @@ use Thelia\Type\TypeCollection;
 /**
  * FeatureAvailability loop.
  *
- * Class FeatureAvailability
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  *
  * @method int[]    getId()
