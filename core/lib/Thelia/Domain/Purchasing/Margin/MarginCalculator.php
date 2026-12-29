@@ -285,7 +285,7 @@ final readonly class MarginCalculator
                     LEAST('.$quantity.', '.self::returnedQuantitySql([OrderReturnStatus::CODE_SETTLED], 'AND return_line.resellable = 1 AND COALESCE(order_return.expected_resolution, \'\') <> \''.OrderReturn::RESOLUTION_EXCHANGE.'\'').') AS restocked_quantity,
                     CASE
                         WHEN margin_order.currency_id = :default_currency_id OR margin_order.currency_rate <= 0 THEN 1
-                        ELSE CAST(:default_currency_rate / margin_order.currency_rate AS DECIMAL(30,12))
+                        ELSE CAST(:default_currency_rate / '.OrderAmountSql::exchangeRate('margin_order.currency_rate').' AS DECIMAL(40,20))
                     END AS to_default
                 FROM margin_order
                 INNER JOIN order_product AS op ON op.order_id = margin_order.id
