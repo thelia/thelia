@@ -21,11 +21,14 @@ use Thelia\Domain\Order\Service\OrderTrackingUrlResolver;
 use Thelia\Domain\Shipping\DTO\ShipmentLine;
 use Thelia\Domain\Shipping\Service\OrderShipmentManager;
 use Thelia\Model\Customer;
+use Thelia\Model\Map\OrderShipmentTableMap;
+use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\Module;
 use Thelia\Model\ModuleConfigQuery;
 use Thelia\Model\ModuleQuery;
 use Thelia\Model\Order;
 use Thelia\Model\OrderProduct;
+use Thelia\Model\OrderProductTax;
 use Thelia\Model\OrderShipment;
 use Thelia\Model\OrderShipmentQuery;
 use Thelia\Model\OrderStatus;
@@ -149,6 +152,25 @@ final class OrderShipmentApiTest extends ApiTestCase
         $order->reload();
         self::assertSame(OrderStatus::CODE_PARTIALLY_SHIPPED, OrderStatusQuery::create()->findPk($order->getStatusId())?->getCode());
         self::assertSame('ADMIN-1', $order->getDeliveryRef());
+    }
+
+    public function testAParcelKeepsItsCarrierWhenItsOrderIsPatched(): void
+    {
+        $carrier = $this->carrier();
+        [$order, $line] = $this->paidOrderWithALine($this->customer(), 2.0, $carrier);
+        (new OrderProductTax())->setOrderProductId($line->getId())->setTitle('VAT')->setAmount('2')->save($this->getPropelConnection());
+        $shipment = $this->shipped($order, $line, 2.0, '6A12');
+        self::assertSame($carrier->getId(), $shipment->getDeliveryModuleId());
+        OrderTableMap::clearInstancePool();
+        OrderShipmentTableMap::clearInstancePool();
+
+        $response = $this->jsonRequest('PATCH', '/api/admin/orders/'.$order->getId(), ['invoiceRef' => 'INV-1'], $this->authenticateAsAdmin(), 'merge-patch+json');
+
+        self::assertSame(200, $response->getStatusCode(), $response->getContent());
+        OrderShipmentTableMap::clearInstancePool();
+        $stored = OrderShipmentQuery::create()->findPk($shipment->getId(), $this->getPropelConnection());
+        self::assertSame($carrier->getId(), $stored?->getDeliveryModuleId());
+        self::assertSame('6A12', $stored->getDeliveryRef());
     }
 
     public function testAParcelBeyondWhatIsLeftToShipIsRefused(): void
