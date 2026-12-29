@@ -126,6 +126,25 @@ final class DatabaseSetup
         $this->setConfig('thelia_extra_version', $parsedVersion['extra']);
     }
 
+    /**
+     * The languages a fresh install seeds.
+     *
+     * @return array<string, string> the locale of each language, keyed by its code
+     */
+    public static function seededLanguages(): array
+    {
+        preg_match_all("/^\(\d+, '[^']*', '([a-z]{2})', '([a-z]{2}_[A-Z]{2})'/m", (string) file_get_contents(THELIA_SETUP_DIRECTORY.'insert.sql'), $rows);
+
+        return array_combine($rows[1], $rows[2]);
+    }
+
+    public function setDefaultLanguage(string $locale): void
+    {
+        $this->pdo->exec('UPDATE `lang` SET `by_default` = 0');
+        // Some languages are shipped switched off: the one of the shop cannot be.
+        $this->pdo->prepare('UPDATE `lang` SET `by_default` = 1, `active` = 1, `visible` = 1 WHERE `locale` = ?')->execute([$locale]);
+    }
+
     public function generateFormSecret(): void
     {
         $secret = \Thelia\Tools\TokenProvider::generateToken();
