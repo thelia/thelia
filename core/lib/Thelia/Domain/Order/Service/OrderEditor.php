@@ -27,6 +27,7 @@ use Thelia\Domain\Order\Enum\OrderEditRefusal;
 use Thelia\Domain\Order\Enum\OrderHistoryEventType;
 use Thelia\Domain\Order\Exception\OrderEditRefusedException;
 use Thelia\Domain\Order\Exception\StockShortageException;
+use Thelia\Domain\Order\StatusAction\StockHeldByOrder;
 use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Shipping\DTO\PostageTaxLine;
 use Thelia\Domain\Shipping\PostageStateScope;
@@ -78,6 +79,7 @@ final readonly class OrderEditor
         private ExemptedVatCalculator $exemptedVatCalculator,
         private OrderHistoryRecorder $historyRecorder,
         private EventDispatcherInterface $dispatcher,
+        private ?StockHeldByOrder $stockHeldByOrder = null,
     ) {
     }
 
@@ -607,6 +609,13 @@ final readonly class OrderEditor
 
     private function holdsStock(Order $order): bool
     {
+        // A stock action may have left the stock alone, or moved it, whatever the status says.
+        $held = $this->stockHeldByOrder?->isHeld($order);
+
+        if (null !== $held) {
+            return $held;
+        }
+
         if ($order->isPaid(false)) {
             return true;
         }
