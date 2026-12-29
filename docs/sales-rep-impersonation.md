@@ -42,7 +42,7 @@ authenticated on the admin API.
 
 | Surface | Bound |
 |---|---|
-| Admin API (`/api/admin/...`) | customers, addresses, orders and their lines, shipments, returns, payments, carts, quotes, company buyers, subscriptions, saved payment methods. A row out of the portfolio answers 404, like a row that does not exist; a write naming a customer out of the portfolio is refused as for an unknown customer |
+| Admin API (`/api/admin/...`) | customers, addresses, orders and their lines, shipments, returns, payments, carts, quotes, company buyers, subscriptions, saved payment methods, and the price list assignments, assortment rules and tags that name a customer. A row out of the portfolio answers 404, like a row that does not exist; a write naming a customer out of the portfolio is refused as for an unknown customer |
 | Reports | `SalesReportCriteria::$portfolioOfAdminId`, applied in `ReportQuery::scopeCondition()` |
 | Exports | export types implementing `CustomerPortfolioScopedExportInterface`; an export job carries the administrator who launched it |
 | Sales journal, due payments, order approvals | the admin readers take the administrator's id |
@@ -116,7 +116,7 @@ this session, so no token can be obtained for the customer through an impersonat
 | `expired` | reserved for an impersonation closed after the session expired |
 
 The end always succeeds, whatever state the session is in, and gives the session back the
-customer and the cart it held before.
+customer, the cart, the promotion codes, the consents and the delivery and payment choices it held before.
 
 ### The cart
 

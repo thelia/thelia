@@ -27,6 +27,7 @@ use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\Positive;
 use Thelia\Api\Bridge\Propel\Attribute\Relation;
 use Thelia\Api\Bridge\Propel\Filter\SearchFilter;
+use Thelia\Api\State\Processor\TagElementProcessor;
 use Thelia\Model\Map\TagElementTableMap;
 
 /**
@@ -48,7 +49,7 @@ use Thelia\Model\Map\TagElementTableMap;
  */
 #[ApiResource(
     operations: [
-        new Post(uriTemplate: '/admin/tag-elements'),
+        new Post(uriTemplate: '/admin/tag-elements', processor: TagElementProcessor::class),
         new GetCollection(uriTemplate: '/admin/tag-elements'),
         new Get(
             uriTemplate: '/admin/tag-elements/{id}',
