@@ -21,6 +21,7 @@ use Thelia\Domain\OrderApproval\Service\OrderApprovalLineInspector;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalLinks;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalNotifier;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalReader;
+use Thelia\Domain\OrderApproval\Service\OrderApprovalReasons;
 use Thelia\Mailer\MailerFactory;
 use Thelia\Model\GiftWrapping;
 
@@ -117,6 +118,7 @@ final class OrderApprovalChargesTest extends OrderApprovalTestCase
             $this->getService(OrderApprovalLineInspector::class),
             $this->getService(OrderApprovalExpiry::class),
             $this->getService(FormatService::class),
+            $this->getService(OrderApprovalReasons::class),
         );
     }
 }
