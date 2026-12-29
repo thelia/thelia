@@ -105,6 +105,16 @@ final class CompanyAddressSharingApiTest extends CompanyApiTestCase
         self::assertNull(AddressQuery::create()->findPk($this->warehouse->getId()));
     }
 
+    public function testTheDefaultAddressOfItsCreatorIsNotDeleted(): void
+    {
+        $this->warehouse->setIsDefault(1)->save();
+
+        $response = $this->jsonRequest('DELETE', '/api/front/account/addresses/'.$this->warehouse->getId(), token: $this->token($this->administrator));
+
+        self::assertSame(409, $response->getStatusCode());
+        self::assertNotNull(AddressQuery::create()->findPk($this->warehouse->getId()));
+    }
+
     public function testTheAdministratorOfTheCompanyChangesTheSharedAddressWithoutTakingItOver(): void
     {
         $response = $this->jsonRequest('PUT', '/api/front/account/addresses/'.$this->warehouse->getId(), $this->payload(), $this->token($this->administrator));
