@@ -93,7 +93,7 @@ final readonly class UnpaidOrderFollowup
 
                 // An order whose payment is secured keeps matching for as long as it waits: it takes
                 // no place in the limit.
-                if (null !== $step && null !== $this->unpaidOrder($orderId)) {
+                if (null !== $step && null !== $this->orderToFollowUp($orderId, $step)) {
                     $due[] = new DueUnpaidFollowup($orderId, $step);
                 }
 
@@ -112,7 +112,7 @@ final readonly class UnpaidOrderFollowup
      */
     public function apply(DueUnpaidFollowup $followup): UnpaidFollowupOutcome
     {
-        $order = $this->unpaidOrder($followup->orderId);
+        $order = $this->orderToFollowUp($followup->orderId, $followup->step);
 
         if (null === $order || $this->wasApplied($followup)) {
             return UnpaidFollowupOutcome::SKIPPED;
@@ -194,13 +194,39 @@ final readonly class UnpaidOrderFollowup
     /**
      * The order as the database holds it now, when it is still one to follow up.
      */
-    private function unpaidOrder(int $orderId): ?Order
+    private function orderToFollowUp(int $orderId, UnpaidFollowupStep $step): ?Order
     {
         // Read again, never taken from the pool: it may have been paid since it was loaded.
         OrderTableMap::clearInstancePool();
         $order = OrderQuery::create()->findPk($orderId);
 
-        return null !== $order && $this->isUnpaid($order) ? $order : null;
+        if (null === $order || !$this->isUnpaid($order)) {
+            return null;
+        }
+
+        // Nothing to ask a customer who paid the same cart with another order; this one is still
+        // cancelled when its time comes.
+        return !$step->isCancellation() && $this->isItsCartPaidByAnotherOrder($order) ? null : $order;
+    }
+
+    private function isItsCartPaidByAnotherOrder(Order $order): bool
+    {
+        if (null === $order->getCartId()) {
+            return false;
+        }
+
+        $otherOrders = OrderQuery::create()
+            ->filterByCartId($order->getCartId())
+            ->filterById($order->getId(), Criteria::NOT_EQUAL)
+            ->find();
+
+        foreach ($otherOrders as $otherOrder) {
+            if ($otherOrder->isPaymentSecured()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
