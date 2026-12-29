@@ -100,6 +100,16 @@ final class InvoiceTotalsTest extends IntegrationTestCase
         self::assertStringNotContainsString('12.8 %', $html);
     }
 
+    public function testTheInvoiceStatesTheTaxRateOfEachLine(): void
+    {
+        $this->skipUnlessTheInvoiceReads('order_line_tax_rates');
+
+        $html = $this->html($this->orderWithSplitPostage(), 'invoice');
+
+        self::assertMatchesRegularExpression('#20\.00 €<br\s*/?>\s*<span>20 %</span>#', $html);
+        self::assertMatchesRegularExpression('#5\.50 €<br\s*/?>\s*<span>5\.5 %</span>#', $html);
+    }
+
     public function testTheCreditNoteNamesTheRatesOfTheOrderForTheSharesOfASplitPostage(): void
     {
         $file = $this->getService(TemplateHelperInterface::class)->getActivePdfTemplate()->getAbsolutePath()
