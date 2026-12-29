@@ -109,6 +109,72 @@ final class ProductPricesImportCurrencyTest extends IntegrationTestCase
         self::assertSame(0, (int) $this->priceIn($other)->getFromDefaultCurrency(), 'A promo price of its own counts as well.');
     }
 
+    /**
+     * @param array<string, string> $row
+     */
+    #[DataProvider('rowsWithoutAPromoPriceOfTheirOwn')]
+    public function testAProductOnSaleIsNeverSoldAtZeroInTheImportedCurrency(array $row, bool $withStoredPrice): void
+    {
+        $other = $this->createFixtureFactory()->currency(['code' => 'ZZQ', 'symbol' => 'Q', 'rate' => 2.0]);
+        self::assertNull($this->import(['price' => '10', 'promo_price' => '8', 'promo' => '1']));
+
+        if ($withStoredPrice) {
+            $this->storeFollowing($other);
+        }
+
+        self::assertNull($this->import(['price' => '25', 'currency' => 'ZZQ'] + $row));
+
+        self::assertSame(25.0, $this->soldPrice($other));
+        self::assertSame(16.0, $this->soldPromoPrice($other), 'The promo price the file does not give is the converted one.');
+    }
+
+    /**
+     * @return iterable<string, array{array<string, string>, bool}>
+     */
+    public static function rowsWithoutAPromoPriceOfTheirOwn(): iterable
+    {
+        yield 'no promo price, the price followed the default currency' => [[], true];
+        yield 'no promo price, no price in the currency' => [[], false];
+        yield 'the zero stored by a price that follows' => [['promo_price' => '0.000000', 'promo' => '1'], true];
+    }
+
+    public function testAPromoPriceAloneKeepsTheConvertedPrice(): void
+    {
+        $other = $this->createFixtureFactory()->currency(['code' => 'ZZQ', 'symbol' => 'Q', 'rate' => 2.0]);
+        self::assertNull($this->import(['price' => '10', 'promo_price' => '8']));
+        $this->storeFollowing($other);
+
+        self::assertNull($this->import(['price' => '0.000000', 'promo_price' => '15', 'currency' => 'ZZQ']));
+
+        self::assertSame(20.0, $this->soldPrice($other));
+        self::assertSame(15.0, $this->soldPromoPrice($other));
+    }
+
+    public function testAPriceStoredWithoutEffectByAnEarlierImportIsSoldOnceImportedAgain(): void
+    {
+        $other = $this->createFixtureFactory()->currency(['code' => 'ZZQ', 'symbol' => 'Q', 'rate' => 2.0]);
+        $this->storeFollowing($other);
+        $this->follow($other, '33.000000');
+        self::assertSame(20.0, $this->soldPrice($other));
+
+        self::assertNull($this->import(['price' => '33', 'currency' => 'ZZQ']));
+
+        self::assertSame(33.0, $this->soldPrice($other));
+    }
+
+    public function testAPriceRaisedInTheDefaultCurrencyIsStillFollowedByTheLinesLeftAsTheyWere(): void
+    {
+        $other = $this->createFixtureFactory()->currency(['code' => 'ZZQ', 'symbol' => 'Q', 'rate' => 2.0]);
+        $this->storeFollowing($other);
+        $import = new ProductPricesImport();
+
+        foreach ([['price' => '12'], ['price' => '20', 'currency' => 'ZZQ']] as $row) {
+            self::assertNull($import->importData(['id' => $this->combination->getId()] + $row));
+        }
+
+        self::assertSame(24.0, $this->soldPrice($other));
+    }
+
     #[DataProvider('promoSwitches')]
     public function testAPromoFlagThatSaysYesOrNoIsApplied(mixed $cell, bool $expected): void
     {
@@ -182,6 +248,27 @@ final class ProductPricesImportCurrencyTest extends IntegrationTestCase
     private function follow(Currency $currency, string $amount): void
     {
         $this->priceIn($currency)->setPrice($amount)->setFromDefaultCurrency(1)->save();
+    }
+
+    /**
+     * The row the product sheet stores for a price that follows the default currency.
+     */
+    private function storeFollowing(Currency $currency): void
+    {
+        (new ProductPrice())
+            ->setProductSaleElementsId($this->combination->getId())
+            ->setCurrencyId($currency->getId())
+            ->setPrice('0')
+            ->setPromoPrice('0')
+            ->setFromDefaultCurrency(1)
+            ->save();
+    }
+
+    private function soldPromoPrice(Currency $currency): float
+    {
+        ProductPriceTableMap::clearInstancePool();
+
+        return (float) $this->reloaded()->getPricesByCurrency($currency)->getPromoPrice();
     }
 
     private function priceIn(Currency $currency): ProductPrice
