@@ -48,13 +48,14 @@ trait AmountCouponTrait
      */
     public function getCartItemDiscount(CartItem $cartItem): float
     {
+        $amount = $this->amountInTheCurrencyOfTheCart($this->amount);
         $productSaleElements = $cartItem->getProductSaleElements();
 
         if (null !== $productSaleElements && self::isSoldByMeasure($productSaleElements)) {
-            return $this->amount;
+            return $amount;
         }
 
-        return $cartItem->getQuantity() * $this->amount;
+        return $cartItem->getQuantity() * $amount;
     }
 
     private static function isSoldByMeasure(ProductSaleElements $productSaleElements): bool

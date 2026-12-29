@@ -406,7 +406,7 @@ class BuyXGetY extends CouponAbstract implements OfferedLineProviderInterface
             // setFieldsValue() clamps the percentage to [0, 100]; the min() is the
             // belt keeping the discount within what the offered units cost anyway.
             self::DISCOUNT_TYPE_PERCENTAGE => min($base * $this->discountValue / 100, $base),
-            self::DISCOUNT_TYPE_AMOUNT => min($this->discountValue * $units, $base),
+            self::DISCOUNT_TYPE_AMOUNT => min($this->amountInTheCurrencyOfTheCart($this->discountValue) * $units, $base),
             default => 0.0,
         };
     }

@@ -21,6 +21,7 @@ use Thelia\Condition\ConditionEvaluator;
 use Thelia\Condition\ConditionOrganizerInterface;
 use Thelia\Condition\Exception\InvalidConditionException;
 use Thelia\Core\Translation\Translator;
+use Thelia\Domain\Pricing\CurrencyConverter;
 use Thelia\Domain\Promotion\Coupon\FacadeInterface;
 use Thelia\Model\CouponCountry;
 use Thelia\Model\CouponModule;
@@ -267,7 +268,21 @@ abstract class CouponAbstract implements CouponInterface
 
     public function exec(): float
     {
-        return $this->amount;
+        return $this->amountInTheCurrencyOfTheCart($this->amount);
+    }
+
+    /**
+     * An amount of the coupon, typed in the default currency, at the rate the prices of the cart follow.
+     */
+    protected function amountInTheCurrencyOfTheCart(float $amount): float
+    {
+        $currency = $this->facade->getCart()?->getCurrency();
+
+        if (null === $currency || 1 === (int) $currency->getByDefault()) {
+            return $amount;
+        }
+
+        return (new CurrencyConverter())->fromDefaultCurrency($amount, $currency) ?? $amount;
     }
 
     public function getConditions(): ConditionCollection
