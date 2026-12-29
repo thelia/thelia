@@ -264,6 +264,7 @@ return [
     'Image' => 'Bild',
     'Import successfully done, %count row(s) have been changed' => 'Import erfolgreich durchgeführt, %count Zeile(n) wurde(n) geändert',
     'Impossible to delete a customer who already have orders' => 'Nicht möglich einen Kunde mit Bestellungen zu löschen',
+    'Impossible to delete a customer who was sent a quote. Anonymize the account instead: its quotes are kept without its personal data.' => 'Ein Kunde, dem ein Angebot gesendet wurde, kann nicht gelöscht werden. Anonymisieren Sie stattdessen das Konto: Seine Angebote bleiben ohne seine personenbezogenen Daten erhalten.',
     'In' => 'In',
     'Include documents' => 'Dokumente Einschließen',
     'Include images' => 'Bilder Einschließen',

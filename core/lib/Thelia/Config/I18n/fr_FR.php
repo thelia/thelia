@@ -311,6 +311,7 @@ return [
     'Import successfully done, %count row(s) have been changed' => 'L\'import s\'est correctement déroulé, %count ligne(s) ont été modifiées',
     'Impossible to check value `%value` for `%type` type' => 'Impossible de vérifier la valeur `%value` pour le type `%type`',
     'Impossible to delete a customer who already have orders' => 'Impossible de supprimer un client si celui-ci a déjà une commande',
+    'Impossible to delete a customer who was sent a quote. Anonymize the account instead: its quotes are kept without its personal data.' => 'Impossible de supprimer un client à qui un devis a été envoyé. Anonymisez plutôt le compte : ses devis sont conservés sans ses données personnelles.',
     'In' => 'Compris dans',
     'Include documents' => 'Inclure les documents',
     'Include images' => 'Inclure les images',

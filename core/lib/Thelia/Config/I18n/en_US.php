@@ -309,6 +309,7 @@ return [
     'Import successfully done, %count row(s) have been changed' => 'Import successfully done, %count row(s) have been changed',
     'Impossible to check value `%value` for `%type` type' => 'Impossible to check value `%value` for `%type` type',
     'Impossible to delete a customer who already have orders' => 'Impossible to delete a customer who already have orders',
+    'Impossible to delete a customer who was sent a quote. Anonymize the account instead: its quotes are kept without its personal data.' => 'Impossible to delete a customer who was sent a quote. Anonymize the account instead: its quotes are kept without its personal data.',
     'In' => 'In',
     'Include documents' => 'Include documents',
     'Include images' => 'Include images',

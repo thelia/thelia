@@ -272,6 +272,7 @@ return [
     'Import successfully done, %count row(s) have been changed' => 'Importación realizada con éxito, %count fila(s) se han cambiado',
     'Impossible to check value `%value` for `%type` type' => "Imposible verificar el valor ' %' para el tipo %",
     'Impossible to delete a customer who already have orders' => 'Imposible eliminar a un cliente que ya tiene pedidos',
+    'Impossible to delete a customer who was sent a quote. Anonymize the account instead: its quotes are kept without its personal data.' => 'No se puede eliminar un cliente al que se le envió un presupuesto. Anonimice la cuenta en su lugar: sus presupuestos se conservan sin sus datos personales.',
     'In' => 'En',
     'Include documents' => 'Incluir documentos',
     'Include images' => 'Incluir imágenes',
