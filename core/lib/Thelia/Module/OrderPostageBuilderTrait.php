@@ -62,7 +62,7 @@ trait OrderPostageBuilderTrait
             return $orderPostage;
         }
 
-        $taxCalculator = $this->createTaxCalculator();
+        $taxCalculator = $this->createTaxCalculator(PostageStateScope::currency());
         $taxCalculator->loadTaxRuleWithoutProduct($taxRule, $country, PostageStateScope::stateOf($country));
 
         $orderPostage->setAmount($taxCalculator->getTaxedPrice($untaxedPostage));

@@ -42,7 +42,7 @@ class Delivery implements EventSubscriberInterface
      */
     public function getPostage(DeliveryPostageEvent $event): void
     {
-        PostageStateScope::within($event->getState(), fn () => $this->askModule($event));
+        PostageStateScope::within($event->getState(), fn () => $this->askModule($event), $event->getCart()->getCurrency());
     }
 
     private function askModule(DeliveryPostageEvent $event): void
