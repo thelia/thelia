@@ -14,6 +14,8 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Template\Pdf;
 
+use CreditNote\Service\CreditNoteCreator;
+use CreditNote\Service\CreditNotePdfRenderer;
 use Smalot\PdfParser\Parser;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\PdfEvent;
@@ -22,8 +24,14 @@ use Thelia\Core\Template\Parser\ParserResolver;
 use Thelia\Core\Template\TemplateHelperInterface;
 use Thelia\Domain\Order\Enum\OrderHistoryActorType;
 use Thelia\Domain\Order\Enum\OrderHistoryEventType;
+use Thelia\Domain\OrderReturn\Service\OrderReturnPdfService;
+use Thelia\Model\LangQuery;
 use Thelia\Model\Order;
 use Thelia\Model\OrderHistory;
+use Thelia\Model\OrderReturn;
+use Thelia\Model\OrderReturnLine;
+use Thelia\Model\OrderReturnStatus;
+use Thelia\Model\OrderReturnStatusQuery;
 use Thelia\Model\OrderStatus;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\IntegrationTestCase;
@@ -61,6 +69,60 @@ final class DocumentPaginationTest extends IntegrationTestCase
         }
     }
 
+    public function testTheDeliveryNoteRepeatsItsColumnTitlesOnEveryPage(): void
+    {
+        $this->skipUnlessTheTemplateHas('delivery.html.twig', '<thead>');
+
+        $this->assertColumnTitlesOnEveryPage($this->pagesOf('delivery', $this->orderWithLines(60)), 'Quantity', 'delivery');
+    }
+
+    public function testTheCreditNoteRepeatsItsColumnTitlesOnEveryPage(): void
+    {
+        $this->skipUnlessTheTemplateHas('credit-note.html.twig', '<thead>');
+
+        $order = $this->orderWithLines(60);
+        $order->setInvoiceRef('INV-PAGES-'.$order->getId())->setInvoiceDate(new \DateTime())->save($this->getPropelConnection());
+        $creditNote = $this->getService(CreditNoteCreator::class)->fromOrder((int) $order->getId(), 'order_full_refund', [], 'accepted');
+        $pdf = $this->getService(CreditNotePdfRenderer::class)->renderPdf($creditNote);
+
+        $this->assertColumnTitlesOnEveryPage($this->textPagesOf((string) $pdf), 'Quantity', 'credit-note');
+    }
+
+    public function testTheReturnDocumentRepeatsItsColumnTitlesOnEveryPage(): void
+    {
+        $this->skipUnlessTheTemplateHas('order_return.html.twig', '<thead>');
+
+        $order = $this->orderWithLines(60);
+        $return = (new OrderReturn())
+            ->setOrder($order)
+            ->setCustomer($order->getCustomer())
+            ->setOrderReturnStatus(OrderReturnStatusQuery::create()->findOneByCode(OrderReturnStatus::CODE_ACCEPTED));
+        $return->save($this->getPropelConnection());
+        foreach ($order->getOrderProducts() as $line) {
+            (new OrderReturnLine())->setOrderReturn($return)->setOrderProduct($line)->setQuantity(1.0)->setRefundAmount('1.000000')->save($this->getPropelConnection());
+        }
+        $return->clearOrderReturnLines();
+
+        $pdf = $this->getService(OrderReturnPdfService::class)->render($return);
+
+        $this->assertColumnTitlesOnEveryPage($this->textPagesOf((string) $pdf), 'Refundable amount', 'order_return');
+    }
+
+    /**
+     * @param list<string> $pages
+     */
+    private function assertColumnTitlesOnEveryPage(array $pages, string $title, string $document): void
+    {
+        self::assertGreaterThan(1, \count($pages), $document.' was meant to run over several pages');
+        self::assertStringContainsString('Long document line 60', $pages[\count($pages) - 1].$pages[1]);
+
+        foreach ($pages as $number => $page) {
+            if (str_contains($page, 'Long document line')) {
+                self::assertStringContainsString($title, $page, $document.', page '.($number + 1));
+            }
+        }
+    }
+
     private function clauses(): string
     {
         return implode("\n", array_map(
@@ -73,6 +135,9 @@ final class DocumentPaginationTest extends IntegrationTestCase
     {
         $factory = new FixtureFactory($this->getPropelConnection());
         $order = $factory->order(null, ['statusCode' => OrderStatus::CODE_PAID]);
+        $english = LangQuery::create()->findOneByLocale('en_US') ?? throw new \RuntimeException('Language missing: run bin/test-prepare.');
+        $order->setLangId($english->getId())->save($this->getPropelConnection());
+        $order->getCustomer()->setLangId($english->getId())->save($this->getPropelConnection());
 
         for ($line = 1; $line <= $count; ++$line) {
             $factory->orderProduct($order, ['title' => 'Long document line '.$line]);
@@ -105,9 +170,17 @@ final class DocumentPaginationTest extends IntegrationTestCase
         $event->setTemplateName($document);
         $this->getService(EventDispatcherInterface::class)->dispatch($event, TheliaEvents::GENERATE_PDF);
 
+        return $this->textPagesOf((string) $event->getPdf());
+    }
+
+    /**
+     * @return list<string> the text of each page
+     */
+    private function textPagesOf(string $pdf): array
+    {
         return array_values(array_map(
             static fn ($page): string => $page->getText(),
-            (new Parser())->parseContent((string) $event->getPdf())->getPages(),
+            (new Parser())->parseContent($pdf)->getPages(),
         ));
     }
 

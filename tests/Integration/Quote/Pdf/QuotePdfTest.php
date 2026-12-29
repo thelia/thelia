@@ -172,6 +172,29 @@ final class QuotePdfTest extends QuoteDomainTestCase
         }
     }
 
+    public function testTheColumnTitlesOfALongQuoteAreRepeatedOnEveryPage(): void
+    {
+        $this->skipUnlessTheDocumentHas('<thead>');
+
+        $buyer = $this->customer();
+        $lines = [];
+        for ($number = 1; $number <= 60; ++$number) {
+            $lines[] = [$this->product('10', 'Quoted product '.$number), 1.0, '10'];
+        }
+        $quote = $this->quotes->requestFromCart($this->cartOf($buyer, $lines), $buyer, new QuoteRequestInput());
+        $this->quotes->saveDraft($quote, null, $this->draftFrom($this->revisionOf($quote, 1), validUntil: new \DateTimeImmutable('2026-12-16')));
+        $this->quotes->send($this->reread($quote), null);
+
+        $pages = (new Parser())->parseContent($this->service()->render($this->reread($quote), 2))->getPages();
+
+        self::assertGreaterThan(1, \count($pages));
+        foreach ($pages as $number => $page) {
+            if (str_contains($page->getText(), 'Quoted product')) {
+                self::assertStringContainsString('Negotiated', $page->getText(), 'page '.($number + 1));
+            }
+        }
+    }
+
     public function testATitleThatLooksLikeMarkupIsEscaped(): void
     {
         $quote = $this->sent();
