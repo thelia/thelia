@@ -24,6 +24,7 @@ use Thelia\Core\Template\Parser\ParserResolver;
 use Thelia\Core\Template\TemplateHelperInterface;
 use Thelia\Domain\Order\Enum\OrderHistoryActorType;
 use Thelia\Domain\Order\Enum\OrderHistoryEventType;
+use Thelia\Domain\Order\Service\PickingSlipPdfService;
 use Thelia\Domain\OrderReturn\Service\OrderReturnPdfService;
 use Thelia\Model\LangQuery;
 use Thelia\Model\Order;
@@ -106,6 +107,23 @@ final class DocumentPaginationTest extends IntegrationTestCase
         $pdf = $this->getService(OrderReturnPdfService::class)->render($return);
 
         $this->assertColumnTitlesOnEveryPage($this->textPagesOf((string) $pdf), 'Refundable amount', 'order_return');
+    }
+
+    public function testEveryPageOfAPickingSlipNamesItsOrderAndItsColumns(): void
+    {
+        $this->skipUnlessTheTemplateHas('preparation.html.twig', 'picking-slip-order');
+
+        $first = $this->orderWithLines(2);
+        $long = $this->orderWithLines(60);
+
+        $slip = $this->getService(PickingSlipPdfService::class)->render([(int) $first->getId(), (int) $long->getId()], 'en_US');
+        $pages = $this->textPagesOf($slip->content);
+
+        self::assertGreaterThan(2, \count($pages));
+        foreach (\array_slice($pages, 1) as $number => $page) {
+            self::assertStringContainsString((string) $long->getRef(), $page, 'page '.($number + 2));
+            self::assertStringContainsString('Quantity', $page, 'page '.($number + 2));
+        }
     }
 
     /**
