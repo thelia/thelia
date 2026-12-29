@@ -101,7 +101,12 @@ final class OrderApprovalPromotionTest extends OrderApprovalTestCase
 
         $this->getService(CompanyFacade::class)->detach($buyer);
 
-        self::assertSame(0.0, (float) $this->place($this->reread($rebuilt), $buyer)->getDiscount());
+        // Out of the company, the buyer is asked for a billing address of their own.
+        $left = $this->reread($rebuilt);
+        self::assertNull($left->getAddressInvoiceId());
+        $left->setAddressInvoiceId($this->fixtures->cartAddress(null, $this->servedCountry())->getId())->save($this->getPropelConnection());
+
+        self::assertSame(0.0, (float) $this->place($this->reread($left), $buyer)->getDiscount());
     }
 
     public function testTheCartOfAClosedRequestKeepsNoGiftTheBuyerWouldPay(): void
