@@ -20,6 +20,7 @@ use Propel\Runtime\Exception\PropelException;
 use Propel\Runtime\Propel;
 use Thelia\Core\File\FileModelParentInterface;
 use Thelia\Domain\Catalog\Bundle\BundleCatalogState;
+use Thelia\Domain\Pricing\CurrencyConverter;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorResolverTrait;
 use Thelia\Model\Base\Product as BaseProduct;
 use Thelia\Model\Map\CartItemTableMap;
@@ -250,7 +251,42 @@ class Product extends BaseProduct implements FileModelParentInterface
             ->setFromDefaultCurrency(0)
             ->save($con);
 
+        $this->priceInTheDefaultCurrency($con, $saleElements, $currencyId, $basePrice, $salePrice);
+
         return $saleElements;
+    }
+
+    /**
+     * Without a row in the default currency a sale element cannot be bought: an amount typed in
+     * another currency is also written there, at the exchange rate. Nothing is written for a sale
+     * element still waiting for its price, which a row at zero would give away.
+     *
+     * @throws PropelException
+     */
+    private function priceInTheDefaultCurrency(ConnectionInterface $con, ProductSaleElements $saleElements, int $currencyId, float $basePrice, float $salePrice): void
+    {
+        $defaultCurrencyId = (int) Currency::getDefaultCurrency()->getId();
+
+        if ($currencyId === $defaultCurrencyId || (0.0 === $basePrice && 0.0 === $salePrice)) {
+            return;
+        }
+
+        $currency = CurrencyQuery::create()->findPk($currencyId, $con);
+        $converter = new CurrencyConverter();
+        $price = null === $currency ? null : $converter->toDefaultCurrency($basePrice, $currency);
+        $promoPrice = null === $currency ? null : $converter->toDefaultCurrency($salePrice, $currency);
+
+        if (null === $price || null === $promoPrice) {
+            return;
+        }
+
+        (new ProductPrice())
+            ->setProductSaleElements($saleElements)
+            ->setPrice(number_format(round($price, 6), 6, '.', ''))
+            ->setPromoPrice(number_format(round($promoPrice, 6), 6, '.', ''))
+            ->setCurrencyId($defaultCurrencyId)
+            ->setFromDefaultCurrency(0)
+            ->save($con);
     }
 
     /**
