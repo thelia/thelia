@@ -171,9 +171,18 @@ final class SearchDictionaryTest extends IntegrationTestCase
         self::assertSame('/promotions', $this->search()->redirectFor('PROMO', 'en_US'));
     }
 
+    public function testARedirectionToAPlaceInAPageKeepsItsAnchor(): void
+    {
+        $this->redirect('returns', SearchRedirectTargetType::URL, url: '/help.html?a=1#returns');
+        $this->redirect('refund', SearchRedirectTargetType::URL, url: '/help.html#refund');
+
+        self::assertSame('/help.html?a=1#returns', $this->search()->redirectFor('returns', 'en_US'));
+        self::assertSame('/help.html#refund', $this->search()->redirectFor('refund', 'en_US'));
+    }
+
     public function testARedirectionBackToTheSearchIsRefused(): void
     {
-        foreach (['/search?query=promo', '/Search', '/?view=search&query=promo', '/index.php?view=SEARCH', '/index.php/search?query=promo', '/./search', '/promotions/../search', '//search'] as $url) {
+        foreach (['/search?query=promo', '/Search', '/?view=search&query=promo', '/index.php?view=SEARCH', '/index.php/search?query=promo', '/./search', '/promotions/../search', '//search', '/search#results'] as $url) {
             try {
                 $this->redirect('promo', SearchRedirectTargetType::URL, url: $url);
                 self::fail(\sprintf('"%s" was accepted.', $url));
