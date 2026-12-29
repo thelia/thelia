@@ -32,6 +32,7 @@ use Thelia\Domain\Order\Enum\OrderHistoryEventType;
 use Thelia\Domain\Order\Exception\OrderEditRefusedException;
 use Thelia\Domain\Order\Exception\StockShortageException;
 use Thelia\Domain\Order\StatusAction\StockHeldByOrder;
+use Thelia\Domain\Payment\Service\OrderPaymentPartSettlement;
 use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Shipping\DTO\PostageTaxLine;
 use Thelia\Domain\Shipping\PostageStateScope;
@@ -88,6 +89,7 @@ final readonly class OrderEditor
         private ?StockHeldByOrder $stockHeldByOrder = null,
         private ?StockReservationService $stockReservation = null,
         private ?StockLevelAnnouncer $stockLevelAnnouncer = null,
+        private ?OrderPaymentPartSettlement $orderPaymentPartSettlement = null,
     ) {
     }
 
@@ -170,6 +172,7 @@ final readonly class OrderEditor
             Order::forgetCachedTotals((int) $order->getId());
             Calculator::forgetOrderTaxFactor($order);
             $this->assertDiscountIsCovered($order);
+            $this->shareOutTheTotal($order, $connection);
 
             if (null !== $before) {
                 $preview = new OrderEditPreview($before, $this->totalsOf($order), $summary);
@@ -773,6 +776,19 @@ final readonly class OrderEditor
 
         if ((float) $order->getDiscount() > $order->getTotalAmount($tax, false, false) + 0.000001) {
             throw new OrderEditRefusedException(OrderEditRefusal::InvalidDiscount, 'the discount exceeds the order total');
+        }
+    }
+
+    /**
+     * What a gift card or a credit note pays stays as it was applied: the provider charges the rest
+     * of the new total.
+     */
+    private function shareOutTheTotal(Order $order, ConnectionInterface $connection): void
+    {
+        $tax = 0;
+
+        if (false === $this->orderPaymentPartSettlement?->shareOutTheEditedTotal($order, $this->amount($order->getTotalAmount($tax, true, true)), $connection)) {
+            throw new OrderEditRefusedException(OrderEditRefusal::BelowInstantPayments);
         }
     }
 
