@@ -113,8 +113,14 @@ class Cart extends BaseCart
         $heldLines = $stockReservation?->heldLinesOf((int) $this->getId()) ?? [];
 
         $cart = new self();
-        $cart->setAddressDeliveryId($this->getAddressDeliveryId());
-        $cart->setAddressInvoiceId($this->getAddressInvoiceId());
+
+        // The addresses belong to who chose them: another customer taking the cart over chooses their own.
+        // A visitor who signs in keeps the ones of the cart they filled before the shop knew them.
+        if (null === $this->getCustomerId() || $this->getCustomerId() === $customer?->getId()) {
+            $cart->setAddressDeliveryId($this->getAddressDeliveryId());
+            $cart->setAddressInvoiceId($this->getAddressInvoiceId());
+        }
+
         $cart->setToken($token);
         // The copy belongs to the sale unit of the cart it copies: moving to another
         // unit is the job of the session, which checks the copy again if needed.

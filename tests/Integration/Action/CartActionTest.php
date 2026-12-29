@@ -257,6 +257,48 @@ final class CartActionTest extends ActionIntegrationTestCase
         self::assertSame($customer->getId(), $restored->getCustomerId());
     }
 
+    public function testACartTakenOverByAnotherCustomerLeavesTheAddressesOfTheFirstOne(): void
+    {
+        $guest = $this->factory->guestCustomer($this->factory->customerTitle());
+        $country = $this->factory->country();
+        $address = $this->factory->cartAddress($this->factory->address($guest, $country), $country);
+        $cart = $this->anonymousCartWithOneItem();
+        $cart->setCustomerId($guest->getId())->setAddressDeliveryId($address->getId())->setAddressInvoiceId($address->getId())->save();
+
+        $restored = $this->restoreCartAsLoggedInCustomer($this->customerWithDiscount('0.000000'));
+
+        self::assertNotSame($cart->getId(), $restored->getId());
+        self::assertCount(1, $restored->getCartItems());
+        self::assertSame([null, null], [$restored->getAddressDeliveryId(), $restored->getAddressInvoiceId()], 'The order would be sent and billed to the guest.');
+    }
+
+    public function testAVisitorWhoSignsInKeepsTheAddressOfTheCart(): void
+    {
+        $customer = $this->customerWithDiscount('10.000000');
+        $address = $this->factory->cartAddress(null, $this->factory->country());
+        $cart = $this->anonymousCartWithOneItem();
+        $cart->setAddressDeliveryId($address->getId())->setAddressInvoiceId($address->getId())->save();
+
+        $restored = $this->restoreCartAsLoggedInCustomer($customer);
+
+        self::assertNotSame($cart->getId(), $restored->getId());
+        self::assertSame([$address->getId(), $address->getId()], [$restored->getAddressDeliveryId(), $restored->getAddressInvoiceId()]);
+    }
+
+    public function testACartCopiedForItsOwnCustomerKeepsTheAddresses(): void
+    {
+        $customer = $this->customerWithDiscount('10.000000');
+        $country = $this->factory->country();
+        $address = $this->factory->cartAddress($this->factory->address($customer, $country), $country);
+        $cart = $this->anonymousCartWithOneItem();
+        $cart->setCustomerId($customer->getId())->setAddressDeliveryId($address->getId())->setAddressInvoiceId($address->getId())->save();
+
+        $copy = $cart->duplicate('copy-'.uniqid(), $customer, $cart->getCurrency(), $this->getService(EventDispatcherInterface::class), null, null, $this->getService(CartLinePricer::class));
+
+        self::assertInstanceOf(Cart::class, $copy);
+        self::assertSame([$address->getId(), $address->getId()], [$copy->getAddressDeliveryId(), $copy->getAddressInvoiceId()]);
+    }
+
     public function testRestoreCurrentCartRealignsItemPricesWithTheCatalog(): void
     {
         $cart = $this->factory->cart();
