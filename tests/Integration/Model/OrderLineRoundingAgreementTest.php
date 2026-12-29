@@ -67,6 +67,7 @@ final class OrderLineRoundingAgreementTest extends IntegrationTestCase
             yield $label.', a quantity stored as a single precision float, on a dear line' => [$rule, [[0.69999998, '25.75', ['0']]]];
             yield $label.', several lines' => [$rule, [[3, '1.005', ['0.201', '0.0502']], [2, '4.175', ['0.835']], ['0.333', '9.99', ['1.998', '0.0999']]]];
             yield $label.', two lines sold by measure' => [$rule, [['1.25', '14.82', ['0']], ['1.25', '14.82', ['0']]]];
+            yield $label.', measured lines ending under half a cent' => [$rule, [['0.03', '23.767', ['0']], ['0.73', '18.526', ['1.01893']]]];
             yield $label.', a promotional price and an order discount' => [$rule, [['1.25', '14.82', ['2.964'], '12.345', ['2.469']], [3, '1.005', ['0.201']]], '5.00'];
         }
     }

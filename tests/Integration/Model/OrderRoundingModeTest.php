@@ -238,6 +238,22 @@ final class OrderRoundingModeTest extends ActionIntegrationTestCase
     }
 
     /**
+     * 0.03 at 23.767 and 0.73 at 18.526 plus 5.5 % are 14.9846 once the unit amounts are
+     * rounded. A sum of DOUBLE line totals is read back from the database with three
+     * decimals only, 14.985, which a second rounding would charge 14.99.
+     */
+    public function testMeasuredLinesEndingUnderHalfACentAreChargedWhatTheCartShowed(): void
+    {
+        $fixtures = $this->createCart([
+            ['price' => '23.767', 'quantity' => 0.03, 'vatPercent' => '0'],
+            ['price' => '18.526', 'quantity' => 0.73, 'vatPercent' => self::REDUCED_VAT],
+        ]);
+
+        self::assertSame(14.98, $fixtures['cart']->getTaxedAmount($fixtures['country']));
+        self::assertSame(14.98, $this->placeOrder($fixtures)->getTotalAmount());
+    }
+
+    /**
      * Under rounding of sums the order rounds each line total, and the quantity is a
      * DOUBLE: 1.25 x 14.82 is 18.524999… in binary, which the database rounds down to
      * 18.52 where the cart, rounding in PHP, charges 18.53. The line is brought back to
