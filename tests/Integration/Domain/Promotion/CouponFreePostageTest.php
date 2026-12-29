@@ -27,6 +27,7 @@ use Thelia\Model\CountryQuery;
 use Thelia\Model\Coupon;
 use Thelia\Model\CouponCountry;
 use Thelia\Model\CouponModule;
+use Thelia\Model\CouponQuery;
 use Thelia\Model\Module;
 use Thelia\Model\ModuleQuery;
 use Thelia\Test\ActionIntegrationTestCase;
@@ -135,6 +136,41 @@ final class CouponFreePostageTest extends ActionIntegrationTestCase
         self::assertFalse($this->couponManager->isCouponRemovingPostage($this->deliveringCart()));
         self::assertFalse($this->evaluator()->isCouponRemovingPostage($this->deliveryCountry->getId(), $this->deliveryModule->getId()));
         self::assertTrue($this->evaluator()->isCouponRemovingPostage($this->deliveryCountry->getId(), $this->otherModule->getId()));
+    }
+
+    public function testThePostageIsPaidOnceTheOnlyCarrierItWasFreeOnIsDeleted(): void
+    {
+        $coupon = $this->freePostagePromotion(modules: [$this->otherModule]);
+
+        $this->otherModule->delete();
+        $this->couponManager->invalidateCurrentCoupons();
+
+        self::assertFalse($this->couponManager->isCouponRemovingPostage($this->deliveringCart()));
+        self::assertFalse($this->evaluator()->isCouponRemovingPostage($this->deliveryCountry->getId(), $this->deliveryModule->getId()));
+        self::assertSame(0, (int) CouponQuery::create()->findPk($coupon->getId())->getIsRemovingPostage(), 'The sheet of the promotion says it.');
+    }
+
+    public function testThePostageIsPaidOnceTheOnlyCountryItWasFreeToIsDeleted(): void
+    {
+        $country = (new Country())->setIsocode('998')->setIsoalpha2('ZY')->setIsoalpha3('ZZY')->setLocale('en_US')->setTitle('Closed country');
+        $country->save();
+        $this->freePostagePromotion(countries: [$country]);
+
+        $country->delete();
+        $this->couponManager->invalidateCurrentCoupons();
+
+        self::assertFalse($this->couponManager->isCouponRemovingPostage($this->deliveringCart()));
+        self::assertFalse($this->evaluator()->isCouponRemovingPostage($this->deliveryCountry->getId(), $this->deliveryModule->getId()));
+    }
+
+    public function testThePostageStaysFreeOnTheCarriersLeftOnceOneIsDeleted(): void
+    {
+        $this->freePostagePromotion(modules: [$this->deliveryModule, $this->otherModule]);
+
+        $this->otherModule->delete();
+        $this->couponManager->invalidateCurrentCoupons();
+
+        self::assertTrue($this->couponManager->isCouponRemovingPostage($this->deliveringCart()));
     }
 
     /**
