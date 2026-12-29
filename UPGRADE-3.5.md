@@ -1,5 +1,30 @@
 # Upgrade from 3.4 to 3.5
 
+## For the merchant
+
+Read these before and after the update.
+
+- **Themes.** Update the four themes together with the core (see "Before the update").
+- **Modules.** Run `php Thelia module:refresh` after the update script, so the modules apply their own schema changes. Without it, a screen of a module that gained a column can answer 500.
+- **Rounding of the orders.** A shop updated to 3.5 keeps its rounding mode, and the update warns you about it: with the historical mode, a product shown at 9.99 in the cart can be ordered at 10.00. A new shop is installed with the exact rounding. To switch, run `php Thelia thelia:order:rounding-mode rounding-of-sums`. The orders already placed keep their total.
+- **Several currencies.** The amount of a coupon, the price of a gift wrapping and a tax of a fixed amount are typed in the default currency and now converted at the rate of the currency of the cart, where the same figure used to apply in every currency. Choosing another default currency rewrites the product prices that followed the rate, but no other amount: check the ones you typed by hand.
+- **Taxes by state.** A shop with tax rules by state now taxes the lines of an order, its postage and its listings at the rate of the state of the address, as the cart already showed them. The tax taken off with a discount now follows what each rate weighs in the order. Orders already placed do not change.
+- **Postage without VAT.** The postage of a delivery module stays untaxed until a tax rule applies to it. Configuration > Taxes names the modules concerned.
+- **Articles on sale at 0.** The update gives their price as promo price to the articles that are not on sale and have a promo price of 0. An article on sale at 0 is left alone, since a sale at 100% off looks the same. List them and correct the ones you did not mean:
+
+```sql
+SELECT `pse`.`ref`, `price`.`price`, `price`.`currency_id`
+FROM `product_price` AS `price`
+INNER JOIN `product_sale_elements` AS `pse` ON `pse`.`id` = `price`.`product_sale_elements_id`
+WHERE `pse`.`promo` = 1 AND `price`.`promo_price` = 0 AND `price`.`price` > 0;
+```
+
+- **Payment journal.** The update writes the payment capture of the orders paid before the journal existed, lowers the capture of an order paid with a gift card to what the provider took, and writes a refund for each return already settled. Check what is left to refund on the orders you care about.
+- **Returns.** The update fills the new columns of `order_product` from the returns already received and from the refunded or cancelled orders. It changes no stock: an item received unfit for sale that an earlier refund put back in stock stays there until you correct the stock.
+- **Payment modules.** Update Cheque, WireTransfer, StripePayment, PayPal and PayzenEmbedded to the versions published with 3.5. With Stripe Checkout, add the events `checkout.session.async_payment_succeeded` and `checkout.session.async_payment_failed` to the webhook in the Stripe dashboard: without the first one, a bank debit order stays unpaid. If you follow up unpaid orders, delay the reminders of Stripe orders or exclude the module.
+- **Test e-mails.** With `MAILER_DSN=null://null`, the value shipped in `.env`, the two test sends of the back office are now refused. Set a mail server.
+- **New rights and scheduled tasks.** See the two sections below.
+
 ## Breaking changes
 
 These changes ship in a minor release, which departs from `BC-PROMISE.md`. Each entry says what changed and what to do; `CHANGELOG.md` holds the full detail.
@@ -7,13 +32,15 @@ These changes ship in a minor release, which departs from `BC-PROMISE.md`. Each 
 ### Before the update
 
 - **Encryption key.** Generate a key with `openssl rand -base64 32`, declare it as `THELIA_ENCRYPTION_KEY`, update, then run `php Thelia thelia:secrets:encrypt` once. The `thelia:secrets:*` commands arrive with 3.5 and cannot run before the update. Without the key the shop runs and reads the secrets stored in clear, but saving a secret raises `EncryptionKeyException` and no payment method can be stored.
+- **Themes.** A 3.5 core needs the back-office theme 2.0: the product sheet of the 1.4 theme fails on it. Update `thelia/backoffice-default-twig-template` (`^2.0`), `thelia/flexy`, `thelia/email-default-template` and `thelia/pdf-default-template` with the core, in the same `composer update`.
 - **LiipImagineBundle.** A project created before 3.5 sets `templating: false` under `liip_imagine` in `config/packages/liip_imagine.yaml`, or runs `composer recipes:update liip/imagine-bundle`.
 
-- **API Platform.** `thelia/core` requires `api-platform/symfony` `^4.4.11`. A project that pins an older version in its own `composer.json` raises it.
+- **API Platform.** `thelia/core` requires `api-platform/symfony` `^4.4.13`. A project that pins an older version in its own `composer.json` raises it.
 - **A shop already on a 3.5 development version** runs `setup/update/sql/3.5.0.sql` again (it can be replayed), then empties `var/propel` and the cache.
 
 ### Customer passwords
 
+- **Removed methods.** `Customer::verifyPasswordLength()` and `CustomerRegistrationInput::validatePasswordLength()` are removed. A form that takes a customer password uses the constraint `Thelia\Domain\Customer\Validator\CustomerPassword`.
 - **Stronger rule.** On an updated shop that never set `password.length`, the minimum goes from 4 to 12 characters, and a new password also needs a lowercase letter, an uppercase letter, a digit and a special character. This applies to registration, guest account creation, password change and reset, the customer sheet of the back office and the API. Existing passwords still sign in. A child theme or a module that states or checks the old minimum (help text, `minlength`, script) updates it, and an integration that creates customers through the API sends passwords that meet the rule. `password.length` changes the minimum length only.
 
 ### Back office and installation
@@ -23,8 +50,33 @@ These changes ship in a minor release, which departs from `BC-PROMISE.md`. Each 
 - **Translation domain of `default-twig`.** The back-office theme (2.0.0) translates in the `backoffice` domain (`translations/backoffice.<locale>.php`). A project that overrides a back-office text in `translations/messages.<locale>.*` moves it to `translations/backoffice.<locale>.*`, and code that translates such a text outside `/admin` names the domain.
 - **Search log classes of `default-twig` removed.** The search tab of the conversion report gives way to the new search screens. `SearchLogReportBuilder`, the classes of `Service\Report\SearchLog`, `DTO\Report\{SearchLogAvailability,SearchLogReport,SearchTerm}` and `reports/_search_log.html.twig` no longer exist: a project that extends or overrides one of them drops it.
 - **Access on each module.** A profile that manages modules needs the access on each module it works on, on top of `admin.module` (since 3.4.6). Give it in the Modules tab of the profile; until then the back office and the admin API answer 403 for that module.
-- **New rights.** `admin.order.payment-refund` and `admin.customer.credit` are among the new rights. Only super administrators reach a new screen until you give its right to the profiles that need it.
-- **Scheduled tasks.** `order:unpaid-followup` and `order-return:expire-unanswered` are part of the Thelia scheduler. A shop that runs a worker (`messenger:consume scheduler_thelia`) has nothing to do; a shop on a crontab adds them.
+
+### New rights
+
+Three rights are copied from the right on the products, with the same access: `admin.supplier`, `admin.supplier-order` and `admin.purchase-price`. A profile that manages the catalog therefore sees the purchase prices and the margins after the update, so remove `admin.purchase-price` from the profiles that must not. `admin.search.log` is given in read-only to the profiles that could read the products.
+
+These are granted to no profile: `admin.company`, `admin.quote`, `admin.customer.credit`, `admin.order.payment-refund`, `admin.customer.impersonation`, `admin.customer.impersonation.log`, `admin.newsletter` and `admin.configuration.state`. Only super administrators reach their screens until you give them.
+
+The return settings screen (`/admin/configuration/order-returns`) is opened by `admin.configuration.order-return-reason`, not by a new right. A profile that could view and update the return reasons can also switch returns on and change their settings after the update, so remove that right from the profiles that must not.
+
+A profile that could save texts under `admin.configuration.language` also gets the update right on `admin.configuration.translations`.
+
+### Scheduled tasks
+
+A shop that runs a worker (`messenger:consume scheduler_thelia`) has nothing to do. A shop on a crontab adds these lines, and never uses both ways at once.
+
+```
+20 * * * * php /path/to/shop/Thelia order:unpaid-followup
+45 3 * * * php /path/to/shop/Thelia order-return:expire-unanswered
+10 * * * * php /path/to/shop/Thelia order-approval:process
+50 3 * * * php /path/to/shop/Thelia quote:expire
+```
+
+`UPDATE.md` says what each of the first two does before you turn it on.
+
+### Install scripts
+
+`bin/install` and `thelia:install` stop on a database that holds customers or orders other than demonstration data. A script that reinstalls over one passes `--erase-existing-data`. Both commands take `--default_language=fr` to install the shop in another language than English.
 
 ### Constructors and method signatures
 
@@ -36,11 +88,24 @@ A class built by the container, and a module that only reads a service from it, 
 - **Flexy child themes.** `Forms\Address\Base`, `Forms\Address\Account`, `Layouts\AccountOrders\Base`, `Organisms\QuickOrderTable\Base`, `Organisms\Delivery\Base`, `Form\AddressEditForm` and the cart and checkout actions of `CheckoutController` take new arguments.
 - **Flexy `format_quantity`.** `FlexyBundle\Twig\QuantityExtension` loses `getFilters()` and `formatQuantity()`: the filter of the core applies. PHP code uses `Thelia\Domain\Catalog\Quantity\QuantityFormatter::format()`.
 - **Imports.** A class that extends one of the imports of the core, declares `importData(array $data): ?string` and returns the result of its parent widens the return type to `string|TranslatableMessage|null`.
+- **New optional arguments.** A class that overrides one of these methods adds the arguments to its signature: `ExportHandler::export()` (`?array $filters`, `bool $purchasePrices`, `?int $portfolioOfAdminId`), `ImportHandler::import()` (`?Admin $admin`), `AddressService::createAddressEvent()` (`bool $mayBecomeDefault`), `Action\Coupon::resolveCouponModel()` (`?int $saleUnitId`), `BasePriceLoader::load()` (`?int $currencyId`), `ComposerHelper::addPsr4NamespaceToComposer()` (`?string $projectRoot`), `ImportJob::getRowErrorList()` (`?string $locale`), `OrderProductFactory::createOrderProduct()` (`?array $knownCosts`) and `createBundleLine()` (`array $componentQuantities`, `?array $knownCosts`).
+- **Flexy account actions** take new required arguments. `AccountController::addressCreate()` and `addressUpdate()` also receive `EventDispatcherInterface` and `CompanyFacade`, `address()` and `addressDefault()` receive `AddressAccess`, `AccountOrderController::order()` receives `Request` before `$orderId`, and `AccountSubscriptionController::show()` receives `StoredPaymentMethodsAvailability` after `$id`. A child theme that overrides one of them takes the new signature.
+- **`OrderEditRefusal`** has a new case, `BelowInstantPayments`, refused when an edit leaves the payment provider nothing to charge. An exhaustive `match` on the enum adds it.
+- **A theme other than Flexy** that resumes the cart of a sale unit without a domain calls `Session::setSaleUnitId()` itself.
 - **`setCustomerDefaultDeliveryAddress()`** (`DeliverySetupService`, `ShippingFacade`) returns a `bool` instead of nothing. It does nothing for a guest customer.
 - **`OrderStatusTransitionRefusedException`** is no longer `final`.
 
+### Payment modules
+
+- A module that does not support payment retries (`supportsPaymentRetry()`) and keeps its provider reference in its own table can be asked to charge twice for an unpaid order the shop edited. Write the reference in `order.transaction_ref`, or support retries.
+- A PayPal theme override of the `paypalScript` block of `paypal-payment.html.twig` posts the subscription to `/paypal/api/subscription` in `onApprove`, as the template of the module does.
+
 ### API
 
+- **Order statuses.** `POST /api/admin/order_statutes` ignores `protectedStatus`, and answers 422 to an unknown `equivalentCode` or to an empty or used code.
+- **Price lists.** `/api/admin/price_list_items` answers 422 to a price or discount that is not a number.
+- **Default address.** Deleting it answers 409.
+- **Partial credit notes.** An integration that took the discount off a partial credit note created by `POST /api/admin/credit_notes` itself stops doing so. CreditNote 5.1.1 does it.
 - **Purchase price.** A client without the right `admin.purchase-price` that sends `purchasePrice` inside a product answers 403: it drops the property.
 - **Another customer's order or address** answers 404 instead of 403 on `/api/front/account/orders/{id}` and `/api/front/account/addresses/{id}`.
 - **`expectedQuantity`** (`/api/admin/replenishment_lines`, the overstock export) no longer counts draft supplier orders. A client that read it as "ordered or in draft" adds `expectedInDraft`.
@@ -69,7 +134,7 @@ A class built by the container, and a module that only reads a service from it, 
 
 - **Rights on the exports.** The exports drawn from orders, returns and customers need the view right on what they hold, on top of the right on the exports. Give it to the profiles that run them, scheduled reports included.
 
-A file produced or read by an external tool is worth checking after the update: the product price imports refuse unknown currencies and `promo` values other than `0`, `1`, `true` or `false`, and several exports change their rows or columns. See "Fixed" in the CHANGELOG.
+A file produced or read by an external tool is worth checking after the update: the product price imports refuse unknown currencies and `promo` values other than `0`, `1`, `true` or `false`, and several exports change their rows or columns. The prices export has a new last column, `exchange_rate`: a tool that reads the file by column position allows for it. A price in a currency imported before 3.5 that had no effect is sold as soon as the same file is imported again. See "Fixed" in the CHANGELOG.
 
 ## Deprecations
 
