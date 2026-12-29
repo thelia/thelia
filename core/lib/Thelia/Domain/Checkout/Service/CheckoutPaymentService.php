@@ -91,6 +91,7 @@ readonly class CheckoutPaymentService
         private ?QuoteCartDeliveryGuard $quoteDeliveryGuard = null,
         private ?CartPostageGuard $cartPostageGuard = null,
         private ?OrderApprovalGate $approvalGate = null,
+        private ?UnpaidOrderCoupons $unpaidOrderCoupons = null,
     ) {
     }
 
@@ -168,6 +169,10 @@ readonly class CheckoutPaymentService
         // A cart rebuilt from an accepted approval request keeps its frozen prices only while it
         // holds what was approved: one the buyer changed since is priced again below, like any other.
         $lostItsApproval = $this->approvalGate?->releaseAChangedCart($cart) ?? false;
+
+        // The codes the unpaid order of the cart was placed with left the session with it: without them the
+        // same purchase would be charged at its full price.
+        $this->unpaidOrderCoupons?->giveBackTo($cart);
 
         // First of everything that reads an amount: the coupon, the postage the cart carries,
         // the fingerprint, the parts of a split payment and the order itself all start from
@@ -335,6 +340,8 @@ readonly class CheckoutPaymentService
         // placement is not reached: a group shut out of the module since the order was
         // written is refused here, before the module is asked again.
         $this->customerGroupPaymentPolicy->refuseUnlessAllowedForCart((int) $unpaidOrder->getPaymentModuleId(), $cart);
+
+        $this->unpaidOrderCoupons?->takeAwayFrom($cart);
 
         $payEvent = new OrderPaymentEvent($unpaidOrder);
 
