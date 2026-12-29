@@ -173,8 +173,8 @@ final class VatRegimeOrderTest extends ActionIntegrationTestCase
     }
 
     /**
-     * A line shipped to Germany (19 %) and a download invoiced in Spain (21 %): the
-     * discount is untaxed at the average of the rates the lines are taxed at.
+     * 10.00 shipped to Germany (19 %) and a download of 50.00 invoiced in Spain (21 %):
+     * the discount is untaxed as the lines are taxed, 72.40 for 60.00.
      */
     public function testTheDiscountOfAMixedCartIsUntaxedWhereEachLineIsTaxed(): void
     {
@@ -183,7 +183,7 @@ final class VatRegimeOrderTest extends ActionIntegrationTestCase
         $this->addLine($fixtures['cart'], $this->product(virtual: true), '50.00');
         $fixtures['cart']->setDiscount('12.00')->save($this->getPropelConnection());
 
-        self::assertEqualsWithDelta(10.00, $fixtures['cart']->getCalculatedDiscount(false, $this->countryOf('DE')), 0.0001);
+        self::assertEqualsWithDelta(9.94, $fixtures['cart']->getCalculatedDiscount(false, $this->countryOf('DE')), 0.0001);
     }
 
     public function testThePerCountryRulesTaxALineThatIsNotShippedWhereTheOrderIsDelivered(): void
