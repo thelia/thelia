@@ -30,6 +30,7 @@ use Thelia\Model\Map\OrderProductTableMap;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
 use Thelia\Model\Order;
 use Thelia\Model\OrderProduct;
+use Thelia\Model\OrderProductQuery;
 use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Model\ProductSaleElementsSupplierQuery;
 use Thelia\Model\Supplier;
@@ -190,21 +191,23 @@ final readonly class SaleTriggeredSupplierOrders
     /**
      * A customer order cancelled: its supplier orders still drafts are cancelled, unless other paid
      * orders now count on them (a pack or a minimum ordered more than this order needed): those
-     * drafts keep only what the stock and the other open orders leave short. The orders already
-     * sent are flagged, for the shop to tell the supplier.
+     * drafts keep only what the stock and the other open orders leave short. The lines of articles
+     * the customer order did not sell, added by the merchant, are left alone, and so is their draft.
+     * The orders already sent are flagged, for the shop to tell the supplier.
      *
      * @return list<SupplierOrder> the orders cancelled or flagged
      */
     public function cancelFor(Order $order): array
     {
         $touched = [];
+        $soldIds = $this->saleElementsOf((int) $order->getId());
 
         foreach (SupplierOrderQuery::create()->filterByOrderId((int) $order->getId())->find() as $supplierOrder) {
             $state = SupplierOrderState::tryFrom((string) $supplierOrder->getState());
 
             try {
                 if (SupplierOrderState::Draft === $state) {
-                    $touched[] = $this->keepWhatIsStillShort($supplierOrder) ?? $this->service->cancel((int) $supplierOrder->getId());
+                    $touched[] = $this->keepWhatIsStillShort($supplierOrder, $soldIds) ?? $this->service->cancel((int) $supplierOrder->getId());
                 } elseif (\in_array($state, [SupplierOrderState::Sent, SupplierOrderState::PartiallyReceived, SupplierOrderState::Received], true)) {
                     $this->flag($supplierOrder, SupplierOrderAlert::SourceOrderCancelled);
                     $touched[] = $supplierOrder;
@@ -218,21 +221,25 @@ final readonly class SaleTriggeredSupplierOrders
     }
 
     /**
-     * The draft of a cancelled customer order, cut down to what the stock and the other open supplier
-     * orders still leave short once it is gone; null when nothing is short, the draft to cancel.
+     * The draft of a cancelled customer order, its lines of the articles that order sold cut down to
+     * what the stock and the other open supplier orders still leave short once it is gone; null when
+     * nothing is short and it holds no other line, the draft to cancel.
+     *
+     * @param list<int> $soldIds the sale elements the customer order sold
      */
-    private function keepWhatIsStillShort(SupplierOrder $draft): ?SupplierOrder
+    private function keepWhatIsStillShort(SupplierOrder $draft, array $soldIds): ?SupplierOrder
     {
-        $lines = SupplierOrderLineQuery::create()
+        $lines = iterator_to_array(SupplierOrderLineQuery::create()
             ->filterBySupplierOrderId((int) $draft->getId())
-            ->filterByProductSaleElementsId(null, Criteria::ISNOTNULL)
-            ->find();
+            ->find(), false);
+        $concerned = array_values(array_filter($lines, static fn (SupplierOrderLine $line): bool => \in_array((int) $line->getProductSaleElementsId(), $soldIds, true)));
+        $hasOtherLines = \count($lines) > \count($concerned);
 
-        if (0 === $lines->count()) {
-            return null;
+        if ([] === $concerned) {
+            return $hasOtherLines ? $draft : null;
         }
 
-        $ids = array_values(array_unique(array_map(static fn (SupplierOrderLine $line): int => (int) $line->getProductSaleElementsId(), iterator_to_array($lines))));
+        $ids = array_values(array_unique(array_map(static fn (SupplierOrderLine $line): int => (int) $line->getProductSaleElementsId(), $concerned)));
         /** @var array<int|string, float|string> $stocks */
         $stocks = ProductSaleElementsQuery::create()
             ->filterById($ids, Criteria::IN)
@@ -243,26 +250,51 @@ final readonly class SaleTriggeredSupplierOrders
         $decimals = SaleElementsDecimals::of($ids);
         $short = [];
 
-        foreach ($lines as $line) {
+        foreach ($concerned as $line) {
             $id = (int) $line->getProductSaleElementsId();
             $short[(int) $line->getId()] = self::quantityToOrder((float) ($stocks[$id] ?? 0.0), $expected[$id]->ordered(), $decimals[$id] ?? null);
         }
 
-        if (max($short) <= ExpectedQuantityReader::NOTHING) {
+        if (!$hasOtherLines && max($short) <= ExpectedQuantityReader::NOTHING) {
             return null;
         }
 
-        foreach ($lines as $line) {
+        foreach ($concerned as $line) {
             $lineId = (int) $line->getId();
 
             if ($short[$lineId] <= ExpectedQuantityReader::NOTHING) {
                 $this->service->removeLine($lineId);
-            } else {
+            } elseif ($short[$lineId] < (float) $line->getQuantity() - ExpectedQuantityReader::NOTHING) {
                 $this->service->updateLine($lineId, $short[$lineId], $line->getUnitPrice());
             }
         }
 
         return SupplierOrderQuery::create()->findPk((int) $draft->getId());
+    }
+
+    /**
+     * The sale elements a customer order sold, in its lines of products and of pack components,
+     * whatever their out-of-stock mode is now.
+     *
+     * @return list<int>
+     */
+    private function saleElementsOf(int $orderId): array
+    {
+        /** @var iterable<int|string|null> $ids */
+        $ids = OrderProductQuery::create()
+            ->filterByOrderId($orderId)
+            ->filterByLineType([OrderProduct::LINE_TYPE_PRODUCT, OrderProduct::LINE_TYPE_BUNDLE_COMPONENT], Criteria::IN)
+            ->select(['ProductSaleElementsId'])
+            ->find();
+        $sold = [];
+
+        foreach ($ids as $id) {
+            if (null !== $id) {
+                $sold[] = (int) $id;
+            }
+        }
+
+        return array_values(array_unique($sold));
     }
 
     /** An alert the event that settles it makes pointless is taken off. */
