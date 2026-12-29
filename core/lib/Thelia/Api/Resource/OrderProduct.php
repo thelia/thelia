@@ -32,10 +32,10 @@ use Thelia\Api\Bridge\Propel\Attribute\Relation;
 use Thelia\Api\Bridge\Propel\Filter\BooleanFilter;
 use Thelia\Api\Bridge\Propel\Filter\SearchFilter;
 use Thelia\Api\Security\PurchasePriceVoter;
-use Thelia\Model\AttributeCombination;
-use Thelia\Model\AttributeCombinationQuery;
 use Thelia\Model\Map\OrderProductTableMap;
 use Thelia\Model\OrderProduct as OrderProductModel;
+use Thelia\Model\OrderProductAttributeCombination;
+use Thelia\Model\OrderProductAttributeCombinationQuery;
 use Thelia\Model\ProductQuery;
 
 #[ApiResource(
@@ -489,8 +489,8 @@ class OrderProduct implements PropelResourceInterface
         }
 
         return array_map(
-            static fn (AttributeCombination $attributeCombination) => [$attributeCombination->getAttribute()->getTitle() => $attributeCombination->getAttributeAv()->getTitle()],
-            AttributeCombinationQuery::create()->filterByProductSaleElementsId($pseId)->find()->getData(),
+            static fn (OrderProductAttributeCombination $combination): array => [$combination->getAttributeTitle() => $combination->getAttributeAvTitle()],
+            OrderProductAttributeCombinationQuery::create()->filterByOrderProductId($this->getId())->orderById()->find()->getData(),
         );
     }
 
