@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Api\Admin;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
 use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Encryption\SecretCipher;
@@ -23,6 +24,7 @@ use Thelia\Model\Map\SaleUnitConfigTableMap;
 use Thelia\Model\Map\SaleUnitModuleConfigTableMap;
 use Thelia\Model\Module;
 use Thelia\Model\ModuleQuery;
+use Thelia\Model\ProfileModule;
 use Thelia\Model\SaleUnit;
 use Thelia\Model\SaleUnitConfigQuery;
 use Thelia\Model\SaleUnitModuleConfigQuery;
@@ -236,6 +238,67 @@ final class SaleUnitConfigApiTest extends ApiTestCase
         }
 
         return $values;
+    }
+
+    /**
+     * An administrator restricted to some sale units reaches the settings of those units only,
+     * whatever the rights of its profile.
+     */
+    #[DataProvider('settingsOfAUnit')]
+    public function testAnAdministratorRestrictedToAUnitReachesTheSettingsOfItsUnitOnly(string $resource, string $name, string $otherName): void
+    {
+        $factory = $this->createFixtureFactory();
+        $otherUnit = $factory->saleUnit();
+        $everything = [AccessManager::VIEW, AccessManager::CREATE, AccessManager::UPDATE, AccessManager::DELETE];
+        $administrator = $factory->restrictedAdmin([
+            AdminResources::CONFIG => $everything,
+            AdminResources::SALE_UNIT => $everything,
+            AdminResources::MODULE => $everything,
+        ]);
+        $factory->adminSaleUnit($administrator, $this->saleUnit);
+        $access = new AccessManager(0);
+        $access->build($everything);
+        (new ProfileModule())
+            ->setProfileId($administrator->getProfileId())
+            ->setModuleId($this->module->getId())
+            ->setAccess($access->getAccessValue())
+            ->save($this->getPropelConnection());
+
+        $uri = '/api/admin/'.$resource;
+        $setting = fn (SaleUnit $saleUnit, string $settingName): array => [
+            'saleUnit' => '/api/admin/sale_units/'.$saleUnit->getId(),
+            'name' => $settingName,
+            'value' => 'typed',
+        ] + ('sale_unit_module_configs' === $resource ? ['module' => '/api/admin/modules/'.$this->module->getId()] : []);
+
+        $superadministrator = $this->authenticateAsAdmin();
+        $otherId = $this->decode($this->jsonRequest('POST', $uri, $setting($otherUnit, $name), $superadministrator))['id'];
+        $token = $this->authenticateAsAdmin($administrator);
+
+        $own = $this->jsonRequest('POST', $uri, $setting($this->saleUnit, $name), $token);
+        self::assertJsonResponseSuccessful($own);
+        $ownId = $this->decode($own)['id'];
+
+        self::assertSame([$ownId], array_column($this->decode($this->jsonRequest('GET', $uri, token: $token))['hydra:member'], 'id'));
+        self::assertSame(200, $this->jsonRequest('PATCH', $uri.'/'.$ownId, ['value' => 'mine'], $token, 'merge-patch+json')->getStatusCode());
+
+        self::assertSame(404, $this->jsonRequest('GET', $uri.'/'.$otherId, token: $token)->getStatusCode());
+        self::assertSame(404, $this->jsonRequest('PATCH', $uri.'/'.$otherId, ['value' => 'changed'], $token, 'merge-patch+json')->getStatusCode());
+        self::assertSame(404, $this->jsonRequest('DELETE', $uri.'/'.$otherId, token: $token)->getStatusCode());
+
+        // The other unit does not exist for this administrator: nothing is created for it, nothing moves to it.
+        self::assertSame(400, $this->jsonRequest('POST', $uri, $setting($otherUnit, $otherName), $token)->getStatusCode());
+        self::assertSame(400, $this->jsonRequest('PATCH', $uri.'/'.$ownId, ['saleUnit' => '/api/admin/sale_units/'.$otherUnit->getId(), 'name' => $otherName], $token, 'merge-patch+json')->getStatusCode());
+
+        $kept = $this->jsonRequest('GET', $uri.'/'.$otherId, token: $superadministrator);
+        self::assertSame('typed', $this->decode($kept)['value']);
+    }
+
+    /** @return iterable<string, array{string, string, string}> */
+    public static function settingsOfAUnit(): iterable
+    {
+        yield 'store settings' => ['sale_unit_configs', 'store_name', 'store_email'];
+        yield 'module settings' => ['sale_unit_module_configs', 'account', 'sender'];
     }
 
     /**

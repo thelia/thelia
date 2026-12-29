@@ -221,6 +221,7 @@ Through the admin API, a restricted administrator reaches:
 | `order_products`, `order_product_taxes`, `order_addresses`, `order_coupons`, `order_shipments`, `order_shipment_items`, `order_returns`, `order_return_lines`, `/api/admin/orders/{id}/history` | those of the orders of its units |
 | `/api/admin/carts`, `cart_items` | the carts of its units and their lines |
 | `/api/admin/sale_unit_product_prices`, `sale_unit_product_sale_elements` | the prices and stocks of its units |
+| `/api/admin/sale_unit_configs`, `sale_unit_module_configs` | the store and module settings of its units |
 | `/api/admin/sale_units` | its units; it can neither create nor delete one |
 
 A collection leaves the other rows out and an item answers 404, so an item out of

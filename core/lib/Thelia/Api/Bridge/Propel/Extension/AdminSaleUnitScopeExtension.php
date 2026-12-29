@@ -33,6 +33,8 @@ use Thelia\Api\Resource\OrderReturnLine;
 use Thelia\Api\Resource\OrderShipment;
 use Thelia\Api\Resource\OrderShipmentItem;
 use Thelia\Api\Resource\SaleUnit;
+use Thelia\Api\Resource\SaleUnitConfig;
+use Thelia\Api\Resource\SaleUnitModuleConfig;
 use Thelia\Api\Resource\SaleUnitProductPrice;
 use Thelia\Api\Resource\SaleUnitProductSaleElements;
 use Thelia\Domain\SaleUnit\Access\AdminSaleUnitScope;
@@ -50,6 +52,8 @@ use Thelia\Model\Map\OrderReturnTableMap;
 use Thelia\Model\Map\OrderShipmentItemTableMap;
 use Thelia\Model\Map\OrderShipmentTableMap;
 use Thelia\Model\Map\OrderTableMap;
+use Thelia\Model\Map\SaleUnitConfigTableMap;
+use Thelia\Model\Map\SaleUnitModuleConfigTableMap;
 use Thelia\Model\Map\SaleUnitProductPriceTableMap;
 use Thelia\Model\Map\SaleUnitProductSaleElementsTableMap;
 use Thelia\Model\Map\SaleUnitTableMap;
@@ -59,7 +63,7 @@ use Thelia\Model\Map\SaleUnitTableMap;
  * orders placed on them and everything that belongs to those orders (lines and
  * their taxes, addresses, coupons, shipments and their lines, returns and their
  * lines, payment parts), the carts of those units and their lines and addresses,
- * their prices, their stocks, the units themselves. Collections lose the other rows, items answer 404, and
+ * their prices, their stocks, their store and module settings, the units themselves. Collections lose the other rows, items answer 404, and
  * since a write loads its item first, an item out of reach cannot be changed or
  * deleted either.
  *
@@ -74,6 +78,8 @@ final readonly class AdminSaleUnitScopeExtension implements QueryCollectionExten
         Order::class => OrderTableMap::COL_SALE_UNIT_ID,
         Cart::class => CartTableMap::COL_SALE_UNIT_ID,
         SaleUnit::class => SaleUnitTableMap::COL_ID,
+        SaleUnitConfig::class => SaleUnitConfigTableMap::COL_SALE_UNIT_ID,
+        SaleUnitModuleConfig::class => SaleUnitModuleConfigTableMap::COL_SALE_UNIT_ID,
         SaleUnitProductPrice::class => SaleUnitProductPriceTableMap::COL_SALE_UNIT_ID,
         SaleUnitProductSaleElements::class => SaleUnitProductSaleElementsTableMap::COL_SALE_UNIT_ID,
     ];
