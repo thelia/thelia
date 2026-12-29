@@ -309,6 +309,26 @@ final class MarginTest extends IntegrationTestCase
         self::assertSame('50.000000', (new MarginCalculator())->forOrder((int) $order->getId())->revenue);
     }
 
+    public function testAnOrderPaidAgainAfterItsWholeRefundCountsItsRevenueAgain(): void
+    {
+        $order = $this->factory->order(null, ['statusCode' => 'paid']);
+        $this->taxedLine($order);
+        $calculator = new MarginCalculator();
+
+        $this->paymentRefund($order, '120.000000', type: PaymentTransactionType::CAPTURE);
+        $this->paymentRefund($order, '6.000000');
+        self::assertSame('95.000000', $calculator->forOrder((int) $order->getId())->revenue);
+
+        $this->paymentRefund($order, '114.000000');
+        self::assertSame('0.000000', $calculator->forOrder((int) $order->getId())->revenue);
+
+        $this->paymentRefund($order, '120.000000', type: PaymentTransactionType::CAPTURE);
+        self::assertSame('100.000000', $calculator->forOrder((int) $order->getId())->revenue, 'What was given back was collected again.');
+
+        $this->paymentRefund($order, '12.000000');
+        self::assertSame('90.000000', $calculator->forOrder((int) $order->getId())->revenue, 'A refund made since still counts.');
+    }
+
     public function testARefundedOrderIsNotLoweredASecondTimeByItsJournal(): void
     {
         $order = $this->factory->order(null, ['statusCode' => 'refunded']);
