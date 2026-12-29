@@ -232,7 +232,8 @@ final class QuoteAdminApiTest extends QuoteApiTestCase
         $body = $this->body($sent);
         self::assertSame('quoted', $body['state']);
         self::assertSame(2, $body['currentRevision']);
-        self::assertSame('2031-12-16', substr($body['validUntil'], 0, 10));
+        self::assertSame('2031-12-16', $body['validUntil'], 'A day is read as it is written.');
+        self::assertSame('2031-12-16', $body['revisions'][1]['validUntil']);
         self::assertSame('1620.000000', $body['revisions'][1]['totalTaxed']);
         self::assertSame('sent', $body['revisions'][1]['state']);
     }
@@ -343,7 +344,7 @@ final class QuoteAdminApiTest extends QuoteApiTestCase
         self::assertSame(200, $response->getStatusCode());
         $body = $this->body($response);
         self::assertSame('quoted', $body['state']);
-        self::assertSame($day, substr($body['validUntil'], 0, 10));
+        self::assertSame($day, $body['validUntil']);
         self::assertSame(200, $this->jsonRequest('POST', '/api/front/account/quotes/'.$quote->getId().'/accept', ['revision' => 2], $this->token($scenario['buyer']), 'json')->getStatusCode());
     }
 

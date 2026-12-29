@@ -48,6 +48,7 @@ final class QuoteFrontWriteApiTest extends QuoteApiTestCase
         self::assertSame('requested', $body['state']);
         self::assertSame(1, $body['currentRevision']);
         self::assertSame('We need fast delivery', $body['buyerComment']);
+        self::assertSame((new \DateTimeImmutable('+40 days'))->format('Y-m-d'), $body['neededBy'], 'A day is read as it is written.');
         self::assertArrayNotHasKey('revisions', $body);
 
         $revision = $this->body($this->jsonRequest('GET', '/api/front/account/quotes/'.$body['id'].'/revisions/1', token: $this->token($buyer)));
