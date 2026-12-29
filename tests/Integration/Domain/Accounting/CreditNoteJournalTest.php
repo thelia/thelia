@@ -384,6 +384,25 @@ final class CreditNoteJournalTest extends ActionIntegrationTestCase
         self::assertStringContainsString($creditNote.': it was issued in another currency without exchange rate', implode("\n", $report->warnings()));
     }
 
+    public function testTheJournalOfASaleUnitHoldsTheCreditNotesOfItsOrdersOnly(): void
+    {
+        $mine = $this->factory->saleUnit();
+        $refs = [];
+
+        foreach (['mine' => $mine, 'theirs' => $this->factory->saleUnit()] as $name => $saleUnit) {
+            $order = $this->invoicedOrder('10', [[100.0, 1, 20.0]]);
+            $order->setSaleUnitId($saleUnit->getId())->save();
+            $refs[$name] = $this->creditNote('rebate', 'accepted', '20', $order, [['other', 50.0, 60.0, 1, null]]);
+        }
+
+        $refs['no order'] = $this->creditNote('rebate', 'accepted', '20', null, [['other', 50.0, 60.0, 1, null]]);
+        $from = new \DateTime(self::MONTH.'-01 00:00:00');
+        $pieces = (new SalesJournal(saleUnitIds: [(int) $mine->getId()]))->pieces($this->chart, $from, (clone $from)->modify('last day of this month 23:59:59'), new ExportReport(), 'en_US');
+        $creditNotes = array_filter(iterator_to_array($pieces, false), static fn (AccountingPiece $piece): bool => $piece->isCreditNote());
+
+        self::assertSame([$refs['mine']], array_values(array_map(static fn (AccountingPiece $piece): string => $piece->invoiceRef, $creditNotes)));
+    }
+
     private static function createTheTablesOfTheModule(): void
     {
         $connection = Propel::getConnection('TheliaMain');

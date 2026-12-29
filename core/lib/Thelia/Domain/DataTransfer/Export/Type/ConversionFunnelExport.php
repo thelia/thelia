@@ -21,6 +21,7 @@ use Thelia\Domain\DataTransfer\Exception\DataTransferNoDataFoundException;
 use Thelia\Domain\DataTransfer\Export\ArrayAbstractExport;
 use Thelia\Domain\DataTransfer\Export\MailableReportInterface;
 use Thelia\Domain\DataTransfer\Export\ReportSummaryLine;
+use Thelia\Domain\DataTransfer\Export\SaleUnitScopedExportInterface;
 use Thelia\Domain\Report\ConversionFunnel\ConversionFunnelCalculator;
 use Thelia\Domain\Report\ConversionFunnel\FunnelStep;
 
@@ -31,7 +32,7 @@ use Thelia\Domain\Report\ConversionFunnel\FunnelStep;
  * The period starts on the cart purge horizon at the earliest, as on the back-office
  * report: before it, the orders would be set against carts that no longer exist.
  */
-class ConversionFunnelExport extends ArrayAbstractExport implements MailableReportInterface
+class ConversionFunnelExport extends ArrayAbstractExport implements MailableReportInterface, SaleUnitScopedExportInterface
 {
     public const FILE_NAME = 'conversion_funnel';
     public const USE_RANGE_DATE = true;
@@ -47,6 +48,14 @@ class ConversionFunnelExport extends ArrayAbstractExport implements MailableRepo
         FunnelStep::ORDERS_PAID => 'orders_paid',
     ];
 
+    /** @var list<int>|null */
+    private ?array $saleUnitIds = null;
+
+    public function restrictToSaleUnits(?array $saleUnitIds): void
+    {
+        $this->saleUnitIds = null === $saleUnitIds ? null : array_values(array_unique(array_map('intval', $saleUnitIds)));
+    }
+
     /**
      * @return list<array<string, string|int|float|null>>
      */
@@ -60,7 +69,7 @@ class ConversionFunnelExport extends ArrayAbstractExport implements MailableRepo
 
         $rows = [];
 
-        foreach ((new ConversionFunnelCalculator())->daily($from, $to) as $day) {
+        foreach ((new ConversionFunnelCalculator(saleUnitIds: $this->saleUnitIds))->daily($from, $to) as $day) {
             $rows[] = [
                 'day' => $day->day->format('Y-m-d'),
                 FunnelStep::CARTS_CREATED => $day->cartsCreated,
@@ -89,7 +98,7 @@ class ConversionFunnelExport extends ArrayAbstractExport implements MailableRepo
         $ordersCreated = 0;
         $ordersPaid = 0;
 
-        foreach ((new ConversionFunnelCalculator())->daily($from, $to) as $day) {
+        foreach ((new ConversionFunnelCalculator(saleUnitIds: $this->saleUnitIds))->daily($from, $to) as $day) {
             $cartsCreated += $day->cartsCreated;
             $ordersCreated += $day->ordersCreated;
             $ordersPaid += $day->ordersPaid;

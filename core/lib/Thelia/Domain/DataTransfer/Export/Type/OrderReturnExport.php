@@ -17,6 +17,7 @@ namespace Thelia\Domain\DataTransfer\Export\Type;
 use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Propel\Runtime\Propel;
 use Thelia\Domain\DataTransfer\Export\JsonFileAbstractExport;
+use Thelia\Domain\DataTransfer\Export\SaleUnitScopedExportInterface;
 use Thelia\Domain\DataTransfer\Export\SpreadsheetFormulaGuard;
 use Thelia\Model\OrderReturn;
 use Thelia\Model\OrderReturnStatus;
@@ -33,7 +34,7 @@ use Thelia\Model\OrderReturnStatus;
  * wished exchange is only given under an exchange, and "settled" is 1 once the
  * effective status of the return is settled.
  */
-class OrderReturnExport extends JsonFileAbstractExport
+class OrderReturnExport extends JsonFileAbstractExport implements SaleUnitScopedExportInterface
 {
     public const FILE_NAME = 'order_return';
     public const USE_RANGE_DATE = true;
@@ -50,6 +51,14 @@ class OrderReturnExport extends JsonFileAbstractExport
         'settled' => 'Settled',
         'comment' => 'Comment',
     ];
+
+    /** @var list<int>|null */
+    private ?array $saleUnitIds = null;
+
+    public function restrictToSaleUnits(?array $saleUnitIds): void
+    {
+        $this->saleUnitIds = null === $saleUnitIds ? null : array_values(array_unique(array_map('intval', $saleUnitIds)));
+    }
 
     public function beforeSerialize(array $data): array
     {
@@ -126,6 +135,11 @@ class OrderReturnExport extends JsonFileAbstractExport
 
         foreach (array_keys($this->getDateRangeBounds()) as $bound) {
             $conditions[] = 'order_return.created_at '.$comparisons[$bound].' :'.$bound;
+        }
+
+        // The returns of the orders of the sale units the administrator is restricted to: those of a national order are left out.
+        if (null !== $this->saleUnitIds) {
+            $conditions[] = [] === $this->saleUnitIds ? '1 = 0' : '`order`.sale_unit_id IN ('.implode(', ', $this->saleUnitIds).')';
         }
 
         return [] === $conditions ? '' : 'WHERE '.implode(' AND ', $conditions);
