@@ -14,6 +14,8 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Api\Front;
 
+use PHPUnit\Framework\Attributes\DataProvider;
+use Thelia\Model\TaxRuleCountryQuery;
 use Thelia\Test\ApiTestCase;
 
 /**
@@ -111,5 +113,38 @@ final class FrontProviderApiTest extends ApiTestCase
 
         $statusCode = $response->getStatusCode();
         self::assertContains($statusCode, [200, 404, 500]);
+    }
+
+    #[DataProvider('moduleIds')]
+    public function testThePickupLocationsAreReadForOneModuleOrSeveral(string $query): void
+    {
+        $response = $this->jsonRequest('GET', '/api/front/delivery_pickup_locations/Paris/75001?'.$query);
+
+        self::assertSame(200, $response->getStatusCode(), substr((string) $response->getContent(), 0, 500));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function moduleIds(): iterable
+    {
+        yield 'one' => ['moduleIds=1'];
+        yield 'several' => ['moduleIds=1,2'];
+        yield 'a list' => ['moduleIds[]=1&moduleIds[]=2'];
+        yield 'empty' => ['moduleIds='];
+        yield 'nested' => ['moduleIds[a][b]=1'];
+    }
+
+    public function testATaxOfACountryIsRead(): void
+    {
+        $id = TaxRuleCountryQuery::create()->findOne($this->getPropelConnection())?->getId();
+
+        if (null === $id) {
+            self::markTestSkipped('The test database has no tax rule.');
+        }
+
+        foreach (['/api/front/tax_rules_country/' => null, '/api/admin/tax_rules_country/' => $this->authenticateAsAdmin()] as $uri => $token) {
+            $response = $this->jsonRequest('GET', $uri.$id, token: $token);
+
+            self::assertSame(200, $response->getStatusCode(), substr((string) $response->getContent(), 0, 500));
+        }
     }
 }
