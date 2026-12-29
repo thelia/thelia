@@ -17,6 +17,7 @@ namespace Thelia\Api\State\Processor;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Thelia\Api\Bridge\Propel\Service\ApiResourcePropelTransformerService;
@@ -49,6 +50,7 @@ final readonly class SupplierClosureProcessor implements ProcessorInterface
                 throw new UnprocessableEntityHttpException('A closure of a supplier, with its first and last day, is expected.');
             }
 
+            self::assertDaysOfTheCalendar($context['request'] ?? null);
             $closure = $this->supplierService->addClosure(
                 (int) $data->getSupplier()->getId(),
                 \DateTimeImmutable::createFromMutable($data->getStartsOn()),
@@ -65,5 +67,24 @@ final readonly class SupplierClosureProcessor implements ProcessorInterface
         $resource = $this->transformer->modelToResource(SupplierClosureResource::class, $closure, $context);
 
         return $resource;
+    }
+
+    /**
+     * Read from the body: a 31st of February is a 3rd of March once it is a date.
+     *
+     * @throws InvalidSupplierDataException
+     */
+    private static function assertDaysOfTheCalendar(mixed $request): void
+    {
+        $body = $request instanceof Request ? json_decode($request->getContent(), true) : null;
+
+        foreach (\is_array($body) ? ['startsOn', 'endsOn'] : [] as $field) {
+            $value = (string) ($body[$field] ?? '');
+            $day = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+
+            if (false === $day || $day->format('Y-m-d') !== $value) {
+                throw new InvalidSupplierDataException('A day such as 2027-01-31 is expected.', $field);
+            }
+        }
     }
 }
