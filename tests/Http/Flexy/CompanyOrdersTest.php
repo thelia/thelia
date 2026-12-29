@@ -17,7 +17,9 @@ namespace Thelia\Tests\Http\Flexy;
 use Thelia\Domain\Company\CompanyRoleCode;
 use Thelia\Model\Company;
 use Thelia\Model\Customer;
+use Thelia\Model\CustomerListQuery;
 use Thelia\Model\Order;
+use Thelia\Model\OrderProduct;
 use Thelia\Model\OrderStatus;
 
 /**
@@ -154,5 +156,35 @@ final class CompanyOrdersTest extends CompanyAccountTestCase
             '/account/order/pdf/invoice/'.$id,
             '/account/order/pdf/delivery/'.$id,
         ];
+    }
+
+    public function testAnAdministratorSavesTheOrderOfAColleagueIntoAListAndASimpleBuyerCannot(): void
+    {
+        $company = $this->company();
+        $buyer = $this->buyer($company);
+        $administrator = $this->buyer($company, CompanyRoleCode::ADMINISTRATOR);
+        $order = $this->orderPlacedFor($company, $buyer);
+        (new OrderProduct())
+            ->setOrderId($order->getId())
+            ->setProductRef('COLLEAGUE-REF')
+            ->setProductSaleElementsRef('COLLEAGUE-REF')
+            ->setTitle('A line of a colleague')
+            ->setQuantity(2.0)
+            ->setPrice('10.000000')
+            ->setPromoPrice('0.000000')
+            ->setWasNew(0)
+            ->setWasInPromo(0)
+            ->setVirtual(0)
+            ->save($this->getPropelConnection());
+
+        foreach ([[$administrator, 302], [$this->buyer($company), 404]] as [$customer, $expected]) {
+            $this->signInAs($customer);
+            $token = (string) $this->get('/account/purchase-lists')->filter('.AccountPurchaseLists-create input[name="_token"]')->attr('value');
+            $this->client->request('POST', '/account/purchase-lists/from-order/'.$order->getId(), ['_token' => $token, 'title' => 'Again', 'listId' => 'new']);
+
+            self::assertSame($expected, $this->statusCode());
+        }
+
+        self::assertSame(1, CustomerListQuery::create()->filterByCustomerId($administrator->getId())->count());
     }
 }
