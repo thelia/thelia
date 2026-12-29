@@ -57,6 +57,37 @@ final class DatabaseSetup
         $pdo->exec("CREATE DATABASE IF NOT EXISTS `{$this->dbName}` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci");
     }
 
+    /**
+     * Customers and orders that did not come with the demonstration data. Applying the
+     * schema again erases them for good. An anonymised account is still one of them.
+     *
+     * @return array{customers: int, orders: int}
+     */
+    public function countShopData(): array
+    {
+        $pdo = new \PDO("mysql:host={$this->host};port={$this->port};charset=utf8mb4", $this->user, $this->password, [
+            \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
+        ]);
+
+        $statement = $pdo->prepare("SELECT `table_name` FROM information_schema.tables WHERE `table_schema` = ? AND `table_name` IN ('customer', 'order')");
+        $statement->execute([$this->dbName]);
+        $tables = $statement->fetchAll(\PDO::FETCH_COLUMN);
+
+        if (!\in_array('customer', $tables, true)) {
+            return ['customers' => 0, 'orders' => 0];
+        }
+
+        // The demonstration customers live on domains reserved for examples, plus one test account.
+        $shopCustomer = "(`customer`.`email` IS NULL OR (`customer`.`email` NOT REGEXP '@example[.](com|org|net)$' AND `customer`.`email` <> 'test@thelia.net'))";
+
+        $customers = (int) $pdo->query("SELECT COUNT(*) FROM `{$this->dbName}`.`customer` WHERE {$shopCustomer}")->fetchColumn();
+        $orders = !\in_array('order', $tables, true) ? 0 : (int) $pdo->query(
+            "SELECT COUNT(*) FROM `{$this->dbName}`.`order` INNER JOIN `{$this->dbName}`.`customer` ON `customer`.`id` = `order`.`customer_id` WHERE {$shopCustomer}",
+        )->fetchColumn();
+
+        return ['customers' => $customers, 'orders' => $orders];
+    }
+
     public function connect(): void
     {
         $this->pdo = new \PDO(

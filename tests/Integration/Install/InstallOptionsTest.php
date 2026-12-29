@@ -1,0 +1,149 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * This file is part of the Thelia package.
+ * http://www.thelia.net
+ *
+ * (c) OpenStudio <info@thelia.net>
+ *
+ * For the full copyright and license information, please view the LICENSE
+ * file that was distributed with this source code.
+ */
+
+namespace Thelia\Tests\Integration\Install;
+
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\Process\Process;
+
+/**
+ * `bin/install` erases the database it installs into: it stops before erasing the
+ * customers of a real shop.
+ *
+ * The script runs on a stand-in tree and a database of its own: nothing of the test
+ * database is touched, and the run ends once the kernel of the stand-in cannot boot.
+ */
+final class InstallOptionsTest extends TestCase
+{
+    private const REFUSAL = 'pass --erase-existing-data';
+
+    private string $projectRoot;
+    private string $database;
+    private \PDO $pdo;
+
+    protected function setUp(): void
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $this->projectRoot = sys_get_temp_dir().'/thelia-install-options-'.$suffix;
+        $this->database = 'thelia_install_'.$suffix;
+
+        $this->pdo = new \PDO(
+            \sprintf('mysql:host=%s;port=%s;charset=utf8mb4', $_SERVER['DATABASE_HOST'], $_SERVER['DATABASE_PORT'] ?? '3306'),
+            (string) $_SERVER['DATABASE_USER'],
+            (string) $_SERVER['DATABASE_PASSWORD'],
+            [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION],
+        );
+
+        $filesystem = new Filesystem();
+        $filesystem->mkdir([$this->projectRoot.'/bin', $this->projectRoot.'/vendor', $this->projectRoot.'/setup']);
+        $filesystem->dumpFile($this->projectRoot.'/.env', "APP_ENV=dev\n");
+        $filesystem->dumpFile(
+            $this->projectRoot.'/vendor/autoload.php',
+            '<?php return require '.var_export(THELIA_ROOT.'vendor/autoload.php', true).";\n",
+        );
+        $filesystem->copy(THELIA_ROOT.'bin/install', $this->projectRoot.'/bin/install');
+        // Makes the stand-in tree the one whose configuration directory is checked.
+        $filesystem->dumpFile($this->projectRoot.'/local/config/schema.xml', '<database/>');
+
+        foreach (['thelia.sql', 'insert.sql'] as $file) {
+            $filesystem->copy(THELIA_SETUP_DIRECTORY.$file, $this->projectRoot.'/setup/'.$file);
+        }
+    }
+
+    protected function tearDown(): void
+    {
+        $this->pdo->exec("DROP DATABASE IF EXISTS `{$this->database}`");
+        (new Filesystem())->remove($this->projectRoot);
+    }
+
+    public function testADatabaseHoldingTheCustomersOfAShopIsNotErased(): void
+    {
+        $this->shopWithCustomers('jane@acme-shop.fr', 'test@thelia.net');
+
+        $process = $this->install();
+
+        self::assertSame(1, $process->getExitCode(), $process->getOutput().$process->getErrorOutput());
+        self::assertStringContainsString('1 customer(s) and 1 order(s)', $process->getErrorOutput());
+        self::assertStringContainsString(self::REFUSAL, $process->getErrorOutput());
+        self::assertSame(2, (int) $this->pdo->query("SELECT COUNT(*) FROM `{$this->database}`.`customer`")->fetchColumn());
+    }
+
+    public function testAnAnonymisedCustomerIsStillACustomerOfTheShop(): void
+    {
+        $this->shopWithCustomers('customer-12@anonymous.invalid');
+
+        self::assertStringContainsString(self::REFUSAL, $this->install()->getErrorOutput());
+    }
+
+    /**
+     * @return iterable<string, array{list<string>, list<string>}>
+     */
+    public static function erasableDatabases(): iterable
+    {
+        yield 'the demonstration data' => [['test@thelia.net', 'kenji.tanaka@example.com'], []];
+        yield 'a shop without customers' => [[], []];
+        yield 'on explicit request' => [['jane@acme-shop.fr'], ['--erase-existing-data']];
+    }
+
+    /**
+     * @param list<string> $emails
+     * @param list<string> $arguments
+     */
+    #[DataProvider('erasableDatabases')]
+    public function testADatabaseThatMayBeErasedIsInstalledAgain(array $emails, array $arguments): void
+    {
+        $this->shopWithCustomers(...$emails);
+
+        $process = $this->install(...$arguments);
+
+        self::assertStringNotContainsString(self::REFUSAL, $process->getErrorOutput());
+        self::assertStringContainsString('Applying core schema', $process->getOutput(), $process->getErrorOutput());
+    }
+
+    private function shopWithCustomers(string ...$emails): void
+    {
+        $this->pdo->exec("CREATE DATABASE `{$this->database}`");
+        $this->pdo->exec("CREATE TABLE `{$this->database}`.`customer` (`id` INT AUTO_INCREMENT PRIMARY KEY, `email` VARCHAR(255))");
+        $this->pdo->exec("CREATE TABLE `{$this->database}`.`order` (`id` INT AUTO_INCREMENT PRIMARY KEY, `customer_id` INT)");
+
+        foreach ($emails as $email) {
+            $this->pdo->prepare("INSERT INTO `{$this->database}`.`customer` (`email`) VALUES (?)")->execute([$email]);
+            $this->pdo->exec("INSERT INTO `{$this->database}`.`order` (`customer_id`) VALUES (LAST_INSERT_ID())");
+        }
+    }
+
+    private function install(string ...$arguments): Process
+    {
+        $process = new Process(
+            [
+                \PHP_BINARY,
+                $this->projectRoot.'/bin/install',
+                '--database_host='.$_SERVER['DATABASE_HOST'],
+                '--database_port='.($_SERVER['DATABASE_PORT'] ?? '3306'),
+                '--database_user='.$_SERVER['DATABASE_USER'],
+                '--database_password='.$_SERVER['DATABASE_PASSWORD'],
+                '--database_name='.$this->database,
+                ...$arguments,
+            ],
+            $this->projectRoot,
+            ['APP_ENV' => 'dev', 'THELIA_ENCRYPTION_KEY' => false],
+            timeout: 240,
+        );
+        $process->run();
+
+        return $process;
+    }
+}
