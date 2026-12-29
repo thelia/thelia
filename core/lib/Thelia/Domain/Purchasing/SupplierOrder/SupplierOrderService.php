@@ -393,7 +393,7 @@ final readonly class SupplierOrderService
      * The order left the shop: by e-mail (SupplierOrderSender) or another way. Each line gets the
      * date it should arrive, its lead time counted from the sending, closures of the supplier
      * skipped (with no lead time on the link nor on the supplier, the default lead time of the
-     * shop); the order expects the latest. Sending an order again after a change keeps the dates
+     * shop), or the date entered on the draft; the order expects the latest. Sending an order again after a change keeps the dates
      * already given and clears the call to send it again.
      *
      * @param bool                                 $emailed whether it left by e-mail, from SupplierOrderSender
@@ -426,6 +426,14 @@ final readonly class SupplierOrderService
             if (SupplierOrderState::Draft === $state) {
                 $events[] = $this->moveTo($order, SupplierOrderState::Sent);
                 $order->setSentAt($sentAt);
+
+                /** @var \DateTimeInterface|null $entered */
+                $entered = $order->getExpectedOn();
+
+                // The day entered on the draft is the one the shop agreed with the supplier.
+                foreach (null === $entered ? [] : $lines as $line) {
+                    $line->setExpectedOn($entered)->save($connection);
+                }
             }
 
             $this->dateLines($order, $lines, $sentAt, $connection);
@@ -508,6 +516,10 @@ final readonly class SupplierOrderService
         });
     }
 
+    /**
+     * The day the shop expects the order. On a draft, it dates the lines when the order is sent. Once
+     * sent, a new day moves the lines the supplier gave no date for, and their restock date with them.
+     */
     public function setExpectedOn(int $id, \DateTimeImmutable $date): SupplierOrder
     {
         return $this->write(function (ConnectionInterface $connection) use ($id, $date): array {
@@ -518,9 +530,22 @@ final readonly class SupplierOrderService
                 throw SupplierOrderRefusedException::notEditable($state);
             }
 
+            /** @var \DateTimeInterface|null $current */
+            $current = $order->getExpectedOn();
+            $moved = [];
+
+            // The same day saved again says nothing of the lines expected before it.
+            if ($state->isAwaitingGoods() && $current?->format('Y-m-d') !== $date->format('Y-m-d')) {
+                $moved = array_filter($this->linesOf($order, $connection), static fn (SupplierOrderLine $line): bool => null === $line->getConfirmedOn());
+
+                foreach ($moved as $line) {
+                    $line->setExpectedOn($date)->save($connection);
+                }
+            }
+
             $order->setExpectedOn($date)->save($connection);
 
-            return [$order, [], []];
+            return [$order, self::saleElementsOf($moved), []];
         });
     }
 
