@@ -509,6 +509,7 @@ final class ReplenishmentCalculatorTest extends IntegrationTestCase
     {
         $queries = [];
         // What a first computation reads once for the whole process is not counted.
+        $this->stocked(0.0);
         $this->plan();
 
         foreach ([1, 4] as $suppliers) {
