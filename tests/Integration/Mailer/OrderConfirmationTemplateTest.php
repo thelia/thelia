@@ -85,6 +85,37 @@ final class OrderConfirmationTemplateTest extends IntegrationTestCase
     }
 
     /**
+     * One process sends many confirmations, with one mailer: a command, a worker.
+     */
+    public function testTheTrackingLinkOfAGuestNeverReachesTheNextConfirmation(): void
+    {
+        $this->skipUnlessTheInstalledTemplateCarriesTheTrackingLink();
+
+        $factory = $this->createFixtureFactory();
+        $title = $factory->customerTitle();
+        $guestParameters = $this->parametersTheCoreSendsFor($factory->order($factory->guestCustomer($title)));
+        $accountParameters = $this->parametersTheCoreSendsFor($factory->order($factory->customer($title)));
+        $mailerFactory = $this->createMailerFactory();
+
+        $guest = $this->renderConfirmation($guestParameters, $mailerFactory);
+        $account = $this->renderConfirmation($accountParameters, $mailerFactory);
+
+        self::assertStringContainsString('/order/track/', (string) $guest->getHtmlBody());
+        self::assertStringNotContainsString('/order/track/', (string) $account->getHtmlBody());
+        self::assertStringNotContainsString('/order/track/', (string) $account->getTextBody());
+    }
+
+    private function createMailerFactory(): MailerFactory
+    {
+        return new MailerFactory(
+            $this->getService(TemplateHelperInterface::class),
+            $this->getService(ParserResolver::class),
+            $this->getService(MailerInterface::class),
+            new NullTransport(),
+        );
+    }
+
+    /**
      * The confirmation exactly as Thelia\Action\Order sends it, parameters included.
      *
      * @return array<string, mixed>
@@ -119,16 +150,9 @@ final class OrderConfirmationTemplateTest extends IntegrationTestCase
     /**
      * @param array<string, mixed> $parameters
      */
-    private function renderConfirmation(array $parameters): \Symfony\Component\Mime\Email
+    private function renderConfirmation(array $parameters, ?MailerFactory $mailerFactory = null): \Symfony\Component\Mime\Email
     {
-        $mailerFactory = new MailerFactory(
-            $this->getService(TemplateHelperInterface::class),
-            $this->getService(ParserResolver::class),
-            $this->getService(MailerInterface::class),
-            new NullTransport(),
-        );
-
-        return $mailerFactory->createEmailMessage(
+        return ($mailerFactory ?? $this->createMailerFactory())->createEmailMessage(
             'order_confirmation',
             ['sender@example.com' => 'Sender'],
             ['recipient@example.com' => 'Recipient'],
