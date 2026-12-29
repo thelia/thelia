@@ -47,7 +47,8 @@ use Thelia\Model\OrderStatusQuery;
  *   at the rates of the lines. The journal has no link to the returns, and the refund of a return
  *   is often recorded in it: only what it gives back beyond the amounts to refund of the settled
  *   returns lowers the revenue a second time. A gesture recorded on an order whose return was
- *   refunded outside the journal is therefore covered by that return, up to its amount. A refund of
+ *   refunded outside the journal is therefore covered by that return, up to its amount. The refunds that
+ *   had given everything back before the order was paid again count no more. A refund of
  *   the journal does not say what it gives back: it is shared between the goods and the postage in
  *   proportion to their part of the total of the order taxes included (goods after discount,
  *   postage), only the part of the goods lowers the revenue, and what it takes off the goods never
@@ -255,6 +256,7 @@ final readonly class MarginCalculator
                             WHERE payment_refund.order_id = o.id
                                 AND payment_refund.type = \''.PaymentTransactionType::REFUND->value.'\'
                                 AND payment_refund.state = \''.PaymentTransactionState::SUCCEEDED->value.'\'
+                                AND payment_refund.id > '.self::lastRecaptureSql().'
                         ), 0) - '.self::settledReturnsRefundSql().')
                     END AS DECIMAL(30,6)) AS payment_refund
                 FROM `order` AS o
@@ -358,6 +360,35 @@ final readonly class MarginCalculator
                                 AND '.self::returnStatusSql([OrderReturnStatus::CODE_SETTLED]).'
                                 AND COALESCE(order_return.expected_resolution, \'\') <> \''.OrderReturn::RESOLUTION_EXCHANGE.'\'
                         )';
+    }
+
+    /**
+     * The id of the last capture of the order `o` written while the journal held nothing: the
+     * payment itself or, after a refund of everything, the one that collected the order again.
+     * Zero without any.
+     */
+    private static function lastRecaptureSql(): string
+    {
+        $succeeded = '\''.PaymentTransactionState::SUCCEEDED->value.'\'';
+
+        return 'COALESCE((
+                                    SELECT MAX(recapture.id)
+                                    FROM order_payment_transaction AS recapture
+                                    WHERE recapture.order_id = o.id
+                                        AND recapture.type = \''.PaymentTransactionType::CAPTURE->value.'\'
+                                        AND recapture.state = '.$succeeded.'
+                                        AND 0 = (
+                                            SELECT COALESCE(SUM(CASE earlier.type
+                                                WHEN \''.PaymentTransactionType::CAPTURE->value.'\' THEN earlier.amount
+                                                WHEN \''.PaymentTransactionType::REFUND->value.'\' THEN -earlier.amount
+                                                ELSE 0
+                                            END), 0)
+                                            FROM order_payment_transaction AS earlier
+                                            WHERE earlier.order_id = o.id
+                                                AND earlier.state = '.$succeeded.'
+                                                AND earlier.id < recapture.id
+                                        )
+                                ), 0)';
     }
 
     /**
