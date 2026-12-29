@@ -83,6 +83,8 @@ final class SaleTriggeredSupplierOrdersListener implements EventSubscriberInterf
 
         try {
             if ($order->isPaid(false) && !$previous->isPaid(false)) {
+                // Paid again after a cancellation: the supplier is no longer to be told.
+                $this->orders->clearAlertsOfOrder($orderId, SupplierOrderAlert::SourceOrderCancelled);
                 $this->onPayment($order);
             } elseif (self::isGivenUp($order->isCancelled(false), $order->isRefunded(false)) && !self::isGivenUp($previous->isCancelled(false), $previous->isRefunded(false))) {
                 $this->orders->cancelFor($order);
@@ -134,8 +136,13 @@ final class SaleTriggeredSupplierOrdersListener implements EventSubscriberInterf
 
     public function clearAlertsOfClosedOrders(SupplierOrderStateChangedEvent $event): void
     {
+        $supplierOrderId = (int) $event->getSupplierOrder()->getId();
+
         if (\in_array($event->getTo(), [SupplierOrderState::Cancelled, SupplierOrderState::Closed], true)) {
-            $this->orders->clearAlert((int) $event->getSupplierOrder()->getId(), ...SupplierOrderAlert::cases());
+            $this->orders->clearAlert($supplierOrderId, ...SupplierOrderAlert::cases());
+        } elseif (SupplierOrderState::Received === $event->getTo()) {
+            // Everything came in: there is nothing left to cancel or close.
+            $this->orders->clearAlert($supplierOrderId, SupplierOrderAlert::SourceOrderCancelled);
         }
     }
 

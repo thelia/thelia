@@ -211,7 +211,7 @@ final readonly class SaleTriggeredSupplierOrders
             try {
                 if (SupplierOrderState::Draft === $state) {
                     $touched[] = $this->cutOrGiveUp($supplierOrder, $soldIds);
-                } elseif (\in_array($state, [SupplierOrderState::Sent, SupplierOrderState::PartiallyReceived, SupplierOrderState::Received], true)) {
+                } elseif (true === $state?->isAwaitingGoods()) {
                     $this->flag($supplierOrder, SupplierOrderAlert::SourceOrderCancelled);
                     $touched[] = $supplierOrder;
                 }
@@ -358,6 +358,14 @@ final readonly class SaleTriggeredSupplierOrders
         }
 
         return array_values(array_unique($sold));
+    }
+
+    /** The alerts a new event of the customer order settles, taken off all its supplier orders. */
+    public function clearAlertsOfOrder(int $orderId, SupplierOrderAlert ...$alerts): void
+    {
+        foreach (SupplierOrderQuery::create()->filterByOrderId($orderId)->select(['Id'])->find() as $supplierOrderId) {
+            $this->clearAlert((int) $supplierOrderId, ...$alerts);
+        }
     }
 
     /** An alert the event that settles it makes pointless is taken off. */
