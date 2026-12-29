@@ -232,7 +232,7 @@ final readonly class AccountingChart
      */
     public function rateFor(float $amount, float $tax): ?string
     {
-        $computed = $amount > 0 ? $tax / $amount * 100 : 0.0;
+        $computed = 0.0 !== $amount ? $tax / $amount * 100 : 0.0;
         $best = null;
         $bestGap = \PHP_FLOAT_MAX;
 
