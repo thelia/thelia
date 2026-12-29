@@ -136,7 +136,7 @@ final class InvoiceTotalsTest extends IntegrationTestCase
         $file = $this->getService(TemplateHelperInterface::class)->getActivePdfTemplate()->getAbsolutePath()
             .\DIRECTORY_SEPARATOR.'credit-note.html.twig';
 
-        if (!class_exists(CreditNoteCreator::class) || !file_exists($file) || !str_contains((string) file_get_contents($file), 'order_tax_breakdown')) {
+        if (!class_exists(CreditNoteCreator::class) || !file_exists($file) || !str_contains((string) file_get_contents($file), 'credit_note_amounts')) {
             self::markTestSkipped('The installed PDF theme works the rates of a credit note out of its rounded amounts.');
         }
 

@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Accounting;
 
+use Thelia\Domain\Pricing\OrderLineRounding;
 use Thelia\Model\Order;
 use Thelia\Model\OrderProductQuery;
 use Thelia\Model\TaxQuery;
@@ -41,11 +42,23 @@ final readonly class InvoiceTaxBreakdown
         $frozen = $this->frozenAmountsOf($order);
 
         try {
-            ['products' => $products, 'shipping' => $shipping, 'taxes' => $taxes] = $this->salesPieceBuilder->amountsByRate($order, $this->chartOf($frozen), $frozen);
+            ['products' => $products, 'shipping' => $shipping, 'taxes' => $taxes] = $this->salesPieceBuilder->amountsByRate($order, self::chartOf($frozen), $frozen);
         } catch (OrderNotExportableException) {
             return [];
         }
 
+        return self::rows($products, $shipping, $taxes);
+    }
+
+    /**
+     * @param array<string, int> $products
+     * @param array<string, int> $shipping
+     * @param array<string, int> $taxes
+     *
+     * @return list<array{rate: float, base: float, tax: float}> highest rate first
+     */
+    public static function rows(array $products, array $shipping, array $taxes): array
+    {
         $rows = [];
 
         foreach (PieceAmounts::byRate($taxes + array_fill_keys(array_keys($products + $shipping), 0)) as $rate => $taxCents) {
@@ -68,7 +81,7 @@ final readonly class InvoiceTaxBreakdown
         $frozen = $this->frozenAmountsOf($order);
 
         try {
-            return $this->salesPieceBuilder->amountsByRate($order, $this->chartOf($frozen), $frozen)['fixedTaxes'] / 100;
+            return $this->salesPieceBuilder->amountsByRate($order, self::chartOf($frozen), $frozen)['fixedTaxes'] / 100;
         } catch (OrderNotExportableException) {
             return 0.0;
         }
@@ -83,7 +96,7 @@ final readonly class InvoiceTaxBreakdown
     public function lineRatesOfOrder(Order $order): array
     {
         $frozen = $this->frozenAmountsOf($order);
-        $chart = $this->chartOf($frozen);
+        $chart = self::chartOf($frozen);
         $rates = [];
 
         $lineIds = OrderProductQuery::create()->filterByOrderId($order->getId())->select(['Id'])->find()->getData();
@@ -95,6 +108,27 @@ final readonly class InvoiceTaxBreakdown
         }
 
         return $rates;
+    }
+
+    /**
+     * The total without tax of each line of the order, by order line id, to the cent and so that they add up
+     * to the items the invoice totals: two lines of 18.525 make 37.05, not twice 18.53.
+     *
+     * @return array<int, float>
+     */
+    public function lineTotalsOfOrder(Order $order): array
+    {
+        $rounding = OrderLineRounding::ofOrder((int) $order->getId());
+        $lineIds = OrderProductQuery::create()->filterByOrderId($order->getId())->orderById()->select(['Id'])->find()->getData();
+        $amounts = array_map(
+            static fn (array $line): float => $rounding->lineTotal($line['quantity'], $line['unitPrice']),
+            FrozenOrderAmounts::ofLines(array_map('intval', $lineIds)),
+        );
+
+        return array_map(
+            static fn (int $cents): float => $cents / 100,
+            PieceAmounts::centsAddingUpTo(PieceAmounts::cents($order->getUntaxedTotalAmount(false, false)), $amounts),
+        );
     }
 
     /**
@@ -111,7 +145,7 @@ final readonly class InvoiceTaxBreakdown
             return [];
         }
 
-        $chart = $this->chartOf($frozen);
+        $chart = self::chartOf($frozen);
 
         return array_map(
             static fn (array $share): array => [
@@ -132,7 +166,7 @@ final readonly class InvoiceTaxBreakdown
      * The rates an amount may be filed under: those the order kept, and the percentages of the taxes of
      * the shop for an order placed before its rates were kept.
      */
-    private function chartOf(FrozenOrderAmounts $frozen): AccountingChart
+    public static function chartOf(FrozenOrderAmounts $frozen): AccountingChart
     {
         $rates = [...array_merge(...array_column($frozen->lines, 'unitTaxRates')), ...array_column($frozen->postageShares, 'rate')];
 

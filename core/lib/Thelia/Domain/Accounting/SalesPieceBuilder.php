@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Accounting;
 
+use Thelia\Domain\Pricing\OrderLineRounding;
 use Thelia\Model\Currency;
 use Thelia\Model\Order;
 
@@ -124,8 +125,7 @@ final class SalesPieceBuilder extends AbstractPieceBuilder
         $fixedTaxCents = 0;
 
         if (0.0 !== $fixedTaxes) {
-            // A discount takes off as much of the fixed taxes as of the products.
-            $fixedTaxCents = min($productTaxCents, PieceAmounts::cents($untaxedAmount > 0.0 ? $fixedTaxes * $productCents / 100 / $untaxedAmount : $fixedTaxes));
+            $fixedTaxCents = self::fixedTaxCents($fixedTaxes, $productCents, $untaxedAmount, $productTaxCents);
             $productCents += $fixedTaxCents;
             $productTaxCents -= $fixedTaxCents;
         }
@@ -164,6 +164,7 @@ final class SalesPieceBuilder extends AbstractPieceBuilder
         $counts = [];
         $untaxedAmount = 0.0;
         $fixedTaxes = 0.0;
+        $rounding = OrderLineRounding::ofOrder((int) $order->getId());
 
         foreach ($frozen->lines as ['quantity' => $quantity, 'unitPrice' => $unitPrice, 'unitTaxes' => $unitTaxAmounts, 'unitTaxRates' => $unitTaxRates]) {
             $unitTax = array_sum($unitTaxAmounts);
@@ -172,11 +173,10 @@ final class SalesPieceBuilder extends AbstractPieceBuilder
                 continue;
             }
 
-            ['rate' => $rate, 'fixedTaxRate' => $fixedTaxRate, 'ratedTaxes' => $ratedTaxes, 'fixedTax' => $fixedTax] = PieceAmounts::lineFiling($chart, $unitPrice, $unitTaxAmounts, $unitTaxRates);
-            [$lineAmount, $lineTax] = $order->getLineAmounts($quantity, $unitPrice, $ratedTaxes);
+            ['rate' => $rate, 'fixedTaxRate' => $fixedTaxRate, 'amount' => $lineAmount, 'tax' => $lineTax, 'fixedTax' => $lineFixedTax]
+                = self::filedLine($chart, $rounding, $quantity, $unitPrice, $unitTaxAmounts, $unitTaxRates);
 
-            if (0.0 !== $fixedTax) {
-                $lineFixedTax = $order->getLineAmounts($quantity, $unitPrice, $unitTaxAmounts)[1] - $lineTax;
+            if (0.0 !== $lineFixedTax) {
                 $amounts[$fixedTaxRate] = ($amounts[$fixedTaxRate] ?? 0.0) + $lineFixedTax;
                 $fixedTaxes += $lineFixedTax;
             }
@@ -258,42 +258,5 @@ final class SalesPieceBuilder extends AbstractPieceBuilder
     protected function noTaxAccountMessage(string $ref, string $rate): string
     {
         return $this->trans('Order %ref: tax was collected at %rate, a rate the chart of accounts gives no tax account.', ['%ref' => $ref, '%rate' => $rate.'%']);
-    }
-
-    /**
-     * The amounts of each rate as the order froze them, rounded to the cent, brought to the
-     * total of the invoice. What the discount took off is spread over the rates in proportion
-     * of the weights; without discount, the difference is the rounding of the invoice and goes
-     * to the largest line.
-     *
-     * @param array<string, float> $frozen
-     * @param array<string, float> $weights
-     *
-     * @return array<string, int>
-     */
-    private static function fromFrozen(int $total, array $frozen, bool $discounted, array $weights): array
-    {
-        if ([] === $frozen) {
-            return PieceAmounts::allocate($total, $weights);
-        }
-
-        $shares = array_map(PieceAmounts::cents(...), $frozen);
-        $difference = $total - array_sum($shares);
-
-        if (0 === $difference) {
-            return array_filter($shares, static fn (int $share): bool => 0 !== $share);
-        }
-
-        if ($discounted) {
-            $sign = $difference < 0 ? -1 : 1;
-
-            foreach (PieceAmounts::allocate(abs($difference), $weights) as $rate => $cents) {
-                $shares[$rate] = ($shares[$rate] ?? 0) + $sign * $cents;
-            }
-        } else {
-            $shares[PieceAmounts::largest($shares)] += $difference;
-        }
-
-        return array_filter($shares, static fn (int $share): bool => 0 !== $share);
     }
 }
