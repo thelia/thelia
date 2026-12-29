@@ -82,6 +82,8 @@ final readonly class QuoteDocumentContext
             'has_discount' => $discount > 0.0,
             'total_untaxed' => $this->money($totals->totalUntaxed, $currencyId, $locale),
             'total_taxed' => $this->money($totals->totalTaxed, $currencyId, $locale),
+            // With a discount the tax total above is the one before it: this is what is owed.
+            'tax_due' => $this->money(number_format((float) $totals->totalTaxed - (float) $totals->totalUntaxed, 6, '.', ''), $currencyId, $locale),
             'merchant_note' => $this->asText($revision->getMerchantNote()),
             'buyer_comment' => $this->asText($quote->getBuyerComment()),
             'coupon_dropped' => 1 === (int) $quote->getCouponDropped(),
