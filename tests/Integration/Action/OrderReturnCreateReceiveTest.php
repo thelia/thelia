@@ -20,6 +20,7 @@ use Thelia\Core\Event\OrderReturn\OrderReturnEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Catalog\Quantity\QuantityScale;
 use Thelia\Domain\OrderReturn\Exception\ReturnNotAllowedException;
+use Thelia\Domain\OrderReturn\Service\OrderReturnComposer;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Customer;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
@@ -128,6 +129,29 @@ final class OrderReturnCreateReceiveTest extends ActionIntegrationTestCase
         self::assertSame(18.53, (float) $first->getRefundAmount());
         self::assertSame(18.52, (float) $second->getRefundAmount());
         self::assertSame(18.52, (float) $second->getOrderReturnLines()->getFirst()->getRefundAmount(), 'The line carries the amount it refunds, which caps the next return.');
+    }
+
+    /**
+     * The screens show what a return refunds without writing it: the figure
+     * carries the same ceiling as the amount recorded, on both quantities.
+     */
+    public function testReadingWhatAReturnRefundsCapsItAndChangesNothing(): void
+    {
+        [$customer, $order, $orderProduct] = $this->orderSoldByMeasure();
+        $composer = $this->getService(OrderReturnComposer::class);
+
+        $first = $this->openedReturn($customer, $order, $orderProduct, 1.25);
+        $second = $this->openedReturn($customer, $order, $orderProduct, 1.25);
+        $line = $second->getOrderReturnLines()->getFirst();
+
+        self::assertSame(18.53, round($composer->refundOf($first), 2));
+        self::assertSame(18.52, round($composer->refundOf($second), 2));
+        self::assertSame(0.0, $composer->refundOf($second, true), 'Nothing came back yet.');
+        self::assertFalse($line->isModified(), 'Reading an amount must not price the line again.');
+
+        $this->receive($second, 1.25);
+
+        self::assertSame(18.52, round($composer->refundOf($second, true), 2));
     }
 
     public function testTheReturnsOfALineSoldByThePieceAreNotCapped(): void
