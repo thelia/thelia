@@ -17,6 +17,7 @@ namespace Thelia\Tests\Integration\Domain\Invoice;
 use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Invoice\InvoiceRefAllocator;
+use Thelia\Domain\Sequence\GaplessSequenceGenerator;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Order;
 use Thelia\Model\OrderQuery;
@@ -148,6 +149,41 @@ final class InvoiceRefAllocationTest extends ActionIntegrationTestCase
         } finally {
             ConfigQuery::write(InvoiceRefAllocator::CONFIG_FORMAT, InvoiceRefAllocator::DEFAULT_FORMAT);
         }
+    }
+
+    public function testAFormatWithoutTheYearGoesOnNumberingAfterNewYear(): void
+    {
+        ConfigQuery::write(InvoiceRefAllocator::CONFIG_FORMAT, 'FAC%number%');
+
+        try {
+            self::assertSame('FAC000001', $this->payOrder($this->invoicedOn('2040-12-31'))->getInvoiceRef());
+            self::assertSame('FAC000002', $this->payOrder($this->invoicedOn('2041-01-01'))->getInvoiceRef());
+        } finally {
+            ConfigQuery::write(InvoiceRefAllocator::CONFIG_FORMAT, InvoiceRefAllocator::DEFAULT_FORMAT);
+        }
+    }
+
+    public function testAFormatWithoutTheYearFollowsTheNumbersTheYearlySeriesAlreadyGave(): void
+    {
+        $this->invoicedOn('2039-06-01')->setInvoiceRef('F_000041-A')->save();
+        $this->invoicedOn('2039-06-02')->setInvoiceRef('F_BY-HAND-A')->save();
+        $this->invoicedOn('2039-06-03')->setInvoiceRef('FX000099-A')->save();
+        $this->getService(GaplessSequenceGenerator::class)->set('invoice_ref_2040', 7, $this->getPropelConnection());
+        ConfigQuery::write(InvoiceRefAllocator::CONFIG_FORMAT, 'F_%number%-A');
+
+        try {
+            self::assertSame('F_000042-A', $this->payOrder($this->invoicedOn('2040-01-02'))->getInvoiceRef());
+        } finally {
+            ConfigQuery::write(InvoiceRefAllocator::CONFIG_FORMAT, InvoiceRefAllocator::DEFAULT_FORMAT);
+        }
+    }
+
+    private function invoicedOn(string $date): Order
+    {
+        $order = $this->factory->order();
+        $order->setInvoiceDate(new \DateTime($date))->save();
+
+        return $order;
     }
 
     private function payOrder(Order $order): Order
