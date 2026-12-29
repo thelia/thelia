@@ -116,6 +116,31 @@ final class TranslationsWriteApiTest extends ApiTestCase
         );
     }
 
+    public function testAPutThatLeavesATitleOutIsAccepted(): void
+    {
+        $token = $this->authenticateAsAdmin();
+        $id = $this->translated('product');
+        $uri = '/api/admin/products/'.$id;
+        $read = json_decode((string) $this->jsonRequest('GET', $uri, token: $token)->getContent(), true);
+        self::forgetPooledModels();
+        $read['i18ns']['fr_FR'] = ['description' => 'Nouvelle description'];
+
+        $response = $this->jsonRequest('PUT', $uri, $read, $token);
+
+        self::assertSame(200, $response->getStatusCode(), $response->getContent());
+        self::assertSame(['title' => null, 'description' => 'Nouvelle description', 'chapo' => null], $this->storedTranslations('product', $id)['fr_FR']);
+    }
+
+    public function testALanguageAddedWithoutItsTitleIsRefused(): void
+    {
+        $id = $this->translated('product');
+
+        $response = $this->jsonRequest('PATCH', '/api/admin/products/'.$id, ['i18ns' => ['es_ES' => ['description' => 'Descripción']]], $this->authenticateAsAdmin(), 'merge-patch+json');
+
+        self::assertSame(422, $response->getStatusCode(), $response->getContent());
+        self::assertStringContainsString('es_ES', (string) $response->getContent());
+    }
+
     public function testAPutOfAProductMissingAnActiveLanguageIsAccepted(): void
     {
         $token = $this->authenticateAsAdmin();
