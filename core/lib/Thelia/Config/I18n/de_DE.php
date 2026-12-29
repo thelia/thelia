@@ -951,6 +951,7 @@ return [
     'Your role in your company does not allow you to ask for quotes.' => 'Ihre Rolle in Ihrem Unternehmen erlaubt es Ihnen nicht, Angebote anzufragen.',
     'The lines of a quote cannot be changed: ask the shop for another quote.' => 'Die Positionen eines Angebots können nicht geändert werden: Fragen Sie den Shop nach einem anderen Angebot.',
     'A promo code cannot be used on a quote.' => 'Ein Aktionscode kann auf einem Angebot nicht verwendet werden.',
+    'A promo code cannot be used on an approved order.' => 'Ein Aktionscode kann auf einer genehmigten Bestellung nicht verwendet werden.',
     'This shop only sells through quotes: ask for a quote for this cart.' => 'Dieser Shop verkauft nur auf Angebot: Fragen Sie für diesen Warenkorb ein Angebot an.',
     'An order was already placed for this quote.' => 'Für dieses Angebot wurde bereits eine Bestellung aufgegeben.',
     'Some lines of this quote are no longer sold, so it cannot be accepted.' => 'Einige Positionen dieses Angebots werden nicht mehr verkauft, es kann daher nicht angenommen werden.',

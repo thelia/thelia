@@ -1349,6 +1349,7 @@ return [
     'Your role in your company does not allow you to ask for quotes.' => 'Votre rôle dans votre société ne vous permet pas de demander des devis.',
     'The lines of a quote cannot be changed: ask the shop for another quote.' => 'Les lignes d\'un devis ne peuvent pas être modifiées : demandez un autre devis à la boutique.',
     'A promo code cannot be used on a quote.' => 'Un code promo ne peut pas être utilisé sur un devis.',
+    'A promo code cannot be used on an approved order.' => 'Un code promo ne peut pas être utilisé sur une commande validée.',
     'This shop only sells through quotes: ask for a quote for this cart.' => 'Cette boutique ne vend que sur devis : demandez un devis pour ce panier.',
     'An order was already placed for this quote.' => 'Une commande a déjà été passée pour ce devis.',
     'Some lines of this quote are no longer sold, so it cannot be accepted.' => 'Certaines lignes de ce devis ne sont plus vendues : il ne peut pas être accepté.',
