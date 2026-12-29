@@ -1288,6 +1288,7 @@ return [
     'Your role in your company does not allow you to ask for quotes.' => 'Your role in your company does not allow you to ask for quotes.',
     'The lines of a quote cannot be changed: ask the shop for another quote.' => 'The lines of a quote cannot be changed: ask the shop for another quote.',
     'A promo code cannot be used on a quote.' => 'A promo code cannot be used on a quote.',
+    'A promo code cannot be used on an approved order.' => 'A promo code cannot be used on an approved order.',
     'This shop only sells through quotes: ask for a quote for this cart.' => 'This shop only sells through quotes: ask for a quote for this cart.',
     'An order was already placed for this quote.' => 'An order was already placed for this quote.',
     'Some lines of this quote are no longer sold, so it cannot be accepted.' => 'Some lines of this quote are no longer sold, so it cannot be accepted.',

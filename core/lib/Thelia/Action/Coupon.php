@@ -32,6 +32,7 @@ use Thelia\Core\Event\Coupon\CouponDeleteEvent;
 use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\HttpFoundation\Session\Session;
+use Thelia\Domain\OrderApproval\Exception\OrderApprovalCouponRefusedException;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalPlacement;
 use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Promotion\Coupon\CouponFactory;
@@ -167,7 +168,8 @@ class Coupon extends BaseAction implements EventSubscriberInterface
      *
      * @param CouponConsumeEvent $event Event consuming Coupon
      *
-     * @throws QuoteCartLockedException when the cart of the session is the cart of a quote
+     * @throws QuoteCartLockedException            when the cart of the session is the cart of a quote
+     * @throws OrderApprovalCouponRefusedException when the cart of the session still holds what an approver accepted
      */
     public function consume(CouponConsumeEvent $event, $eventName, EventDispatcherInterface $dispatcher): void
     {
@@ -177,6 +179,10 @@ class Coupon extends BaseAction implements EventSubscriberInterface
 
         if ($sessionCart instanceof Cart) {
             $this->quoteCartGuard?->refuseCoupon($sessionCart);
+
+            if (true === $this->orderApprovalPlacement?->isStillApproved($sessionCart)) {
+                throw new OrderApprovalCouponRefusedException();
+            }
         }
 
         $totalDiscount = 0;
