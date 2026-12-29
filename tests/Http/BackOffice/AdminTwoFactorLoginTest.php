@@ -261,6 +261,44 @@ final class AdminTwoFactorLoginTest extends WebIntegrationTestCase
         self::assertResponseIsSuccessful();
     }
 
+    public function testEnablingWithoutAnEncryptionKeyExplainsItInsteadOfFailing(): void
+    {
+        ConfigQuery::write(AdminTwoFactorManager::REQUIRED_CONFIG_KEY, '1');
+        $admin = $this->admin();
+        $this->submitPassword($admin);
+        $crawler = $this->request('GET', '/admin/two-factor/setup');
+        $secret = (string) $crawler->filter('[data-testid="two-factor-secret"]')->attr('value');
+        $token = (string) $crawler->filter('input[name="thelia_admin_two_factor_code[_token]"]')->attr('value');
+        $this->shopRunsWith(new SecretCipher(null));
+
+        $crawler = $this->request('POST', '/admin/two-factor/setup/confirm', [
+            'thelia_admin_two_factor_code' => ['code' => $this->currentCode($secret), '_token' => $token],
+        ]);
+
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('THELIA_ENCRYPTION_KEY', $crawler->filter('[data-testid="two-factor-key-missing"]')->text());
+        self::assertCount(0, $crawler->filter('[data-testid="two-factor-setup-form"]'));
+        self::assertFalse($this->getService(AdminTwoFactorManager::class)->isEnabledFor($admin));
+
+        $crawler = $this->request('GET', '/admin/two-factor/setup');
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $crawler->filter('[data-testid="two-factor-key-missing"]'));
+    }
+
+    public function testACodeWhoseSecretCannotBeReadPointsToTheBackupCodes(): void
+    {
+        $admin = $this->admin();
+        $secret = $this->enableSecondFactor($admin);
+        $this->shopRunsWith(new SecretCipher(SecretCipher::generateKey()));
+
+        $this->submitPassword($admin);
+        $crawler = $this->submitCode($this->currentCode($secret));
+
+        self::assertResponseIsSuccessful();
+        self::assertNull($this->lastSession?->getAdminUser());
+        self::assertStringContainsString('backup code', $crawler->filter('[data-testid="two-factor-secret-unreadable"]')->text());
+    }
+
     public function testRefusedBackupCodesAreStillLimitedWhenTheSecretCannotBeRead(): void
     {
         $admin = $this->admin();
