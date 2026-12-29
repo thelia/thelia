@@ -34,6 +34,8 @@ use Thelia\Model\Map\StateTableMap;
     operations: [
         new Post(
             uriTemplate: '/admin/states',
+            // Same as the collection: nothing exists yet to identify.
+            uriVariables: [],
         ),
         new GetCollection(
             uriTemplate: '/admin/states',

@@ -25087,19 +25087,7 @@
         }
     ],
     "post /api/admin/contents": [],
-    "post /api/admin/countries": [
-        {
-            "description": "Country identifier",
-            "explode": false,
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-                "type": "string"
-            },
-            "style": "simple"
-        }
-    ],
+    "post /api/admin/countries": [],
     "post /api/admin/currencies": [],
     "post /api/admin/customer_group_product_prices": [],
     "post /api/admin/customer_groups": [],
@@ -25313,19 +25301,7 @@
     "post /api/admin/sale_unit_product_prices": [],
     "post /api/admin/sale_unit_product_sale_elements": [],
     "post /api/admin/sale_units": [],
-    "post /api/admin/states": [
-        {
-            "description": "State identifier",
-            "explode": false,
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-                "type": "string"
-            },
-            "style": "simple"
-        }
-    ],
+    "post /api/admin/states": [],
     "post /api/admin/subscription_plans": [],
     "post /api/admin/supplier_closures": [],
     "post /api/admin/supplier_contacts": [],
