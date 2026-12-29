@@ -143,6 +143,10 @@ A theme release older than this core shows none of it.
 - **A module that replaces the calculator** (`TAX_GET_CALCULATOR`) does not apply
   the regime.
 - The demo orders (`OrdersImporter`) are written without rate nor country.
+- **A VAT exemption is decided on the invoice address, the sale is declared in the delivery country.** A Belgian
+  business that has its goods sent to a warehouse in France appears under France, with the right amounts and no VAT.
+- **An edited order placed under an older regime.** `per_country_rules` and `one_stop_shop` cannot be told apart on a
+  line that was never shipped.
 
 ## Tests
 

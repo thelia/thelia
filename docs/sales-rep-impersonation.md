@@ -51,6 +51,9 @@ The companies themselves are not bounded: with the right on the companies (`admi
 and edits every company of the shop, its roles and its settings. The portfolio narrows their buyers only. Leave that right
 out of the profile of a representative who should not see the other companies.
 
+The newsletter screen is not bounded either: it has its own right, `admin.newsletter`, which no profile holds until an
+administrator gives it. Leave it out of the profile of a representative who should not see every subscriber.
+
 A console export or a scheduled report has no administrator and stays unbounded. The
 conversion funnel counts carts, most of them anonymous, and no portfolio narrows it: it is
 hidden from a sales representative, like the scheduled reports. Its export implements
