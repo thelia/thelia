@@ -373,6 +373,7 @@ final class CreditNoteJournalTest extends ActionIntegrationTestCase
             'other_member_state DE 20.00 5000/1000 1+1',
         ], $described);
         self::assertSame(5000, $report->crossBorderCents, 'Sold 150.00 to Germany, 100.00 given back.');
+        self::assertSame(0, $report->reconstitutedCount, 'A credit note without order belongs to no order placed before the country was kept.');
     }
 
     public function testTheSummaryOfTheJournalCountsTheCreditNotesAndLeavesItsRowsAlone(): void
