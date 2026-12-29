@@ -46,13 +46,20 @@ final readonly class OrderApprovalGate
     /**
      * Before the prices of the cart are settled.
      *
+     * @return bool whether the cart lost its request: its lines may still be in the currency of the
+     *              approval, whatever the currency the buyer pays in
+     *
      * @throws PropelException
      */
-    public function releaseAChangedCart(Cart $cart): void
+    public function releaseAChangedCart(Cart $cart): bool
     {
-        if (null !== $cart->getOrderApprovalRequestId() && !$this->placement->isStillApproved($cart)) {
-            $this->placement->release($cart);
+        if (null === $cart->getOrderApprovalRequestId() || $this->placement->isStillApproved($cart)) {
+            return false;
         }
+
+        $this->placement->release($cart);
+
+        return true;
     }
 
     /**

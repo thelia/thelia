@@ -167,7 +167,7 @@ readonly class CheckoutPaymentService
 
         // A cart rebuilt from an accepted approval request keeps its frozen prices only while it
         // holds what was approved: one the buyer changed since is priced again below, like any other.
-        $this->approvalGate?->releaseAChangedCart($cart);
+        $lostItsApproval = $this->approvalGate?->releaseAChangedCart($cart) ?? false;
 
         // First of everything that reads an amount: the coupon, the postage the cart carries,
         // the fingerprint, the parts of a split payment and the order itself all start from
@@ -178,6 +178,7 @@ readonly class CheckoutPaymentService
             $cart,
             $this->currencyOf($request),
             $this->cartPriceGuard->buyerOf($cart, $this->securityContext->getCustomerUser()),
+            $lostItsApproval,
         );
 
         // The delivery a coupon offered and that expired since is not free any more: the postage is

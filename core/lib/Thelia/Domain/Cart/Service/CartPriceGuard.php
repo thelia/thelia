@@ -61,20 +61,31 @@ final readonly class CartPriceGuard
     /**
      * Prices the lines again, saves the ones that moved and refuses when there is one.
      *
+     * @param bool $lostItsApproval the cart no longer stands for the approval request it was rebuilt from,
+     *                              which kept it in its own currency: when the buyer pays in another one,
+     *                              the lines are priced again whatever the shop
+     *
      * @throws CartPricesChangedException
      */
-    public function settleOrRefuse(Cart $cart, Currency $currency, ?Customer $buyer): void
+    public function settleOrRefuse(Cart $cart, Currency $currency, ?Customer $buyer, bool $lostItsApproval = false): void
     {
-        if (!$this->concernsThisShop()) {
+        $isInAnotherCurrency = $lostItsApproval && (int) $cart->getCurrencyId() !== (int) $currency->getId();
+
+        if (!$isInAnotherCurrency && !$this->concernsThisShop()) {
             return;
         }
 
         // Read on the lines the discount was written for, before they move.
         $discountIsThePromotionsOwn = $this->cartDiscountReconciler->discountIsThePromotionsOwn($cart, $buyer);
 
+        if ($isInAnotherCurrency) {
+            $cart->setCurrency($currency)->save();
+        }
+
         $moved = $this->cartLinePricer->reprice($cart, $currency, $buyer);
 
-        if ([] !== $moved) {
+        // A price may be the same figure in both currencies: the discount and the postage are not.
+        if ($isInAnotherCurrency || [] !== $moved) {
             // The discount and the postage follow the lines now: the buyer who sees the cart again,
             // and the call that follows, read what they will pay and not the old total.
             $this->cartDiscountReconciler->reconcile($cart, $buyer, $discountIsThePromotionsOwn);
