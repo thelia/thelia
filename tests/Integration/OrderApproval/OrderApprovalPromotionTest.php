@@ -29,10 +29,12 @@ use Thelia\Domain\Catalog\Stock\StockReservationService;
 use Thelia\Domain\Catalog\Stock\StockSettings;
 use Thelia\Domain\Company\CompanyFacade;
 use Thelia\Domain\Company\Service\CompanyMembershipReader;
+use Thelia\Domain\OrderApproval\DTO\OrderApprovalLineView;
 use Thelia\Domain\OrderApproval\OrderApprovalActor;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalCoupons;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalDecider;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalHistory;
+use Thelia\Domain\OrderApproval\Service\OrderApprovalLineInspector;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalPlacement;
 use Thelia\Domain\Promotion\Coupon\Type\BuyXGetY;
 use Thelia\Domain\Shipping\ProductRule\CartShippingRules;
@@ -45,10 +47,13 @@ use Thelia\Model\Coupon;
 use Thelia\Model\Customer;
 use Thelia\Model\Map\CartTableMap;
 use Thelia\Model\OrderApprovalRequest;
+use Thelia\Model\OrderApprovalRequestItemQuery;
 use Thelia\Model\OrderCouponQuery;
 use Thelia\Model\OrderProductQuery;
+use Thelia\Model\ProductPriceQuery;
 use Thelia\Model\ProductQuery;
 use Thelia\Tests\Support\Stock\TestCallerTransaction;
+use Thelia\Tests\Support\Trait\ResetsPriceMemos;
 
 /**
  * What a promotion gave the frozen cart (a discount, an offered line, a free delivery) follows the
@@ -56,6 +61,8 @@ use Thelia\Tests\Support\Stock\TestCallerTransaction;
  */
 final class OrderApprovalPromotionTest extends OrderApprovalTestCase
 {
+    use ResetsPriceMemos;
+
     public function testTheOfferedLineIsApprovedAndOrderedWithTheDiscountThatPaysForIt(): void
     {
         [$buyer, $approver] = $this->buyerAndApprover();
@@ -74,6 +81,23 @@ final class OrderApprovalPromotionTest extends OrderApprovalTestCase
         );
         self::assertNotNull($gift?->getOfferedByCouponId(), 'The promotion that offers the line is still named.');
         self::assertSame((int) $order->getId(), (int) $this->fresh($request)->getOrderId());
+    }
+
+    public function testTheOfferedLineIsNotReadAsAPriceChange(): void
+    {
+        [$buyer] = $this->buyerAndApprover();
+        $request = $this->submit($this->cartWithAGift($buyer), $buyer);
+        $gift = OrderApprovalRequestItemQuery::create()->filterByOrderApprovalRequestId((int) $request->getId())->filterByIsOffered(1)->findOne();
+        ProductPriceQuery::create()->filterByProductSaleElementsId($gift?->getProductSaleElementsId())->update(['Price' => '70', 'PromoPrice' => '70'], $this->getPropelConnection());
+        // Read by the approver in a request of their own.
+        $this->resetPriceMemos();
+
+        $line = array_values(array_filter(
+            $this->getService(OrderApprovalLineInspector::class)->linesOf($request),
+            static fn (OrderApprovalLineView $line): bool => $line->id === (int) $gift?->getId(),
+        ))[0];
+
+        self::assertSame(['50.000000', '50.000000', false], [$line->frozenUnitPrice, $line->currentUnitPrice, $line->hasPriceGap()]);
     }
 
     public function testTheCartOfAClosedRequestLosesTheFrozenDiscount(): void
