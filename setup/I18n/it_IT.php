@@ -509,4 +509,6 @@ return [
     'Payment modules whose unpaid orders are never followed up, as codes separated by commas (bank transfer, cheque)' => 'Moduli di pagamento i cui ordini non pagati non vengono mai sollecitati, come codici separati da virgole (bonifico, assegno)',
     'Reminder sent to the customer of an unpaid order' => 'Sollecito inviato al cliente di un ordine non pagato',
     'Your order {{ order_ref }} on {{ config("store_name") }} is waiting for its payment' => 'Il suo ordine {{ order_ref }} su {{ config("store_name") }} è in attesa di pagamento',
+    'Configuration states' => 'Configurazione di stati e province',
+    'Newsletter sign-ups' => 'Iscrizioni alla newsletter',
 ];

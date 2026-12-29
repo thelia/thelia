@@ -535,4 +535,6 @@ return [
     'Payment modules whose unpaid orders are never followed up, as codes separated by commas (bank transfer, cheque)' => 'Betaalmodules waarvan onbetaalde bestellingen nooit worden opgevolgd, als codes gescheiden door komma\'s (overschrijving, cheque)',
     'Reminder sent to the customer of an unpaid order' => 'Herinnering aan de klant van een onbetaalde bestelling',
     'Your order {{ order_ref }} on {{ config("store_name") }} is waiting for its payment' => 'Uw bestelling {{ order_ref }} bij {{ config("store_name") }} wacht op betaling',
+    'Configuration states' => 'Configuratie van staten / provincies',
+    'Newsletter sign-ups' => 'Nieuwsbriefinschrijvingen',
 ];
