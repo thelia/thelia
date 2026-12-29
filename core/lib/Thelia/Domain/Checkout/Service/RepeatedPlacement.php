@@ -28,6 +28,8 @@ use Thelia\Domain\Checkout\Exception\OrderApprovalRequestedException;
 use Thelia\Domain\Order\OrderFacade;
 use Thelia\Domain\Order\Service\OrderFingerprint;
 use Thelia\Domain\OrderApproval\OrderApprovalStatus;
+use Thelia\Domain\Payment\Exception\PaymentCompositionRefusedException;
+use Thelia\Domain\Payment\OrderPaymentComposer;
 use Thelia\Model\Cart;
 use Thelia\Model\CartItemQuery;
 use Thelia\Model\CartQuery;
@@ -56,6 +58,7 @@ final readonly class RepeatedPlacement
         private OrderFacade $orderFacade,
         private OrderFingerprint $orderFingerprint,
         private ClockInterface $clock,
+        private OrderPaymentComposer $orderPaymentComposer,
     ) {
     }
 
@@ -220,7 +223,8 @@ final readonly class RepeatedPlacement
 
     /**
      * Read off the rows: the placement leaves behind a cart, and lines, it changed through
-     * other instances.
+     * other instances. A gift card taken since is another way to pay, so the split of the payment is
+     * part of the state, one that cannot be made included.
      *
      * @throws PropelException
      */
@@ -231,13 +235,22 @@ final readonly class RepeatedPlacement
         try {
             $stored = CartQuery::create()->findPk($cart->getId()) ?? $cart;
 
+            try {
+                $composition = $this->orderPaymentComposer->composeForCart($stored, (int) $stored->getPaymentModuleId());
+                $refusal = '';
+            } catch (PaymentCompositionRefusedException $refused) {
+                $composition = null;
+                $refusal = $refused->getMessage();
+            }
+
             return $this->orderFingerprint->of(
                 $stored,
                 (int) $stored->getDeliveryModuleId(),
                 (int) $stored->getPaymentModuleId(),
                 null,
                 $stored->getCustomerPaymentMethodId(),
-            );
+                $composition,
+            ).$refusal;
         } finally {
             if ($wasPooling) {
                 Propel::enableInstancePooling();
