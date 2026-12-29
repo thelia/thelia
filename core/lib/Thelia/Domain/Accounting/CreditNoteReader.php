@@ -162,18 +162,37 @@ final class CreditNoteReader
         }
 
         $statement = $this->connection()->prepare(\sprintf(
-            'SELECT credit_note_id, type, price, price_with_tax, quantity FROM credit_note_detail WHERE credit_note_id IN (%s) ORDER BY credit_note_id, id',
+            'SELECT credit_note_id, type, price, price_with_tax, quantity, order_product_id FROM credit_note_detail WHERE credit_note_id IN (%s) ORDER BY credit_note_id, id',
             implode(', ', array_fill(0, \count($creditNoteIds), '?')),
         ));
         $statement->execute($creditNoteIds);
 
+        $rows = $statement->fetchAll(\PDO::FETCH_ASSOC);
+        $orderLines = FrozenOrderAmounts::ofLines(array_values(array_unique(array_filter(array_map(static fn (array $row): int => (int) $row['order_product_id'], $rows)))));
         $lines = [];
 
-        foreach ($statement->fetchAll(\PDO::FETCH_ASSOC) as $row) {
-            $lines[(int) $row['credit_note_id']][] = new CreditNoteLine((string) $row['type'], (float) $row['price'], (float) $row['price_with_tax'], (float) $row['quantity']);
+        foreach ($rows as $row) {
+            [$rate, $fixedTaxShare] = self::keptRateOf($orderLines[(int) $row['order_product_id']] ?? null);
+            $lines[(int) $row['credit_note_id']][] = new CreditNoteLine((string) $row['type'], (float) $row['price'], (float) $row['price_with_tax'], (float) $row['quantity'], $rate, $fixedTaxShare);
         }
 
         return $lines;
+    }
+
+    /**
+     * @param array{unitPrice: float, unitTaxes: list<float>, unitTaxRates: list<?float>}|null $orderLine
+     *
+     * @return array{?float, float} the percentage of the line and its fixed taxes for one unit of price
+     */
+    private static function keptRateOf(?array $orderLine): array
+    {
+        $rates = array_filter($orderLine['unitTaxRates'] ?? [], static fn (?float $rate): bool => null !== $rate);
+
+        if (null === $orderLine || 1 !== \count($rates) || $orderLine['unitPrice'] <= 0.0) {
+            return [null, 0.0];
+        }
+
+        return [reset($rates), (array_sum($orderLine['unitTaxes']) - $orderLine['unitTaxes'][array_key_first($rates)]) / $orderLine['unitPrice']];
     }
 
     /**

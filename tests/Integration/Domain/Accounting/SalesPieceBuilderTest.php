@@ -370,6 +370,47 @@ final class SalesPieceBuilderTest extends ActionIntegrationTestCase
         self::assertSame('USD', $piece->foreignCurrencyCode);
     }
 
+    public function testAnEcoContributionIsPartOfTheBaseOfTheRateThatTaxedIt(): void
+    {
+        $order = $this->invoicedOrder();
+        $this->line($order, 10.0, 3, [2.0, 2.4], rates: [null, 20.0]);
+
+        self::assertSame([
+            ['411000', 4320, 0],
+            ['706200', 0, 3600],
+            ['445720', 0, 720],
+        ], $this->summary($this->builder->build($order, $this->chart, $this->defaultCurrency())));
+    }
+
+    public function testAnEcoContributionAddedAfterTheTaxIsUntaxed(): void
+    {
+        $chart = AccountingChart::fromValues('VE', 'Ventes', '411000', '708500', '20:706200:445720,0:706000');
+        $order = $this->invoicedOrder();
+        $this->line($order, 10.0, 1, [2.0, 1.5], rates: [20.0, null]);
+
+        self::assertSame([
+            ['411000', 1350, 0],
+            ['706200', 0, 1000],
+            ['706000', 0, 150],
+            ['445720', 0, 200],
+        ], $this->summary($this->builder->build($order, $chart, $this->defaultCurrency())));
+    }
+
+    public function testADiscountTakesOffItsPartOfTheEcoContribution(): void
+    {
+        $order = $this->invoicedOrder(discount: 14.4);
+        $this->line($order, 10.0, 2, [2.0, 2.4], rates: [null, 20.0]);
+
+        $piece = $this->builder->build($order, $this->chart, $this->defaultCurrency());
+
+        self::assertSame([
+            ['411000', 1440, 0],
+            ['706200', 0, 1200],
+            ['445720', 0, 240],
+        ], $this->summary($piece));
+        self::assertSame([], $piece->notes);
+    }
+
     private function invoicedOrder(float $postage = 0.0, float $postageTax = 0.0, float $discount = 0.0): Order
     {
         $order = $this->factory->order(null, ['postage' => $postage, 'postageTax' => $postageTax, 'statusCode' => OrderStatus::CODE_PAID]);
@@ -385,9 +426,10 @@ final class SalesPieceBuilderTest extends ActionIntegrationTestCase
     }
 
     /**
-     * @param list<float> $unitTaxes
+     * @param list<float>  $unitTaxes
+     * @param list<?float> $rates     the percentages the order kept, none as before they were
      */
-    private function line(Order $order, float $unitPrice, int $quantity, array $unitTaxes, ?float $promoPrice = null, ?float $promoTax = null): void
+    private function line(Order $order, float $unitPrice, int $quantity, array $unitTaxes, ?float $promoPrice = null, ?float $promoTax = null, array $rates = []): void
     {
         $line = (new OrderProduct())
             ->setOrderId($order->getId())
@@ -402,8 +444,9 @@ final class SalesPieceBuilderTest extends ActionIntegrationTestCase
             ->setWasInPromo(null !== $promoPrice ? 1 : 0);
         $line->save();
 
-        foreach ($unitTaxes as $unitTax) {
+        foreach ($unitTaxes as $index => $unitTax) {
             (new OrderProductTax())
+                ->setTaxRate(isset($rates[$index]) ? (string) $rates[$index] : null)
                 ->setOrderProductId($line->getId())
                 ->setTitle('VAT')
                 ->setAmount((string) $unitTax)

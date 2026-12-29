@@ -36,8 +36,12 @@ twice.
   and the tax collected is its tax: the journal says what the invoice handed to
   the customer said, under the rounding rule the order was priced with, older
   orders included;
-- the products are credited by tax rate, the rate being the one their frozen
-  taxes make on their frozen price, filed under the rate of the chart whose tax on
+- the products are credited by tax rate, the rate being the percentage
+  `order_product_tax.tax_rate` kept when the order was placed. A tax of a fixed
+  amount beside it (an eco-contribution) is no VAT: it goes with the products, in
+  the base of that rate, or at 0 when it was added after the percentage;
+- a line whose order kept no rate (placed before 3.5) goes under the one its frozen
+  taxes make on its frozen price: the rate of the chart whose tax on
   that price, rounded to the cent, is within a cent of the frozen tax, or which is
   within a tenth of a point (0.20 of tax on 0.99 makes 20.20%, 0.83 on 4.17 makes
   19.90%: both are filed at 20%); a line taxed twice is filed under the sum of its

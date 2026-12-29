@@ -24,8 +24,9 @@ use Thelia\Model\Order;
  * gives, and the tax collected is its tax, so the journal says what the invoice handed to
  * the customer said, under the rounding rule the order was priced with, the rule of an
  * order older than the rounding rules included. Those totals are then split by tax rate:
- * - the products, by the rate their frozen taxes make on their frozen price, the discount
- *   spread over the rates in proportion of their amount excluding tax;
+ * - the products, by the rate their order kept, or else the rate their frozen taxes make on
+ *   their frozen price, a tax of a fixed amount being part of what the rate taxed; the
+ *   discount is spread over the rates in proportion of their amount excluding tax;
  * - the shipping, by the rules order_postage_tax froze when the postage was split, or at
  *   the one rate its frozen tax makes otherwise.
  * Each rate starts from its frozen amounts, rounded line by line as the invoice rounds them,
@@ -48,7 +49,7 @@ final class SalesPieceBuilder extends AbstractPieceBuilder
         $this->locale = $locale;
         $orderRef = (string) $order->getRef();
         $frozen ??= FrozenOrderAmounts::ofOrders([(int) $order->getId()])[(int) $order->getId()];
-        [$productAmounts, $productTaxes, $productLines] = $this->productAmountsByRate($order, $frozen, $chart);
+        [$productAmounts, $productTaxes, $productLines, $untaxedAmount, $fixedTaxes] = $this->productAmountsByRate($order, $frozen, $chart);
 
         $tax = 0.0;
         $totalCents = PieceAmounts::cents($order->getTotalAmount($tax));
@@ -69,6 +70,13 @@ final class SalesPieceBuilder extends AbstractPieceBuilder
 
         if ($productCents < 0 || $productTaxCents < 0) {
             throw new OrderNotExportableException($this->trans('Order %ref: its discount is larger than its products, the invoice cannot be split by rate.', ['%ref' => $orderRef]));
+        }
+
+        if (0.0 !== $fixedTaxes) {
+            // A discount takes off as much of the fixed taxes as of the products.
+            $fixedTaxCents = min($productTaxCents, PieceAmounts::cents($untaxedAmount > 0.0 ? $fixedTaxes * $productCents / 100 / $untaxedAmount : $fixedTaxes));
+            $productCents += $fixedTaxCents;
+            $productTaxCents -= $fixedTaxCents;
         }
 
         $discounted = (float) $order->getDiscount() > 0.0;
@@ -119,29 +127,39 @@ final class SalesPieceBuilder extends AbstractPieceBuilder
      * Only the proportions are used: the amounts booked are the totals of the invoice,
      * which Order::getTotalAmount() computes under the rounding rule of the order.
      *
-     * @return array{array<string, float>, array<string, float>, array<string, int>}
+     * @return array{array<string, float>, array<string, float>, array<string, int>, float, float} the last two being the products without any tax, and their fixed taxes
      */
     private function productAmountsByRate(Order $order, FrozenOrderAmounts $frozen, AccountingChart $chart): array
     {
         $amounts = [];
         $taxes = [];
         $counts = [];
+        $untaxedAmount = 0.0;
+        $fixedTaxes = 0.0;
 
-        foreach ($frozen->lines as ['quantity' => $quantity, 'unitPrice' => $unitPrice, 'unitTaxes' => $unitTaxAmounts]) {
+        foreach ($frozen->lines as ['quantity' => $quantity, 'unitPrice' => $unitPrice, 'unitTaxes' => $unitTaxAmounts, 'unitTaxRates' => $unitTaxRates]) {
             $unitTax = array_sum($unitTaxAmounts);
 
             if ($unitPrice <= 0.0 && $unitTax <= 0.0) {
                 continue;
             }
 
-            $rate = PieceAmounts::rateOf($chart, $unitPrice, $unitTax);
-            [$lineAmount, $lineTax] = $order->getLineAmounts($quantity, $unitPrice, $unitTaxAmounts);
+            ['rate' => $rate, 'fixedTaxRate' => $fixedTaxRate, 'ratedTaxes' => $ratedTaxes, 'fixedTax' => $fixedTax] = PieceAmounts::lineFiling($chart, $unitPrice, $unitTaxAmounts, $unitTaxRates);
+            [$lineAmount, $lineTax] = $order->getLineAmounts($quantity, $unitPrice, $ratedTaxes);
+
+            if (0.0 !== $fixedTax) {
+                $lineFixedTax = $order->getLineAmounts($quantity, $unitPrice, $unitTaxAmounts)[1] - $lineTax;
+                $amounts[$fixedTaxRate] = ($amounts[$fixedTaxRate] ?? 0.0) + $lineFixedTax;
+                $fixedTaxes += $lineFixedTax;
+            }
+
+            $untaxedAmount += $lineAmount;
             $amounts[$rate] = ($amounts[$rate] ?? 0.0) + $lineAmount;
             $taxes[$rate] = ($taxes[$rate] ?? 0.0) + $lineTax;
             $counts[$rate] = ($counts[$rate] ?? 0) + 1;
         }
 
-        return [$amounts, $taxes, $counts];
+        return [$amounts, $taxes, $counts, $untaxedAmount, $fixedTaxes];
     }
 
     /**
@@ -189,14 +207,14 @@ final class SalesPieceBuilder extends AbstractPieceBuilder
         $amounts = [];
         $taxes = [];
 
-        foreach ($frozen->postageShares as ['untaxed' => $untaxed, 'tax' => $tax]) {
-            $rate = PieceAmounts::rateOf($chart, $untaxed, $tax);
+        foreach ($frozen->postageShares as ['untaxed' => $untaxed, 'tax' => $tax, 'rate' => $keptRate]) {
+            $rate = PieceAmounts::postageRateOf($chart, $untaxed, $tax, [$keptRate]);
             $amounts[$rate] = ($amounts[$rate] ?? 0.0) + $untaxed;
             $taxes[$rate] = ($taxes[$rate] ?? 0.0) + $tax;
         }
 
         if ([] === $amounts) {
-            $rate = PieceAmounts::rateOf($chart, $untaxedPostage, $postageTax);
+            $rate = PieceAmounts::postageRateOf($chart, $untaxedPostage, $postageTax, array_merge(...array_column($frozen->lines, 'unitTaxRates')));
             $amounts[$rate] = $untaxedPostage;
             $taxes[$rate] = $postageTax;
         }
