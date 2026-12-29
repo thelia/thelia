@@ -374,10 +374,12 @@ class Order extends BaseOrder
      */
     private function buildTotalAmountQuery(int $roundingMode, bool $textPromoPrice, bool $floatLineRounding): string
     {
+        // A sum of DOUBLE line totals keeps the three decimals of the quantity when it is
+        // read back (14.9846 comes out as 14.985, then rounds to 14.99): cast it.
         return '
             SELECT
-                SUM('.OrderAmountSql::lineTotalUnderRule(OrderProductTableMap::TABLE_NAME, $roundingMode, true, $textPromoPrice, $floatLineRounding).') as total_taxed_price,
-                SUM('.OrderAmountSql::lineTotalUnderRule(OrderProductTableMap::TABLE_NAME, $roundingMode, false, $textPromoPrice, $floatLineRounding).') as total_untaxed_price
+                CAST(SUM('.OrderAmountSql::lineTotalUnderRule(OrderProductTableMap::TABLE_NAME, $roundingMode, true, $textPromoPrice, $floatLineRounding).') AS DECIMAL(20,6)) as total_taxed_price,
+                CAST(SUM('.OrderAmountSql::lineTotalUnderRule(OrderProductTableMap::TABLE_NAME, $roundingMode, false, $textPromoPrice, $floatLineRounding).') AS DECIMAL(20,6)) as total_untaxed_price
             FROM '.OrderProductTableMap::TABLE_NAME.'
             WHERE '.OrderProductTableMap::COL_ORDER_ID.' = :order_id
         ';
