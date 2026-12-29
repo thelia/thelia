@@ -55,6 +55,7 @@ use Thelia\Model\CompanyRole;
 use Thelia\Model\CompanyRoleQuery;
 use Thelia\Model\Customer;
 use Thelia\Model\CustomerListQuery;
+use Thelia\Model\CustomerQuery;
 use Thelia\Model\Map\AddressTableMap;
 use Thelia\Model\Map\CompanyCustomerTableMap;
 use Thelia\Model\Map\CompanyTableMap;
@@ -280,7 +281,8 @@ final readonly class CompanyFacade
      * Cuts the link of an account that is being erased. Unlike {@see detach()} it never refuses:
      * the account goes whoever it is.
      *
-     * The shared addresses it created go to the first administrator who stays. When it was the
+     * The shared addresses it created go to the first administrator who stays, and name them
+     * instead of the person who is erased. When it was the
      * last administrator, the buyer of the company who joined first and is still enabled becomes
      * administrator and takes them; with nobody to take over, the company is suspended and the
      * addresses are left to the erasure of the address book of the account.
@@ -315,6 +317,10 @@ final readonly class CompanyFacade
             }
 
             $addressIds = null === $successor ? [] : $this->handOverAddresses($companyId, $customerId, $successor, $connection);
+
+            if (null !== $successor) {
+                $this->nameTheAddressesAfter($successor, $addressIds, $connection);
+            }
 
             $buyer->delete($connection);
             CompanyCustomerTableMap::clearInstancePool();
@@ -705,6 +711,31 @@ final readonly class CompanyFacade
         }
 
         return $addressIds;
+    }
+
+    /**
+     * An address handed over by an erased account keeps the place, not the person: it names the
+     * administrator who takes it. Saved one by one, so that the copies the open carts hold follow.
+     *
+     * @param list<int> $addressIds
+     */
+    private function nameTheAddressesAfter(int $customerId, array $addressIds, ConnectionInterface $connection): void
+    {
+        $customer = CustomerQuery::create()->findPk($customerId, $connection);
+
+        if (null === $customer || [] === $addressIds) {
+            return;
+        }
+
+        foreach (AddressQuery::create()->filterById($addressIds, Criteria::IN)->find($connection) as $address) {
+            $address
+                ->setTitleId($customer->getTitleId())
+                ->setFirstname($customer->getFirstname())
+                ->setLastname($customer->getLastname())
+                ->setPhone(null)
+                ->setCellphone(null)
+                ->save($connection);
+        }
     }
 
     /**
