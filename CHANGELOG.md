@@ -1,3 +1,29 @@
+# 3.3.6
+
+Security release of the 3.3 line, every shop should install it. Update the default-twig back office to 1.3.7, Flexy to 1.3.4 and the TwigEngine module to 1.1.7 at the same time, as each of them carries a part of the fixes. The update records the version with `setup/update/sql/3.3.6.sql`, then `setup/update/php/3.3.6.php` cleans the administration log. A fresh install of 3.3 works again too, as 3.3.5 asked for versions of API Platform that Composer refuses.
+
+## After the update
+
+- Change the passwords, the API keys and the payment keys that were typed in the back office. The administration log may have kept them in clear. The update masks them in the table, but it cannot reach your database backups, nor the one it takes before it starts, `local/backup/update.sql`. Delete that file once the shop runs.
+- An application that uses a refresh token of the API signs in again once, because the tokens issued before the update are refused.
+
+## Security
+
+- [GHSA-7r88-36pw-6v2h](https://github.com/thelia/thelia/security/advisories/GHSA-7r88-36pw-6v2h): changing a password now ends what was opened with the old one, for a customer as for an administrator. The API refresh tokens are refused, the other browsers are signed out and the links mailed before the change stop working. The browser that sets the new password stays signed in.
+- [GHSA-pvhf-cvc6-jg5w](https://github.com/thelia/thelia/security/advisories/GHSA-pvhf-cvc6-jg5w): the back office keeps only the formatting of a module description, on the module page and on the order page. A script written in the description used to run in the browser of the administrator who opened it. The title of a folder and the description of a tax are shown as typed. Fixed in default-twig 1.3.7.
+- [GHSA-qcj5-w7gc-3mp6](https://github.com/thelia/thelia/security/advisories/GHSA-qcj5-w7gc-3mp6): a coupon code applies once to a cart, however it is typed. When the coupon could be combined with others, the same code entered again in another case or with a trailing space was counted as a second coupon and took its discount off again.
+- [GHSA-j392-p27r-pgmh](https://github.com/thelia/thelia/security/advisories/GHSA-j392-p27r-pgmh): an administrator restricted to some sale units no longer reads or changes the settings of the other units and of their modules in the API. Such an administrator can no longer run an import, since a file may write to any unit.
+- [GHSA-3wvr-94gv-r3mw](https://github.com/thelia/thelia/security/advisories/GHSA-3wvr-94gv-r3mw): the administration log no longer writes the passwords, the keys and the tokens sent with a request. The entries written before are masked by the update.
+- [GHSA-q7fc-4pw7-hxvw](https://github.com/thelia/thelia/security/advisories/GHSA-q7fc-4pw7-hxvw): the variables of an e-mail are dropped once it is rendered. When one PHP process rendered several e-mails, a template could still read a value given to the previous one, such as the tracking link of a guest order. We found no way to reach this with the templates we ship on PHP-FPM, but a shop that keeps PHP in memory between two requests, or that sends e-mails in a loop from its own code, should update. The core refuses a TwigEngine module older than 1.1.7.
+
+## Fixed
+
+- The API answers again on the taxes of a country, and `/api/front/delivery_pickup_locations` accepts a single module in `moduleIds`.
+
+## Dependencies
+
+- `thelia/core` requires API Platform 4.4.13 instead of 4.3, which no longer receives security fixes.
+
 # 3.3.5
 
 Patch release of the 3.3 line. A profile needs the access on a module to change it, on top of the right on the modules in general. It also brings to 3.3 the sign-in and lost-password fixes of 3.4.5. It ships `setup/update/sql/3.3.5.sql`, which only records the version. Install it together with the default-twig back office 1.3.6, and read the behaviour change below before the update: some profiles need a new access.
