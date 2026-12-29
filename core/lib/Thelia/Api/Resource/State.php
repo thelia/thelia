@@ -26,6 +26,7 @@ use ApiPlatform\Metadata\Put;
 use ApiPlatform\Metadata\QueryParameter;
 use Propel\Runtime\Map\TableMap;
 use Symfony\Component\Serializer\Annotation\Groups;
+use Symfony\Component\Validator\Constraints\NotNull;
 use Thelia\Api\Bridge\Propel\Attribute\Relation;
 use Thelia\Api\Bridge\Propel\Filter\BooleanFilter;
 use Thelia\Model\Map\StateTableMap;
@@ -36,6 +37,7 @@ use Thelia\Model\Map\StateTableMap;
             uriTemplate: '/admin/states',
             // Same as the collection: nothing exists yet to identify.
             uriVariables: [],
+            validationContext: ['groups' => ['Default', self::VALIDATION_CREATE]],
         ),
         new GetCollection(
             uriTemplate: '/admin/states',
@@ -82,6 +84,9 @@ class State extends AbstractTranslatableResource
     public const GROUP_ADMIN_READ_SINGLE = 'admin:state:read:single';
     public const GROUP_ADMIN_WRITE = 'admin:state:write';
 
+    /** A change that leaves out what a creation asks for keeps what is stored. */
+    public const string VALIDATION_CREATE = 'state:create';
+
     #[Groups([
         self::GROUP_ADMIN_READ,
         Customer::GROUP_ADMIN_READ_SINGLE,
@@ -104,6 +109,7 @@ class State extends AbstractTranslatableResource
 
     #[Relation(targetResource: Country::class)]
     #[Groups(groups: [self::GROUP_ADMIN_READ, self::GROUP_ADMIN_WRITE, Order::GROUP_ADMIN_READ_SINGLE, Order::GROUP_FRONT_READ_SINGLE])]
+    #[NotNull(groups: [self::VALIDATION_CREATE])]
     public Country $country;
 
     #[Groups([self::GROUP_ADMIN_READ])]
