@@ -2332,7 +2332,9 @@ INSERT INTO resource (`id`, `code`, `created_at`, `updated_at`) VALUES
 (78, 'admin.supplier-order', NOW(), NOW()),
 (79, 'admin.purchase-price', NOW(), NOW()),
 (80, 'admin.customer.impersonation', NOW(), NOW()),
-(81, 'admin.customer.impersonation.log', NOW(), NOW())
+(81, 'admin.customer.impersonation.log', NOW(), NOW()),
+(82, 'admin.newsletter', NOW(), NOW()),
+(83, 'admin.configuration.state', NOW(), NOW())
 ;
 
 INSERT INTO `message` (`id`, `name`, `secured`, `text_layout_file_name`, `text_template_file_name`, `html_layout_file_name`, `html_template_file_name`, `created_at`, `updated_at`) VALUES
@@ -4272,7 +4274,9 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (78, '{{ locale }}', {{ intl('Supplier orders', locale) }}, NULL, NULL, NULL),
     (79, '{{ locale }}', {{ intl('Purchase prices and margins', locale) }}, NULL, NULL, NULL),
     (80, '{{ locale }}', {{ intl('Acting on behalf of a customer', locale) }}, NULL, NULL, NULL),
-    (81, '{{ locale }}', {{ intl('Log of the actions on behalf of customers', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
+    (81, '{{ locale }}', {{ intl('Log of the actions on behalf of customers', locale) }}, NULL, NULL, NULL),
+    (82, '{{ locale }}', {{ intl('Newsletter sign-ups', locale) }}, NULL, NULL, NULL),
+    (83, '{{ locale }}', {{ intl('Configuration states', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
 
 {% endfor %}
 ;

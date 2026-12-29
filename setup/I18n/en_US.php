@@ -1825,4 +1825,6 @@ return [
     'Reminder sent to the customer of an unpaid order' => 'Reminder sent to the customer of an unpaid order',
     'Your order {{ order_ref }} on {{ config("store_name") }} is waiting for its payment' => 'Your order {{ order_ref }} on {{ config("store_name") }} is waiting for its payment',
     'Minimum number of characters of a customer password' => 'Minimum number of characters of a customer password',
+    'Configuration states' => 'Configuration states',
+    'Newsletter sign-ups' => 'Newsletter sign-ups',
 ];

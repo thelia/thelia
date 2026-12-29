@@ -2909,6 +2909,43 @@ INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description
     (@unanswered_request_days_config_id, 'nl_NL', 'Dagen dat een retourverzoek op het antwoord van de handelaar wacht voordat het vanzelf verloopt, geteld vanaf de laatste wijziging (0 = nooit)', NULL, NULL, NULL),
     (@unanswered_request_days_config_id, 'ru_RU', 'Сколько дней запрос на возврат ждёт ответа продавца, прежде чем истечь сам, считая с последнего изменения (0 = никогда)', NULL, NULL, NULL);
 
+-- ---------------------------------------------------------------------
+-- Rights on the newsletter and states screens
+--
+-- Both screens ask for a resource no profile could be granted. Nothing is granted here: an
+-- administrator hands out the rights. Replaying the script changes nothing.
+-- ---------------------------------------------------------------------
+
+INSERT IGNORE INTO `resource` (`code`, `created_at`, `updated_at`) VALUES
+    ('admin.newsletter', NOW(), NOW());
+
+SET @newsletter_resource_id := (SELECT `id` FROM `resource` WHERE `code` = 'admin.newsletter');
+
+INSERT IGNORE INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`) VALUES
+    (@newsletter_resource_id, 'cs_CZ', NULL, NULL, NULL, NULL),
+    (@newsletter_resource_id, 'de_DE', 'Newsletter-Anmeldungen', NULL, NULL, NULL),
+    (@newsletter_resource_id, 'en_US', 'Newsletter sign-ups', NULL, NULL, NULL),
+    (@newsletter_resource_id, 'es_ES', 'Suscripciones al boletín', NULL, NULL, NULL),
+    (@newsletter_resource_id, 'fr_FR', 'Inscriptions à la newsletter', NULL, NULL, NULL),
+    (@newsletter_resource_id, 'it_IT', 'Iscrizioni alla newsletter', NULL, NULL, NULL),
+    (@newsletter_resource_id, 'nl_NL', 'Nieuwsbriefinschrijvingen', NULL, NULL, NULL),
+    (@newsletter_resource_id, 'ru_RU', 'Подписки на рассылку', NULL, NULL, NULL);
+
+INSERT IGNORE INTO `resource` (`code`, `created_at`, `updated_at`) VALUES
+    ('admin.configuration.state', NOW(), NOW());
+
+SET @state_resource_id := (SELECT `id` FROM `resource` WHERE `code` = 'admin.configuration.state');
+
+INSERT IGNORE INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`) VALUES
+    (@state_resource_id, 'cs_CZ', NULL, NULL, NULL, NULL),
+    (@state_resource_id, 'de_DE', 'Konfiguration der Bundesländer / Provinzen', NULL, NULL, NULL),
+    (@state_resource_id, 'en_US', 'Configuration states', NULL, NULL, NULL),
+    (@state_resource_id, 'es_ES', 'Configuración de estados y provincias', NULL, NULL, NULL),
+    (@state_resource_id, 'fr_FR', 'Configuration des états / provinces', NULL, NULL, NULL),
+    (@state_resource_id, 'it_IT', 'Configurazione di stati e province', NULL, NULL, NULL),
+    (@state_resource_id, 'nl_NL', 'Configuratie van staten / provincies', NULL, NULL, NULL),
+    (@state_resource_id, 'ru_RU', 'Настройка штатов и провинций', NULL, NULL, NULL);
+
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- ---------------------------------------------------------------------

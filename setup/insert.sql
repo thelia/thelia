@@ -2332,7 +2332,9 @@ INSERT INTO resource (`id`, `code`, `created_at`, `updated_at`) VALUES
 (78, 'admin.supplier-order', NOW(), NOW()),
 (79, 'admin.purchase-price', NOW(), NOW()),
 (80, 'admin.customer.impersonation', NOW(), NOW()),
-(81, 'admin.customer.impersonation.log', NOW(), NOW())
+(81, 'admin.customer.impersonation.log', NOW(), NOW()),
+(82, 'admin.newsletter', NOW(), NOW()),
+(83, 'admin.configuration.state', NOW(), NOW())
 ;
 
 INSERT INTO `message` (`id`, `name`, `secured`, `text_layout_file_name`, `text_template_file_name`, `html_layout_file_name`, `html_template_file_name`, `created_at`, `updated_at`) VALUES
@@ -16264,6 +16266,8 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (79, 'cs_CZ', NULL, NULL, NULL, NULL),
     (80, 'cs_CZ', 'Jednání jménem zákazníka', NULL, NULL, NULL),
     (81, 'cs_CZ', 'Záznam akcí jménem zákazníků', NULL, NULL, NULL),
+    (82, 'cs_CZ', NULL, NULL, NULL, NULL),
+    (83, 'cs_CZ', NULL, NULL, NULL, NULL),
     (1, 'de_DE', 'Adresse', NULL, NULL, NULL),
     (2, 'de_DE', 'Konfiguration / Administrator', NULL, NULL, NULL),
     (3, 'de_DE', 'Konfiguration / Zone', NULL, NULL, NULL),
@@ -16344,6 +16348,8 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (79, 'de_DE', 'Einkaufspreise und Margen', NULL, NULL, NULL),
     (80, 'de_DE', 'Im Namen eines Kunden handeln', NULL, NULL, NULL),
     (81, 'de_DE', 'Protokoll der Aktionen im Namen von Kunden', NULL, NULL, NULL),
+    (82, 'de_DE', 'Newsletter-Anmeldungen', NULL, NULL, NULL),
+    (83, 'de_DE', 'Konfiguration der Bundesländer / Provinzen', NULL, NULL, NULL),
     (1, 'en_US', 'Address', NULL, NULL, NULL),
     (2, 'en_US', 'Configuration / Administrator', NULL, NULL, NULL),
     (3, 'en_US', 'Configuration / Area', NULL, NULL, NULL),
@@ -16424,6 +16430,8 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (79, 'en_US', 'Purchase prices and margins', NULL, NULL, NULL),
     (80, 'en_US', 'Acting on behalf of a customer', NULL, NULL, NULL),
     (81, 'en_US', 'Log of the actions on behalf of customers', NULL, NULL, NULL),
+    (82, 'en_US', 'Newsletter sign-ups', NULL, NULL, NULL),
+    (83, 'en_US', 'Configuration states', NULL, NULL, NULL),
     (1, 'es_ES', 'Dirección', NULL, NULL, NULL),
     (2, 'es_ES', 'Configuración / administrador', NULL, NULL, NULL),
     (3, 'es_ES', 'Configuración / área', NULL, NULL, NULL),
@@ -16504,6 +16512,8 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (79, 'es_ES', 'Precios de compra y márgenes', NULL, NULL, NULL),
     (80, 'es_ES', 'Actuar en nombre de un cliente', NULL, NULL, NULL),
     (81, 'es_ES', 'Registro de las acciones en nombre de clientes', NULL, NULL, NULL),
+    (82, 'es_ES', 'Suscripciones al boletín', NULL, NULL, NULL),
+    (83, 'es_ES', 'Configuración de estados y provincias', NULL, NULL, NULL),
     (1, 'fr_FR', 'Adresse', NULL, NULL, NULL),
     (2, 'fr_FR', 'Configuration / Administrateur', NULL, NULL, NULL),
     (3, 'fr_FR', 'Configuration / Zone', NULL, NULL, NULL),
@@ -16584,6 +16594,8 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (79, 'fr_FR', 'Prix d\'achat et marges', NULL, NULL, NULL),
     (80, 'fr_FR', 'Agir au nom d\'un client', NULL, NULL, NULL),
     (81, 'fr_FR', 'Journal des actions au nom des clients', NULL, NULL, NULL),
+    (82, 'fr_FR', 'Inscriptions à la newsletter', NULL, NULL, NULL),
+    (83, 'fr_FR', 'Configuration des états / provinces', NULL, NULL, NULL),
     (1, 'it_IT', 'Indirizzo', NULL, NULL, NULL),
     (2, 'it_IT', NULL, NULL, NULL, NULL),
     (3, 'it_IT', NULL, NULL, NULL, NULL),
@@ -16664,6 +16676,8 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (79, 'it_IT', 'Prezzi d\'acquisto e margini', NULL, NULL, NULL),
     (80, 'it_IT', 'Agire per conto di un cliente', NULL, NULL, NULL),
     (81, 'it_IT', 'Registro delle azioni per conto dei clienti', NULL, NULL, NULL),
+    (82, 'it_IT', 'Iscrizioni alla newsletter', NULL, NULL, NULL),
+    (83, 'it_IT', 'Configurazione di stati e province', NULL, NULL, NULL),
     (1, 'nl_NL', 'Adres', NULL, NULL, NULL),
     (2, 'nl_NL', 'Configuratie / Beheerder', NULL, NULL, NULL),
     (3, 'nl_NL', 'Configuratie / Zone', NULL, NULL, NULL),
@@ -16744,6 +16758,8 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (79, 'nl_NL', 'Inkoopprijzen en marges', NULL, NULL, NULL),
     (80, 'nl_NL', 'Handelen namens een klant', NULL, NULL, NULL),
     (81, 'nl_NL', 'Logboek van de acties namens klanten', NULL, NULL, NULL),
+    (82, 'nl_NL', 'Nieuwsbriefinschrijvingen', NULL, NULL, NULL),
+    (83, 'nl_NL', 'Configuratie van staten / provincies', NULL, NULL, NULL),
     (1, 'ru_RU', 'Адрес', NULL, NULL, NULL),
     (2, 'ru_RU', 'Конфигурация / Администратор', NULL, NULL, NULL),
     (3, 'ru_RU', 'Конфигурация / Зона', NULL, NULL, NULL),
@@ -16823,7 +16839,9 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (78, 'ru_RU', 'Заказы поставщикам', NULL, NULL, NULL),
     (79, 'ru_RU', 'Закупочные цены и маржа', NULL, NULL, NULL),
     (80, 'ru_RU', 'Действия от имени клиента', NULL, NULL, NULL),
-    (81, 'ru_RU', 'Журнал действий от имени клиентов', NULL, NULL, NULL)
+    (81, 'ru_RU', 'Журнал действий от имени клиентов', NULL, NULL, NULL),
+    (82, 'ru_RU', 'Подписки на рассылку', NULL, NULL, NULL),
+    (83, 'ru_RU', 'Настройка штатов и провинций', NULL, NULL, NULL)
 ;
 
 

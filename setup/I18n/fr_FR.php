@@ -1696,4 +1696,6 @@ return [
     'Reminder sent to the customer of an unpaid order' => 'Relance envoyée au client d\'une commande impayée',
     'Your order {{ order_ref }} on {{ config("store_name") }} is waiting for its payment' => 'Votre commande {{ order_ref }} sur {{ config("store_name") }} attend son paiement',
     'Minimum number of characters of a customer password' => 'Nombre minimal de caractères d\'un mot de passe client',
+    'Configuration states' => 'Configuration des états / provinces',
+    'Newsletter sign-ups' => 'Inscriptions à la newsletter',
 ];

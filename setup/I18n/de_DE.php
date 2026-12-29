@@ -1237,4 +1237,6 @@ return [
     'Payment modules whose unpaid orders are never followed up, as codes separated by commas (bank transfer, cheque)' => 'Zahlungsmodule, deren unbezahlte Bestellungen nie nachverfolgt werden, als kommagetrennte Codes (Überweisung, Scheck)',
     'Reminder sent to the customer of an unpaid order' => 'Erinnerung an den Kunden einer unbezahlten Bestellung',
     'Your order {{ order_ref }} on {{ config("store_name") }} is waiting for its payment' => 'Ihre Bestellung {{ order_ref }} bei {{ config("store_name") }} wartet auf die Zahlung',
+    'Configuration states' => 'Konfiguration der Bundesländer / Provinzen',
+    'Newsletter sign-ups' => 'Newsletter-Anmeldungen',
 ];
