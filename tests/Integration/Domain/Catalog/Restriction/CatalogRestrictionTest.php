@@ -382,7 +382,7 @@ final class CatalogRestrictionTest extends IntegrationTestCase
         $query = ProductQuery::create()->filterById(array_map(static fn (Product $product): int => (int) $product->getId(), $this->products));
         $this->getService(ProductVisibility::class)->applyTo($query, ProductTableMap::COL_ID);
 
-        $ids = array_map('intval', $query->select('Id')->find()->toArray());
+        $ids = array_map(intval(...), $query->select('Id')->find()->toArray());
         sort($ids);
 
         return $ids;

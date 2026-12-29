@@ -111,7 +111,7 @@ class Area extends BaseAction implements EventSubscriberInterface
     {
         $deletedPatterns = [];
 
-        foreach (array_unique(array_map('intval', $countryIds)) as $countryId) {
+        foreach (array_unique(array_map(intval(...), $countryIds)) as $countryId) {
             if (CountryAreaQuery::create()->filterByAreaId($areaId)->filterByCountryId($countryId)->exists($connection)) {
                 continue;
             }

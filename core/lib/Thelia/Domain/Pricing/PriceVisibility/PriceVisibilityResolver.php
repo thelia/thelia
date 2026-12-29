@@ -115,7 +115,7 @@ final class PriceVisibilityResolver implements ResetInterface
         }
 
         $missing = array_values(array_filter(
-            array_unique(array_map('intval', $productIds)),
+            array_unique(array_map(intval(...), $productIds)),
             fn (int $productId): bool => !\array_key_exists($productId, $this->stated),
         ));
 
@@ -160,7 +160,7 @@ final class PriceVisibilityResolver implements ResetInterface
         $this->preload($productIds);
 
         return array_values(array_filter(
-            array_unique(array_map('intval', $productIds)),
+            array_unique(array_map(intval(...), $productIds)),
             fn (int $productId): bool => !$this->showsPriceOf($productId, $customer),
         ));
     }
@@ -206,7 +206,7 @@ final class PriceVisibilityResolver implements ResetInterface
      */
     public function unpurchasableSaleElements(array $productSaleElementsIds, ?Customer $customer, Currency $currency, array $quantities = []): array
     {
-        $productSaleElementsIds = array_values(array_unique(array_map('intval', $productSaleElementsIds)));
+        $productSaleElementsIds = array_values(array_unique(array_map(intval(...), $productSaleElementsIds)));
 
         if ([] === $productSaleElementsIds || !$this->mayRefuseAPurchase()) {
             return [];

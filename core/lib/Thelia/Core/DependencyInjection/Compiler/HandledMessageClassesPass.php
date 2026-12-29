@@ -40,7 +40,7 @@ final class HandledMessageClassesPass implements CompilerPassInterface
             $mapping = $definition->getArgument(0);
 
             if (\is_array($mapping)) {
-                array_push($classes, ...array_map('strval', array_keys($mapping)));
+                array_push($classes, ...array_map(strval(...), array_keys($mapping)));
             }
         }
 

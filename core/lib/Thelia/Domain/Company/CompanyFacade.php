@@ -684,7 +684,7 @@ final readonly class CompanyFacade
     private function sharedAddressIdsOf(int $companyId, int $customerId, ConnectionInterface $connection): array
     {
         return array_map(
-            'intval',
+            intval(...),
             AddressQuery::create()
                 ->filterByCompanyId($companyId)
                 ->filterByCustomerId($customerId)

@@ -482,7 +482,7 @@ abstract class CouponAbstract implements CouponInterface
             return [];
         }
 
-        $ids = array_map('\intval', array_filter($ids, '\is_scalar'));
+        $ids = array_map(\intval(...), array_filter($ids, \is_scalar(...)));
 
         return array_values(array_filter($ids, static fn (int $id): bool => $id > 0));
     }

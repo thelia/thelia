@@ -64,7 +64,7 @@ class PublicPriceSegmentWriter
      */
     public function recomputeForProductSaleElements(array $productSaleElementsIds, ?\DateTimeInterface $now = null): int
     {
-        $productSaleElementsIds = array_values(array_unique(array_map('intval', $productSaleElementsIds)));
+        $productSaleElementsIds = array_values(array_unique(array_map(intval(...), $productSaleElementsIds)));
 
         if ([] === $productSaleElementsIds) {
             return 0;
@@ -261,6 +261,6 @@ class PublicPriceSegmentWriter
         $statement = Propel::getConnection(CatalogPriceRuleTableMap::DATABASE_NAME)
             ->query(\sprintf('SELECT DISTINCT product_sale_elements_id FROM `%s`', self::TABLE));
 
-        return array_map('intval', $statement->fetchAll(\PDO::FETCH_COLUMN) ?: []);
+        return array_map(intval(...), $statement->fetchAll(\PDO::FETCH_COLUMN) ?: []);
     }
 }

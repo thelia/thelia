@@ -72,7 +72,7 @@ final readonly class RatingFilter implements TheliaFilterInterface, TheliaAggreg
         $source = $this->source();
         $selected = array_values(array_intersect(
             self::THRESHOLDS,
-            array_map('intval', array_filter($this->flattenSelectedValues($value), 'is_numeric')),
+            array_map(intval(...), array_filter($this->flattenSelectedValues($value), is_numeric(...))),
         ));
 
         if (!$source instanceof ProductRatingSourceInterface || $selected === []) {
@@ -109,13 +109,13 @@ final readonly class RatingFilter implements TheliaFilterInterface, TheliaAggreg
             return [];
         }
 
-        $resourceIds = array_values(array_unique(array_map('intval', $resourceIds)));
+        $resourceIds = array_values(array_unique(array_map(intval(...), $resourceIds)));
         $values = [];
 
         foreach (self::THRESHOLDS as $stars) {
             $count = \count(array_intersect(
                 $resourceIds,
-                array_map('intval', $source->productIdsRatedAtLeast((float) $stars, $resourceIds)),
+                array_map(intval(...), $source->productIdsRatedAtLeast((float) $stars, $resourceIds)),
             ));
 
             // A threshold no product reaches would narrow the listing to nothing.

@@ -75,7 +75,7 @@ final readonly class QuoteSellability
 
         // A bundle is ordered with the composition the buyer chose, which a line of a quote has none of.
         $bundleIds = [] === $productOfSaleElement ? [] : array_map(
-            'intval',
+            intval(...),
             ProductQuery::create()->filterById(array_values(array_unique($productOfSaleElement)))->filterByIsBundle(1)->select('Id')->find($connection)->toArray(),
         );
 

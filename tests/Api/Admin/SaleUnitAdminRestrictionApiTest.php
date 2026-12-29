@@ -561,6 +561,6 @@ final class SaleUnitAdminRestrictionApiTest extends ApiTestCase
         self::assertJsonResponseSuccessful($response);
         $body = json_decode((string) $response->getContent(), true, flags: \JSON_THROW_ON_ERROR);
 
-        return array_map('intval', array_column($body['hydra:member'] ?? $body['member'] ?? [], 'id'));
+        return array_map(intval(...), array_column($body['hydra:member'] ?? $body['member'] ?? [], 'id'));
     }
 }

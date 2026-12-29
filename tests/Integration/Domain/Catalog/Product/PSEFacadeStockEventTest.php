@@ -73,7 +73,7 @@ final class PSEFacadeStockEventTest extends ActionIntegrationTestCase
             $connection->exec('DELETE FROM product WHERE id = '.(int) $this->product->getId());
 
             if ([] !== $categoryIds) {
-                $connection->exec('DELETE FROM category WHERE id IN ('.implode(',', array_map('intval', $categoryIds)).')');
+                $connection->exec('DELETE FROM category WHERE id IN ('.implode(',', array_map(intval(...), $categoryIds)).')');
             }
         }
 

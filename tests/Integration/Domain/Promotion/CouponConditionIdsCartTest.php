@@ -160,7 +160,7 @@ final class CouponConditionIdsCartTest extends ActionIntegrationPromotionTestCas
             'categoryCondition' => $conditionServiceId,
             $field => [
                 'operator' => $operator,
-                'value' => array_map('\strval', $ids),
+                'value' => array_map(\strval(...), $ids),
             ],
         ]);
 

@@ -65,7 +65,7 @@ class MatchDeliveryModules extends ConditionAbstract
         $this->operators = [self::MODULES_LIST => $operators[self::MODULES_LIST]];
         // The comparison against Cart::getDeliveryModuleId() is strict: store ids as integers.
         $this->values = [
-            self::MODULES_LIST => array_map('\intval', $values[self::MODULES_LIST]),
+            self::MODULES_LIST => array_map(\intval(...), $values[self::MODULES_LIST]),
         ];
 
         return $this;

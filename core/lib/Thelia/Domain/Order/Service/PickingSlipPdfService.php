@@ -69,7 +69,7 @@ final readonly class PickingSlipPdfService
      */
     public function render(array $orderIds, ?string $locale = null): PickingSlipPdf
     {
-        $requestedIds = array_values(array_unique(array_map('intval', $orderIds)));
+        $requestedIds = array_values(array_unique(array_map(intval(...), $orderIds)));
 
         $limit = $this->maxOrders();
         if (\count($requestedIds) > $limit) {

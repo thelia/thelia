@@ -224,7 +224,7 @@ class CatalogPriceRuleCreateEvent extends CatalogPriceRuleEvent
      */
     public function setCustomerIds(array $customerIds): static
     {
-        $this->customerIds = array_values(array_unique(array_map('intval', $customerIds)));
+        $this->customerIds = array_values(array_unique(array_map(intval(...), $customerIds)));
 
         return $this;
     }
@@ -242,7 +242,7 @@ class CatalogPriceRuleCreateEvent extends CatalogPriceRuleEvent
      */
     public function setCustomerGroupIds(array $customerGroupIds): static
     {
-        $this->customerGroupIds = array_values(array_unique(array_map('intval', $customerGroupIds)));
+        $this->customerGroupIds = array_values(array_unique(array_map(intval(...), $customerGroupIds)));
 
         return $this;
     }
@@ -287,7 +287,7 @@ class CatalogPriceRuleCreateEvent extends CatalogPriceRuleEvent
         $this->criteria = [];
 
         foreach ($criteria as $type => $targetIds) {
-            $ids = array_values(array_unique(array_map('intval', (array) $targetIds)));
+            $ids = array_values(array_unique(array_map(intval(...), (array) $targetIds)));
 
             if ([] !== $ids) {
                 $this->criteria[(string) $type] = $ids;

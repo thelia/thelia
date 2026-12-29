@@ -51,19 +51,19 @@ final readonly class SalesRepPortfolioService
     public function assignCustomers(int $adminId, array $customerIds): int
     {
         $this->assertAdmin($adminId);
-        $customerIds = array_values(array_unique(array_map('intval', $customerIds)));
+        $customerIds = array_values(array_unique(array_map(intval(...), $customerIds)));
 
         if ([] === $customerIds) {
             return 0;
         }
 
-        $known = array_map('intval', CustomerQuery::create()->filterById($customerIds, Criteria::IN)->select(['Id'])->find()->getData());
+        $known = array_map(intval(...), CustomerQuery::create()->filterById($customerIds, Criteria::IN)->select(['Id'])->find()->getData());
 
         if ([] !== $unknown = array_diff($customerIds, $known)) {
             throw new \InvalidArgumentException(\sprintf('No customer %s.', implode(', ', $unknown)));
         }
 
-        $assigned = array_map('intval', SalesRepPortfolioQuery::create()
+        $assigned = array_map(intval(...), SalesRepPortfolioQuery::create()
             ->filterByAdminId($adminId)
             ->filterByCustomerId($customerIds, Criteria::IN)
             ->select(['CustomerId'])

@@ -1169,7 +1169,7 @@ class Product extends BaseI18nLoop implements PropelSearchLoopInterface, SearchL
             \sprintf(
                 '`CategorySelect`.CATEGORY_ID = (SELECT MIN(`category_pick`.CATEGORY_ID) FROM `%s` `category_pick` WHERE `category_pick`.PRODUCT_ID = `CategorySelect`.PRODUCT_ID AND `category_pick`.CATEGORY_ID IN (%s))',
                 ProductCategoryTableMap::TABLE_NAME,
-                implode(',', array_map('intval', $categoryIds)),
+                implode(',', array_map(intval(...), $categoryIds)),
             ),
         );
     }

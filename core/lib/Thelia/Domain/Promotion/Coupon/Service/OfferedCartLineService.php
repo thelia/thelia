@@ -138,7 +138,7 @@ class OfferedCartLineService implements ResetInterface
             return [];
         }
 
-        return array_values(array_filter($stored, '\is_string'));
+        return array_values(array_filter($stored, \is_string(...)));
     }
 
     public function reset(): void

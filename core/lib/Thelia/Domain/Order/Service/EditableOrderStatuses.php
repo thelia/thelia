@@ -39,7 +39,7 @@ final readonly class EditableOrderStatuses
             return self::DEFAULT_CODES;
         }
 
-        return array_values(array_filter(array_map('trim', explode(',', $configured)), static fn (string $code): bool => '' !== $code));
+        return array_values(array_filter(array_map(trim(...), explode(',', $configured)), static fn (string $code): bool => '' !== $code));
     }
 
     public function allowsEditing(Order $order): bool

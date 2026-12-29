@@ -51,7 +51,7 @@ final readonly class HeldCartLineReader
         $connection ??= Propel::getWriteConnection(CartItemTableMap::DATABASE_NAME);
         $byCart = [];
 
-        foreach (array_chunk(array_values(array_unique(array_map('intval', $cartIds))), self::CHUNK) as $chunk) {
+        foreach (array_chunk(array_values(array_unique(array_map(intval(...), $cartIds))), self::CHUNK) as $chunk) {
             $statement = $connection->prepare(
                 'SELECT `id`, `cart_id`, `product_sale_elements_id`, COALESCE(`reserved_quantity`, `quantity`) FROM `cart_item` WHERE `cart_id` IN ('.implode(',', $chunk).') '
                 .(null === $cartItemId ? '' : 'AND `id` = :cartItemId ')
@@ -116,7 +116,7 @@ final readonly class HeldCartLineReader
         $connection ??= Propel::getWriteConnection(CartItemTableMap::DATABASE_NAME);
         $announced = [];
 
-        foreach (array_chunk(array_values(array_unique(array_map('intval', $cartItemIds))), self::CHUNK) as $chunk) {
+        foreach (array_chunk(array_values(array_unique(array_map(intval(...), $cartItemIds))), self::CHUNK) as $chunk) {
             $statement = $connection->prepare('SELECT `id`, COALESCE(`reserved_quantity`, `quantity`) FROM `cart_item` WHERE `id` IN ('.implode(',', $chunk).') AND `reserved_until` IS NOT NULL');
             $statement->execute();
 
@@ -144,7 +144,7 @@ final readonly class HeldCartLineReader
      */
     public function lockedLines(array $cartItemIds, ConnectionInterface $connection): array
     {
-        $cartItemIds = array_values(array_unique(array_map('intval', $cartItemIds)));
+        $cartItemIds = array_values(array_unique(array_map(intval(...), $cartItemIds)));
         sort($cartItemIds);
         $lines = [];
 
@@ -186,7 +186,7 @@ final readonly class HeldCartLineReader
 
         $held = [];
 
-        foreach ($this->lockedLines(array_map('intval', $statement->fetchAll(\PDO::FETCH_COLUMN)), $connection) as $id => $line) {
+        foreach ($this->lockedLines(array_map(intval(...), $statement->fetchAll(\PDO::FETCH_COLUMN)), $connection) as $id => $line) {
             if (null !== $line['announced']) {
                 $held[] = new StockReservationLine($id, $line['productSaleElementsId'], $line['announced']);
             }

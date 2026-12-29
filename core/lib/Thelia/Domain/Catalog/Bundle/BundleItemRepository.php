@@ -28,7 +28,7 @@ final readonly class BundleItemRepository
      */
     public function forBundles(array $bundleProductIds): array
     {
-        $bundleProductIds = array_values(array_unique(array_map('intval', $bundleProductIds)));
+        $bundleProductIds = array_values(array_unique(array_map(intval(...), $bundleProductIds)));
 
         if ([] === $bundleProductIds) {
             return [];
@@ -59,7 +59,7 @@ final readonly class BundleItemRepository
             return [];
         }
 
-        return array_map('intval', ProductQuery::create()
+        return array_map(intval(...), ProductQuery::create()
             ->filterById(array_values(array_unique($productIds)), Criteria::IN)
             ->filterByIsBundle(1)
             ->select('Id')

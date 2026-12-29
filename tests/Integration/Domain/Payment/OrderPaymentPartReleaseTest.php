@@ -665,7 +665,7 @@ final class OrderPaymentPartReleaseTest extends IntegrationTestCase
         $statement = $this->getPropelConnection()->prepare('SELECT `updated_at` FROM `order_payment_part` WHERE `order_id` = ? ORDER BY `position`, `id`');
         $statement->execute([(int) $order->getId()]);
 
-        return array_map('strval', $statement->fetchAll(\PDO::FETCH_COLUMN));
+        return array_map(strval(...), $statement->fetchAll(\PDO::FETCH_COLUMN));
     }
 
     private function cancel(Order $order): void

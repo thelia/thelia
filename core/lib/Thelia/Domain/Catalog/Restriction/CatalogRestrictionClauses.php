@@ -121,6 +121,6 @@ final class CatalogRestrictionClauses
      */
     private static function list(array $ids): string
     {
-        return implode(', ', array_map('intval', $ids));
+        return implode(', ', array_map(intval(...), $ids));
     }
 }

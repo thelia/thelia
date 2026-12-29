@@ -64,7 +64,7 @@ final class CheckoutStepSeedTest extends TestCase
     public function testTheUpdateNamesTheStepsLikeTheFreshInstall(): void
     {
         $sql = (string) file_get_contents($this->setupDirectory().'/update/sql/'.self::UPDATE_SCRIPT);
-        $statements = array_map('trim', explode(';', preg_replace('/^\s*--.*$/m', '', $sql) ?? $sql));
+        $statements = array_map(trim(...), explode(';', preg_replace('/^\s*--.*$/m', '', $sql) ?? $sql));
         $german = array_values(array_filter($statements, static fn (string $statement): bool => 1 === preg_match('/^INSERT\s+IGNORE\s+INTO\s+`checkout_step_i18n`\s/i', $statement)));
 
         self::assertCount(1, $german, \sprintf('%s should add the German titles of the checkout steps in one statement.', self::UPDATE_SCRIPT));

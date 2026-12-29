@@ -52,6 +52,6 @@ class SubscriptionQuery extends BaseSubscriptionQuery
             ->find()
             ->getData();
 
-        return array_values(array_map('intval', $ids));
+        return array_values(array_map(intval(...), $ids));
     }
 }

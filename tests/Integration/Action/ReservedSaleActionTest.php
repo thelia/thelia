@@ -554,7 +554,7 @@ final class ReservedSaleActionTest extends ActionIntegrationTestCase
      */
     private function targetedGroupIds(Sale $sale): array
     {
-        return array_map('intval', SaleCustomerGroupQuery::create()
+        return array_map(intval(...), SaleCustomerGroupQuery::create()
             ->filterBySaleId($sale->getId())
             ->orderByCustomerGroupId()
             ->select('CustomerGroupId')

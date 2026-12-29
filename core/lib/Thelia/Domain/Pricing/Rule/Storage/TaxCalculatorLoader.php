@@ -41,7 +41,7 @@ class TaxCalculatorLoader
      */
     public function forProducts(array $productIds, ?Currency $currency = null): array
     {
-        $productIds = array_values(array_unique(array_map('intval', $productIds)));
+        $productIds = array_values(array_unique(array_map(intval(...), $productIds)));
 
         if ([] === $productIds) {
             return [];

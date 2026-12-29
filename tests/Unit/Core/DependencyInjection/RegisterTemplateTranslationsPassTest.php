@@ -96,7 +96,7 @@ final class RegisterTemplateTranslationsPassTest extends TestCase
             $stale = array_filter($globs, static fn (GlobResource $glob): bool => !$glob->isFresh(time()));
             self::assertNotSame([], $stale);
         } finally {
-            array_map('unlink', glob($translationsDir.'/*.php') ?: []);
+            array_map(unlink(...), glob($translationsDir.'/*.php') ?: []);
             rmdir($translationsDir);
             rmdir($projectDir.'/templates/email/default');
             rmdir($projectDir.'/templates/email');

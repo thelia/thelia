@@ -119,7 +119,7 @@ foreach ($units as $file => $byUnit) {
     }
     $all = array_values(array_unique($all));
     sort($all);
-    $edges += [] === $entry ? count($all) : array_sum(array_map('count', $entry));
+    $edges += [] === $entry ? count($all) : array_sum(array_map(count(...), $entry));
     ksort($entry);
     $files[$file] = ['all' => $all] + ([] === $entry ? [] : ['units' => $entry]);
 }

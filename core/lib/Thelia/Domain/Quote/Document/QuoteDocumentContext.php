@@ -229,6 +229,6 @@ final readonly class QuoteDocumentContext
             (string) $address->getCountryTitle(),
         ];
 
-        return array_values(array_filter(array_map('trim', $lines), static fn (string $line): bool => '' !== $line));
+        return array_values(array_filter(array_map(trim(...), $lines), static fn (string $line): bool => '' !== $line));
     }
 }

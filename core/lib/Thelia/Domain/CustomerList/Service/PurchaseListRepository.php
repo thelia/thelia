@@ -199,7 +199,7 @@ final readonly class PurchaseListRepository
         }
 
         $existing = array_flip(array_map(
-            'intval',
+            intval(...),
             ProductSaleElementsQuery::create()
                 ->filterById(array_unique($saleElementsIds))
                 ->select(['Id'])

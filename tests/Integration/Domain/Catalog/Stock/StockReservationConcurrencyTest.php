@@ -453,7 +453,7 @@ final class StockReservationConcurrencyTest extends ActionIntegrationTestCase
     private function inAnotherProcess(string $mode, int $cartId, int ...$arguments)
     {
         $process = proc_open(
-            [\PHP_BINARY, \dirname(__DIR__, 4).'/Support/Order/reserve-or-place-in-another-process.php', $mode, (string) $cartId, ...array_map('strval', $arguments)],
+            [\PHP_BINARY, \dirname(__DIR__, 4).'/Support/Order/reserve-or-place-in-another-process.php', $mode, (string) $cartId, ...array_map(strval(...), $arguments)],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
         );
@@ -610,7 +610,7 @@ final class StockReservationConcurrencyTest extends ActionIntegrationTestCase
         $connection = $this->otherSession();
 
         if ([] !== $this->cartIds) {
-            $in = implode(',', array_map('intval', $this->cartIds));
+            $in = implode(',', array_map(intval(...), $this->cartIds));
 
             foreach ($connection->query("SELECT invoice_order_address_id, delivery_order_address_id FROM `order` WHERE cart_id IN ($in)")->fetchAll(\PDO::FETCH_NUM) as $pair) {
                 $this->orderAddressIds = [...$this->orderAddressIds, (int) $pair[0], (int) $pair[1]];
@@ -637,7 +637,7 @@ final class StockReservationConcurrencyTest extends ActionIntegrationTestCase
             $connection->exec("DELETE FROM product WHERE id IN ($in)");
 
             if ([] !== $categoryIds) {
-                $connection->exec('DELETE FROM category WHERE id IN ('.implode(',', array_map('intval', $categoryIds)).')');
+                $connection->exec('DELETE FROM category WHERE id IN ('.implode(',', array_map(intval(...), $categoryIds)).')');
             }
         }
     }

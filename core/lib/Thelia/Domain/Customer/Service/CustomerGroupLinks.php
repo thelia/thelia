@@ -110,7 +110,7 @@ final readonly class CustomerGroupLinks
 
         $stale->delete($connection);
 
-        $kept = array_map('intval', (clone $groupLinks)->select($linkedIdName)->find($connection)->toArray());
+        $kept = array_map(intval(...), (clone $groupLinks)->select($linkedIdName)->find($connection)->toArray());
 
         foreach (array_diff($ids, $kept) as $id) {
             $newLink($id)->save($connection);

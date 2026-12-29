@@ -89,7 +89,7 @@ class RulePreviewService
         return new RulePreview(
             (int) $counts['products'],
             (int) $counts['sale_elements'],
-            $this->linesFor(array_map('intval', $sample), $draft, $definition, $currency, $editedRuleId, $now),
+            $this->linesFor(array_map(intval(...), $sample), $draft, $definition, $currency, $editedRuleId, $now),
             $unknown,
         );
     }

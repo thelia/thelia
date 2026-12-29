@@ -139,7 +139,7 @@ final class PortfolioResolverTest extends ActionIntegrationTestCase
         $query = OrderQuery::create()->filterById([$myOrder->getId(), $theirOrder->getId()], Criteria::IN);
         $this->resolver->restrictQuery($query, OrderTableMap::COL_CUSTOMER_ID, $rep);
 
-        self::assertSame([(int) $myOrder->getId()], array_map('intval', $query->select(['Id'])->find()->getData()));
+        self::assertSame([(int) $myOrder->getId()], array_map(intval(...), $query->select(['Id'])->find()->getData()));
     }
 
     public function testAMarkedAdministratorIsRestrictedWhateverItsProfile(): void
@@ -244,6 +244,6 @@ final class PortfolioResolverTest extends ActionIntegrationTestCase
             ->filterById(array_map(static fn (Customer $customer): int => (int) $customer->getId(), $among), Criteria::IN)
             ->orderById();
 
-        return array_map('intval', $query->select(['Id'])->find()->getData());
+        return array_map(intval(...), $query->select(['Id'])->find()->getData());
     }
 }

@@ -42,7 +42,7 @@ final readonly class RateLimitAllowlist
     ) {
         $this->ranges = array_values(
             array_filter(
-                array_map('trim', explode(',', $ranges)),
+                array_map(trim(...), explode(',', $ranges)),
                 static fn (string $range): bool => '' !== $range,
             ),
         );

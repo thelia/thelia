@@ -678,7 +678,7 @@ final readonly class StockReservationService
             'SELECT `pse`.`id`, `pse`.`quantity`, `pse`.`out_of_stock_policy`, `pse`.`preorder_limit`, `own`.`quantity` '
             .'FROM `product_sale_elements` `pse` '
             .'LEFT JOIN `sale_unit_product_sale_elements` `own` ON `own`.`product_sale_elements_id` = `pse`.`id` AND `own`.`sale_unit_id` = :saleUnitId '
-            .'WHERE `pse`.`id` IN ('.implode(',', array_map('intval', $productSaleElementsIds)).')',
+            .'WHERE `pse`.`id` IN ('.implode(',', array_map(intval(...), $productSaleElementsIds)).')',
         );
         $statement->bindValue(':saleUnitId', $saleUnitId ?? 0, \PDO::PARAM_INT);
         $statement->execute();
@@ -715,7 +715,7 @@ final readonly class StockReservationService
     private function writeReservation(array $quantityByCartItemId, array $lapsedCartItemIds, int $minutes, int $longestMinutes, ConnectionInterface $connection): void
     {
         $since = 'IF(`reserved_until` IS NULL OR `reserved_since` IS NULL'
-            .([] === $lapsedCartItemIds ? '' : ' OR `id` IN ('.implode(',', array_map('intval', $lapsedCartItemIds)).')')
+            .([] === $lapsedCartItemIds ? '' : ' OR `id` IN ('.implode(',', array_map(intval(...), $lapsedCartItemIds)).')')
             .', NOW(), `reserved_since`)';
 
         $idsByQuantity = [];
@@ -728,7 +728,7 @@ final readonly class StockReservationService
             $statement = $connection->prepare(
                 'UPDATE `cart_item` SET `reserved_since` = '.$since.', '
                 .'`reserved_until` = GREATEST(NOW(), LEAST(NOW() + INTERVAL :minutes MINUTE, '.$since.' + INTERVAL :longestMinutes MINUTE)), '
-                .'`reserved_quantity` = :quantity WHERE `id` IN ('.implode(',', array_map('intval', $cartItemIds)).')',
+                .'`reserved_quantity` = :quantity WHERE `id` IN ('.implode(',', array_map(intval(...), $cartItemIds)).')',
             );
             $statement->bindValue(':minutes', $minutes, \PDO::PARAM_INT);
             $statement->bindValue(':longestMinutes', $longestMinutes, \PDO::PARAM_INT);
@@ -746,6 +746,6 @@ final readonly class StockReservationService
             return;
         }
 
-        $connection->exec('UPDATE `cart_item` SET `reserved_until` = NULL, `reserved_quantity` = NULL, `reserved_since` = NULL WHERE `id` IN ('.implode(',', array_map('intval', $cartItemIds)).')');
+        $connection->exec('UPDATE `cart_item` SET `reserved_until` = NULL, `reserved_quantity` = NULL, `reserved_since` = NULL WHERE `id` IN ('.implode(',', array_map(intval(...), $cartItemIds)).')');
     }
 }

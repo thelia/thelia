@@ -188,7 +188,7 @@ final class BackOfficeHookSeedTest extends TestCase
     private function hookStatementsOf(string $script): array
     {
         $sql = (string) file_get_contents($this->setupDirectory().'/update/sql/'.$script);
-        $statements = array_map('trim', explode(';', preg_replace('/^\s*--.*$/m', '', $sql) ?? $sql));
+        $statements = array_map(trim(...), explode(';', preg_replace('/^\s*--.*$/m', '', $sql) ?? $sql));
         $hooks = array_values(array_filter($statements, static fn (string $statement): bool => 1 === preg_match('/^INSERT\s+INTO\s+`hook`\s/i', $statement) && 1 === preg_match('/`hook`\.`type`\s*=\s*2\b/', $statement)));
         $titles = array_values(array_filter($statements, static fn (string $statement): bool => 1 === preg_match('/^INSERT\s+INTO\s+`hook_i18n`\s/i', $statement) && 1 === preg_match('/`hook`\.`type`\s*=\s*2\b/', $statement)));
 

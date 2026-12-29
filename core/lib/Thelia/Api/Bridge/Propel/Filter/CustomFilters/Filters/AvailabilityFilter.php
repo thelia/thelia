@@ -67,7 +67,7 @@ final readonly class AvailabilityFilter implements TheliaFilterInterface, Thelia
     {
         $selected = array_values(array_intersect(
             [self::IN_STOCK, self::OUT_OF_STOCK],
-            array_map('intval', array_filter($this->flattenSelectedValues($value), 'is_numeric')),
+            array_map(intval(...), array_filter($this->flattenSelectedValues($value), is_numeric(...))),
         ));
 
         // Both values together keep every product, and no value is no selection at all.

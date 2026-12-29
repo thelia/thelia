@@ -204,6 +204,6 @@ final class AdminSaleUnitScopeTest extends ActionIntegrationTestCase
         $query = OrderQuery::create()->filterById($among)->orderById();
         $this->scope->restrictQuery($query, OrderTableMap::COL_SALE_UNIT_ID, $admin);
 
-        return array_map('intval', $query->select(['Id'])->find($this->getPropelConnection())->getData());
+        return array_map(intval(...), $query->select(['Id'])->find($this->getPropelConnection())->getData());
     }
 }

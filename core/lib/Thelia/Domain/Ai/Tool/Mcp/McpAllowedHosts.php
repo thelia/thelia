@@ -52,7 +52,7 @@ final readonly class McpAllowedHosts
      */
     public function hosts(): array
     {
-        $configured = array_values(array_filter(array_map('trim', explode(',', $this->configured)), static fn (string $host): bool => '' !== $host));
+        $configured = array_values(array_filter(array_map(trim(...), explode(',', $this->configured)), static fn (string $host): bool => '' !== $host));
 
         if ([] !== $configured) {
             return $configured;

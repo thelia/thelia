@@ -47,7 +47,7 @@ final readonly class BundleAvailability
      */
     public function forBundles(array $bundleProductIds): array
     {
-        $bundleProductIds = array_values(array_unique(array_map('intval', $bundleProductIds)));
+        $bundleProductIds = array_values(array_unique(array_map(intval(...), $bundleProductIds)));
         $itemsByBundle = $this->bundleItemRepository->forBundles($this->bundleItemRepository->bundleProductIds($bundleProductIds));
 
         $saleElementsIds = [];

@@ -31,6 +31,6 @@ final class ProbeSerializer
         $handled = $container->getParameter(HandledMessageClassesPass::PARAMETER);
         \assert(\is_array($handled));
 
-        return new AllowedClassesSerializer($inner, [], [...array_map('strval', $handled), ProbeMessage::class]);
+        return new AllowedClassesSerializer($inner, [], [...array_map(strval(...), $handled), ProbeMessage::class]);
     }
 }

@@ -49,7 +49,7 @@ final class QuoteAdminDeletionApiTest extends QuoteApiTestCase
         $this->quotes->saveDraft($quote, null, new QuoteDraftInput([new QuoteDraftLine(null, $this->saleElementId($scenario['c']), 2.0, '19')]));
         $firstLine = QuoteItemQuery::create()->useQuoteRevisionQuery()->filterByQuoteId($quote->getId())->filterByNumber(1)->endUse()->findOne();
         (new QuoteItemRequest())->setQuoteItemId($firstLine->getId())->setQuantity(3.0)->save($this->getPropelConnection());
-        $revisionIds = array_map('intval', QuoteRevisionQuery::create()->filterByQuoteId($quote->getId())->select('Id')->find()->toArray());
+        $revisionIds = array_map(intval(...), QuoteRevisionQuery::create()->filterByQuoteId($quote->getId())->select('Id')->find()->toArray());
         self::assertCount(2, $revisionIds);
         self::assertGreaterThan(0, QuoteRevisionAddressQuery::create()->filterByQuoteRevisionId($revisionIds)->count(), 'the request froze the addresses of the buyer');
 

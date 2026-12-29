@@ -121,7 +121,7 @@ final class SaleToPriceRuleConverterTest extends ActionIntegrationTestCase
         $rule = $this->converter->convert($sale, 'VIP')->rules[0];
 
         self::assertSame(CatalogPriceRule::AUDIENCE_MODE_CUSTOMERS, (int) $rule->getAudienceMode());
-        self::assertSame([$customer->getId()], array_map('intval', CatalogPriceRuleCustomerQuery::create()->filterByCatalogPriceRuleId($rule->getId())->select('CustomerId')->find()->getData()));
+        self::assertSame([$customer->getId()], array_map(intval(...), CatalogPriceRuleCustomerQuery::create()->filterByCatalogPriceRuleId($rule->getId())->select('CustomerId')->find()->getData()));
         self::assertSame('VIP', $rule->setLocale('en_US')->getTitle());
     }
 
@@ -139,7 +139,7 @@ final class SaleToPriceRuleConverterTest extends ActionIntegrationTestCase
         $rule = $this->converter->convert($sale, 'Pros')->rules[0];
 
         self::assertSame(CatalogPriceRule::AUDIENCE_MODE_CUSTOMER_GROUPS, (int) $rule->getAudienceMode());
-        self::assertSame([$group->getId(), $other->getId()], array_map('intval', CatalogPriceRuleCustomerGroupQuery::create()->filterByCatalogPriceRuleId($rule->getId())->orderByCustomerGroupId()->select('CustomerGroupId')->find()->getData()));
+        self::assertSame([$group->getId(), $other->getId()], array_map(intval(...), CatalogPriceRuleCustomerGroupQuery::create()->filterByCatalogPriceRuleId($rule->getId())->orderByCustomerGroupId()->select('CustomerGroupId')->find()->getData()));
     }
 
     public function testTheRulesComeOutWithTheSettingsOfANewRule(): void

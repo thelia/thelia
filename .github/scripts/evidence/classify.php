@@ -91,7 +91,7 @@ const RISK_PATHS = [
 
 function git(string ...$arguments): string
 {
-    $command = 'git '.implode(' ', array_map('escapeshellarg', $arguments));
+    $command = 'git '.implode(' ', array_map(escapeshellarg(...), $arguments));
     exec($command, $lines, $status);
     if (0 !== $status) {
         fwrite(\STDERR, "Command failed: $command\n");

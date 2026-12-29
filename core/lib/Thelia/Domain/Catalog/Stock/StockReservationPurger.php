@@ -63,7 +63,7 @@ final readonly class StockReservationPurger
 
         do {
             $find->execute();
-            $ids = array_map('intval', $find->fetchAll(\PDO::FETCH_COLUMN));
+            $ids = array_map(intval(...), $find->fetchAll(\PDO::FETCH_COLUMN));
             $find->closeCursor();
 
             if ([] === $ids) {
@@ -117,7 +117,7 @@ final readonly class StockReservationPurger
 
             $statement = $connection->prepare('SELECT `id` FROM `cart_item` WHERE `id` IN ('.implode(',', $ids).') AND `reserved_until` <= NOW()');
             $statement->execute();
-            $expired = array_flip(array_map('intval', $statement->fetchAll(\PDO::FETCH_COLUMN)));
+            $expired = array_flip(array_map(intval(...), $statement->fetchAll(\PDO::FETCH_COLUMN)));
             $byCart = [];
 
             if ([] !== $expired) {

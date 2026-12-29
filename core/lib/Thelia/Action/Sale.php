@@ -200,7 +200,7 @@ class Sale extends BaseAction implements EventSubscriberInterface
             // A product is present once per selected attribute value, so the sale status of its PSE has to be
             // reset once and for all before processing the selection. Doing it in the loop below would discard
             // the promo status set by the previously processed attribute values of the same product.
-            $saleProductIds = array_map('intval', $selectedProductIds->toArray());
+            $saleProductIds = array_map(intval(...), $selectedProductIds->toArray());
 
             if ([] !== $saleProductIds) {
                 // Reset all sale status on the PSE of the sale's products
@@ -377,7 +377,7 @@ class Sale extends BaseAction implements EventSubscriberInterface
             return;
         }
 
-        foreach (array_unique(array_map('intval', $customerIds)) as $customerId) {
+        foreach (array_unique(array_map(intval(...), $customerIds)) as $customerId) {
             (new SaleCustomer())
                 ->setSaleId($sale->getId())
                 ->setCustomerId($customerId)

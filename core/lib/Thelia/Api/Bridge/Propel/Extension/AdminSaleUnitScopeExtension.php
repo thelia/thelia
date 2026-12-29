@@ -147,7 +147,7 @@ final readonly class AdminSaleUnitScopeExtension implements QueryCollectionExten
         $query->addAnd($column, \sprintf(
             '%s IN (%s)',
             $column,
-            \sprintf($select, implode(',', array_map('intval', $allowed))),
+            \sprintf($select, implode(',', array_map(intval(...), $allowed))),
         ), Criteria::CUSTOM);
     }
 }

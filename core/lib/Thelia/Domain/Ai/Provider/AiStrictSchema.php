@@ -49,7 +49,7 @@ final class AiStrictSchema
             $properties = \is_array($schema['properties'] ?? null) ? $schema['properties'] : [];
             $required = \is_array($schema['required'] ?? null) ? $schema['required'] : [];
 
-            if (false !== ($schema['additionalProperties'] ?? null) || [] !== array_diff(array_map('strval', array_keys($properties)), array_map('strval', $required))) {
+            if (false !== ($schema['additionalProperties'] ?? null) || [] !== array_diff(array_map(strval(...), array_keys($properties)), array_map(strval(...), $required))) {
                 return false;
             }
         }

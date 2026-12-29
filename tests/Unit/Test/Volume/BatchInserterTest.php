@@ -25,7 +25,7 @@ final class BatchInserterTest extends TestCase
     {
         $inserter = new BatchInserter($this->createStub(ConnectionInterface::class), 3);
 
-        $sizes = array_map('count', iterator_to_array($inserter->batches(array_fill(0, 7, [1])), false));
+        $sizes = array_map(count(...), iterator_to_array($inserter->batches(array_fill(0, 7, [1])), false));
 
         self::assertSame([3, 3, 1], $sizes);
     }

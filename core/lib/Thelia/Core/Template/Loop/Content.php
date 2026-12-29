@@ -359,7 +359,7 @@ class Content extends BaseI18nLoop implements PropelSearchLoopInterface, SearchL
                 return;
             }
 
-            $conditions[] = '`folder_pick`.FOLDER_ID IN ('.implode(',', array_map('intval', $folderIds)).')';
+            $conditions[] = '`folder_pick`.FOLDER_ID IN ('.implode(',', array_map(intval(...), $folderIds)).')';
         }
 
         $conditions[] = '`folder_pick`.CONTENT_ID = `FolderSelect`.CONTENT_ID';

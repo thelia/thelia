@@ -213,7 +213,7 @@ final class CartSettledForTheVisitorTest extends ActionIntegrationPromotionTestC
     {
         CartItemTableMap::clearInstancePool();
 
-        return array_map('intval', CartItemQuery::create()->filterByCartId($cart->getId())->filterByIsOffered($offered)->orderById()->select('ProductId')->find()->getData());
+        return array_map(intval(...), CartItemQuery::create()->filterByCartId($cart->getId())->filterByIsOffered($offered)->orderById()->select('ProductId')->find()->getData());
     }
 
     /**

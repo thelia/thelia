@@ -1169,7 +1169,7 @@ final class ExportJobTest extends IntegrationTestCase
         // ends: it would then write the image it holds, still on disk.
         $archiver->create(THELIA_CACHE_DIR.'export-test-other-'.uniqid());
         $archiver->close();
-        array_map('unlink', [$image, ...(glob(THELIA_CACHE_DIR.'export-test-other-*') ?: [])]);
+        array_map(unlink(...), [$image, ...(glob(THELIA_CACHE_DIR.'export-test-other-*') ?: [])]);
 
         self::assertSame([], glob(THELIA_CACHE_DIR.'export/*'.ImageHeavyExport::$fileName.'*'));
     }

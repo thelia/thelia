@@ -390,7 +390,7 @@ readonly class FilterService
             $ids = explode(',', $ids);
         }
 
-        $ids = array_values(array_unique(array_map('intval', array_filter((array) $ids, 'is_scalar'))));
+        $ids = array_values(array_unique(array_map(intval(...), array_filter((array) $ids, is_scalar(...)))));
 
         return $ids === [] ? null : $ids;
     }
@@ -516,7 +516,7 @@ readonly class FilterService
             $groups[$value->getMainId()][$value->getId()] ??= $value;
         }
 
-        return array_map('array_values', array_values($groups));
+        return array_map(array_values(...), array_values($groups));
     }
 
     /**
@@ -701,7 +701,7 @@ readonly class FilterService
     {
         $ids = (clone $query)->select('Id')->find()->getData();
 
-        return array_map('intval', $ids);
+        return array_map(intval(...), $ids);
     }
 
     /**

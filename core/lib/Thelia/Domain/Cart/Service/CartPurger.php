@@ -81,7 +81,7 @@ class CartPurger
         while (true) {
             // The carts of the purge with at least one line told as held: few, since only a hold
             // that nothing released (a tunnel left open) leaves a date behind.
-            $cartIds = array_map('intval', (clone $query)
+            $cartIds = array_map(intval(...), (clone $query)
                 ->useCartItemQuery()
                     ->filterByReservedUntil(null, Criteria::ISNOTNULL)
                 ->endUse()

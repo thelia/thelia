@@ -42,7 +42,7 @@ class CustomerGroupPriceLoader
      */
     public function load(array $productSaleElementsIds, int $customerGroupId, Currency $currency): array
     {
-        $productSaleElementsIds = array_values(array_unique(array_map('intval', $productSaleElementsIds)));
+        $productSaleElementsIds = array_values(array_unique(array_map(intval(...), $productSaleElementsIds)));
 
         if ([] === $productSaleElementsIds) {
             return [];

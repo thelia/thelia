@@ -69,7 +69,7 @@ final class BundleCompositionConcurrencyTest extends IntegrationTestCase
                 $this->other()->exec("DELETE FROM product WHERE id IN ($in)");
 
                 if ([] !== $categoryIds) {
-                    $this->other()->exec('DELETE FROM category WHERE id IN ('.implode(',', array_map('intval', $categoryIds)).')');
+                    $this->other()->exec('DELETE FROM category WHERE id IN ('.implode(',', array_map(intval(...), $categoryIds)).')');
                 }
             }
 

@@ -109,7 +109,7 @@ final readonly class ReportQuery
      */
     public static function inList(string $column, array $ids): string
     {
-        $ids = array_values(array_unique(array_map('intval', $ids)));
+        $ids = array_values(array_unique(array_map(intval(...), $ids)));
 
         return [] === $ids ? '1 = 0' : $column.' IN ('.implode(', ', $ids).')';
     }

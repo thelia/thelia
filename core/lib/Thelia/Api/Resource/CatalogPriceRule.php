@@ -371,7 +371,7 @@ class CatalogPriceRule extends AbstractTranslatableResource implements Collectio
              WHERE scope.catalog_price_rule_id IN (%s)
              GROUP BY scope.catalog_price_rule_id',
             CatalogPriceRuleProductSaleElementsTableMap::TABLE_NAME,
-            implode(', ', array_map('intval', $ruleIds)),
+            implode(', ', array_map(intval(...), $ruleIds)),
         ));
 
         $coverageByRule = [];

@@ -83,7 +83,7 @@ final class CartOfASignedInCustomerTest extends ActionIntegrationPromotionTestCa
         $cart = $this->session()->getSessionCart($this->dispatcher);
         self::assertSame(
             [(int) $product->getId()],
-            array_map('intval', CartItemQuery::create()->filterByCartId($cart->getId())->select(['ProductId'])->find()->getData()),
+            array_map(intval(...), CartItemQuery::create()->filterByCartId($cart->getId())->select(['ProductId'])->find()->getData()),
             'the cart of the customer holds the product added before signing out',
         );
     }

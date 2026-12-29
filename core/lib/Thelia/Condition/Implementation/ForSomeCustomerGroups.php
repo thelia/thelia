@@ -81,7 +81,7 @@ class ForSomeCustomerGroups extends ConditionAbstract
 
         $this->operators = [self::CUSTOMER_GROUPS_LIST => $operators[self::CUSTOMER_GROUPS_LIST]];
         // The back-office posts the ids as strings and the comparison is strict: store them as integers.
-        $this->values = [self::CUSTOMER_GROUPS_LIST => array_map('\intval', $values[self::CUSTOMER_GROUPS_LIST])];
+        $this->values = [self::CUSTOMER_GROUPS_LIST => array_map(\intval(...), $values[self::CUSTOMER_GROUPS_LIST])];
 
         return $this;
     }

@@ -375,7 +375,7 @@ final class QuickOrderFacadeTest extends IntegrationTestCase
 
             $this->facade->addToCart($this->customer, $cart, self::lines([(string) $saleElements->getRef() => 2]));
 
-            self::assertSame(['1'], array_map('strval', $connection->query('SELECT COALESCE(reserved_until > NOW(), 0) FROM cart_item WHERE cart_id = '.(int) $cart->getId())->fetchAll(\PDO::FETCH_COLUMN)));
+            self::assertSame(['1'], array_map(strval(...), $connection->query('SELECT COALESCE(reserved_until > NOW(), 0) FROM cart_item WHERE cart_id = '.(int) $cart->getId())->fetchAll(\PDO::FETCH_COLUMN)));
         } finally {
             $callerTransaction->reset();
             ConfigQuery::resetCache();

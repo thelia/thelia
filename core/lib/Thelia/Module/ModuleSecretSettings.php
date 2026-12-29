@@ -41,7 +41,7 @@ final class ModuleSecretSettings
 
         $class = (string) ModuleQuery::create()->findPk($moduleId)?->getFullNamespace();
         $names = '' !== $class && class_exists($class) && is_subclass_of($class, BaseModule::class)
-            ? array_values(array_filter($class::getSecretConfigNames(), 'is_string'))
+            ? array_values(array_filter($class::getSecretConfigNames(), is_string(...)))
             : [];
 
         return self::$namesByModuleId[$moduleId] = $names;

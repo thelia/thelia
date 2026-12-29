@@ -87,7 +87,7 @@ final class ExportFileImportColumnsTest extends TestCase
     {
         $orderAndAliases = (new \ReflectionProperty($exportClass, 'orderAndAliases'))->getDefaultValue();
 
-        return array_values(array_map('strval', $orderAndAliases));
+        return array_values(array_map(strval(...), $orderAndAliases));
     }
 
     /**

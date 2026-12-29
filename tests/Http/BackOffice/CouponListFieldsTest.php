@@ -165,6 +165,6 @@ final class CouponListFieldsTest extends WebIntegrationTestCase
      */
     private function ids(mixed $stored): array
     {
-        return array_map('\intval', array_values((array) $stored));
+        return array_map(\intval(...), array_values((array) $stored));
     }
 }

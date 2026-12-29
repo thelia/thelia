@@ -59,6 +59,6 @@ class CustomerGroupQuery extends BaseCustomerGroupQuery
 
         $known = self::create()->filterById($ids, Criteria::IN)->select('Id')->find()->toArray();
 
-        return array_values(array_diff($ids, array_map('intval', $known)));
+        return array_values(array_diff($ids, array_map(intval(...), $known)));
     }
 }

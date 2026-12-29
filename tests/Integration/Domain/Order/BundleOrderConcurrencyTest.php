@@ -441,7 +441,7 @@ final class BundleOrderConcurrencyTest extends ActionIntegrationTestCase
         $connection = $this->otherBuyer();
 
         if ([] !== $this->cartIds) {
-            $in = implode(',', array_map('intval', $this->cartIds));
+            $in = implode(',', array_map(intval(...), $this->cartIds));
 
             $addresses = $connection->query("SELECT invoice_order_address_id, delivery_order_address_id FROM `order` WHERE cart_id IN ($in)")->fetchAll(\PDO::FETCH_NUM);
             foreach ($addresses as $pair) {
@@ -470,7 +470,7 @@ final class BundleOrderConcurrencyTest extends ActionIntegrationTestCase
             $connection->exec("DELETE FROM product WHERE id IN ($in)");
 
             if ([] !== $categoryIds) {
-                $connection->exec('DELETE FROM category WHERE id IN ('.implode(',', array_map('intval', $categoryIds)).')');
+                $connection->exec('DELETE FROM category WHERE id IN ('.implode(',', array_map(intval(...), $categoryIds)).')');
             }
         }
     }

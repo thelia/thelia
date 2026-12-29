@@ -192,7 +192,7 @@ final class OrderReturnWriteTransaction implements OrderReturnWriteTransactionIn
             implode(', ', array_fill(0, \count($orderProductIds), '?')),
         ));
         $statement->execute([...$orderProductIds, $orderId]);
-        $ids = array_map('intval', $statement->fetchAll(\PDO::FETCH_COLUMN));
+        $ids = array_map(intval(...), $statement->fetchAll(\PDO::FETCH_COLUMN));
         $statement->closeCursor();
 
         return $ids;
@@ -205,7 +205,7 @@ final class OrderReturnWriteTransaction implements OrderReturnWriteTransactionIn
      */
     private function distinctIds(array $ids): array
     {
-        return array_values(array_unique(array_map('intval', $ids)));
+        return array_values(array_unique(array_map(intval(...), $ids)));
     }
 
     /**

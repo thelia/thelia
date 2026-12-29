@@ -49,7 +49,7 @@ class BasePriceLoader
      */
     public function load(array $productSaleElementsIds, ?int $currencyId = null): array
     {
-        $productSaleElementsIds = array_values(array_unique(array_map('intval', $productSaleElementsIds)));
+        $productSaleElementsIds = array_values(array_unique(array_map(intval(...), $productSaleElementsIds)));
 
         if ([] === $productSaleElementsIds) {
             return [];

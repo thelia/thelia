@@ -182,7 +182,7 @@ class SaleCreateEvent extends SaleEvent
      */
     public function setCustomerGroupIds(array $customerGroupIds): static
     {
-        $this->customerGroupIds = array_values(array_unique(array_map('intval', $customerGroupIds)));
+        $this->customerGroupIds = array_values(array_unique(array_map(intval(...), $customerGroupIds)));
 
         return $this;
     }

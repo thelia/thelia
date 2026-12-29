@@ -377,7 +377,7 @@ final class ScopeMaterializerTest extends ActionIntegrationTestCase
      */
     private function storedScopeOf(CatalogPriceRule $rule): array
     {
-        return array_map('intval', CatalogPriceRuleProductSaleElementsQuery::create()
+        return array_map(intval(...), CatalogPriceRuleProductSaleElementsQuery::create()
             ->filterByCatalogPriceRuleId($rule->getId())
             ->select('ProductSaleElementsId')
             ->find()

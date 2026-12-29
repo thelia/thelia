@@ -54,7 +54,7 @@ final readonly class ShopDatabaseQueue
      */
     public function newestIds(int $limit): array
     {
-        return array_map('strval', $this->connection->get()->fetchFirstColumn(
+        return array_map(strval(...), $this->connection->get()->fetchFirstColumn(
             'SELECT id FROM '.$this->quotedTable().' WHERE queue_name = ? ORDER BY id DESC LIMIT '.max(0, $limit),
             [$this->queueName],
         ));

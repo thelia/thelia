@@ -53,7 +53,7 @@ class AdministratorSaleUnitsEvent extends ActionEvent
      */
     public function setSaleUnitIds(array $saleUnitIds): static
     {
-        $this->saleUnitIds = array_values(array_unique(array_map('intval', $saleUnitIds)));
+        $this->saleUnitIds = array_values(array_unique(array_map(intval(...), $saleUnitIds)));
 
         return $this;
     }

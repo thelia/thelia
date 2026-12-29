@@ -68,7 +68,7 @@ class CatalogPriceRule extends BaseCatalogPriceRule
             return [];
         }
 
-        return array_map('intval', CatalogPriceRuleCustomerGroupQuery::create()
+        return array_map(intval(...), CatalogPriceRuleCustomerGroupQuery::create()
             ->filterByCatalogPriceRuleId($this->getId())
             ->orderByCustomerGroupId()
             ->select('CustomerGroupId')

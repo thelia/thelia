@@ -436,7 +436,7 @@ final readonly class OneStopShopLedger
             $rates[AccountingChart::rateKey((float) $rate)] = true;
         }
 
-        return array_map('strval', array_keys($rates));
+        return array_map(strval(...), array_keys($rates));
     }
 
     /**
