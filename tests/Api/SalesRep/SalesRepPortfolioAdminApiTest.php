@@ -286,6 +286,24 @@ final class SalesRepPortfolioAdminApiTest extends QuoteApiTestCase
         self::assertSame(201, $accepted->getStatusCode(), (string) $accepted->getContent());
     }
 
+    public function testTheCustomerASalesRepCreatesJoinsTheirPortfolio(): void
+    {
+        $title = $this->createFixtureFactory()->customerTitle();
+        $token = $this->authenticateAsAdmin($this->salesRep());
+
+        $created = $this->jsonRequest('POST', '/api/admin/customers', [
+            'customerTitle' => '/api/admin/customer_titles/'.$title->getId(),
+            'firstname' => 'Jane',
+            'lastname' => 'Doe',
+            'email' => 'portfolio-newcomer@example.com',
+            'password' => 'Admin-password-1!',
+        ], $token);
+
+        self::assertSame(201, $created->getStatusCode(), (string) $created->getContent());
+        $id = json_decode((string) $created->getContent(), true)['id'];
+        self::assertSame(200, $this->jsonRequest('GET', '/api/admin/customers/'.$id, token: $token)->getStatusCode());
+    }
+
     public function testEveryResourceNamingACustomerIsBoundedToThePortfolio(): void
     {
         $bounded = [];

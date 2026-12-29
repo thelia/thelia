@@ -37,6 +37,7 @@ use Thelia\Api\Bridge\Propel\Filter\DateFilter;
 use Thelia\Api\Bridge\Propel\Filter\OrderFilter;
 use Thelia\Api\Bridge\Propel\Filter\SearchFilter;
 use Thelia\Api\Security\SaleUnitScopeVoter;
+use Thelia\Api\State\Processor\CustomerAdminCreateProcessor;
 use Thelia\Api\State\Processor\CustomerDeleteProcessor;
 use Thelia\Api\State\Processor\CustomerRegistrationProcessor;
 use Thelia\Api\State\Processor\CustomerUpdateProcessor;
@@ -49,6 +50,7 @@ use Thelia\Model\Map\CustomerTableMap;
     operations: [
         new Post(
             uriTemplate: '/admin/customers',
+            processor: CustomerAdminCreateProcessor::class,
             securityPostDenormalize: self::SECURITY_NO_GROUP_CHANGE_FOR_A_NEW_CUSTOMER,
         ),
         new GetCollection(
