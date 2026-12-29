@@ -1,0 +1,101 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * This file is part of the Thelia package.
+ * http://www.thelia.net
+ *
+ * (c) OpenStudio <info@thelia.net>
+ *
+ * For the full copyright and license information, please view the LICENSE
+ * file that was distributed with this source code.
+ */
+
+namespace Thelia\Tests\Api\Admin;
+
+use PHPUnit\Framework\Attributes\DataProvider;
+use Thelia\Test\ApiTestCase;
+use Thelia\Test\Trait\ForgetsPooledModels;
+
+/**
+ * What a write of the translations leaves in the database, which the answer of the write does not
+ * tell: it is built from the values sent.
+ */
+final class TranslationsWriteApiTest extends ApiTestCase
+{
+    use ForgetsPooledModels;
+
+    /**
+     * @return iterable<string, array{string, string, array<string, mixed>}>
+     */
+    public static function translatedResources(): iterable
+    {
+        yield 'attribute' => ['attribute', 'attributes', []];
+        yield 'feature' => ['feature', 'features', []];
+        yield 'brand' => ['brand', 'brands', ['visible' => true]];
+        yield 'category' => ['category', 'categories', ['visible' => true, 'parent' => 0]];
+        yield 'folder' => ['folder', 'folders', ['visible' => true, 'parent' => 0]];
+        yield 'content' => ['content', 'contents', ['visible' => true]];
+        yield 'product' => ['product', 'products', []];
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     */
+    #[DataProvider('translatedResources')]
+    public function testAPutKeepsTheTranslationsItSendsAndDropsTheOthers(string $kind, string $path, array $body): void
+    {
+        $token = $this->authenticateAsAdmin();
+        $id = $this->translated($kind);
+        $uri = '/api/admin/'.$path.'/'.$id;
+
+        if ('product' === $kind) {
+            $read = json_decode((string) $this->jsonRequest('GET', $uri, token: $token, format: 'json')->getContent(), true);
+            $body = ['ref' => $read['ref'], 'visible' => true, 'taxRule' => $read['taxRule'], 'productCategories' => $read['productCategories'] ?? []];
+            self::forgetPooledModels();
+        }
+
+        $response = $this->jsonRequest('PUT', $uri, $body + ['i18ns' => ['en_US' => ['title' => 'New EN', 'description' => 'New description', 'chapo' => 'New summary']]], $token, 'json');
+
+        self::assertSame(200, $response->getStatusCode(), $response->getContent());
+        self::assertSame(
+            ['en_US' => ['title' => 'New EN', 'description' => 'New description', 'chapo' => 'New summary']],
+            $this->storedTranslations($kind, $id),
+        );
+    }
+
+    private function translated(string $kind): int
+    {
+        $factory = $this->createFixtureFactory();
+        $model = match ($kind) {
+            'attribute' => $factory->attribute(),
+            'feature' => $factory->feature(),
+            'brand' => $factory->brand(),
+            'category' => $factory->category(),
+            'folder' => $factory->folder(),
+            'content' => $factory->content($factory->folder()),
+            'product' => $factory->product($factory->category(), $factory->taxRule(), $factory->currency()),
+        };
+
+        foreach (['en_US', 'fr_FR'] as $locale) {
+            $model->setLocale($locale)->setTitle('Title '.$locale)->setDescription('Description '.$locale)->setChapo('Summary '.$locale);
+        }
+
+        $model->save($this->getPropelConnection());
+        self::forgetPooledModels();
+
+        return (int) $model->getId();
+    }
+
+    /**
+     * @return array<string, array{title: ?string, description: ?string, chapo: ?string}>
+     */
+    private function storedTranslations(string $kind, int $id): array
+    {
+        $statement = $this->getPropelConnection()->prepare('SELECT locale, title, description, chapo FROM '.$kind.'_i18n WHERE id = ? ORDER BY locale');
+        $statement->execute([$id]);
+
+        return $statement->fetchAll(\PDO::FETCH_UNIQUE | \PDO::FETCH_ASSOC);
+    }
+}
