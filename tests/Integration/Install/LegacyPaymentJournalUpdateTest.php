@@ -19,6 +19,7 @@ use Thelia\Core\Install\Database;
 use Thelia\Domain\Payment\Enum\OrderPaymentPartState;
 use Thelia\Domain\Payment\Enum\PaymentTransactionState;
 use Thelia\Domain\Payment\Enum\PaymentTransactionType;
+use Thelia\Domain\Payment\Service\PaymentRefundService;
 use Thelia\Domain\Payment\Service\PaymentTransactionRecorder;
 use Thelia\Domain\Payment\Service\PaymentTransactionTotalsReader;
 use Thelia\Model\Map\OrderPaymentPartTableMap;
@@ -27,6 +28,9 @@ use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\Order;
 use Thelia\Model\OrderPaymentPart;
 use Thelia\Model\OrderPaymentTransactionQuery;
+use Thelia\Model\OrderReturn;
+use Thelia\Model\OrderReturnStatus;
+use Thelia\Model\OrderReturnStatusQuery;
 use Thelia\Model\OrderStatus;
 use Thelia\Test\ActionIntegrationTestCase;
 use Thelia\Tests\Support\Payment\InstantTestPaymentModule;
@@ -144,6 +148,59 @@ final class LegacyPaymentJournalUpdateTest extends ActionIntegrationTestCase
         self::assertSame(['84.000000', '84.000000'], $this->amountsJournaledOn($givenBack));
     }
 
+    public function testAReturnSettledBeforeTheUpdateIsNoLongerRefundable(): void
+    {
+        $withoutJournal = $this->order(OrderStatus::CODE_SENT);
+        $journaled = $this->order(OrderStatus::CODE_SENT);
+        $this->captureWrittenBeforeTheUpdate($journaled, '84');
+
+        foreach ([$withoutJournal, $journaled] as $order) {
+            $this->orderReturn($order, OrderReturnStatus::CODE_SETTLED, '30');
+        }
+
+        $this->runTheUpdateStep();
+        $this->runTheUpdateStep();
+
+        foreach ([$withoutJournal, $journaled] as $order) {
+            self::assertSame(['30.000000', '84.000000'], $this->amountsJournaledOn($order));
+            self::assertSame('54.000000', $this->getService(PaymentTransactionTotalsReader::class)->forOrder((int) $order->getId())->refundable());
+        }
+
+        $refund = OrderPaymentTransactionQuery::create()->findJournal((int) $journaled->getId())->getFirst();
+        self::assertSame(PaymentTransactionType::REFUND->value, $refund->getType());
+        self::assertSame(PaymentRefundService::ERROR_CODE_OFFLINE, $refund->getErrorCode());
+    }
+
+    public function testAReturnSettledAfterARefundTheProviderRefusedIsNoLongerRefundable(): void
+    {
+        $order = $this->order(OrderStatus::CODE_SENT);
+        $this->captureWrittenBeforeTheUpdate($order, '84');
+        $this->getService(PaymentTransactionRecorder::class)->recordRefund($order, 30, 'REFUSED-1', PaymentTransactionState::FAILED);
+        $this->orderReturn($order, OrderReturnStatus::CODE_SETTLED, '30');
+
+        $this->runTheUpdateStep();
+
+        self::assertSame('54.000000', $this->getService(PaymentTransactionTotalsReader::class)->forOrder((int) $order->getId())->refundable());
+    }
+
+    public function testAReturnThatGaveNoMoneyBackLeavesTheJournalAlone(): void
+    {
+        $exchanged = $this->order(OrderStatus::CODE_SENT);
+        $this->orderReturn($exchanged, OrderReturnStatus::CODE_SETTLED, '30', OrderReturn::RESOLUTION_EXCHANGE);
+        $received = $this->order(OrderStatus::CODE_SENT);
+        $this->orderReturn($received, OrderReturnStatus::CODE_RECEIVED, '30');
+        $refundedByItsModule = $this->order(OrderStatus::CODE_SENT);
+        $this->captureWrittenBeforeTheUpdate($refundedByItsModule, '84');
+        $this->getService(PaymentTransactionRecorder::class)->recordRefund($refundedByItsModule, 30, 'REFUND-1');
+        $this->orderReturn($refundedByItsModule, OrderReturnStatus::CODE_SETTLED, '30');
+
+        $this->runTheUpdateStep();
+
+        self::assertSame(['84.000000'], $this->amountsJournaledOn($exchanged));
+        self::assertSame(['84.000000'], $this->amountsJournaledOn($received));
+        self::assertSame(['30.000000', '84.000000'], $this->amountsJournaledOn($refundedByItsModule));
+    }
+
     public function testAReferenceThatWouldHideTextIsLeftOut(): void
     {
         $order = $this->order(OrderStatus::CODE_PAID, "PSP-\u{202E}1");
@@ -256,6 +313,19 @@ final class LegacyPaymentJournalUpdateTest extends ActionIntegrationTestCase
         $order->setTransactionRef($transactionRef)->save();
 
         return $order;
+    }
+
+    private function orderReturn(Order $order, string $statusCode, string $refundAmount, ?string $resolution = null): OrderReturn
+    {
+        $return = (new OrderReturn())
+            ->setOrderId((int) $order->getId())
+            ->setCustomerId((int) $order->getCustomerId())
+            ->setStatusId((int) OrderReturnStatusQuery::create()->findIdByCode($statusCode))
+            ->setExpectedResolution($resolution)
+            ->setRefundAmount($refundAmount);
+        $return->save($this->getPropelConnection());
+
+        return $return;
     }
 
     private function captureWrittenBeforeTheUpdate(Order $order, string $amount): void
