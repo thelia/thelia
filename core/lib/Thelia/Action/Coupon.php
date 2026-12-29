@@ -168,7 +168,8 @@ class Coupon extends BaseAction implements EventSubscriberInterface
 
         $isValid = $coupon->isMatching();
         if ($isValid) {
-            $this->couponManager->pushCouponInSession($event->getCode());
+            // The code of the coupon, not the one typed: the database reads them the same whatever the case.
+            $this->couponManager->pushCouponInSession($coupon->getCode());
             $totalDiscount = $this->couponManager->getDiscount();
 
             $this->getSession()?->getSessionCart($dispatcher)
