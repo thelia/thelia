@@ -314,6 +314,7 @@ class ProductSaleElements extends BaseLoop implements PropelSearchLoopInterface,
                 $taxedPrice = MoneyRounding::toTheCent($PSEValue->getTaxedPrice(
                     $taxCountry,
                     'price_PRICE',
+                    currency: $this->currency,
                 ));
             } catch (TaxEngineException) {
                 $taxedPrice = null;
@@ -325,6 +326,7 @@ class ProductSaleElements extends BaseLoop implements PropelSearchLoopInterface,
                 $taxedPromoPrice = MoneyRounding::toTheCent($PSEValue->getTaxedPromoPrice(
                     $taxCountry,
                     'price_PROMO_PRICE',
+                    currency: $this->currency,
                 ));
             } catch (TaxEngineException) {
                 $taxedPromoPrice = null;

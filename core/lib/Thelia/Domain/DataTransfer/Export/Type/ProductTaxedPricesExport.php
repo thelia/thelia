@@ -20,8 +20,10 @@ use Thelia\Domain\DataTransfer\Export\ConvertedPriceSql;
 use Thelia\Domain\DataTransfer\Export\JsonFileAbstractExport;
 use Thelia\Domain\DataTransfer\Export\PurchasePriceScopedExportInterface;
 use Thelia\Domain\DataTransfer\Export\SpreadsheetFormulaGuard;
+use Thelia\Domain\Taxation\TaxEngine\Calculator;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorInterface;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorResolverTrait;
+use Thelia\Model\CurrencyQuery;
 use Thelia\Model\ProductQuery;
 use Thelia\Model\TaxRuleQuery;
 
@@ -150,6 +152,7 @@ class ProductTaxedPricesExport extends JsonFileAbstractExport implements Purchas
                 ->filterById($data['product_id'])
                 ->findOne();
 
+            Calculator::forCurrency($this->calculator, CurrencyQuery::create()->findOneByCode($data['currency_code']));
             $this->calculator->loadTaxRuleWithoutCountry($taxRule, $product);
 
             $data['product_price_price'] = $this->calculator->getTaxedPrice((float) $data['product_price_price']);

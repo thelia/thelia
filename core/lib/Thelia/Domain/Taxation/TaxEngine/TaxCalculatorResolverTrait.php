@@ -19,6 +19,7 @@ use Thelia\Core\Event\Tax\CartTaxCalculatorEvent;
 use Thelia\Core\Event\Tax\TaxCalculatorEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Model\Cart;
+use Thelia\Model\Currency;
 use Thelia\Model\Map\TaxTableMap;
 
 /**
@@ -31,19 +32,22 @@ use Thelia\Model\Map\TaxTableMap;
  */
 trait TaxCalculatorResolverTrait
 {
-    protected function createTaxCalculator(): TaxCalculatorInterface
+    /**
+     * @param Currency|null $currency the one of the amounts to tax, the default one when null
+     */
+    protected function createTaxCalculator(?Currency $currency = null): TaxCalculatorInterface
     {
         $connection = Propel::getServiceContainer()->getWriteConnection(TaxTableMap::DATABASE_NAME);
 
         // No dispatcher outside of a booted kernel (install scripts, standalone CLI).
         if (!method_exists($connection, 'getEventDispatcher') || null === $eventDispatcher = $connection->getEventDispatcher()) {
-            return new Calculator();
+            return (new Calculator())->inCurrency($currency);
         }
 
         $event = new TaxCalculatorEvent();
         $eventDispatcher->dispatch($event, TheliaEvents::TAX_GET_CALCULATOR);
 
-        return $event->getTaxCalculator() ?? new Calculator();
+        return Calculator::forCurrency($event->getTaxCalculator() ?? new Calculator(), $currency);
     }
 
     /**
@@ -59,12 +63,12 @@ trait TaxCalculatorResolverTrait
 
         // No dispatcher outside of a booted kernel (install scripts, standalone CLI).
         if (!method_exists($connection, 'getEventDispatcher') || null === $eventDispatcher = $connection->getEventDispatcher()) {
-            return $this->createTaxCalculator();
+            return $this->createTaxCalculator($cart->getCurrency());
         }
 
         $event = new CartTaxCalculatorEvent($cart);
         $eventDispatcher->dispatch($event, TheliaEvents::TAX_GET_CART_CALCULATOR);
 
-        return $event->getTaxCalculator() ?? $this->createTaxCalculator();
+        return Calculator::forCurrency($event->getTaxCalculator() ?? $this->createTaxCalculator(), $cart->getCurrency());
     }
 }

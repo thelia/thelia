@@ -15,9 +15,11 @@ declare(strict_types=1);
 namespace Thelia\Domain\Pricing\Rule\Storage;
 
 use Propel\Runtime\ActiveQuery\Criteria;
+use Thelia\Domain\Taxation\TaxEngine\Calculator;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorFactoryInterface;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorInterface;
 use Thelia\Model\Country;
+use Thelia\Model\Currency;
 use Thelia\Model\Product;
 use Thelia\Model\ProductQuery;
 
@@ -37,7 +39,7 @@ class TaxCalculatorLoader
      *
      * @return array<int, TaxCalculatorInterface> keyed by product id
      */
-    public function forProducts(array $productIds): array
+    public function forProducts(array $productIds, ?Currency $currency = null): array
     {
         $productIds = array_values(array_unique(array_map('intval', $productIds)));
 
@@ -50,8 +52,7 @@ class TaxCalculatorLoader
 
         /** @var Product $product */
         foreach (ProductQuery::create()->filterById($productIds, Criteria::IN)->find() as $product) {
-            $calculators[(int) $product->getId()] = $this->taxCalculatorFactory
-                ->createTaxCalculator()
+            $calculators[(int) $product->getId()] = Calculator::forCurrency($this->taxCalculatorFactory->createTaxCalculator(), $currency)
                 ->load($product, $shopLocation);
         }
 
@@ -63,11 +64,11 @@ class TaxCalculatorLoader
      *
      * @return array<int, TaxCalculatorInterface> keyed by product id
      */
-    public function forBasePrices(array $basePrices): array
+    public function forBasePrices(array $basePrices, ?Currency $currency = null): array
     {
         return $this->forProducts(array_map(
             static fn (BasePrices $prices): int => $prices->productId,
             array_values($basePrices),
-        ));
+        ), $currency);
     }
 }

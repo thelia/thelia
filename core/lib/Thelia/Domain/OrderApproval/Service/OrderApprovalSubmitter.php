@@ -235,7 +235,7 @@ final readonly class OrderApprovalSubmitter
                 $linePlace = $taxationCountryResolver->placeForLine(1 !== (int) $product->getVirtual(), $taxCountry, $taxedFor->getState(), $invoiceAddress?->getCountry(), $invoiceAddress?->getState());
 
                 /** @var OrderProductTax $tax */
-                foreach ($this->taxProvider->computeTaxesForCartItem($product, $linePlace->country, (float) $price, (float) $promoPrice, $locale, $linePlace->state) ?? [] as $tax) {
+                foreach ($this->taxProvider->computeTaxesForCartItem($product, $linePlace->country, (float) $price, (float) $promoPrice, $locale, $linePlace->state, $cart->getCurrency()) ?? [] as $tax) {
                     $taxes[] = [
                         'title' => $tax->getTitle(),
                         'description' => $tax->getDescription(),

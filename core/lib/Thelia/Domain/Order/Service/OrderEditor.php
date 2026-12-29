@@ -47,6 +47,7 @@ use Thelia\Exception\TheliaProcessException;
 use Thelia\Log\Tlog;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Country;
+use Thelia\Model\Currency;
 use Thelia\Model\Map\OrderAddressTableMap;
 use Thelia\Model\Map\OrderPostageTaxTableMap;
 use Thelia\Model\Map\OrderProductTableMap;
@@ -472,7 +473,7 @@ final readonly class OrderEditor
             $previous = $this->unitPriceOf($line);
 
             $line->setPromoPrice($price)->setWasInPromo(1)->save($connection);
-            $this->replaceTaxes($line, $product, $taxationPlaces, $locale, $vatExempted, $connection);
+            $this->replaceTaxes($line, $product, $taxationPlaces, $locale, $vatExempted, $connection, $order->getCurrency());
 
             $summary['prices'][] = ['ref' => $line->getProductSaleElementsRef(), 'from' => $previous, 'to' => $price];
         }
@@ -637,7 +638,7 @@ final readonly class OrderEditor
             $connection,
         );
 
-        $this->replaceTaxes($line, $product, $taxationPlaces, $locale, $vatExempted, $connection);
+        $this->replaceTaxes($line, $product, $taxationPlaces, $locale, $vatExempted, $connection, $order->getCurrency());
         $this->orderProductFactory->persistAttributeCombinations($line, $productSaleElements, $locale, $connection);
         $movements[] = $this->moveStock($order, $line, $added->quantity, $holdsStock, $saleUnitId, $connection, $virtual->useStock);
 
@@ -647,7 +648,7 @@ final readonly class OrderEditor
     /**
      * @param array{shipped: TaxationPlace, notShipped: TaxationPlace} $taxationPlaces
      */
-    private function replaceTaxes(OrderProduct $line, Product $product, array $taxationPlaces, string $locale, bool $vatExempted, ConnectionInterface $connection): void
+    private function replaceTaxes(OrderProduct $line, Product $product, array $taxationPlaces, string $locale, bool $vatExempted, ConnectionInterface $connection, ?Currency $currency): void
     {
         OrderProductTaxQuery::create()->filterByOrderProductId($line->getId())->delete($connection);
 
@@ -657,7 +658,7 @@ final readonly class OrderEditor
 
         $place = $taxationPlaces[1 === (int) $product->getVirtual() ? 'notShipped' : 'shipped'];
 
-        foreach ($this->taxProvider->computeTaxesForCartItem($product, $place->country, (float) $line->getPrice(), (float) $line->getPromoPrice(), $locale, $place->state) ?? [] as $tax) {
+        foreach ($this->taxProvider->computeTaxesForCartItem($product, $place->country, (float) $line->getPrice(), (float) $line->getPromoPrice(), $locale, $place->state, $currency) ?? [] as $tax) {
             $tax->setOrderProductId($line->getId());
             $tax->save($connection);
         }

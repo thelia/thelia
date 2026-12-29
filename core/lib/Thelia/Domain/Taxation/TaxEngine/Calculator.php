@@ -17,6 +17,7 @@ namespace Thelia\Domain\Taxation\TaxEngine;
 use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Collection\ObjectCollection;
 use Propel\Runtime\Exception\PropelException;
+use Thelia\Domain\Pricing\CurrencyConverter;
 use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Taxation\Service\TaxationCountryResolver;
 use Thelia\Domain\Taxation\Service\TaxationPlace;
@@ -27,6 +28,7 @@ use Thelia\Model\Cart;
 use Thelia\Model\CartItem;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Country;
+use Thelia\Model\Currency;
 use Thelia\Model\Lang;
 use Thelia\Model\Order;
 use Thelia\Model\OrderProduct;
@@ -76,10 +78,37 @@ class Calculator implements TaxCalculatorInterface
 
     private ?TaxationCountryResolver $taxationCountryResolver;
 
+    /** What a tax of a fixed amount, typed in the default currency, is multiplied by. */
+    private float $fixedAmountFactor = 1.0;
+
     public function __construct(?TaxationCountryResolver $taxationCountryResolver = null)
     {
         $this->taxRuleQuery = new TaxRuleQuery();
         $this->taxationCountryResolver = $taxationCountryResolver;
+    }
+
+    /**
+     * The currency of the amounts to tax: a tax of a fixed amount is typed in the default currency, and
+     * applies at the rate the prices follow. Kept from one load to the next; null is the default currency.
+     *
+     * @return $this
+     */
+    public function inCurrency(?Currency $currency): static
+    {
+        $this->fixedAmountFactor = null === $currency || 1 === (int) $currency->getByDefault()
+            ? 1.0
+            : (new CurrencyConverter())->factor($currency) ?? 1.0;
+
+        return $this;
+    }
+
+    /**
+     * {@see inCurrency()} for a calculator known by its contract: one that a module supplies settles
+     * its own amounts, and is handed back as it is.
+     */
+    public static function forCurrency(TaxCalculatorInterface $calculator, ?Currency $currency): TaxCalculatorInterface
+    {
+        return $calculator instanceof self ? $calculator->inCurrency($currency) : $calculator;
     }
 
     /**
@@ -300,7 +329,7 @@ class Calculator implements TaxCalculatorInterface
         }
 
         // A copy, since pricing the lines loads the rules of each one of them.
-        $calculator = clone $this;
+        $calculator = (clone $this)->inCurrency($cart->getCurrency());
         $untaxed = 0.0;
         $taxed = 0.0;
 
@@ -534,6 +563,11 @@ class Calculator implements TaxCalculatorInterface
             }
 
             $taxAmount = $taxType->calculate($this->product, $taxedPrice);
+
+            if (1.0 !== $this->fixedAmountFactor) {
+                $taxAmount += $taxType->fixAmountRetriever($this->product) * ($this->fixedAmountFactor - 1.0);
+            }
+
             $currentTax += $taxAmount;
 
             if ($taxCollection instanceof OrderProductTaxCollection) {
@@ -648,7 +682,7 @@ class Calculator implements TaxCalculatorInterface
                 $currentPosition = $position;
             }
 
-            $currentFixTax += $taxType->fixAmountRetriever($this->product);
+            $currentFixTax += $taxType->fixAmountRetriever($this->product) * $this->fixedAmountFactor;
             $currentTaxFactor += $taxType->pricePercentRetriever();
         } while ($taxRule = $this->taxRulesCollection->getPrevious());
 

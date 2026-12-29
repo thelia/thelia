@@ -38,6 +38,7 @@ use Thelia\Domain\QuickOrder\DTO\QuickOrderLine;
 use Thelia\Domain\QuickOrder\DTO\QuickOrderTable;
 use Thelia\Domain\QuickOrder\Enum\LineStatus;
 use Thelia\Domain\SaleUnit\Stock\SaleUnitAvailableStock;
+use Thelia\Domain\Taxation\TaxEngine\Calculator;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorFactoryInterface;
 use Thelia\Domain\Taxation\TaxEngine\TaxEngine;
 use Thelia\Model\AttributeAvI18n;
@@ -158,7 +159,7 @@ final readonly class ReferenceResolver
         $tableLines = [];
 
         foreach ($decisions as $decision) {
-            $tableLines[] = $this->lineOf($decision['line'], $decision['chosen'], $decision['candidates'], $titles, $attributes, $prices, $deliveryCountry, $bundleStocks, $unitsOfTheUnpaidOrder, $ownStocks);
+            $tableLines[] = $this->lineOf($decision['line'], $decision['chosen'], $decision['candidates'], $titles, $attributes, $prices, $deliveryCountry, $bundleStocks, $unitsOfTheUnpaidOrder, $ownStocks, $currency);
         }
 
         return new QuickOrderTable($tableLines);
@@ -184,6 +185,7 @@ final readonly class ReferenceResolver
         array $bundleStocks = [],
         array $unitsOfTheUnpaidOrder = [],
         array $ownStocks = [],
+        ?Currency $currency = null,
     ): QuickOrderLine {
         if (null === $chosen) {
             if (\count($candidates) < 2 || null !== $line->productSaleElementsId) {
@@ -231,7 +233,7 @@ final readonly class ReferenceResolver
             }
         }
 
-        $taxedUnitPrice = MoneyRounding::toTheCent((float) $this->taxCalculatorFactory->createTaxCalculator()
+        $taxedUnitPrice = MoneyRounding::toTheCent((float) Calculator::forCurrency($this->taxCalculatorFactory->createTaxCalculator(), $currency)
             ->load($chosen->getProduct(), $deliveryCountry ?? $this->taxEngine->getDeliveryCountry())
             ->getTaxedPrice($price['untaxed']));
 

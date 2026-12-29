@@ -19,9 +19,13 @@ use Thelia\Core\Event\Currency\CurrencyChangeEvent;
 use Thelia\Core\Event\Delivery\DeliveryPostageEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\HttpFoundation\Session\Session;
+use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorFactoryInterface;
+use Thelia\Domain\Taxation\TaxEngine\TaxType\FixAmountTaxType;
 use Thelia\Model\Cart;
+use Thelia\Model\Country;
 use Thelia\Model\Currency;
 use Thelia\Model\OrderPostage;
+use Thelia\Model\TaxRuleCountry;
 use Thelia\Tests\Integration\Quote\Cart\QuoteCartTestCase;
 
 /**
@@ -87,6 +91,36 @@ final class CartCurrencyChangeTest extends QuoteCartTestCase
 
         self::assertSame(200.0, (float) $this->lineOf($cart)->getPrice());
         self::assertSame(240.0, (float) $cart->getDiscount(), '10 % of 12 units at 200.');
+    }
+
+    public function testATaxOfAFixedAmountFollowsTheCurrencyFromTheCartToTheOrder(): void
+    {
+        $connection = $this->getPropelConnection();
+        $country = Country::getDefaultCountry();
+        $taxRule = $this->factory->taxRule(['isDefault' => false]);
+        $tax = $this->factory->tax(['type' => FixAmountTaxType::class, 'requirements' => ['amount' => '3'], 'title' => 'Eco-participation']);
+        (new TaxRuleCountry())->setTaxRuleId($taxRule->getId())->setCountryId($country->getId())->setTaxId($tax->getId())->setPosition(1)->save($connection);
+        $product = $this->factory->product($this->factory->category(), $taxRule, $this->factory->currency(), ['basePrice' => 100.0, 'baseQuantity' => 50]);
+        $cart = $this->ordinaryCart();
+        $this->lineOf($cart)->delete($connection);
+        $cart->clearCartItems();
+        $this->factory->cartItem($cart, $product, overrides: ['quantity' => 1.0, 'price' => '100.000000', 'promoPrice' => '100.000000']);
+
+        foreach ([$cart->getCartAddressRelatedByAddressDeliveryId(), $cart->getCartAddressRelatedByAddressInvoiceId()] as $address) {
+            $address->setCountryId($country->getId())->save($connection);
+        }
+
+        $cart = $this->afterTheChange($cart);
+        $line = $this->lineOf($cart);
+
+        self::assertSame(206.0, $line->getTaxedPrice($country));
+        self::assertSame(200.0, $this->getService(TaxCalculatorFactoryInterface::class)->createTaxCalculator()->inCurrency($cart->getCurrency())->load($product, $country)->getUntaxedPrice(206.0));
+
+        $order = $this->pay($cart);
+        $orderTax = 0.0;
+        $order->getTotalAmount($orderTax, false);
+
+        self::assertSame(6.0, $orderTax);
     }
 
     private function afterTheChange(Cart $cart): Cart

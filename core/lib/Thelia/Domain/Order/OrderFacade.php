@@ -423,6 +423,7 @@ readonly class OrderFacade
                     (float) $cartItem->getPromoPrice(),
                     $lang->getLocale(),
                     $linePlace->state,
+                    $cart->getCurrency(),
                 );
 
                 // Create OrderProduct + taxes + attributes

@@ -317,6 +317,7 @@ class Product extends BaseI18nLoop implements PropelSearchLoopInterface, SearchL
                     $taxCountry,
                     $price,
                     $taxState,
+                    $this->currency,
                 ));
             } catch (TaxEngineException) {
                 $taxedPrice = null;
@@ -329,6 +330,7 @@ class Product extends BaseI18nLoop implements PropelSearchLoopInterface, SearchL
                     $taxCountry,
                     $promoPrice,
                     $taxState,
+                    $this->currency,
                 ));
             } catch (TaxEngineException) {
                 $taxedPromoPrice = null;
@@ -402,6 +404,7 @@ class Product extends BaseI18nLoop implements PropelSearchLoopInterface, SearchL
                     $taxCountry,
                     $price,
                     $taxState,
+                    $this->currency,
                 ));
             } catch (TaxEngineException) {
                 $taxedPrice = null;

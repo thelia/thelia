@@ -21,12 +21,14 @@ use Thelia\Domain\Quote\DTO\QuoteTotals;
 use Thelia\Domain\Shipping\Enum\PostageTaxStrategy;
 use Thelia\Domain\Shipping\PostageStateScope;
 use Thelia\Domain\Shipping\Service\PostageTaxBreakdownCalculator;
+use Thelia\Domain\Taxation\TaxEngine\Calculator;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorFactoryInterface;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorInterface;
 use Thelia\Model\Cart;
 use Thelia\Model\CartItem;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Country;
+use Thelia\Model\Currency;
 use Thelia\Model\Lang;
 use Thelia\Model\ModuleQuery;
 use Thelia\Model\OrderPostage;
@@ -78,7 +80,7 @@ final readonly class QuoteTotalsCalculator
 
         foreach ($items as $item) {
             $unitPrice = (float) $item->getPrice();
-            $unitTaxed = $this->calculatorFor($item, $country, $state, $products, $taxRules)?->getTaxedPrice($unitPrice) ?? $unitPrice;
+            $unitTaxed = $this->calculatorFor($item, $country, $state, $products, $taxRules, $quote->getCurrency())?->getTaxedPrice($unitPrice) ?? $unitPrice;
             $lines[] = new QuoteSumLine($unitPrice, (float) $unitTaxed, (float) $item->getQuantity());
         }
 
@@ -176,9 +178,9 @@ final readonly class QuoteTotalsCalculator
      * @param array<int, Product> $products
      * @param array<int, TaxRule> $taxRules
      */
-    private function calculatorFor(QuoteItem $item, Country $country, ?State $state, array $products, array $taxRules): ?TaxCalculatorInterface
+    private function calculatorFor(QuoteItem $item, Country $country, ?State $state, array $products, array $taxRules, ?Currency $currency): ?TaxCalculatorInterface
     {
-        $calculator = $this->taxCalculatorFactory->createTaxCalculator();
+        $calculator = Calculator::forCurrency($this->taxCalculatorFactory->createTaxCalculator(), $currency);
         $product = null === $item->getProductId() ? null : ($products[(int) $item->getProductId()] ?? null);
 
         if (null !== $product) {

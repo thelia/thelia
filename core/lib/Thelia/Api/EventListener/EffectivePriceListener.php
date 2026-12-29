@@ -154,7 +154,7 @@ class EffectivePriceListener implements EventSubscriberInterface
         $resource->setPriceTiers($this->tiersOf($saleElementsId, $productId, $currency, $customer));
 
         if ([] !== $prices) {
-            $this->publishTaxedPrices($model, $prices);
+            $this->publishTaxedPrices($model, $prices, $currency);
         }
     }
 
@@ -219,7 +219,7 @@ class EffectivePriceListener implements EventSubscriberInterface
      *
      * @param array<mixed> $prices
      */
-    private function publishTaxedPrices(?object $model, array $prices): void
+    private function publishTaxedPrices(?object $model, array $prices, Currency $currency): void
     {
         if (!$model instanceof ProductSaleElements) {
             return;
@@ -230,8 +230,8 @@ class EffectivePriceListener implements EventSubscriberInterface
         foreach ($prices as $price) {
             if ($price instanceof ProductPriceResource) {
                 $price
-                    ->setTaxedPrice($this->productTaxedPriceResolver->taxedPrice($productId, $price->getPrice()))
-                    ->setTaxedPromoPrice($this->productTaxedPriceResolver->taxedPrice($productId, $price->getPromoPrice()));
+                    ->setTaxedPrice($this->productTaxedPriceResolver->taxedPrice($productId, $price->getPrice(), $currency))
+                    ->setTaxedPromoPrice($this->productTaxedPriceResolver->taxedPrice($productId, $price->getPromoPrice(), $currency));
             }
         }
     }

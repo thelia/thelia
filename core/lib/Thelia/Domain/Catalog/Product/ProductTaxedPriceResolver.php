@@ -19,10 +19,12 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Contracts\Service\ResetInterface;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Pricing\MoneyRounding;
+use Thelia\Domain\Taxation\TaxEngine\Calculator;
 use Thelia\Domain\Taxation\TaxEngine\Exception\TaxEngineException;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorFactoryInterface;
 use Thelia\Domain\Taxation\TaxEngine\TaxEngine;
 use Thelia\Model\Country;
+use Thelia\Model\Currency;
 use Thelia\Model\Event\AddressEvent;
 use Thelia\Model\Product;
 use Thelia\Model\ProductQuery;
@@ -110,7 +112,7 @@ final class ProductTaxedPriceResolver implements ResetInterface, EventSubscriber
      * price itself, rounded to the cent all the same. Null when there is no price to tax, no
      * product, or the tax engine cannot price it.
      */
-    public function taxedPrice(int $productId, ?float $untaxedPrice): ?float
+    public function taxedPrice(int $productId, ?float $untaxedPrice, ?Currency $currency = null): ?float
     {
         if (null === $untaxedPrice) {
             return null;
@@ -129,8 +131,7 @@ final class ProductTaxedPriceResolver implements ResetInterface, EventSubscriber
         $this->readDestination();
 
         try {
-            return MoneyRounding::toTheCent((float) $this->taxCalculatorFactory
-                ->createTaxCalculator()
+            return MoneyRounding::toTheCent((float) Calculator::forCurrency($this->taxCalculatorFactory->createTaxCalculator(), $currency)
                 ->load($product, $this->country, $this->state)
                 ->getTaxedPrice($untaxedPrice));
         } catch (TaxEngineException) {
