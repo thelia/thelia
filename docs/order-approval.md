@@ -262,8 +262,11 @@ Amounts, dates and the reasons of the core rules (`triggers`) are written in the
 | `order_approval_reminder_hours` | 24 | hours before the expiry at which the approvers are reminded, 0 for none |
 | `order_approval_self_approval` | 0 | 1 lets a buyer who approves orders approve their own |
 
-`php Thelia order-approval:process [--batch-size=100]`, to schedule (every hour for instance), writes the expiry of the
-requests past their delay and sends the reminders, by bounded batches. Running it again changes nothing.
+`php Thelia order-approval:process [--batch-size=100]` writes the expiry of the requests past their delay and sends the
+reminders, by bounded batches. Running it again changes nothing. The scheduler of the shop runs it every hour
+(`THELIA_SCHEDULE_ORDER_APPROVAL`, `10 * * * *`, empty to leave it to a crontab), next to `quote:expire`, which expires
+the quotes past their validity once a day (`THELIA_SCHEDULE_QUOTE_EXPIRY`, `50 3 * * *`). A shop that consumes no schedule
+adds both commands to its crontab.
 
 ## Events
 
