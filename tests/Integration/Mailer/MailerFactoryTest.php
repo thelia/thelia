@@ -410,6 +410,74 @@ final class MailerFactoryTest extends IntegrationTestCase
         }
     }
 
+    public function testWhatAnEmailAssignsNeverReachesTheNextOne(): void
+    {
+        $this->saveContactLinkMessage('test_message_with_an_optional_link');
+
+        $first = $this->renderContactLinkMessage(['contact_link' => 'https://shop.example.com/first-recipient']);
+        $second = $this->renderContactLinkMessage([]);
+
+        self::assertStringContainsString('first-recipient', (string) $first->getSubject());
+        self::assertStringContainsString('first-recipient', (string) $first->getHtmlBody());
+        self::assertSame('Subject without a link', $second->getSubject());
+        self::assertSame('<p>without a link</p>', $second->getHtmlBody());
+        self::assertSame('without a link', $second->getTextBody());
+    }
+
+    public function testWhatAFailedEmailAssignedNeverReachesTheNextOne(): void
+    {
+        $this->saveContactLinkMessage('test_message_with_an_optional_link');
+        $this->saveContactLinkMessage('test_message_that_cannot_be_rendered', '{% if %}');
+
+        try {
+            $this->renderContactLinkMessage(['contact_link' => 'https://shop.example.com/first-recipient'], 'test_message_that_cannot_be_rendered');
+            self::fail('The broken body has to make the render fail.');
+        } catch (\Twig\Error\SyntaxError) {
+        }
+
+        $next = $this->renderContactLinkMessage([]);
+
+        self::assertSame('Subject without a link', $next->getSubject());
+        self::assertSame('<p>without a link</p>', $next->getHtmlBody());
+    }
+
+    public function testAVariableAssignedBeforeAnEmailKeepsItsValueAfterIt(): void
+    {
+        $this->saveContactLinkMessage('test_message_with_an_optional_link');
+        $parser = $this->mailerFactory->parserFor(MessageQuery::getFromName('test_message_with_an_optional_link'));
+        $parser->assign('contact_link', 'assigned before');
+
+        $email = $this->renderContactLinkMessage(['contact_link' => 'assigned by the email']);
+
+        self::assertStringContainsString('assigned by the email', (string) $email->getHtmlBody());
+        self::assertSame('assigned before', $parser->renderString('{{ contact_link }}'));
+    }
+
+    private function saveContactLinkMessage(string $name, ?string $htmlBody = null): void
+    {
+        $message = new Message();
+        $message->setName($name);
+        $message->setLocale('en_US');
+        $message->setSubject('Subject {% if contact_link is defined %}{{ contact_link }}{% else %}without a link{% endif %}');
+        $message->setHtmlMessage($htmlBody ?? '<p>{% if contact_link is defined %}{{ contact_link }}{% else %}without a link{% endif %}</p>');
+        $message->setTextMessage('{% if contact_link is defined %}{{ contact_link }}{% else %}without a link{% endif %}');
+        $message->save();
+    }
+
+    /**
+     * @param array<string, mixed> $parameters
+     */
+    private function renderContactLinkMessage(array $parameters, string $name = 'test_message_with_an_optional_link'): Email
+    {
+        return $this->mailerFactory->createEmailMessage(
+            $name,
+            ['sender@example.com' => 'Sender'],
+            ['customer@example.com' => 'Customer'],
+            $parameters,
+            'en_US',
+        );
+    }
+
     private function saveStoredBodyMessage(string $name, string $locale): void
     {
         $message = new Message();
