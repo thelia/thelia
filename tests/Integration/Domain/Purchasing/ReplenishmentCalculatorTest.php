@@ -454,6 +454,7 @@ final class ReplenishmentCalculatorTest extends IntegrationTestCase
         $offline->getProduct()?->setVisible(0)->save($this->getPropelConnection());
         $atEachSale = $this->stocked(-4.0);
         $atEachSale->setOutOfStockPolicy(OutOfStockPolicy::OrderFromSupplier->value)->save($this->getPropelConnection());
+        $this->link($this->supplier(), $atEachSale, ['isMain' => 1]);
         $notAgain = $this->stocked(0.0);
         $this->link($this->supplier(), $notAgain, ['isMain' => 1, 'doNotReorder' => 1]);
         $inactiveThenNotAgain = $this->stocked(0.0);
@@ -468,6 +469,20 @@ final class ReplenishmentCalculatorTest extends IntegrationTestCase
         self::assertNull($plan->item($notAgain->getId()), 'its only supplier is not ordered from again');
         self::assertContains($inactiveThenNotAgain->getId(), $this->idsOf($plan, null), 'an inactive main supplier and the other one not ordered from again: listed without a supplier');
         self::assertNotNull($plan->item($kept->getId()), 'no supplier at all: listed without one');
+    }
+
+    public function testACombinationOrderedAtEachSaleLeftWithNoSupplierIsListedWithWhatItLacks(): void
+    {
+        $sold = $this->stocked(-3.0);
+        $sold->setOutOfStockPolicy(OutOfStockPolicy::OrderFromSupplier->value)->save($this->getPropelConnection());
+        $nothingShort = $this->stocked(0.0);
+        $nothingShort->setOutOfStockPolicy(OutOfStockPolicy::OrderFromSupplier->value)->save($this->getPropelConnection());
+
+        $plan = $this->plan();
+
+        self::assertContains($sold->getId(), $this->idsOf($plan, null), 'no supplier order can be created at its sales: the merchant is told here');
+        self::assertSame(3.0, $plan->item($sold->getId())?->proposedQuantity);
+        self::assertNull($plan->item($nothingShort->getId()), 'nothing is short');
     }
 
     public function testOnlyTheItemsOfTheSupplierAsked(): void

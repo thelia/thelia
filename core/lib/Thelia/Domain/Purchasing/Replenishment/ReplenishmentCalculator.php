@@ -38,6 +38,8 @@ use Thelia\Model\SupplierQuery;
  *
  * Left out: the products off line, the bundles and the virtual products, the items ordered from
  * the supplier at each sale, and the items whose suppliers are all marked not to order from again.
+ * An item ordered at each sale whose last supplier was removed is listed once its stock is below
+ * zero, with what brings it back to zero.
  * An item with no active supplier still ordered from, or with none at all, goes in the group
  * without a supplier.
  */
@@ -103,12 +105,24 @@ final readonly class ReplenishmentCalculator
             // lowers the quantity proposed, and the item stays on the screen with its draft.
             $ordered = $candidate->stock + $expected[$id]->ordered();
 
-            if ($ordered > $candidate->threshold && $ordered >= $forecast->perDay * $daysToArrival) {
-                continue;
+            if ($candidate->orderedAtEachSale) {
+                if ($ordered >= -ExpectedQuantityReader::NOTHING) {
+                    continue;
+                }
+
+                // Only what the sales took below zero: the floor under the threshold cancels the unit above it.
+                $need = 0.0;
+                $floor = -(10 ** -max(0, $candidate->quantityDecimals));
+            } else {
+                if ($ordered > $candidate->threshold && $ordered >= $forecast->perDay * $daysToArrival) {
+                    continue;
+                }
+
+                $need = $forecast->perDay * ($daysToArrival + $coverageDays);
+                $floor = $candidate->threshold;
             }
 
-            $need = $forecast->perDay * ($daysToArrival + $coverageDays);
-            $quantity = self::proposedQuantity($need, $candidate->stock, $expected[$id]->total, $candidate->threshold, $candidate->minimumQuantity, $candidate->packQuantity, $candidate->quantityDecimals);
+            $quantity = self::proposedQuantity($need, $candidate->stock, $expected[$id]->total, $floor, $candidate->minimumQuantity, $candidate->packQuantity, $candidate->quantityDecimals);
 
             if ($quantity <= ExpectedQuantityReader::NOTHING && $expected[$id]->inDraft <= ExpectedQuantityReader::NOTHING) {
                 continue;

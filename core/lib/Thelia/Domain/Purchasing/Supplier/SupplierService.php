@@ -93,8 +93,11 @@ final readonly class SupplierService
     /**
      * Deletes the supplier with its contacts, closures and links. A supplier that was
      * ordered from is refused by the supplier orders, which guard this method.
+     *
+     * @return list<string> the references of the sale elements ordered from their supplier at each sale that
+     *                      no supplier is left for: nothing will be ordered for their sales
      */
-    public function delete(int $id): void
+    public function delete(int $id): array
     {
         $supplier = $this->find($id);
         $saleElementsIds = $this->linkedSaleElementsIds($id);
@@ -140,6 +143,8 @@ final readonly class SupplierService
         if ([] !== $saleElementsIds) {
             $this->dispatcher->dispatch(new SupplierLinksChangedEvent($saleElementsIds));
         }
+
+        return SupplierLinkService::orderedAtEachSaleWithoutSupplier($saleElementsIds);
     }
 
     public function addClosure(int $supplierId, \DateTimeImmutable $startsOn, \DateTimeImmutable $endsOn, ?string $label): SupplierClosure

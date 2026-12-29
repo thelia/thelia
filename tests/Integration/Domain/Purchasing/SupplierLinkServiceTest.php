@@ -128,6 +128,19 @@ final class SupplierLinkServiceTest extends IntegrationTestCase
         self::assertSame(1, (int) ProductSaleElementsSupplierQuery::create()->findPk($next->getId())?->getIsMain());
     }
 
+    public function testDetachingTheLastSupplierNamesTheCombinationOrderedAtEachSaleThatIsLeftWithNone(): void
+    {
+        [$atEachSale, $stocked] = $this->saleElements($this->createFixtureFactory(), 2);
+        $atEachSale->setOutOfStockPolicy(\Thelia\Domain\Catalog\Stock\OutOfStockPolicy::OrderFromSupplier->value)->save($this->getPropelConnection());
+        $first = $this->service->attach($this->supplier()->getId(), $atEachSale->getId(), new SupplierLinkData());
+        $second = $this->service->attach($this->supplier()->getId(), $atEachSale->getId(), new SupplierLinkData());
+        $only = $this->service->attach($this->supplier()->getId(), $stocked->getId(), new SupplierLinkData());
+
+        self::assertSame([], $this->service->detach($first->getId()), 'another supplier is left');
+        self::assertSame([], $this->service->detach($only->getId()), 'a combination kept in stock needs no supplier');
+        self::assertSame([(string) $atEachSale->getRef()], $this->service->detach($second->getId()));
+    }
+
     public function testAPackAndAMinimumCarryNoMoreDecimalsThanTheCombination(): void
     {
         [$saleElements, $byMeasure] = $this->saleElements($this->createFixtureFactory(), 2);

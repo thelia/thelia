@@ -213,6 +213,16 @@ final class SupplierServiceTest extends IntegrationTestCase
         self::assertSame(0, ProductSaleElementsSupplierQuery::create()->filterByProductSaleElementsId($alone->getId())->count());
     }
 
+    public function testDeletingTheOnlySupplierNamesTheCombinationOrderedAtEachSaleThatIsLeftWithNone(): void
+    {
+        [$atEachSale] = $this->saleElements($this->createFixtureFactory());
+        $atEachSale->setOutOfStockPolicy(\Thelia\Domain\Catalog\Stock\OutOfStockPolicy::OrderFromSupplier->value)->save($this->getPropelConnection());
+        $supplier = $this->supplier();
+        $this->link($supplier, $atEachSale, ['isMain' => 1]);
+
+        self::assertSame([(string) $atEachSale->getRef()], $this->service->delete($supplier->getId()));
+    }
+
     public function testAnAmountTheColumnCannotHoldIsRefused(): void
     {
         $this->service->create(new SupplierData(name: 'Rich', minimumOrderAmount: '9999999999.99'));

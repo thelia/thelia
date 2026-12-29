@@ -23,7 +23,8 @@ use Thelia\Model\Map\ProductSaleElementsTableMap;
 /**
  * The product sale elements the replenishment looks at, in one query: those of the products on
  * line, neither bundles (their stock is the one of their components) nor virtual, and not ordered
- * from the supplier at each sale (their stock below zero is expected).
+ * from the supplier at each sale (their stock below zero is expected). Those of them whose stock is
+ * below zero and that have no supplier left are kept: nothing can be ordered for their sales.
  *
  * Each comes with the link to the supplier it is ordered from, chosen by the rule of
  * OrderingSupplierResolver (the main supplier when active and still ordered from, else the next
@@ -62,7 +63,7 @@ final readonly class ReplenishmentCandidateReader
                 AND NOT EXISTS (SELECT 1 FROM `product_sale_elements_supplier` `link`
                     WHERE `link`.`product_sale_elements_id` = `pse`.`id` AND `link`.`do_not_reorder` = 0),
                 `ordering`.`supplier_id`, `ordering`.`supplier_ref`, `ordering`.`price`, `ordering`.`pack_quantity`,
-                `ordering`.`minimum_quantity`, `ordering`.`lead_time_days`
+                `ordering`.`minimum_quantity`, `ordering`.`lead_time_days`, `pse`.`out_of_stock_policy`
             FROM `product_sale_elements` `pse`
             INNER JOIN `product` ON `product`.`id` = `pse`.`product_id`
             LEFT JOIN (
@@ -75,7 +76,9 @@ final readonly class ReplenishmentCandidateReader
                 WHERE `link`.`do_not_reorder` = 0
             ) `ordering` ON `ordering`.`product_sale_elements_id` = `pse`.`id` AND `ordering`.`rank` = 1
             WHERE `product`.`visible` = 1 AND `product`.`is_bundle` = 0 AND `product`.`virtual` = 0
-                AND `pse`.`out_of_stock_policy` <> %d%s
+                AND (`pse`.`out_of_stock_policy` <> %d OR (`pse`.`quantity` < 0
+                    AND NOT EXISTS (SELECT 1 FROM `product_sale_elements_supplier` `link`
+                        WHERE `link`.`product_sale_elements_id` = `pse`.`id`)))%s
             ORDER BY `pse`.`id`',
             OutOfStockPolicy::OrderFromSupplier->value,
             $only,
@@ -85,14 +88,16 @@ final readonly class ReplenishmentCandidateReader
         $shopThreshold = $this->stockSettings->lowStockThreshold();
         $candidates = [];
 
-        /** @var array{0: int|string, 1: int|string, 2: string, 3: float|string, 4: float|string|null, 5: int|string|null, 6: int|string, 7: int|string|null, 8: string|null, 9: string|null, 10: float|string|null, 11: float|string|null, 12: int|string|null} $row */
+        /** @var array{0: int|string, 1: int|string, 2: string, 3: float|string, 4: float|string|null, 5: int|string|null, 6: int|string, 7: int|string|null, 8: string|null, 9: string|null, 10: float|string|null, 11: float|string|null, 12: int|string|null, 13: int|string|null} $row */
         foreach ($statement->fetchAll(\PDO::FETCH_NUM) as $row) {
+            $orderedAtEachSale = OutOfStockPolicy::OrderFromSupplier->value === (int) $row[13];
             $candidates[] = new ReplenishmentCandidate(
                 (int) $row[0],
                 (int) $row[1],
                 (string) $row[2],
                 (float) $row[3],
-                LowStockThreshold::ownOf($row[4]) ?? $shopThreshold,
+                // Nothing is kept in stock of an article ordered at each sale.
+                $orderedAtEachSale ? 0.0 : (LowStockThreshold::ownOf($row[4]) ?? $shopThreshold),
                 1 === (int) $row[6],
                 max(0, (int) $row[5]),
                 null === $row[7] ? null : (int) $row[7],
@@ -101,6 +106,7 @@ final readonly class ReplenishmentCandidateReader
                 null === $row[10] ? null : (float) $row[10],
                 null === $row[11] ? null : (float) $row[11],
                 null === $row[12] ? null : (int) $row[12],
+                $orderedAtEachSale,
             );
         }
 
