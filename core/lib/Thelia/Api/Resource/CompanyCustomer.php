@@ -108,6 +108,8 @@ use Thelia\Model\Map\CompanyCustomerTableMap;
 #[QueryParameter(key: 'companyId[]', filter: SearchFilter::class, property: 'companyId', filterContext: 'exact')]
 #[QueryParameter(key: 'customerId', filter: SearchFilter::class, property: 'customerId', filterContext: 'exact')]
 #[QueryParameter(key: 'customerId[]', filter: SearchFilter::class, property: 'customerId', filterContext: 'exact')]
+// The relation form the other resources use; customerId is the documented one.
+#[QueryParameter(key: 'customer.id', filter: SearchFilter::class, property: 'customer.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'company_customer.customer_id'], openApi: false, hydra: false)]
 #[QueryParameter(key: 'order[id]', filter: OrderFilter::class, property: 'id')]
 #[QueryParameter(key: 'order[createdAt]', filter: OrderFilter::class, property: 'createdAt')]
 class CompanyCustomer implements PropelResourceInterface, CollectionPreloadableInterface
