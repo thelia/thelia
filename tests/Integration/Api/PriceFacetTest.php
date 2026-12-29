@@ -32,6 +32,7 @@ use Thelia\Model\Product;
 use Thelia\Model\ProductPriceQuery;
 use Thelia\Model\ProductQuery;
 use Thelia\Model\ProductSaleElementsQuery;
+use Thelia\Model\State;
 use Thelia\Model\TaxRuleCountry;
 use Thelia\Model\Template;
 use Thelia\Test\IntegrationTestCase;
@@ -179,6 +180,38 @@ final class PriceFacetTest extends IntegrationTestCase
         self::assertNotNull($facet);
         self::assertSame(['12', '60'], $this->bounds($facet));
         self::assertSame(['DEAR'], $this->matching(['price' => ['price' => ['min' => '55', 'max' => '65']]]));
+    }
+
+    public function testTheTaxesAreTheOnesOfTheStateTheVisitorIsDeliveredTo(): void
+    {
+        $connection = $this->getPropelConnection();
+        $factory = $this->createFixtureFactory();
+        $country = Country::getDefaultCountry();
+        $state = new State();
+        $state->setCountryId($country->getId())->setIsocode('ZZ')->setVisible(1)->save($connection);
+
+        $taxRuleId = (int) ProductQuery::create()->findPk($this->productIds['CHEAP'])->getTaxRuleId();
+        (new TaxRuleCountry())
+            ->setTaxRuleId($taxRuleId)
+            ->setCountryId($country->getId())
+            ->setStateId($state->getId())
+            ->setTaxId($factory->tax(['requirements' => ['percent' => '10']])->getId())
+            ->setPosition(1)
+            ->save($connection);
+
+        $customer = $factory->customer($factory->customerTitle());
+        $address = $factory->address($customer, $country);
+        $address->setStateId($state->getId())->setIsDefault(1)->save($connection);
+
+        $session = $this->getService(RequestStack::class)->getMainRequest()?->getSession();
+        self::assertInstanceOf(Session::class, $session);
+        $session->setCustomerUser($customer);
+
+        $facet = $this->priceFacet($this->facets([]));
+
+        self::assertNotNull($facet);
+        self::assertSame(['11', '110'], $this->bounds($facet));
+        self::assertSame(['DEAR'], $this->matching(['price' => ['price' => ['min' => '110', 'max' => '110']]]));
     }
 
     public function testATaxReadingTheProductIsComputedForEachProductOfItsRule(): void
