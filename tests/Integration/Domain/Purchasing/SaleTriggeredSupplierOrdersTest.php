@@ -658,6 +658,24 @@ final class SaleTriggeredSupplierOrdersTest extends ActionIntegrationTestCase
         self::assertSame([(int) $added->getId() => 40.0], $this->linesOf($draft));
     }
 
+    public function testADraftKeptForAnotherOrderIsGivenUpWhenThatOrderIsCancelledToo(): void
+    {
+        $supplier = $this->supplier();
+        $saleElements = $this->orderedFromSupplier($supplier, 0.0);
+        $first = $this->orderOf([[$saleElements, 1.0]]);
+        $second = $this->orderOf([[$saleElements, 1.0]]);
+        $this->moveOrderTo($first, OrderStatus::CODE_PAID);
+        $this->moveOrderTo($second, OrderStatus::CODE_PAID);
+        $this->moveOrderTo($second, OrderStatus::CODE_CANCELED);
+        self::assertSame([(int) $saleElements->getId() => 1.0], $this->linesOf($this->onlySupplierOrderOf($second, $supplier)), 'precondition: kept for the first order');
+
+        $this->moveOrderTo($first, OrderStatus::CODE_CANCELED);
+
+        self::assertSame(0.0, $this->stockOf($saleElements));
+        self::assertSame(SupplierOrderState::Cancelled->value, $this->onlySupplierOrderOf($first, $supplier)->getState());
+        self::assertSame(SupplierOrderState::Cancelled->value, $this->onlySupplierOrderOf($second, $supplier)->getState(), 'Nothing is short any more: no draft left open.');
+    }
+
     private function orderedFor(Order $order): float
     {
         $ordered = 0.0;
