@@ -21,6 +21,8 @@ use Thelia\Domain\Payment\Enum\PaymentTransactionState;
 use Thelia\Domain\Payment\Enum\PaymentTransactionType;
 use Thelia\Domain\Payment\Service\PaymentTransactionRecorder;
 use Thelia\Domain\Payment\Service\PaymentTransactionTotalsReader;
+use Thelia\Model\Map\OrderPaymentPartTableMap;
+use Thelia\Model\Map\OrderPaymentTransactionTableMap;
 use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\Order;
 use Thelia\Model\OrderPaymentPart;
@@ -139,6 +141,27 @@ final class LegacyPaymentJournalUpdateTest extends ActionIntegrationTestCase
         $this->runTheUpdateStep();
 
         self::assertCount(1, OrderPaymentTransactionQuery::create()->findJournal((int) $order->getId()));
+    }
+
+    public function testTheUpdateKeepsNoRowInMemoryOnceItsBatchIsWritten(): void
+    {
+        $order = $this->order(OrderStatus::CODE_PAID);
+        $this->paymentPart($order, '84', true, (int) $order->getPaymentModuleId());
+        $wasPooling = Propel::isInstancePoolingEnabled();
+        Propel::enableInstancePooling();
+
+        try {
+            $this->runTheUpdateStep();
+
+            self::assertSame([], OrderPaymentTransactionTableMap::$instances);
+            self::assertSame([], OrderTableMap::$instances);
+            self::assertSame([], OrderPaymentPartTableMap::$instances);
+        } finally {
+            OrderPaymentTransactionTableMap::clearInstancePool();
+            $wasPooling || Propel::disableInstancePooling();
+        }
+
+        self::assertSame(['84.000000'], $this->amountsJournaledOn($order));
     }
 
     public function testAnOrderPaidWithoutReferenceGetsALineWithoutOne(): void
