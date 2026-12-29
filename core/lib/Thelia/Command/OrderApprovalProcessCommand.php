@@ -26,7 +26,7 @@ use Thelia\Domain\OrderApproval\Service\OrderApprovalMaintenance;
  * and reminds the approvers of the ones about to expire. Running it again changes nothing.
  */
 #[AsCommand(name: 'order-approval:process', description: 'Expire the order approval requests past their delay and remind the approvers of the ones about to expire.')]
-final class OrderApprovalProcessCommand extends Command
+final class OrderApprovalProcessCommand extends ContainerAwareCommand
 {
     public function __construct(private readonly OrderApprovalMaintenance $maintenance)
     {
@@ -47,6 +47,9 @@ final class OrderApprovalProcessCommand extends Command
 
             return Command::INVALID;
         }
+
+        // A console run has no request: the e-mails show the logo at the address of the shop.
+        $this->initRequest();
 
         $expired = $this->maintenance->expireDue((int) $batchSize);
         $reminded = $this->maintenance->remindDue((int) $batchSize);
