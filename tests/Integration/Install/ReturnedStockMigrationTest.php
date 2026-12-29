@@ -151,7 +151,7 @@ final class ReturnedStockMigrationTest extends IntegrationTestCase
         foreach (explode(";\n", $script) as $chunk) {
             $sql = trim(preg_replace('/^\s*--.*$/m', '', $chunk) ?? '');
 
-            if (str_contains($sql, 'returns_backfill') && !str_starts_with($sql, 'SET @returns_backfill ')) {
+            if (str_contains($sql, 'returns_backfill') && !str_starts_with($sql, 'SET @returns_backfill ') && !str_contains($sql, 'ALTER TABLE')) {
                 $connection->exec($sql);
                 ++$ran;
             }
