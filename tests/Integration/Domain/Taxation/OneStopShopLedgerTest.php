@@ -233,7 +233,7 @@ final class OneStopShopLedgerTest extends ActionIntegrationTestCase
     {
         ConfigQuery::write(OneStopShopThreshold::CONFIG_KEY, '100');
         $lastYear = $this->invoicedOrder('DE', invoicedOn: (self::YEAR - 1).'-12-31 23:00:00');
-        $this->line($lastYear, 500.0, 1, '19', 'DE');
+        $this->line($lastYear, 90.0, 1, '19', 'DE');
         $this->line($this->invoicedOrder('DE'), 10.0, 1, '19', 'DE');
 
         $ledger = new OneStopShopLedger();
@@ -249,6 +249,21 @@ final class OneStopShopLedgerTest extends ActionIntegrationTestCase
         $crossed = $ledger->threshold(self::YEAR, 'en_US');
         self::assertSame(ThresholdState::CROSSED, $crossed->state());
         self::assertSame(0, $crossed->remainingCents());
+    }
+
+    public function testAThresholdCrossedLastYearStaysCrossedThisYear(): void
+    {
+        ConfigQuery::write(OneStopShopThreshold::CONFIG_KEY, '100');
+        $this->line($this->invoicedOrder('DE', invoicedOn: (self::YEAR - 1).'-11-15 10:00:00'), 500.0, 1, '19', 'DE');
+        $this->line($this->invoicedOrder('DE'), 10.0, 1, '19', 'DE');
+
+        $threshold = (new OneStopShopLedger())->threshold(self::YEAR, 'en_US');
+
+        self::assertSame(1000, $threshold->salesCents);
+        self::assertSame(ThresholdState::CROSSED, $threshold->state());
+        self::assertSame(0, $threshold->remainingCents());
+        self::assertTrue($threshold->isCrossedByLastYearOnly());
+        self::assertSame(ThresholdState::BELOW, (new OneStopShopLedger())->threshold(self::YEAR + 2, 'en_US')->state(), 'Two years on, nothing is kept.');
     }
 
     public function testTheThresholdCountsThePaidOrdersThatHaveNoInvoiceNumber(): void

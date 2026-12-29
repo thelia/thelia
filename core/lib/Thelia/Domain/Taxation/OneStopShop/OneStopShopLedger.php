@@ -89,14 +89,23 @@ final readonly class OneStopShopLedger
 
     /**
      * The sales of the calendar year to consumers of other member states, against the
-     * threshold the shop configured. An order paid is a sale whether or not the shop numbers
-     * its invoices.
+     * threshold the shop configured, with those of the year before: a threshold crossed one
+     * year holds the next one too.
      */
     public function threshold(int $year, string $locale): OneStopShopThreshold
     {
-        $report = $this->read(new \DateTimeImmutable($year.'-01-01 00:00:00'), new \DateTimeImmutable($year.'-12-31 23:59:59'), $locale, withUnnumberedInvoices: true);
+        $report = $this->ofYear($year, $locale);
 
-        return new OneStopShopThreshold($year, $report->crossBorderCents, OneStopShopThreshold::configuredCents(), $report->reconstitutedCount);
+        return new OneStopShopThreshold($year, $report->crossBorderCents, OneStopShopThreshold::configuredCents(), $report->reconstitutedCount, $this->ofYear($year - 1, $locale)->crossBorderCents);
+    }
+
+    /**
+     * The sales the threshold counts for a calendar year. An order paid is a sale whether or
+     * not the shop numbers its invoices.
+     */
+    public function ofYear(int $year, string $locale): OneStopShopReport
+    {
+        return $this->read(new \DateTimeImmutable($year.'-01-01 00:00:00'), new \DateTimeImmutable($year.'-12-31 23:59:59'), $locale, withUnnumberedInvoices: true);
     }
 
     /**
