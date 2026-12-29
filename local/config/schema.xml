@@ -4482,7 +4482,7 @@
     <column defaultValue="NULL" description="the message sent with the order" name="message" type="LONGVARCHAR" />
     <column defaultValue="1" description="1: its expected dates update the restock date of preorder combinations" name="updates_restock_date" required="true" type="TINYINT" />
     <column defaultValue="0" description="1: changed after it was sent, offer to send it again" name="resend_needed" required="true" type="TINYINT" />
-    <column defaultValue="NULL" description="what the merchant must look at: send_failed, supplier_inactive, source_order_cancelled; NULL: nothing" name="alert" size="32" type="VARCHAR" />
+    <column defaultValue="NULL" description="what the merchant must look at: send_failed, supplier_inactive, source_order_cancelled, source_order_reduced; NULL: nothing" name="alert" size="32" type="VARCHAR" />
     <foreign-key foreignTable="supplier" name="fk_supplier_order_supplier_id" onDelete="RESTRICT" onUpdate="RESTRICT">
       <reference foreign="id" local="supplier_id" />
     </foreign-key>

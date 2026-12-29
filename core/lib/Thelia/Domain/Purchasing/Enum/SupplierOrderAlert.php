@@ -28,6 +28,9 @@ enum SupplierOrderAlert: string
     /** The customer order was cancelled after the supplier order was sent: the supplier is to be told. */
     case SourceOrderCancelled = 'source_order_cancelled';
 
+    /** The customer order was lowered after the supplier order was sent: the supplier is to be told. */
+    case SourceOrderReduced = 'source_order_reduced';
+
     /** The alert stored on an order; an unknown value is no alert. */
     public static function fromStored(?string $value): ?self
     {

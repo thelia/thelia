@@ -37,6 +37,7 @@ A combination (`product_sale_elements`) carries its unit cost in `purchase_price
 
 - Ordered covers: a draft never covers an article in "To order", in overstock, or for the order triggered by a sale. The restock date ignores drafts and counts partially received orders.
 - Exception, the proposal: the quantity proposed by the replenishment deducts the drafts as well as the ordered quantity, so an article is not proposed twice.
+- Second exception, the automatic sending mode: the draft of another customer order that is leaving by e-mail counts as ordered for ten minutes after its creation, so two orders paid at the same time never order the same units twice. If its e-mail fails, that draft is flagged and is to be sent again.
 - Orders at each sale: since a draft never covers, the drafts of successive customer orders overlap. Three sales of one unit of a combination at zero stock leave three drafts of 1, 2 and 3 in the manual sending mode: sending them all as they are orders 6 units for 3 sold. Correct or cancel drafts before sending them; once a supplier order is sent, the next sale deducts it.
 - `expectedQuantity` is exposed by `/api/admin/replenishment_lines` and the overstock export; `expectedInDraft` comes next to it.
 

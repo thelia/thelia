@@ -134,7 +134,22 @@ final readonly class SupplierOrderService
     {
         $supplier = SupplierQuery::create()->findPk($supplierId) ?? throw SupplierOrderRefusedException::supplierNotFound($supplierId);
 
-        return $this->write(function (ConnectionInterface $connection) use ($supplier, $sourceOrderId, $quantitiesUnderLock, $locale, $alert): array {
+        // Read before the transaction, whose first plain read must come under the locks of the closure.
+        $heldDraftId = null === $sourceOrderId ? null : SupplierOrderQuery::create()
+            ->filterByOrderId($sourceOrderId)
+            ->filterBySupplierId((int) $supplier->getId())
+            ->filterByState(SupplierOrderState::Draft->value)
+            ->orderById()
+            ->select(['Id'])
+            ->findOne(Propel::getWriteConnection(SupplierOrderTableMap::DATABASE_NAME));
+
+        return $this->write(function (ConnectionInterface $connection) use ($supplier, $sourceOrderId, $quantitiesUnderLock, $locale, $alert, $heldDraftId): array {
+            if (null !== $heldDraftId) {
+                // Being sent, it is waited for: a line added meanwhile would never reach the supplier.
+                // Taken before the articles, as every other write of a supplier order does.
+                $connection->query('SELECT `id` FROM `supplier_order` WHERE `id` = '.(int) $heldDraftId.' FOR UPDATE')->fetchAll();
+            }
+
             $quantities = array_filter($quantitiesUnderLock($connection), static fn (float $quantity): bool => $quantity > 0);
 
             if ([] === $quantities) {
@@ -156,7 +171,7 @@ final readonly class SupplierOrderService
                     self::putLine($openDraft, $each, $quantities[(int) $each->getId()], $locale, $connection);
                 }
 
-                return [$openDraft, array_map(intval(...), array_keys($quantities)), []];
+                return [$openDraft, [], []];
             }
 
             $order = new SupplierOrder();
@@ -173,7 +188,8 @@ final readonly class SupplierOrderService
                 self::putLine($order, $each, $quantities[(int) $each->getId()], $locale, $connection);
             }
 
-            return [$order, array_map(intval(...), array_keys($quantities)), [new SupplierOrderCreatedEvent($order)]];
+            // A draft dates no restock: refreshing it would wait for the orders of the same articles being e-mailed.
+            return [$order, [], [new SupplierOrderCreatedEvent($order)]];
         });
     }
 
@@ -257,7 +273,7 @@ final readonly class SupplierOrderService
                 $events[] = new SupplierOrderCreatedEvent($order);
             }
 
-            return [$drafts, array_keys($saleElements), $events];
+            return [$drafts, [], $events];
         });
     }
 
@@ -498,7 +514,7 @@ final readonly class SupplierOrderService
 
             $lines = $this->linesOf($order, $connection);
             $decimals = SaleElementsDecimals::of(self::saleElementsOf(array_intersect_key($lines, $acknowledgement->lines)), $connection);
-            $events = [];
+            $events = [] === $acknowledgement->lines ? [] : [new SupplierOrderLinesChangedEvent($order)];
 
             foreach ($acknowledgement->lines as $lineId => $confirmed) {
                 $line = $lines[(int) $lineId] ?? throw SupplierOrderRefusedException::lineNotFound((int) $lineId);
@@ -610,9 +626,9 @@ final readonly class SupplierOrderService
      * it is flagged for the shop to tell the supplier. Decided under the lock, never on what was read
      * before it.
      */
-    public function giveUpDraft(int $id): SupplierOrder
+    public function giveUpDraft(int $id, SupplierOrderAlert $alertIfGone = SupplierOrderAlert::SourceOrderCancelled): SupplierOrder
     {
-        return $this->write(function (ConnectionInterface $connection) use ($id): array {
+        return $this->write(function (ConnectionInterface $connection) use ($id, $alertIfGone): array {
             $state = self::lockedState($id, $connection);
             $order = $this->lockOrder($id, $connection);
             $order->setState($state->value);
@@ -625,7 +641,7 @@ final readonly class SupplierOrderService
             }
 
             if ($state->isAwaitingGoods()) {
-                $order->setAlert(SupplierOrderAlert::SourceOrderCancelled->value)->save($connection);
+                $order->setAlert($alertIfGone->value)->save($connection);
             }
 
             return [$order, [], []];
