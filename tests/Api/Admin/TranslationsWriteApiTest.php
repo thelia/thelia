@@ -65,6 +65,56 @@ final class TranslationsWriteApiTest extends ApiTestCase
         );
     }
 
+    #[DataProvider('translatedResources')]
+    public function testAPatchOfTheTitleKeepsTheOtherTextsOfTheLanguage(string $kind, string $path): void
+    {
+        $id = $this->translated($kind);
+
+        $response = $this->jsonRequest('PATCH', '/api/admin/'.$path.'/'.$id, ['i18ns' => ['en_US' => ['title' => 'New EN']]], $this->authenticateAsAdmin(), 'merge-patch+json');
+
+        self::assertSame(200, $response->getStatusCode(), $response->getContent());
+        self::assertSame(
+            [
+                'en_US' => ['title' => 'New EN', 'description' => 'Description en_US', 'chapo' => 'Summary en_US'],
+                'fr_FR' => ['title' => 'Title fr_FR', 'description' => 'Description fr_FR', 'chapo' => 'Summary fr_FR'],
+            ],
+            $this->storedTranslations($kind, $id),
+        );
+    }
+
+    #[DataProvider('translatedResources')]
+    public function testAPatchThatLeavesTheTitleOutKeepsIt(string $kind, string $path): void
+    {
+        $id = $this->translated($kind);
+        $uri = '/api/admin/'.$path.'/'.$id;
+        $token = $this->authenticateAsAdmin();
+
+        foreach ([['description' => 'New description'], new \stdClass()] as $translation) {
+            $response = $this->jsonRequest('PATCH', $uri, ['i18ns' => ['en_US' => $translation]], $token, 'merge-patch+json');
+
+            self::assertSame(200, $response->getStatusCode(), $response->getContent());
+            self::forgetPooledModels();
+        }
+
+        self::assertSame(
+            ['title' => 'Title en_US', 'description' => 'New description', 'chapo' => 'Summary en_US'],
+            $this->storedTranslations($kind, $id)['en_US'],
+        );
+    }
+
+    public function testAPatchEmptiesTheTextItSendsAsNull(): void
+    {
+        $id = $this->translated('brand');
+
+        $response = $this->jsonRequest('PATCH', '/api/admin/brands/'.$id, ['i18ns' => ['en_US' => ['description' => null]]], $this->authenticateAsAdmin(), 'merge-patch+json');
+
+        self::assertSame(200, $response->getStatusCode(), $response->getContent());
+        self::assertSame(
+            ['title' => 'Title en_US', 'description' => null, 'chapo' => 'Summary en_US'],
+            $this->storedTranslations('brand', $id)['en_US'],
+        );
+    }
+
     private function translated(string $kind): int
     {
         $factory = $this->createFixtureFactory();

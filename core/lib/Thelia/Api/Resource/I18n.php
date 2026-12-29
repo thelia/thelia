@@ -21,8 +21,15 @@ class I18n
     #[Ignore]
     public ?int $id = null;
 
+    /** @var list<string>|null the fields of the payload it was built from, null when built field by field */
+    private ?array $receivedFields = null;
+
     public function __construct($data = [])
     {
+        if (0 < \func_num_args() && \is_array($data)) {
+            $this->receivedFields = array_map(static fn (string|int $field): string => lcfirst((string) $field), array_keys($data));
+        }
+
         foreach ($data as $field => $value) {
             $setter = 'set'.ucfirst((string) $field);
 
@@ -30,6 +37,17 @@ class I18n
                 $this->{$setter}($value);
             }
         }
+    }
+
+    /**
+     * Whether the payload left the field out, as opposed to sending it null, and nothing gave it a
+     * value since.
+     */
+    public function leavesOut(string $field): bool
+    {
+        $field = lcfirst($field);
+
+        return null !== $this->receivedFields && !\in_array($field, $this->receivedFields, true) && !isset($this->{$field});
     }
 
     public function getId(): ?int
