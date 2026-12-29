@@ -22,6 +22,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Thelia\Core\Event\ImportEvent;
 use Thelia\Domain\DataTransfer\Exception\JobRefusedException;
 use Thelia\Domain\DataTransfer\ImportHandler;
+use Thelia\Domain\SaleUnit\Access\AdminSaleUnitScope;
 use Thelia\Log\Tlog;
 use Thelia\Messenger\JobFailureMessage;
 use Thelia\Model\Admin;
@@ -48,6 +49,7 @@ final readonly class RunImportJobHandler
         private JobHeartbeat $heartbeat,
         private JobLifecycle $lifecycle,
         private ImportStorage $storage,
+        private AdminSaleUnitScope $saleUnitScope,
     ) {
     }
 
@@ -116,6 +118,9 @@ final readonly class RunImportJobHandler
         $import = $job->getImport();
         $path = $this->storage->pathOf($job);
 
+        $admin = self::adminOf($job->getAdminId() ?? $launchedByAdminId);
+        $this->refuseARestrictedAdministrator($admin);
+
         if (!is_file($path)) {
             throw new JobRefusedException('The uploaded file of this import is no longer on the server.');
         }
@@ -137,7 +142,7 @@ final readonly class RunImportJobHandler
             static function () use ($heartbeat, $jobId): void {
                 $heartbeat->beat(JobTable::Import, $jobId);
             },
-            self::adminOf($job->getAdminId() ?? $launchedByAdminId),
+            $admin,
         );
     }
 
@@ -152,6 +157,18 @@ final readonly class RunImportJobHandler
         }
 
         return AdminQuery::create()->findPk($adminId) ?? throw new JobRefusedException('The administrator who asked for this import no longer exists.');
+    }
+
+    /**
+     * An import writes what holds for every sale unit, national prices and stocks first: it is
+     * not open to an administrator restricted to some of them. An import nobody signed for (the
+     * console) is not restricted.
+     */
+    private function refuseARestrictedAdministrator(?Admin $admin): void
+    {
+        if (null !== $admin && $this->saleUnitScope->isRestricted($admin)) {
+            throw new JobRefusedException('You are restricted to some sale units: this action is not available to you.');
+        }
     }
 
     private function recordOutcome(ImportJob $job, ImportEvent $event): void
