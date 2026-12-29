@@ -137,6 +137,41 @@ final class QuotePdfTest extends QuoteDomainTestCase
         self::assertStringNotContainsString('<script', $this->capturedHtml);
     }
 
+    public function testALongMessageOfTheShopIsPrintedWholeOverThePages(): void
+    {
+        $this->skipUnlessTheDocumentHas('document-note');
+
+        $scenario = $this->requestedScenario();
+        $message = implode("\n", array_map(
+            static fn (int $number): string => 'Clause '.$number.' : the buyer has read the terms of installation and delivery.',
+            range(1, 90),
+        ));
+        $this->quotes->saveDraft($scenario['quote'], null, $this->draftFrom(
+            $this->revisionOf($scenario['quote'], 1),
+            merchantNote: $message,
+            validUntil: new \DateTimeImmutable('2026-12-16'),
+        ));
+        $this->quotes->send($this->reread($scenario['quote']), null);
+
+        $pages = (new Parser())->parseContent($this->service()->render($this->reread($scenario['quote']), 2))->getPages();
+
+        self::assertLessThanOrEqual(3, \count($pages), 'blank pages around the message');
+        self::assertStringContainsString('Clause 90 :', implode("\n", array_map(static fn ($page): string => $page->getText(), $pages)));
+        // Text pushed past the bottom edge stays in the PDF file: what gives it away is the page holding it all.
+        foreach ($pages as $page) {
+            self::assertLessThan(75, substr_count($page->getText(), 'Clause '), 'the message runs past the bottom of the page');
+        }
+    }
+
+    private function skipUnlessTheDocumentHas(string $marker): void
+    {
+        $directory = $this->getService(TemplateHelperInterface::class)->getActivePdfTemplate()->getAbsolutePath();
+
+        if (!str_contains((string) file_get_contents($directory.\DIRECTORY_SEPARATOR.'quote.html.twig'), $marker)) {
+            self::markTestSkipped(\sprintf('The installed PDF template has no "%s" in quote.html.twig.', $marker));
+        }
+    }
+
     public function testATitleThatLooksLikeMarkupIsEscaped(): void
     {
         $quote = $this->sent();
