@@ -15,16 +15,24 @@ declare(strict_types=1);
 namespace Thelia\Tests\Api\SalesRep;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use Propel\Runtime\Propel;
+use Thelia\Api\Bridge\Propel\Extension\SalesRepPortfolioExtension;
+use Thelia\Api\Resource\PropelResourceInterface;
 use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Domain\Sales\Service\SalesRepPortfolioService;
 use Thelia\Model\AddressQuery;
 use Thelia\Model\Admin;
+use Thelia\Model\CatalogRestriction;
+use Thelia\Model\CatalogRestrictionQuery;
 use Thelia\Model\CountryQuery;
 use Thelia\Model\Customer;
 use Thelia\Model\Map\AddressTableMap;
 use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\OrderQuery;
+use Thelia\Model\PriceList;
+use Thelia\Model\PriceListAssignment;
+use Thelia\Model\PriceListAssignmentQuery;
 use Thelia\Model\QuoteQuery;
 use Thelia\Tests\Api\Quote\QuoteApiTestCase;
 
@@ -207,6 +215,67 @@ final class SalesRepPortfolioAdminApiTest extends QuoteApiTestCase
         );
     }
 
+    public function testThePriceListsAndAssortmentOfACustomerOutOfThePortfolioAreOutOfReach(): void
+    {
+        $list = (new PriceList())->setCode('portfolio-list')->setCurrencyId($this->createFixtureFactory()->currency()->getId());
+        $list->save($this->getPropelConnection());
+        $category = $this->createFixtureFactory()->category();
+        $group = $this->createFixtureFactory()->customerGroup();
+        $rows = ['price_list_assignments' => [], 'catalog_restrictions' => []];
+
+        foreach (['mine' => $this->mine->getId(), 'theirs' => $this->theirs->getId(), 'group' => null] as $whose => $customerId) {
+            $assignment = (new PriceListAssignment())->setPriceListId($list->getId())->setCustomerId($customerId)->setCustomerGroupId(null === $customerId ? $group->getId() : null);
+            $assignment->save($this->getPropelConnection());
+            $rule = (new CatalogRestriction())->setCategoryId($category->getId())->setMode('deny')->setCustomerId($customerId)->setCustomerGroupId(null === $customerId ? $group->getId() : null);
+            $rule->save($this->getPropelConnection());
+            $rows['price_list_assignments'][$whose] = (int) $assignment->getId();
+            $rows['catalog_restrictions'][$whose] = (int) $rule->getId();
+        }
+
+        $token = $this->authenticateAsAdmin($this->salesRep());
+
+        foreach ($rows as $resource => $ids) {
+            $listed = $this->ids('/api/admin/'.$resource.'?itemsPerPage=1000', $token);
+            self::assertContains($ids['mine'], $listed, $resource);
+            self::assertContains($ids['group'], $listed, $resource);
+            self::assertNotContains($ids['theirs'], $listed, $resource);
+            self::assertSame(200, $this->jsonRequest('GET', '/api/admin/'.$resource.'/'.$ids['group'], token: $token)->getStatusCode(), $resource);
+            self::assertSame(404, $this->jsonRequest('GET', '/api/admin/'.$resource.'/'.$ids['theirs'], token: $token)->getStatusCode(), $resource);
+            self::assertSame(404, $this->jsonRequest('DELETE', '/api/admin/'.$resource.'/'.$ids['theirs'], token: $token)->getStatusCode(), $resource);
+        }
+
+        self::assertTrue(PriceListAssignmentQuery::create()->filterById($rows['price_list_assignments']['theirs'])->exists());
+        self::assertTrue(CatalogRestrictionQuery::create()->filterById($rows['catalog_restrictions']['theirs'])->exists());
+    }
+
+    public function testEveryResourceNamingACustomerIsBoundedToThePortfolio(): void
+    {
+        $bounded = [];
+
+        foreach ((new \ReflectionClass(SalesRepPortfolioExtension::class))->getConstants() as $constant) {
+            if (\is_array($constant)) {
+                $bounded = [...$bounded, ...array_keys($constant)];
+            }
+        }
+
+        $unbounded = [];
+
+        foreach (glob(\dirname((new \ReflectionClass(Customer::class))->getFileName(), 3).'/Api/Resource/*.php') ?: [] as $file) {
+            $class = 'Thelia\\Api\\Resource\\'.basename($file, '.php');
+            $tableMap = is_subclass_of($class, PropelResourceInterface::class) ? $class::getPropelRelatedTableMap() : null;
+
+            if (null === $tableMap || !str_contains((string) file_get_contents($file), "'/admin/")) {
+                continue;
+            }
+
+            if (Propel::getServiceContainer()->getDatabaseMap('TheliaMain')->addTableFromMapClass($tableMap::class)->hasColumn('customer_id') && !\in_array($class, $bounded, true)) {
+                $unbounded[] = $class;
+            }
+        }
+
+        self::assertSame([], $unbounded);
+    }
+
     private function profiledAdmin(): Admin
     {
         return $this->fixtures->restrictedAdmin([
@@ -214,6 +283,7 @@ final class SalesRepPortfolioAdminApiTest extends QuoteApiTestCase
             AdminResources::ADDRESS => self::ALL,
             AdminResources::ORDER => self::ALL,
             AdminResources::QUOTE => self::ALL,
+            AdminResources::PRICING => self::ALL,
         ]);
     }
 
