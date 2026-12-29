@@ -247,6 +247,32 @@ final class CreditNoteJournalTest extends ActionIntegrationTestCase
         ], $this->described($this->pieceOf($this->pieces(), $creditNote)));
     }
 
+    public function testAnUntaxedFeeKeptOnADiscountedOrderLeavesTheTaxOfTheInvoice(): void
+    {
+        $order = $this->invoicedOrder('10', [[100.0, 1, 20.0]], discount: 12.0);
+        $creditNote = $this->creditNote('order_full_refund', 'accepted', '20', $order, [...$this->wholeOrder($order), ['fees', -10.0, -10.0, 1, null]], discountWithoutTax: 10.0, discountWithTax: 12.0);
+
+        self::assertSame([
+            'customer 411000 - D0 C9800',
+            'product 706200 20.00 D9000 C0',
+            'product 706000 0.00 D-1000 C0',
+            'tax 445720 20.00 D1800 C0',
+        ], $this->described($this->pieceOf($this->pieces(), $creditNote)));
+    }
+
+    public function testACreditNoteOfALineWithAFixedTaxAddedAfterTheVatReversesItsInvoice(): void
+    {
+        $order = $this->invoicedOrder('10', [[100.0, 1, 20.0]]);
+        $line = $this->linesOf($order)[0];
+        $line->getOrderProductTaxes()->getFirst()->setTaxRate('20')->save();
+        (new OrderProductTax())->setOrderProductId($line->getId())->setTitle('Eco-contribution')->setAmount('8')->setPromoAmount('8')->save();
+        $creditNote = $this->creditNote('order_full_refund', 'accepted', '20', $order, [['product', 100.0, 128.0, 1, $line]]);
+
+        $pieces = $this->pieces();
+
+        self::assertSame($this->reversed($this->pieceOf($pieces, (string) $order->getInvoiceRef())), $this->described($this->pieceOf($pieces, $creditNote)));
+    }
+
     public function testACommercialCreditNoteWithoutOrderIsBookedAtTheRateItsAmountsMake(): void
     {
         $creditNote = $this->creditNote('rebate', 'used', '15', null, [['other', 50.0, 60.0, 1, null]]);

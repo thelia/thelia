@@ -133,6 +133,41 @@ final class PieceAmounts
     }
 
     /**
+     * Amounts rounded to the cent so that they add up to the total printed under them. The cents
+     * the rounding of each one adds or drops are taken back where it moved the amount the most; a
+     * total further away than a cent an amount is another matter, and they are left as they are.
+     *
+     * @param array<int, float> $amounts
+     *
+     * @return array<int, int> in cents, with the keys of the amounts
+     */
+    public static function centsAddingUpTo(int $totalCents, array $amounts): array
+    {
+        $cents = array_map(self::cents(...), $amounts);
+        $difference = $totalCents - array_sum($cents);
+        $adjustable = array_filter($cents, static fn (int $amount): bool => 0 !== $amount);
+
+        if (0 === $difference || abs($difference) > \count($adjustable)) {
+            return $cents;
+        }
+
+        $step = $difference <=> 0;
+        $drifts = [];
+
+        foreach (array_keys($adjustable) as $key) {
+            $drifts[$key] = round($step * ($amounts[$key] * 100 - $cents[$key]), 4);
+        }
+
+        arsort($drifts);
+
+        foreach (\array_slice(array_keys($drifts), 0, abs($difference)) as $key) {
+            $cents[$key] += $step;
+        }
+
+        return $cents;
+    }
+
+    /**
      * @param array<string, int> $amounts
      *
      * @return array<string, int> the highest rate first
