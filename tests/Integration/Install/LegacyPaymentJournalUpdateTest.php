@@ -95,6 +95,55 @@ final class LegacyPaymentJournalUpdateTest extends ActionIntegrationTestCase
         self::assertSame(['0.000000'], $this->amountsJournaledOn($order));
     }
 
+    public function testTheCaptureOfTheWholeTotalWrittenBeforeTheUpdateIsBroughtDownToWhatTheProviderTook(): void
+    {
+        $order = $this->order(OrderStatus::CODE_PAID);
+        $this->paymentPart($order, '30', false, (int) $order->getPaymentModuleId());
+        $this->paymentPart($order, '54', true, (int) $order->getPaymentModuleId());
+        $this->captureWrittenBeforeTheUpdate($order, '84');
+
+        $this->runTheUpdateStep();
+        $this->runTheUpdateStep();
+
+        self::assertSame(['54.000000'], $this->amountsJournaledOn($order));
+    }
+
+    public function testTheCaptureWrittenBeforeTheUpdateOnAnOrderPaidWithOneGiftCardHoldsNothing(): void
+    {
+        $order = $this->order(OrderStatus::CODE_PAID);
+        $giftCard = $this->installPaymentModule(InstantTestPaymentModule::class, static::getContainer(), $this->getPropelConnection());
+        $this->paymentPart($order, '84', true, (int) $giftCard->getId());
+        $this->captureWrittenBeforeTheUpdate($order, '84');
+
+        try {
+            $this->runTheUpdateStep();
+        } finally {
+            $this->uninstallThePaymentModules(static::getContainer());
+        }
+
+        self::assertSame(['0.000000'], $this->amountsJournaledOn($order));
+    }
+
+    public function testACaptureOfAnotherAmountOrAlreadyGivenBackKeepsItsAmount(): void
+    {
+        $ownCapture = $this->order(OrderStatus::CODE_PAID);
+        $givenBack = $this->order(OrderStatus::CODE_REFUNDED);
+
+        foreach ([$ownCapture, $givenBack] as $order) {
+            $this->paymentPart($order, '30', false, (int) $order->getPaymentModuleId());
+            $this->paymentPart($order, '54', true, (int) $order->getPaymentModuleId());
+        }
+
+        $this->captureWrittenBeforeTheUpdate($ownCapture, '50');
+        $this->captureWrittenBeforeTheUpdate($givenBack, '84');
+        $this->getService(PaymentTransactionRecorder::class)->recordRefund($givenBack, 84, 'REFUND-1');
+
+        $this->runTheUpdateStep();
+
+        self::assertSame(['50.000000'], $this->amountsJournaledOn($ownCapture));
+        self::assertSame(['84.000000', '84.000000'], $this->amountsJournaledOn($givenBack));
+    }
+
     public function testAReferenceThatWouldHideTextIsLeftOut(): void
     {
         $order = $this->order(OrderStatus::CODE_PAID, "PSP-\u{202E}1");
@@ -207,6 +256,11 @@ final class LegacyPaymentJournalUpdateTest extends ActionIntegrationTestCase
         $order->setTransactionRef($transactionRef)->save();
 
         return $order;
+    }
+
+    private function captureWrittenBeforeTheUpdate(Order $order, string $amount): void
+    {
+        $this->getService(PaymentTransactionRecorder::class)->recordImmediateCaptureIfNone($order, $amount, null, 'Cheque');
     }
 
     private function runTheUpdateStep(): void

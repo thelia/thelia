@@ -60,11 +60,51 @@ do {
 //
 // The provider charged the total Order computes, with the rounding of the order, or the primary
 // part of an order paid with several means (3.3.0): the gift cards paid the others, and nothing is
-// left to a provider when the primary part is one of them. Orders that already
-// have a line are skipped, so replaying this script changes nothing.
+// left to a provider when the primary part is one of them. No capture is added to an order that
+// already has a line, so replaying this script changes nothing.
 //
 // An order flagged `outstanding` is left alone: the flag comes with 3.5.0, so only a replay meets one,
 // and it ships before its customer pays. Its capture is written once it is settled.
+
+// What the provider of an order paid with several means charged: its part, or nothing when the
+// primary part is a gift card too. Null for an order with no part.
+$chargedByTheProvider = static function (int $orderId): ?string {
+    $primaryPart = OrderPaymentPartQuery::create()->filterByOrderId($orderId)->filterByIsPrimary(1)->findOne();
+
+    if ($primaryPart === null) {
+        return null;
+    }
+
+    return is_a((string) $primaryPart->getPaymentModule()?->getFullNamespace(), InstantPaymentModuleInterface::class, true)
+        ? '0'
+        : (string) $primaryPart->getAmount();
+};
+
+// Until 3.5.0 the capture of an order paid with gift cards, in part or in full, was written for the
+// whole total. The one capture of such an order, when it adds up to all its parts, goes down to what the
+// provider charged, unless more than that was already given back.
+$wholeCaptures = $pdo->query("SELECT capture.`id`, capture.`order_id`
+    FROM `order_payment_transaction` AS capture
+    INNER JOIN `order` AS o ON o.`id` = capture.`order_id` AND o.`outstanding` = 0
+    INNER JOIN (SELECT `order_id`, SUM(`amount`) AS `total` FROM `order_payment_part` GROUP BY `order_id`) AS parts ON parts.`order_id` = capture.`order_id`
+    WHERE capture.`type` = 'capture' AND capture.`state` = 'succeeded'
+      AND ABS(capture.`amount` - parts.`total`) < 0.01
+      AND NOT EXISTS (SELECT 1 FROM `order_payment_transaction` AS other
+          WHERE other.`order_id` = capture.`order_id` AND other.`id` <> capture.`id` AND other.`type` IN ('authorization', 'capture'))")->fetchAll(PDO::FETCH_ASSOC);
+
+$givenBack = $pdo->prepare("SELECT COALESCE(SUM(`amount`), 0) FROM `order_payment_transaction` WHERE `order_id` = ? AND `type` = 'refund' AND `state` <> 'failed'");
+$bringDown = $pdo->prepare('UPDATE `order_payment_transaction` SET `amount` = ? WHERE `id` = ?');
+
+foreach ($wholeCaptures as $capture) {
+    $charged = $chargedByTheProvider((int) $capture['order_id']);
+    $givenBack->execute([$capture['order_id']]);
+
+    if ($charged !== null && (float) $charged >= (float) $givenBack->fetchColumn()) {
+        $bringDown->execute([$charged, $capture['id']]);
+    }
+
+    OrderPaymentPartTableMap::clearInstancePool();
+}
 
 // A status is read for what it stands for, as Order::isPaid(false) reads it: a custom status
 // declaring itself equivalent to paid, processing or sent (partially_shipped, a merchant's own)
@@ -101,11 +141,10 @@ do {
         }
 
         $amount = (string) $order->getTotalAmount();
-        $primaryPart = OrderPaymentPartQuery::create()->filterByOrderId($orderId)->filterByIsPrimary(1)->findOne();
+        $charged = $chargedByTheProvider($orderId);
 
-        if ($primaryPart !== null) {
-            $isInstant = is_a((string) $primaryPart->getPaymentModule()?->getFullNamespace(), InstantPaymentModuleInterface::class, true);
-            $amount = $isInstant ? '0' : (string) $primaryPart->getAmount();
+        if ($charged !== null) {
+            $amount = $charged;
         }
 
         // Both columns hold 100 characters: the reference fits as it is. One carrying a line break
