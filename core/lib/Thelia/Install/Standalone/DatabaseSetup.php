@@ -58,9 +58,6 @@ final class DatabaseSetup
     }
 
     /**
-     * Customers and orders that did not come with the demonstration data. Applying the
-     * schema again erases them for good. An anonymised account is still one of them.
-     *
      * @return array{customers: int, orders: int}
      */
     public function countShopData(): array
@@ -69,20 +66,32 @@ final class DatabaseSetup
             \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
         ]);
 
+        return self::countShopDataIn($pdo, $this->dbName);
+    }
+
+    /**
+     * Customers and orders that did not come with the demonstration data. Applying the
+     * schema again erases them for good. An anonymised account is still one of them.
+     *
+     * @return array{customers: int, orders: int}
+     */
+    public static function countShopDataIn(\PDO $pdo, string $dbName): array
+    {
         $statement = $pdo->prepare("SELECT `table_name` FROM information_schema.tables WHERE `table_schema` = ? AND `table_name` IN ('customer', 'order')");
-        $statement->execute([$this->dbName]);
+        $statement->execute([$dbName]);
         $tables = $statement->fetchAll(\PDO::FETCH_COLUMN);
 
         if (!\in_array('customer', $tables, true)) {
             return ['customers' => 0, 'orders' => 0];
         }
 
+        $schema = '`'.str_replace('`', '``', $dbName).'`';
         // The demonstration customers live on domains reserved for examples, plus one test account.
         $shopCustomer = "(`customer`.`email` IS NULL OR (`customer`.`email` NOT REGEXP '@example[.](com|org|net)$' AND `customer`.`email` <> 'test@thelia.net'))";
 
-        $customers = (int) $pdo->query("SELECT COUNT(*) FROM `{$this->dbName}`.`customer` WHERE {$shopCustomer}")->fetchColumn();
+        $customers = (int) $pdo->query("SELECT COUNT(*) FROM {$schema}.`customer` WHERE {$shopCustomer}")->fetchColumn();
         $orders = !\in_array('order', $tables, true) ? 0 : (int) $pdo->query(
-            "SELECT COUNT(*) FROM `{$this->dbName}`.`order` INNER JOIN `{$this->dbName}`.`customer` ON `customer`.`id` = `order`.`customer_id` WHERE {$shopCustomer}",
+            "SELECT COUNT(*) FROM {$schema}.`order` INNER JOIN {$schema}.`customer` ON `customer`.`id` = `order`.`customer_id` WHERE {$shopCustomer}",
         )->fetchColumn();
 
         return ['customers' => $customers, 'orders' => $orders];

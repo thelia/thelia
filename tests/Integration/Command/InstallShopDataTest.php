@@ -1,0 +1,102 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * This file is part of the Thelia package.
+ * http://www.thelia.net
+ *
+ * (c) OpenStudio <info@thelia.net>
+ *
+ * For the full copyright and license information, please view the LICENSE
+ * file that was distributed with this source code.
+ */
+
+namespace Thelia\Tests\Integration\Command;
+
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Helper\HelperSet;
+use Symfony\Component\Console\Helper\QuestionHelper;
+use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\Console\Tester\CommandTester;
+use Thelia\Command\Install;
+use Thelia\Core\Install\Database;
+use Thelia\Install\Standalone\ModuleRegistrationStep;
+
+/**
+ * `thelia:install` erases the database it installs into, like `bin/install`: it stops
+ * before erasing the customers of a real shop.
+ */
+final class InstallShopDataTest extends TestCase
+{
+    private string $database;
+    private \PDO $pdo;
+
+    protected function setUp(): void
+    {
+        $this->database = 'thelia_install_'.bin2hex(random_bytes(4));
+        $this->pdo = new \PDO(
+            \sprintf('mysql:host=%s;port=%s;charset=utf8mb4', $_SERVER['DATABASE_HOST'], $_SERVER['DATABASE_PORT'] ?? '3306'),
+            (string) $_SERVER['DATABASE_USER'],
+            (string) $_SERVER['DATABASE_PASSWORD'],
+            [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION],
+        );
+        $this->pdo->exec("CREATE DATABASE `{$this->database}`");
+        $this->pdo->exec("CREATE TABLE `{$this->database}`.`customer` (`id` INT AUTO_INCREMENT PRIMARY KEY, `email` VARCHAR(255))");
+        $this->pdo->exec("INSERT INTO `{$this->database}`.`customer` (`email`) VALUES ('jane@acme-shop.fr')");
+    }
+
+    protected function tearDown(): void
+    {
+        $this->pdo->exec("DROP DATABASE IF EXISTS `{$this->database}`");
+    }
+
+    public function testADatabaseHoldingTheCustomersOfAShopIsNotErased(): void
+    {
+        $tester = $this->install();
+
+        self::assertSame(Command::FAILURE, $tester->getStatusCode());
+        self::assertStringContainsString('--erase-existing-data', $tester->getDisplay());
+        self::assertStringNotContainsString('Creating Thelia database', $tester->getDisplay());
+        self::assertSame(1, (int) $this->pdo->query("SELECT COUNT(*) FROM `{$this->database}`.`customer`")->fetchColumn());
+    }
+
+    public function testTheCustomersAreErasedOnExplicitRequest(): void
+    {
+        $this->expectExceptionMessage('past the schema');
+
+        $this->install(['--erase-existing-data' => true]);
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    private function install(array $options = []): CommandTester
+    {
+        // The test shop is installed: the permission check refuses a second install. The run
+        // stops once the schema is applied, before anything is written in the project.
+        $install = new class('test', new ModuleRegistrationStep([])) extends Install {
+            protected function checkPermission(OutputInterface $output): void
+            {
+            }
+
+            protected function manageSecret(Database $database): void
+            {
+                throw new \LogicException('past the schema');
+            }
+        };
+
+        $install->setHelperSet(new HelperSet([new QuestionHelper()]));
+        $tester = new CommandTester($install);
+        $tester->execute($options + [
+            '--database_host' => $_SERVER['DATABASE_HOST'],
+            '--database_port' => $_SERVER['DATABASE_PORT'] ?? '3306',
+            '--database_username' => $_SERVER['DATABASE_USER'],
+            '--database_password' => $_SERVER['DATABASE_PASSWORD'],
+            '--database_name' => $this->database,
+        ], ['interactive' => false]);
+
+        return $tester;
+    }
+}
