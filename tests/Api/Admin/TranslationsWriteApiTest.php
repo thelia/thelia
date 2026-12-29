@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Tests\Api\Admin;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use Thelia\Model\LangQuery;
 use Thelia\Test\ApiTestCase;
 use Thelia\Test\Trait\ForgetsPooledModels;
 
@@ -113,6 +114,21 @@ final class TranslationsWriteApiTest extends ApiTestCase
             ['title' => 'Title en_US', 'description' => null, 'chapo' => 'Summary en_US'],
             $this->storedTranslations('brand', $id)['en_US'],
         );
+    }
+
+    public function testAPutOfAProductMissingAnActiveLanguageIsAccepted(): void
+    {
+        $token = $this->authenticateAsAdmin();
+        $id = $this->translated('product');
+        $uri = '/api/admin/products/'.$id;
+        self::assertGreaterThan(2, LangQuery::create()->filterByActive(1)->count(), 'A language the product is not translated in.');
+        $read = json_decode((string) $this->jsonRequest('GET', $uri, token: $token)->getContent(), true);
+        self::forgetPooledModels();
+
+        $response = $this->jsonRequest('PUT', $uri, $read, $token);
+
+        self::assertSame(200, $response->getStatusCode(), $response->getContent());
+        self::assertSame(['en_US', 'fr_FR'], array_keys($this->storedTranslations('product', $id)));
     }
 
     private function translated(string $kind): int

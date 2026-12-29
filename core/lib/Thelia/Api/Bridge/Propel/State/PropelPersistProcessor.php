@@ -70,6 +70,7 @@ readonly class PropelPersistProcessor implements ProcessorInterface
 
         try {
             $this->beforeSave($data, $operation, $propelModel);
+            $this->dropBlankTranslations($data, $propelModel);
             $implementsItemFileResource =
                 \in_array(ItemFileResourceInterface::class, class_implements($data), true)
                 && PostItemFileController::class === $operation->getController();
@@ -197,6 +198,41 @@ readonly class PropelPersistProcessor implements ProcessorInterface
                         }
                     }
                 }
+            }
+        }
+    }
+
+    /**
+     * Reading a model in a language it has no text in leaves a new translation without any text
+     * on it. Saved along with the model, it stores a blank row, or fails where the rewritten url
+     * is built from the title.
+     */
+    private function dropBlankTranslations(mixed $data, ActiveRecordInterface $propelModel): void
+    {
+        if (!$data instanceof TranslatableResourceInterface) {
+            return;
+        }
+
+        $i18nGetter = 'get'.(new \ReflectionClass($data::getI18nResourceClass()))->getShortName().'s';
+
+        if (!method_exists($propelModel, $i18nGetter)) {
+            return;
+        }
+
+        $translations = $propelModel->{$i18nGetter}();
+
+        foreach ($translations->getArrayCopy() as $position => $translation) {
+            if (!$translation->isNew()) {
+                continue;
+            }
+
+            $texts = array_filter(
+                $translation->getModifiedColumns(),
+                static fn (string $column): bool => !str_ends_with($column, '.id') && !str_ends_with($column, '.locale'),
+            );
+
+            if ([] === $texts) {
+                $translations->remove($position);
             }
         }
     }
