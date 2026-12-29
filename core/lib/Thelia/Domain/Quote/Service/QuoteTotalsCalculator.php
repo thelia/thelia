@@ -19,6 +19,7 @@ use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Quote\DTO\QuoteSumLine;
 use Thelia\Domain\Quote\DTO\QuoteTotals;
 use Thelia\Domain\Shipping\Enum\PostageTaxStrategy;
+use Thelia\Domain\Shipping\PostageStateScope;
 use Thelia\Domain\Shipping\Service\PostageTaxBreakdownCalculator;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorFactoryInterface;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorInterface;
@@ -214,7 +215,7 @@ final readonly class QuoteTotalsCalculator
         }
 
         if (null !== $instance && method_exists($instance, 'buildOrderPostage')) {
-            return MoneyRounding::toTheCent((float) $instance->buildOrderPostage($untaxedPostage, $country, $locale)->getAmountTax());
+            return MoneyRounding::toTheCent((float) PostageStateScope::within($state, static fn () => $instance->buildOrderPostage($untaxedPostage, $country, $locale))->getAmountTax());
         }
 
         $taxRule = (int) ConfigQuery::read('taxrule_id_delivery_module', '0');

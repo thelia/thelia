@@ -24,6 +24,7 @@ use Thelia\Model\Country;
 use Thelia\Model\ModuleConfigQuery;
 use Thelia\Model\ModuleQuery;
 use Thelia\Model\ProductQuery;
+use Thelia\Model\State;
 use Thelia\Model\TaxRule;
 use Thelia\Model\TaxRuleCountry;
 use Thelia\Model\TaxRuleQuery;
@@ -175,6 +176,29 @@ final class QuoteTotalsTest extends QuoteDomainTestCase
 
         $draft = $this->quotes->saveDraft($quote, null, $this->draftFrom($this->revisionOf($quote, 1)));
         self::assertSame('40.000000', $this->quotes->totals($draft)->itemsTax, 'the same rule, declared for that country, on what is worked out now');
+    }
+
+    public function testThePostageIsTaxedAtTheRateOfTheStateOfTheDeliveryAddress(): void
+    {
+        $buyer = $this->customer();
+        $country = Country::getDefaultCountry();
+        $state = (new State())->setCountryId($country->getId())->setIsocode('TF')->setVisible(1);
+        $state->save($this->getPropelConnection());
+        (new TaxRuleCountry())
+            ->setTaxRuleId($this->vatRule()->getId())
+            ->setCountryId($country->getId())
+            ->setStateId($state->getId())
+            ->setTaxId($this->fixtures->tax(['requirements' => ['percent' => '7'], 'title' => 'State VAT'])->getId())
+            ->setPosition(1)
+            ->save($this->getPropelConnection());
+        $address = $this->fixtures->address($buyer, $country);
+        $address->setStateId($state->getId())->save($this->getPropelConnection());
+        $quote = $this->request($buyer, null, new QuoteRequestInput(deliveryAddressId: $address->getId()));
+        $module = ModuleQuery::create()->findOneByCode('CustomDelivery');
+
+        $draft = $this->quotes->saveDraft($quote, null, $this->draftFrom($this->revisionOf($quote, 1), postage: '100', deliveryModuleId: (int) $module?->getId()));
+
+        self::assertSame('7.000000', $this->quotes->totals($draft)->postageTax);
     }
 
     public function testTheLinesAreTotalledTheWayTheCartTotalsThem(): void

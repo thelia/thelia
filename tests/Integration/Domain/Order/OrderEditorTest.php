@@ -1154,7 +1154,29 @@ final class OrderEditorTest extends IntegrationTestCase
         return $factory->product($factory->category(), $this->taxRule(), $factory->currency(), $overrides + ['title' => 'Widget', 'baseQuantity' => 10]);
     }
 
+    public function testANewPostageIsTaxedAtTheRateOfTheStateTheOrderIsDeliveredTo(): void
+    {
+        $this->deliverToAStateTaxedAt('7');
+
+        $this->withDeliveryTaxRule(function (): void {
+            $this->editor->edit($this->order, new OrderEdit(untaxedPostage: '10.000000'));
+
+            self::assertEqualsWithDelta(0.7, (float) OrderQuery::create()->findPk($this->order->getId())->getPostageTax(), 0.0001);
+        });
+    }
+
     public function testALineRepricedOnAnOrderDeliveredToAStateKeepsTheRateOfTheState(): void
+    {
+        $this->deliverToAStateTaxedAt('7');
+
+        $this->editor->edit($this->order, new OrderEdit(unitPrices: [(int) $this->line->getId() => '100']));
+
+        $taxes = OrderProductTaxQuery::create()->filterByOrderProductId($this->line->getId())->find($this->getPropelConnection());
+        self::assertCount(1, $taxes);
+        self::assertEqualsWithDelta(7.0, (float) $taxes->getFirst()->getPromoAmount(), 0.0001);
+    }
+
+    private function deliverToAStateTaxedAt(string $percent): void
     {
         $factory = $this->createFixtureFactory();
         $state = (new \Thelia\Model\State())->setCountryId($this->country()->getId())->setIsocode('TF')->setVisible(1);
@@ -1163,16 +1185,10 @@ final class OrderEditorTest extends IntegrationTestCase
             ->setTaxRuleId($this->taxRule()->getId())
             ->setCountryId($this->country()->getId())
             ->setStateId($state->getId())
-            ->setTaxId($factory->tax(['requirements' => ['percent' => '7'], 'title' => 'State VAT'])->getId())
+            ->setTaxId($factory->tax(['requirements' => ['percent' => $percent], 'title' => 'State VAT'])->getId())
             ->setPosition(1)
             ->save($this->getPropelConnection());
         OrderAddressQuery::create()->findPk($this->order->getDeliveryOrderAddressId())->setStateId($state->getId())->save();
-
-        $this->editor->edit($this->order, new OrderEdit(unitPrices: [(int) $this->line->getId() => '100']));
-
-        $taxes = OrderProductTaxQuery::create()->filterByOrderProductId($this->line->getId())->find($this->getPropelConnection());
-        self::assertCount(1, $taxes);
-        self::assertEqualsWithDelta(7.0, (float) $taxes->getFirst()->getPromoAmount(), 0.0001);
     }
 
     private function taxRule(): \Thelia\Model\TaxRule
