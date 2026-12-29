@@ -19,6 +19,7 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
+use Thelia\Domain\Company\Exception\CompanyBillingAddressProtectedException;
 use Thelia\Domain\Company\Exception\CompanyBuyerNotFoundException;
 use Thelia\Domain\Company\Exception\CompanyException;
 use Thelia\Domain\Company\Exception\CompanyGrantRefusedException;
@@ -61,6 +62,7 @@ final class CompanyExceptionTranslator
         return match (true) {
             $exception instanceof CompanyHasOrdersException,
             $exception instanceof CompanyIdentifiersLockedException,
+            $exception instanceof CompanyBillingAddressProtectedException,
             $exception instanceof LastCompanyAdministratorException,
             $exception instanceof CustomerAlreadyInCompanyException => new ConflictHttpException($exception->getMessage(), $exception),
             $exception instanceof CompanyInvitationRefusedException => $exception->getMessage() === CompanyInvitationRefusedException::tooManySent()->getMessage()

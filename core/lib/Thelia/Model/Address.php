@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Model;
 
 use Propel\Runtime\Connection\ConnectionInterface;
+use Thelia\Domain\Company\Exception\CompanyBillingAddressProtectedException;
 use Thelia\Model\Base\Address as BaseAddress;
 use Thelia\Model\Map\AddressTableMap;
 
@@ -56,10 +57,16 @@ class Address extends BaseAddress
 
     /**
      * Code to be run before deleting the object in database.
+     *
+     * @throws CompanyBillingAddressProtectedException when a company is invoiced at this address: its buyers could no longer order
      */
     public function preDelete(?ConnectionInterface $con = null): bool
     {
         parent::preDelete($con);
+
+        if (CompanyQuery::create()->filterByBillingAddressId($this->getId())->exists($con)) {
+            throw CompanyBillingAddressProtectedException::onDeletion();
+        }
 
         return !$this->getIsDefault();
     }
