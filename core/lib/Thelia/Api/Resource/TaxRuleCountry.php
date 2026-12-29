@@ -88,7 +88,7 @@ class TaxRuleCountry implements PropelResourceInterface
         return $this;
     }
 
-    public function getTaxRule(): TaxRule
+    public function getTaxRule(): ?TaxRule
     {
         return $this->taxRule;
     }
@@ -100,7 +100,7 @@ class TaxRuleCountry implements PropelResourceInterface
         return $this;
     }
 
-    public function getCountry(): Country
+    public function getCountry(): ?Country
     {
         return $this->country;
     }
@@ -112,7 +112,7 @@ class TaxRuleCountry implements PropelResourceInterface
         return $this;
     }
 
-    public function getState(): State
+    public function getState(): ?State
     {
         return $this->state;
     }
@@ -124,7 +124,7 @@ class TaxRuleCountry implements PropelResourceInterface
         return $this;
     }
 
-    public function getTax(): Tax
+    public function getTax(): ?Tax
     {
         return $this->tax;
     }
