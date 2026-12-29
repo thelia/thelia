@@ -127,6 +127,9 @@ jobs:
           sudo sed -i -e 's/^export APACHE_RUN_USER=.*/export APACHE_RUN_USER=runner/' \
             -e 's/^export APACHE_RUN_GROUP=.*/export APACHE_RUN_GROUP=runner/' /etc/apache2/envvars
 
+          # The shop brings its own port. Apache also listens on 443 once ssl is enabled, a port the
+          # runner sometimes holds for itself, and does not start when a single port is taken.
+          sudo truncate -s 0 /etc/apache2/ports.conf
           sudo tee /etc/apache2/sites-available/shop.conf > /dev/null <<APACHE
           Listen 8443
           <VirtualHost 127.0.0.1:8443>
