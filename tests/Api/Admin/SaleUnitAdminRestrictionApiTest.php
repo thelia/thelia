@@ -377,6 +377,19 @@ final class SaleUnitAdminRestrictionApiTest extends ApiTestCase
         return $return;
     }
 
+    public function testAnOrderIsNotTiedToTheAddressOfAnOrderOfAnotherUnit(): void
+    {
+        $order = $this->orderOn($this->mine);
+        $this->factory->orderProduct($order);
+        $foreign = (int) $this->orderOn($this->theirs)->getInvoiceOrderAddressId();
+
+        $response = $this->jsonRequest('PATCH', '/api/admin/orders/'.$order->getId(), ['invoiceOrderAddress' => ['id' => $foreign]], $this->authenticateAsAdmin($this->restrictedTo($this->mine)), 'merge-patch+json');
+
+        self::assertSame(400, $response->getStatusCode(), (string) $response->getContent());
+        OrderTableMap::clearInstancePool();
+        self::assertSame($order->getInvoiceOrderAddressId(), OrderQuery::create()->findPk($order->getId())?->getInvoiceOrderAddressId());
+    }
+
     /**
      * @return iterable<string, array{bool}>
      */
