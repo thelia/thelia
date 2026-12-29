@@ -29,6 +29,8 @@ use Symfony\Component\Translation\TranslatableMessage;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 use Symfony\Contracts\HttpClient\ResponseStreamInterface;
+use Thelia\Core\Security\Encryption\SecretCipher;
+use Thelia\Core\Security\Encryption\StoredSecret;
 use Thelia\Core\Translation\StoredMessage;
 use Thelia\Domain\Webhook\Message\DeliverWebhook;
 use Thelia\Domain\Webhook\Message\DeliverWebhookHandler;
@@ -202,6 +204,26 @@ final class DeliverWebhookHandlerTest extends IntegrationTestCase
             self::assertStringNotContainsString((string) $delivery->getDeliveryUuid(), $shown);
             self::assertStringNotContainsString('\\', $shown, 'No PHP class name is shown.');
         }
+    }
+
+    public function testASigningSecretThatCannotBeReadIsNamedInsteadOfTheAddress(): void
+    {
+        [$subscription, $delivery] = $this->delivery(attempts: 4);
+        StoredSecret::useCipher(static fn (): SecretCipher => new SecretCipher(SecretCipher::generateKey()));
+
+        try {
+            $this->handler(inline: false)(new DeliverWebhook($delivery->getId()));
+        } finally {
+            StoredSecret::useCipher(static fn (): SecretCipher => static::getContainer()->get(SecretCipher::class));
+        }
+
+        self::assertSame(0, $this->requests);
+        self::assertSame(
+            'The signing secret cannot be read: check THELIA_ENCRYPTION_KEY, or set the secret again.',
+            $this->reread($delivery)->getResponseBodyText('en_US'),
+        );
+        self::assertStringContainsString('THELIA_ENCRYPTION_KEY', (string) $this->subscription($subscription)->getFailureReasonText('fr_FR'));
+        self::assertStringContainsString('Le secret de signature', (string) $this->subscription($subscription)->getFailureReasonText('fr_FR'));
     }
 
     public function testAnAnswerWithAnErrorStatusIsTheReasonOfTheFailure(): void
