@@ -372,6 +372,22 @@ final class SupplierOrderApiTest extends ApiTestCase
         self::assertNull($stored?->getAcknowledgedOn());
     }
 
+    public function testADayIsReadAsItIsWritten(): void
+    {
+        $this->client->disableReboot();
+        [$orderId, [$lineId]] = $this->sentOrderToReceive();
+        $token = $this->authenticateAsAdmin();
+        $this->jsonRequest('POST', '/api/admin/supplier_orders/'.$orderId.'/confirm', ['acknowledgedOn' => '2026-12-12', 'lines' => [['lineId' => $lineId, 'confirmedOn' => '2027-01-05']]], $token, 'json');
+
+        $order = json_decode((string) $this->jsonRequest('GET', '/api/admin/supplier_orders/'.$orderId, token: $token, format: 'json')->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        $line = json_decode((string) $this->jsonRequest('GET', '/api/admin/supplier_order_lines/'.$lineId, token: $token, format: 'json')->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+
+        self::assertSame(['2027-01-05', '2026-12-12'], [$order['expectedOn'], $order['acknowledgedOn']]);
+        self::assertSame([$order['lines'][0]['expectedOn'], '2027-01-05'], [$line['expectedOn'], $line['confirmedOn']], 'the line alone says what the order says');
+        $patched = $this->jsonRequest('PATCH', '/api/admin/supplier_orders/'.$orderId, ['expectedOn' => $order['expectedOn']], $token, 'merge-patch+json');
+        self::assertSame(200, $patched->getStatusCode(), (string) $patched->getContent());
+    }
+
     #[DataProvider('theWaysToAskForThePurchasePrice')]
     public function testAReceptionWithoutTheRightOnPurchasePricesNeverWritesThem(bool $explicit): void
     {

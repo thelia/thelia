@@ -24,6 +24,8 @@ use ApiPlatform\OpenApi\Model\Operation as OpenApiOperation;
 use ApiPlatform\OpenApi\Model\RequestBody as OpenApiRequestBody;
 use Propel\Runtime\Map\TableMap;
 use Symfony\Component\Serializer\Annotation\Groups;
+use Symfony\Component\Serializer\Attribute\Context;
+use Symfony\Component\Serializer\Normalizer\DateTimeNormalizer;
 use Thelia\Api\Security\PurchasePriceVoter;
 use Thelia\Api\State\Processor\SupplierOrderProcessor;
 use Thelia\Model\Map\SupplierOrderLineTableMap;
@@ -131,9 +133,13 @@ class SupplierOrderLine implements PropelResourceInterface
     public ?float $receivedQuantity = null;
 
     #[Groups([self::GROUP_ADMIN_READ])]
+    #[Context(normalizationContext: [DateTimeNormalizer::FORMAT_KEY => 'Y-m-d'])]
+    #[ApiProperty(schema: ['type' => ['string', 'null'], 'format' => 'date'])]
     public ?\DateTimeInterface $expectedOn = null;
 
     #[Groups([self::GROUP_ADMIN_READ])]
+    #[Context(normalizationContext: [DateTimeNormalizer::FORMAT_KEY => 'Y-m-d'])]
+    #[ApiProperty(schema: ['type' => ['string', 'null'], 'format' => 'date'])]
     public ?\DateTimeInterface $confirmedOn = null;
 
     #[Groups([self::GROUP_ADMIN_READ])]
