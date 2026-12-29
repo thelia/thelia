@@ -24,6 +24,7 @@ use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Checkout\Service\ConsentProvider;
 use Thelia\Domain\Order\Exception\OrderStatusRefusedByQuoteException;
+use Thelia\Domain\Quote\Cart\QuoteOrderSlot;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\Map\QuoteTableMap;
@@ -114,6 +115,25 @@ final class QuoteOrderReactivationInTransactionTest extends QuoteAcceptanceTestC
         self::assertSame($quote->getId(), $this->quoteIdOf($second), 'the order that is alive keeps the quote');
         self::assertNull($this->quoteIdOf($first));
         self::assertSame(1, OrderQuery::create()->filterByQuoteId($quote->getId())->count());
+    }
+
+    public function testAnOrderThatCameBackToLifeWhileTheBuyerPaysAgainKeepsItsQuote(): void
+    {
+        $scenario = $this->quotedScenario();
+        $quote = $scenario['quote'];
+        $cart = $this->quotes->accept($quote, $scenario['buyer'], 2);
+        $order = $this->pay($cart);
+        $order->setCancelled($this->getService(EventDispatcherInterface::class));
+        self::assertSame($quote->getId(), $this->quoteIdOf($order));
+
+        $this->connection?->beginTransaction();
+        self::assertTrue($this->fresh($order)->isCancelled(), 'the view of this transaction is fixed');
+        $this->otherSession?->exec('UPDATE `order` SET `status_id` = '.$this->notPaidStatusId().' WHERE `id` = '.(int) $order->getId());
+
+        $this->getService(QuoteOrderSlot::class)->releaseFromCancelledOrders($this->reloaded($cart));
+        $this->connection?->commit();
+
+        self::assertSame($quote->getId(), $this->quoteIdOf($order), 'the order that is alive is the one of the quote');
     }
 
     public function testNothingIsDetachedWhenTheLinkCannotBeTakenBack(): void
