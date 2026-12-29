@@ -637,6 +637,20 @@ final class SupplierOrderServiceTest extends IntegrationTestCase
         self::assertSame('2027-02-20', $this->freshOrder($order)->getExpectedOn()?->format('Y-m-d'));
     }
 
+    public function testAnOrderSentByEmailDatesTheRestockOfItsArticles(): void
+    {
+        [$saleElements] = $this->saleElements($this->factory);
+        $this->preorderable($saleElements, null);
+        $order = $this->service->createDraft($this->supplier(['leadTimeDays' => 5])->getId());
+        $this->service->addLine($order->getId(), $saleElements->getId(), 1.0, 'en_US');
+        $this->service->setUpdatesRestockDate($order->getId(), true);
+
+        $this->service->markSent($order->getId(), new \DateTimeImmutable('2027-01-04'), true, 'Hello', static function (): void {
+        });
+
+        self::assertSame('2027-01-09', $this->restockDateOf($saleElements));
+    }
+
     public function testTheSameExpectedDateSavedAgainLeavesEachLineItsOwnDate(): void
     {
         [$fast, $slow] = $this->saleElements($this->factory, 2);

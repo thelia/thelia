@@ -33,6 +33,7 @@ use Thelia\Domain\Purchasing\Replenishment\ReplenishmentSettings;
 use Thelia\Domain\Purchasing\Supplier\LeadTime;
 use Thelia\Domain\Purchasing\Supplier\SupplierCalendar;
 use Thelia\Domain\Purchasing\SupplierOrder\Exception\SupplierOrderRefusedException;
+use Thelia\Log\Tlog;
 use Thelia\Model\AttributeCombinationQuery;
 use Thelia\Model\Map\SupplierOrderTableMap;
 use Thelia\Model\ProductSaleElements;
@@ -393,8 +394,8 @@ final readonly class SupplierOrderService
      * The order left the shop: by e-mail (SupplierOrderSender) or another way. Each line gets the
      * date it should arrive, its lead time counted from the sending, closures of the supplier
      * skipped (with no lead time on the link nor on the supplier, the default lead time of the
-     * shop), or the date entered on the draft; the order expects the latest. Sending an order again after a change keeps the dates
-     * already given and clears the call to send it again.
+     * shop), or the date entered on the draft; the order expects the latest. Sending an order again
+     * after a change keeps the dates already given and clears the call to send it again.
      *
      * @param bool                                 $emailed whether it left by e-mail, from SupplierOrderSender
      * @param string|null                          $message the message that went with it, kept on the order
@@ -743,7 +744,8 @@ final readonly class SupplierOrderService
 
     /**
      * Runs a write in a transaction, refreshes the restock dates it touched, hands the result to
-     * what must succeed for the write to stand, then sends its events once committed.
+     * what must succeed for the write to stand, then sends its events once committed. The restock
+     * dates of a write that is delivered are refreshed once it is.
      *
      * @template T
      *
@@ -759,9 +761,10 @@ final readonly class SupplierOrderService
 
         try {
             [$result, $touchedSaleElements, $events] = $write($connection);
-            $this->restockDateUpdater->refresh($touchedSaleElements, $connection);
 
-            if (null !== $beforeCommit) {
+            if (null === $beforeCommit) {
+                $this->restockDateUpdater->refresh($touchedSaleElements, $connection);
+            } else {
                 $beforeCommit($result);
             }
 
@@ -770,6 +773,16 @@ final readonly class SupplierOrderService
             $connection->rollBack();
 
             throw $exception;
+        }
+
+        // Refreshing holds the stock rows: the sales would wait for them as long as an e-mail takes.
+        // Once it left, nothing may take the order back, so the dates are refreshed after the commit.
+        if (null !== $beforeCommit) {
+            try {
+                $this->restockDateUpdater->refresh($touchedSaleElements, $connection);
+            } catch (\Throwable $exception) {
+                Tlog::getInstance()->error(\sprintf('The restock dates were not refreshed after the sending of a supplier order: %s', $exception->getMessage()));
+            }
         }
 
         foreach ($events as $event) {

@@ -256,6 +256,35 @@ final class SupplierOrderReceptionConcurrencyTest extends IntegrationTestCase
         self::assertNull($this->otherSession->query('SELECT `expected_on` FROM `supplier_order_line` WHERE `id` = '.(int) $line->getId())->fetchColumn());
     }
 
+    public function testTheArticlesOfAnOrderAreSoldWhileItIsBeingEmailed(): void
+    {
+        [$service, $orderId, , $saleElementsId] = $this->committedOrder();
+        $this->otherSession->exec('SET SESSION innodb_lock_wait_timeout = '.self::LOCK_WAIT_TIMEOUT);
+        $sold = null;
+
+        $service->markSent($orderId, new \DateTimeImmutable('2026-12-01'), true, 'Hello', function () use ($saleElementsId, &$sold): void {
+            try {
+                $sold = $this->otherSession->exec('UPDATE `product_sale_elements` SET `quantity` = `quantity` - 1 WHERE `id` = '.$saleElementsId);
+            } catch (\PDOException|\Propel\Runtime\Exception\PropelException $failure) {
+                $sold = $failure->getMessage();
+            }
+        });
+
+        self::assertSame(1, $sold, 'a sale does not wait for the mail server');
+    }
+
+    public function testAnOrderAlreadyEmailedStaysSentWhenItsArticlesAreHeldByASale(): void
+    {
+        [$service, $orderId, , $saleElementsId] = $this->committedOrder();
+
+        $service->markSent($orderId, new \DateTimeImmutable('2026-12-01'), true, 'Hello', function () use ($saleElementsId): void {
+            $this->otherSession->beginTransaction();
+            $this->otherSession->exec('UPDATE `product_sale_elements` SET `quantity` = `quantity` - 1 WHERE `id` = '.$saleElementsId);
+        });
+
+        self::assertSame('sent', $this->otherSession->query('SELECT `state` FROM `supplier_order` WHERE `id` = '.$orderId)->fetchColumn());
+    }
+
     private function committedProduct(): Product
     {
         $factory = $this->createFixtureFactory();
@@ -268,6 +297,23 @@ final class SupplierOrderReceptionConcurrencyTest extends IntegrationTestCase
         $this->productId = $product->getId();
 
         return $product;
+    }
+
+    /**
+     * @return array{0: SupplierOrderService, 1: int, 2: int, 3: int} the service, a draft of five units, its line and its sale element
+     */
+    private function committedOrder(): array
+    {
+        $saleElements = $this->committedProduct()->getDefaultSaleElements();
+        $supplier = new \Thelia\Model\Supplier();
+        $supplier->setName('Concurrent supplier')->setCurrencyId(Currency::getDefaultCurrency()->getId())->save();
+        $this->supplierId = $supplier->getId();
+
+        $service = $this->getService(SupplierOrderService::class);
+        $this->orderId = (int) $service->createDraft($supplier->getId())->getId();
+        $line = $service->addLine($this->orderId, $saleElements->getId(), 5.0, 'en_US');
+
+        return [$service, $this->orderId, (int) $line->getId(), (int) $saleElements->getId()];
     }
 
     private function stockOf(int $productSaleElementsId): float
