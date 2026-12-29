@@ -715,6 +715,8 @@ class Coupon extends BaseAction implements EventSubscriberInterface
             TheliaEvents::CART_LINES_REPRICED => ['updateOrderDiscount', 10],
             TheliaEvents::CART_LINES_REMOVED => ['updateOrderDiscount', 10],
             TheliaEvents::CUSTOMER_LOGIN => ['updateOrderDiscount', 10],
+            // After Action\Cart::updateCart() (128) wrote the lines in the new currency.
+            TheliaEvents::CHANGE_DEFAULT_CURRENCY => ['updateOrderDiscount', 10],
             AddressEvent::POST_UPDATE => ['updateOrderDiscount', 10],
             // The promotions conditioned on the shipping choice (MatchDeliveryModules,
             // delivery country) must follow the checkout selections. Priority 10 runs
