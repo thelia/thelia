@@ -20,6 +20,8 @@ use Thelia\Model\Admin;
 use Thelia\Model\CountryQuery;
 use Thelia\Model\DestinationRestrictionCountryQuery;
 use Thelia\Model\DestinationRestrictionQuery;
+use Thelia\Model\Map\DestinationRestrictionI18nTableMap;
+use Thelia\Model\Map\DestinationRestrictionTableMap;
 use Thelia\Model\ProductDestinationRestrictionQuery;
 use Thelia\Model\StateQuery;
 use Thelia\Test\ApiTestCase;
@@ -61,6 +63,25 @@ final class DestinationRestrictionApiTest extends ApiTestCase
         $this->jsonRequest('POST', '/api/admin/destination_restrictions', $payload, $token);
 
         self::assertSame(422, $this->jsonRequest('POST', '/api/admin/destination_restrictions', $payload, $token)->getStatusCode());
+    }
+
+    public function testReplacingAGroupRewritesTheOneOfTheAddress(): void
+    {
+        $token = $this->authenticateAsAdmin();
+        $created = $this->jsonRequest('POST', '/api/admin/destination_restrictions', ['code' => 'replaced', 'mode' => 0, 'active' => true, 'i18ns' => ['en_US' => ['locale' => 'en_US', 'title' => 'Before']]], $token);
+        $id = json_decode((string) $created->getContent(), true)['id'];
+        $groups = DestinationRestrictionQuery::create()->count();
+
+        $response = $this->jsonRequest('PUT', '/api/admin/destination_restrictions/'.$id, ['code' => 'replaced', 'mode' => 0, 'active' => false, 'i18ns' => ['en_US' => ['locale' => 'en_US', 'title' => 'After']]], $token);
+
+        self::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
+        self::assertSame($id, json_decode((string) $response->getContent(), true)['id']);
+        self::assertSame($groups, DestinationRestrictionQuery::create()->count());
+        DestinationRestrictionTableMap::clearInstancePool();
+        DestinationRestrictionI18nTableMap::clearInstancePool();
+        $group = DestinationRestrictionQuery::create()->findPk($id);
+        self::assertSame(0, (int) $group?->getActive());
+        self::assertSame('After', $group?->setLocale('en_US')->getTitle());
     }
 
     public function testARegionOutsideItsCountryIsRefusedAndAProductJoinsTheGroup(): void

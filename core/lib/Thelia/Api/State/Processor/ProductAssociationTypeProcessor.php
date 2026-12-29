@@ -65,6 +65,12 @@ final readonly class ProductAssociationTypeProcessor implements ProcessorInterfa
             return $data;
         }
 
+        // A PUT builds a new object from the payload alone: the address is what names the
+        // type it replaces.
+        if (isset($uriVariables['id'])) {
+            $data->setId((int) $uriVariables['id']);
+        }
+
         if ($operation instanceof DeleteOperationInterface) {
             $this->delete($data);
 

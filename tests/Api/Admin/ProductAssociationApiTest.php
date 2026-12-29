@@ -207,6 +207,25 @@ final class ProductAssociationApiTest extends ApiTestCase
         );
     }
 
+    public function testReplacingATypeRewritesTheOneOfTheAddress(): void
+    {
+        $token = $this->authenticateAsAdmin();
+        $type = $this->type(ProductAssociationType::CODE_UP_SELLING);
+        $types = ProductAssociationTypeQuery::create()->count();
+
+        $response = $this->jsonRequest('PUT', '/api/admin/product_association_types/'.$type->getId(), [
+            'code' => ProductAssociationType::CODE_UP_SELLING,
+            'visible' => false,
+            'reciprocal' => false,
+            'i18ns' => ['en_US' => ['title' => 'Better still']],
+        ], $token);
+
+        self::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
+        self::assertSame($type->getId(), json_decode((string) $response->getContent(), true)['id']);
+        self::assertSame($types, ProductAssociationTypeQuery::create()->count());
+        self::assertSame('Better still', $this->wording($type->getId(), 'en_US'));
+    }
+
     public function testTheAccessoryTypeCannotBeDeletedThroughTheApi(): void
     {
         $token = $this->authenticateAsAdmin();
