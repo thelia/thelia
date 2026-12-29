@@ -140,6 +140,7 @@ class Install extends ContainerAwareCommand
             ->addOption('admin_email', null, InputOption::VALUE_OPTIONAL, 'Admin email address')
             ->addOption('admin_locale', null, InputOption::VALUE_OPTIONAL, 'Admin preferred locale (default: en_US)')
             ->addOption('admin_password', null, InputOption::VALUE_OPTIONAL, 'Admin password')
+            ->addOption('erase-existing-data', null, InputOption::VALUE_NONE, 'Install over a database that holds customers or orders of a shop, which are lost')
         ;
     }
 
@@ -175,6 +176,21 @@ class Install extends ContainerAwareCommand
                 throw new \RuntimeException('Database connection failed in non-interactive mode. Please check your database credentials (--database_host, --database_username, --database_password, --database_name, --database_port).');
             }
             $connectionInfo = $this->getConnectionInfo($input, $output);
+        }
+
+        if (!$input->getOption('erase-existing-data')) {
+            $shopData = DatabaseSetup::countShopDataIn($connection, (string) $connectionInfo['dbName']);
+
+            if ($shopData['customers'] > 0) {
+                $output->writeln(\sprintf(
+                    '<error>ERROR: database "%s" holds %d customer(s) and %d order(s) that are not demonstration data. Installing erases them for good: back the database up, then pass --erase-existing-data.</error>',
+                    $connectionInfo['dbName'],
+                    $shopData['customers'],
+                    $shopData['orders'],
+                ));
+
+                return Command::FAILURE;
+            }
         }
 
         $themes = $this->getThemesInfo($input, $output);
