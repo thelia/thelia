@@ -571,7 +571,7 @@ class MailerFactory
             if (null === $linkBaseUrl) {
                 $message->buildMessage($parser, $email);
             } else {
-                URL::getInstance()->withBaseUrl($linkBaseUrl, static fn () => $message->buildMessage($parser, $email));
+                URL::getInstance()->withBaseUrl($linkBaseUrl, static fn (): Email => $message->buildMessage($parser, $email));
             }
 
             return $email;

@@ -22,6 +22,8 @@ use Thelia\Domain\Catalog\Bundle\BundleDiscountType;
 use Thelia\Domain\Catalog\Bundle\BundlePriceMode;
 use Thelia\Domain\Catalog\Bundle\Exception\BundleDefinitionException;
 use Thelia\Domain\Catalog\Bundle\Exception\InvalidBundleCompositionException;
+use Thelia\Model\Product;
+use Thelia\Model\ProductBundleItem;
 use Thelia\Model\ProductBundleItemQuery;
 use Thelia\Model\ProductQuery;
 use Thelia\Model\ProductSaleElementsQuery;
@@ -63,13 +65,13 @@ final class BundleCompositionServiceTest extends ActionIntegrationTestCase
         $otherBundleId = (int) $inner->getId();
 
         $refusals = [
-            'a bundle as a component' => [fn () => $this->service->addItem($bundleId, (int) $this->saleElementsOf($inner)->getId()), \sprintf('Product %s is a bundle: a bundle cannot hold another bundle.', $inner->getRef())],
-            'a bundle as its own component' => [fn () => $this->service->addItem($bundleId, (int) $this->saleElementsOf($example['bundle'])->getId()), \sprintf('Product %s cannot be a component of itself.', $bundleRef)],
-            'a component made a bundle' => [fn () => $this->service->setBundleSettings((int) $example['bikeProduct']->getId(), true), \sprintf('Product %s is a component of a bundle: it cannot become a bundle.', $bikeRef)],
-            'a component added to a plain product' => [fn () => $this->service->addItem((int) $plain->getId(), $bikeSaleElementsId), \sprintf('Product %s is not a bundle: turn it into one before adding components.', $plain->getRef())],
-            'a component added twice' => [fn () => $this->service->addItem($bundleId, $bikeSaleElementsId), \sprintf('Product %s is already a component of bundle %s.', $bikeRef, $bundleRef)],
-            'an item moved to another bundle' => [fn () => $this->service->updateItem($bikeItemId, $bikeSaleElementsId, '1', null, null, true, $otherBundleId), \sprintf('Component %s belongs to bundle %s and cannot be moved to another: delete it and add a new one.', $bikeRef, $bundleRef)],
-            'an item given another sale element' => [fn () => $this->service->updateItem($bikeItemId, (int) $this->saleElementsOf($example['helmetProduct'])->getId(), '1', null, null, true), \sprintf('Component %s keeps its sale element: delete it and add a new one.', $bikeRef)],
+            'a bundle as a component' => [fn (): ProductBundleItem => $this->service->addItem($bundleId, (int) $this->saleElementsOf($inner)->getId()), \sprintf('Product %s is a bundle: a bundle cannot hold another bundle.', $inner->getRef())],
+            'a bundle as its own component' => [fn (): ProductBundleItem => $this->service->addItem($bundleId, (int) $this->saleElementsOf($example['bundle'])->getId()), \sprintf('Product %s cannot be a component of itself.', $bundleRef)],
+            'a component made a bundle' => [fn (): Product => $this->service->setBundleSettings((int) $example['bikeProduct']->getId(), true), \sprintf('Product %s is a component of a bundle: it cannot become a bundle.', $bikeRef)],
+            'a component added to a plain product' => [fn (): ProductBundleItem => $this->service->addItem((int) $plain->getId(), $bikeSaleElementsId), \sprintf('Product %s is not a bundle: turn it into one before adding components.', $plain->getRef())],
+            'a component added twice' => [fn (): ProductBundleItem => $this->service->addItem($bundleId, $bikeSaleElementsId), \sprintf('Product %s is already a component of bundle %s.', $bikeRef, $bundleRef)],
+            'an item moved to another bundle' => [fn (): ProductBundleItem => $this->service->updateItem($bikeItemId, $bikeSaleElementsId, '1', null, null, true, $otherBundleId), \sprintf('Component %s belongs to bundle %s and cannot be moved to another: delete it and add a new one.', $bikeRef, $bundleRef)],
+            'an item given another sale element' => [fn (): ProductBundleItem => $this->service->updateItem($bikeItemId, (int) $this->saleElementsOf($example['helmetProduct'])->getId(), '1', null, null, true), \sprintf('Component %s keeps its sale element: delete it and add a new one.', $bikeRef)],
         ];
 
         foreach ($refusals as $case => [$gesture, $expected]) {
@@ -91,9 +93,9 @@ final class BundleCompositionServiceTest extends ActionIntegrationTestCase
         $measured->setQuantityDecimals(1)->save($this->getPropelConnection());
 
         foreach ([
-            'added' => fn () => $this->service->addItem((int) $example['bundle']->getId(), $added, '0.5'),
-            'a bound' => fn () => $this->service->addItem((int) $example['bundle']->getId(), $added, '1', '1', '2.5'),
-            'changed' => fn () => $this->service->updateItem((int) $example['helmet']->getId(), $helmet, '2.5', null, null, true),
+            'added' => fn (): ProductBundleItem => $this->service->addItem((int) $example['bundle']->getId(), $added, '0.5'),
+            'a bound' => fn (): ProductBundleItem => $this->service->addItem((int) $example['bundle']->getId(), $added, '1', '1', '2.5'),
+            'changed' => fn (): ProductBundleItem => $this->service->updateItem((int) $example['helmet']->getId(), $helmet, '2.5', null, null, true),
         ] as $case => $gesture) {
             try {
                 $gesture();

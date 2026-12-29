@@ -32,7 +32,7 @@ final class CompanyFacadeTransactionTest extends CompanyDomainTestCase
         $name = 'Rolled back '.bin2hex(random_bytes(4));
 
         try {
-            $this->inTransaction(static function (ConnectionInterface $connection) use ($name): void {
+            $this->inTransaction(static function (ConnectionInterface $connection) use ($name): never {
                 $company = new Company();
                 $company->setName($name);
                 $company->save($connection);

@@ -631,7 +631,7 @@ final class PayingAnUnpaidOrderAgainWithReservedStockTest extends ActionIntegrat
     {
         $this->listen(
             TheliaEvents::getModuleEvent(TheliaEvents::MODULE_PAYMENT_MANAGE_STOCK, 'Cheque'),
-            static fn (ManageStockOnCreationEvent $event) => $event->setManageStock($atCreation),
+            static fn (ManageStockOnCreationEvent $event): ManageStockOnCreationEvent => $event->setManageStock($atCreation),
         );
     }
 

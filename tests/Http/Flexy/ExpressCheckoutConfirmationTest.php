@@ -494,7 +494,7 @@ final class ExpressCheckoutConfirmationTest extends GuestCheckoutTestCase
         ExpressPaymentTestModule::$answer = $this->answerFor($cart);
         $this->getService('event_dispatcher')->addListener(
             ExpressPaymentNotPlacedEvent::class,
-            static fn () => throw new \RuntimeException('The provider is down.'),
+            static fn (): never => throw new \RuntimeException('The provider is down.'),
         );
 
         foreach (CartQuery::create()->findPk($cart->getId())?->getCartItems() ?? [] as $item) {

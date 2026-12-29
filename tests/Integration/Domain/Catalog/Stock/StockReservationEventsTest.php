@@ -815,7 +815,7 @@ final class StockReservationEventsTest extends ActionIntegrationTestCase
     private function manageStockOnCreation(): void
     {
         $eventName = TheliaEvents::getModuleEvent(TheliaEvents::MODULE_PAYMENT_MANAGE_STOCK, 'Cheque');
-        $this->listen($eventName, static fn (ManageStockOnCreationEvent $event) => $event->setManageStock(true), 512);
+        $this->listen($eventName, static fn (ManageStockOnCreationEvent $event): ManageStockOnCreationEvent => $event->setManageStock(true), 512);
     }
 
     private function listen(string $eventName, callable $listener, int $priority = 0): void

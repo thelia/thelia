@@ -16,6 +16,8 @@ namespace Thelia\Tests\Http\Flexy\Quote;
 
 use Thelia\Domain\Company\CompanyPermission;
 use Thelia\Domain\Company\CompanyRoleCode;
+use Thelia\Model\Cart;
+use Thelia\Model\Quote;
 
 /**
  * What the page of a quote offers its buyer to answer with: the three answers on a quote the shop sent and whose
@@ -89,7 +91,7 @@ final class QuoteActionsOfferTest extends QuoteFlexyTestCase
 
     public function testNoAnswerIsOfferedOnceTheQuoteWasAcceptedOrDeclined(): void
     {
-        foreach (['accepted' => fn (array $s) => $this->quotes->accept($s['quote'], $s['buyer'], 2), 'rejected' => fn (array $s) => $this->quotes->reject($s['quote'], $s['buyer'], 2)] as $state => $answer) {
+        foreach (['accepted' => fn (array $s): Cart => $this->quotes->accept($s['quote'], $s['buyer'], 2), 'rejected' => fn (array $s): Quote => $this->quotes->reject($s['quote'], $s['buyer'], 2)] as $state => $answer) {
             $scenario = $this->quotedQuote();
             $answer($scenario);
             $this->signInAs($scenario['buyer']);

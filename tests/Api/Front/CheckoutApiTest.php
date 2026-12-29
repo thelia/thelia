@@ -587,7 +587,7 @@ final class CheckoutApiTest extends ApiTestCase
         $cartId = $checkout['cart']->getId();
         $this->walkTheSelections($cartId, $checkout, $token);
 
-        $this->listen(TheliaEvents::ORDER_PAY, static function (): void {
+        $this->listen(TheliaEvents::ORDER_PAY, static function (): never {
             throw new StockReservationRateLimitedException(120);
         }, priority: 1024);
 
@@ -632,7 +632,7 @@ final class CheckoutApiTest extends ApiTestCase
         $cartId = $checkout['cart']->getId();
         $this->walkTheSelections($cartId, $checkout, $token);
 
-        $this->listen(TheliaEvents::ORDER_PAY, static function (): void {
+        $this->listen(TheliaEvents::ORDER_PAY, static function (): never {
             throw new TheliaProcessException(self::INTERNAL_FAILURE_SENTENCE);
         }, priority: 1024);
 

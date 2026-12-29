@@ -205,12 +205,12 @@ final class CategoryVisibilityApiTest extends ApiTestCase
         $pro = $this->factory->customerGroup('pro');
         $token = $this->tokenOf($pro);
 
-        $withoutRestriction = $this->recordSqlQueries(fn () => $this->memberIds('/api/front/products?itemsPerPage=30', $token));
+        $withoutRestriction = $this->recordSqlQueries(fn (): array => $this->memberIds('/api/front/products?itemsPerPage=30', $token));
 
         (new CustomerGroupCategory())->setCustomerGroupId((int) $pro->getId())->setCategoryId((int) $listed->getId())->save();
         $pro->setRestrictsCategories(1)->save($this->getPropelConnection());
         $this->getService('services_resetter')->reset();
-        $statements = $this->recordSqlQueries(fn () => $this->memberIds('/api/front/products?itemsPerPage=30', $token));
+        $statements = $this->recordSqlQueries(fn (): array => $this->memberIds('/api/front/products?itemsPerPage=30', $token));
 
         // The activity statement of the request says a group is restricted, then the lists are
         // read: once, not once per product.

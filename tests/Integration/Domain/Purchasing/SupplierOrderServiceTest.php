@@ -30,6 +30,7 @@ use Thelia\Model\ConfigQuery;
 use Thelia\Model\Map\SupplierOrderLineTableMap;
 use Thelia\Model\Map\SupplierOrderTableMap;
 use Thelia\Model\SupplierOrder;
+use Thelia\Model\SupplierOrderLine;
 use Thelia\Model\SupplierOrderLineQuery;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\IntegrationTestCase;
@@ -752,12 +753,12 @@ final class SupplierOrderServiceTest extends IntegrationTestCase
         $measured = $this->service->addLine($order->getId(), $byMeasure->getId(), 2.5, 'en_US');
         self::assertSame(2.5, $measured->getQuantity(), 'sold by measure');
 
-        $this->assertDecimalsRefused(fn () => $this->service->addLine($order->getId(), $saleElements->getId(), 2.5, 'en_US'), 'a line added');
-        $this->assertDecimalsRefused(fn () => $this->service->updateLine($line->getId(), 2.5, null), 'a line changed');
-        $this->assertDecimalsRefused(fn () => $this->service->createDrafts([$supplier->getId() => [$saleElements->getId() => 2.5]], 'en_US'), 'the drafts of the replenishment');
+        $this->assertDecimalsRefused(fn (): SupplierOrderLine => $this->service->addLine($order->getId(), $saleElements->getId(), 2.5, 'en_US'), 'a line added');
+        $this->assertDecimalsRefused(fn (): SupplierOrderLine => $this->service->updateLine($line->getId(), 2.5, null), 'a line changed');
+        $this->assertDecimalsRefused(fn (): array => $this->service->createDrafts([$supplier->getId() => [$saleElements->getId() => 2.5]], 'en_US'), 'the drafts of the replenishment');
 
         $this->service->markSent($order->getId(), new \DateTimeImmutable('2026-12-01'));
-        $this->assertDecimalsRefused(fn () => $this->service->confirm($order->getId(), new SupplierAcknowledgement(null, null, [$line->getId() => ['quantity' => 2.5]])), 'a line confirmed');
+        $this->assertDecimalsRefused(fn (): SupplierOrder => $this->service->confirm($order->getId(), new SupplierAcknowledgement(null, null, [$line->getId() => ['quantity' => 2.5]])), 'a line confirmed');
 
         self::assertSame(4.0, $this->freshLine($line)->getQuantity());
         self::assertNull($this->freshLine($line)->getConfirmedQuantity());

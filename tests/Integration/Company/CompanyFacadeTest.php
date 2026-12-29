@@ -553,8 +553,8 @@ final class CompanyFacadeTest extends CompanyDomainTestCase
         $customer = $this->customer();
 
         foreach ([
-            'update' => fn () => $this->facade->update($gone, new CompanyData(name: 'Gone')),
-            'attach' => fn () => $this->facade->attach($gone, $customer, CompanyRoleCode::BUYER, null, null, null),
+            'update' => fn (): Company => $this->facade->update($gone, new CompanyData(name: 'Gone')),
+            'attach' => fn (): CompanyCustomer => $this->facade->attach($gone, $customer, CompanyRoleCode::BUYER, null, null, null),
             'suspend' => fn () => $this->facade->suspend($gone),
             'reactivate' => fn () => $this->facade->reactivate($gone),
             'delete' => fn () => $this->facade->delete($gone),

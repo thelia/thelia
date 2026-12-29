@@ -1190,7 +1190,7 @@ final class ExportJobTest extends IntegrationTestCase
                 $this->getService(SerializerManager::class)->get(self::SERIALIZER),
                 null,
                 Lang::getDefaultLanguage(),
-                onProgress: static function (): void {
+                onProgress: static function (): never {
                     throw new \RuntimeException('The row of the job cannot be saved.');
                 },
             );
@@ -1210,7 +1210,7 @@ final class ExportJobTest extends IntegrationTestCase
         $export->setHandleClass(ImageHeavyExport::class)->save($this->getPropelConnection());
         ImageHeavyExport::$fileName = 'image-heavy-'.uniqid();
         $dispatcher = $this->getService(EventDispatcherInterface::class);
-        $failing = static function (): void {
+        $failing = static function (): never {
             throw new \RuntimeException('A listener of the export failed.');
         };
         $dispatcher->addListener(TheliaEvents::EXPORT_SUCCESS, $failing);

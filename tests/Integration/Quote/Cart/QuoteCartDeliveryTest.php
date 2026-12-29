@@ -33,6 +33,7 @@ use Thelia\Model\CheckoutStep;
 use Thelia\Model\Country;
 use Thelia\Model\CountryQuery;
 use Thelia\Model\ModuleQuery;
+use Thelia\Model\Order;
 use Thelia\Model\OrderQuery;
 use Thelia\Model\QuoteRevisionAddress;
 use Thelia\Model\QuoteRevisionQuery;
@@ -255,7 +256,7 @@ final class QuoteCartDeliveryTest extends QuoteCartTestCase
         $other = $this->factory->cartAddress($this->factory->address($this->buyer, Country::getDefaultCountry()));
         $cart->setAddressDeliveryId($other->getId())->save($this->getPropelConnection());
 
-        $this->assertRefused(QuoteDeliveryImposedException::FIELD_ADDRESS, fn () => $this->pay($cart));
+        $this->assertRefused(QuoteDeliveryImposedException::FIELD_ADDRESS, fn (): Order => $this->pay($cart));
         self::assertSame(0, OrderQuery::create()->filterByCartId($cart->getId())->count());
     }
 

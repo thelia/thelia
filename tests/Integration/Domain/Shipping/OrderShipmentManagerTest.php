@@ -86,7 +86,7 @@ final class OrderShipmentManagerTest extends ActionIntegrationTestCase
         [$order, $byThePiece, $byMeasure] = $this->paidOrderOfTwoLines(3.0, 3.0);
         $byMeasure->setQuantityDecimals(1)->save($this->getPropelConnection());
 
-        self::assertSame('The quantity must be a whole number.', $this->refusalOf(fn () => $this->manager->open($order, [new ShipmentLine((int) $byThePiece->getId(), 1.5)])));
+        self::assertSame('The quantity must be a whole number.', $this->refusalOf(fn (): OrderShipment => $this->manager->open($order, [new ShipmentLine((int) $byThePiece->getId(), 1.5)])));
 
         $this->manager->open($order, [new ShipmentLine((int) $byMeasure->getId(), 1.5)]);
         self::assertSame(
@@ -114,12 +114,12 @@ final class OrderShipmentManagerTest extends ActionIntegrationTestCase
         $cancelledLine = $this->factory->orderProduct($cancelledOrder, ['quantity' => 2.0]);
 
         $messages = $this->inFrench(fn (): array => [
-            $this->refusalOf(fn () => $this->manager->open($order, [new ShipmentLine((int) $first->getId(), 2.0)])),
-            $this->refusalOf(fn () => $this->manager->open($order, [new ShipmentLine((int) $first->getId(), 0.0)])),
-            $this->refusalOf(fn () => $this->manager->open($order, [])),
-            $this->refusalOf(fn () => $this->manager->open($order, [new ShipmentLine(0, 1.0)])),
-            $this->refusalOf(fn () => $this->manager->cancel($shipped)),
-            $this->refusalOf(fn () => $this->manager->open($cancelledOrder, [new ShipmentLine((int) $cancelledLine->getId(), 1.0)])),
+            $this->refusalOf(fn (): OrderShipment => $this->manager->open($order, [new ShipmentLine((int) $first->getId(), 2.0)])),
+            $this->refusalOf(fn (): OrderShipment => $this->manager->open($order, [new ShipmentLine((int) $first->getId(), 0.0)])),
+            $this->refusalOf(fn (): OrderShipment => $this->manager->open($order, [])),
+            $this->refusalOf(fn (): OrderShipment => $this->manager->open($order, [new ShipmentLine(0, 1.0)])),
+            $this->refusalOf(fn (): OrderShipment => $this->manager->cancel($shipped)),
+            $this->refusalOf(fn (): OrderShipment => $this->manager->open($cancelledOrder, [new ShipmentLine((int) $cancelledLine->getId(), 1.0)])),
         ]);
 
         self::assertSame(
@@ -349,7 +349,7 @@ final class OrderShipmentManagerTest extends ActionIntegrationTestCase
         // The invoice number allocated on entering a paid status is the order's own story.
         $types = array_values(array_filter(
             array_map(static fn ($entry) => $entry->getEventType(), OrderHistoryQuery::create()->filterByOrderId($order->getId())->orderById()->find()->getData()),
-            static fn (string $type) => OrderHistoryEventType::INVOICE_REF_ALLOCATED->value !== $type,
+            static fn (string $type): bool => OrderHistoryEventType::INVOICE_REF_ALLOCATED->value !== $type,
         ));
 
         self::assertSame(

@@ -281,7 +281,7 @@ final class ProductLoopPriceDisplayTest extends IntegrationTestCase
     {
         $this->forgetEverything();
 
-        return \count($this->recordSqlQueriesWithoutPooledModels(fn () => $this->rows($loop, $arguments)));
+        return \count($this->recordSqlQueriesWithoutPooledModels(fn (): array => $this->rows($loop, $arguments)));
     }
 
     /**

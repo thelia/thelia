@@ -95,7 +95,7 @@ final class StockReservationConcurrencyTest extends ActionIntegrationTestCase
         ConfigQuery::resetCache();
 
         $eventName = TheliaEvents::getModuleEvent(TheliaEvents::MODULE_PAYMENT_MANAGE_STOCK, 'Cheque');
-        $listener = static fn (ManageStockOnCreationEvent $event) => $event->setManageStock(true);
+        $listener = static fn (ManageStockOnCreationEvent $event): ManageStockOnCreationEvent => $event->setManageStock(true);
         $this->dispatcher->addListener($eventName, $listener, 512);
         $this->registeredListeners[] = [$eventName, $listener];
     }

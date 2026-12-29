@@ -205,7 +205,7 @@ final class OrderPaymentApiTest extends ApiTestCase
     {
         [$order] = $this->authorizedOrder(120);
         $dispatcher = $this->getService(EventDispatcherInterface::class);
-        $fault = static function (): void {
+        $fault = static function (): never {
             throw new \LogicException('A bug in a listener of the shop');
         };
         $dispatcher->addListener(TheliaEvents::ORDER_PAYMENT_CAPTURE, $fault, 1024);

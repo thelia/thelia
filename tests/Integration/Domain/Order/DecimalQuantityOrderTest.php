@@ -71,7 +71,7 @@ final class DecimalQuantityOrderTest extends ActionIntegrationPromotionTestCase
         // Cheque keeps the stock until the payment; the order of this test takes it at once.
         $this->dispatcher->addListener(
             TheliaEvents::getModuleEvent(TheliaEvents::MODULE_PAYMENT_MANAGE_STOCK, 'Cheque'),
-            static fn (ManageStockOnCreationEvent $event) => $event->setManageStock(true),
+            static fn (ManageStockOnCreationEvent $event): ManageStockOnCreationEvent => $event->setManageStock(true),
         );
     }
 

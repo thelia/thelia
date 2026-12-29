@@ -24,6 +24,7 @@ use Thelia\Domain\Catalog\Bundle\BundleDiscountType;
 use Thelia\Domain\Catalog\Bundle\BundlePriceMode;
 use Thelia\Domain\Catalog\Bundle\Exception\BundleDefinitionException;
 use Thelia\Model\Product;
+use Thelia\Model\ProductBundleItem;
 use Thelia\Model\ProductBundleItemQuery;
 use Thelia\Model\ProductQuery;
 use Thelia\Test\ActionIntegrationTestCase;
@@ -83,7 +84,7 @@ final class ProductBundleActionTest extends ActionIntegrationTestCase
     {
         $product = $this->component($this->factory, '10', 1);
 
-        $statements = $this->statementsDuring(fn () => $this->service->setBundleSettings((int) $product->getId(), true));
+        $statements = $this->statementsDuring(fn (): Product => $this->service->setBundleSettings((int) $product->getId(), true));
 
         self::assertSame([], array_values(array_filter($statements, static fn (string $statement): bool => 1 === preg_match('/LOCK IN SHARE MODE|FOR SHARE/i', $statement))));
         self::assertSame(1, ProductQuery::create()->findPk($product->getId())?->getIsBundle());
@@ -97,7 +98,7 @@ final class ProductBundleActionTest extends ActionIntegrationTestCase
         $laterComponent = $this->component($this->factory, '10', 4);
 
         foreach ([[$bundle, $component], [$bundle, $laterComponent]] as [$pack, $taken]) {
-            $statements = $this->statementsDuring(fn () => $this->service->addItem((int) $pack->getId(), (int) $this->saleElementsOf($taken)->getId()));
+            $statements = $this->statementsDuring(fn (): ProductBundleItem => $this->service->addItem((int) $pack->getId(), (int) $this->saleElementsOf($taken)->getId()));
 
             $locked = [];
 

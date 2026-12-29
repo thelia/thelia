@@ -24,6 +24,7 @@ use Thelia\Domain\Quote\Event\QuoteExtendedEvent;
 use Thelia\Domain\Quote\Event\QuoteSentEvent;
 use Thelia\Domain\Quote\Exception\QuoteTransitionRefusedException;
 use Thelia\Model\ConfigQuery;
+use Thelia\Model\Quote;
 use Thelia\Model\QuoteItemRequestQuery;
 use Thelia\Model\QuoteRevision;
 use Thelia\Model\QuoteRevisionQuery;
@@ -134,8 +135,8 @@ final class QuoteCycleTest extends QuoteDomainTestCase
 
         // Past its last day the buyer can no longer answer, although nothing was written yet.
         $this->clock->modify('2026-12-17 08:00:00');
-        $this->assertTransitionRefused(fn () => $this->quotes->counterOffer($quote, $scenario['buyer'], 2, [new QuoteItemRequestInput((int) $this->lineOf($this->revisionOf($quote, 2), $scenario['a']->getRef())->getId(), null, '85')]));
-        $this->assertTransitionRefused(fn () => $this->quotes->reject($quote, $scenario['buyer'], 2));
+        $this->assertTransitionRefused(fn (): Quote => $this->quotes->counterOffer($quote, $scenario['buyer'], 2, [new QuoteItemRequestInput((int) $this->lineOf($this->revisionOf($quote, 2), $scenario['a']->getRef())->getId(), null, '85')]));
+        $this->assertTransitionRefused(fn (): Quote => $this->quotes->reject($quote, $scenario['buyer'], 2));
 
         $extended = $this->quotes->extend($quote, new \DateTimeImmutable('2026-12-23'));
 

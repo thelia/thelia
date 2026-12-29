@@ -48,7 +48,7 @@ final class PaymentModuleServiceTest extends TestCase
         );
         $dispatcher->addListener(
             TheliaEvents::MODULE_PAYMENT_IS_VALID,
-            static fn (IsValidPaymentEvent $event) => $event->setValidModule(true)->setMinimumAmount(1.0)->setMaximumAmount(2.0),
+            static fn (IsValidPaymentEvent $event): IsValidPaymentEvent => $event->setValidModule(true)->setMinimumAmount(1.0)->setMaximumAmount(2.0),
             128,
         );
 
@@ -65,7 +65,7 @@ final class PaymentModuleServiceTest extends TestCase
         $dispatcher = new EventDispatcher();
         $dispatcher->addListener(
             TheliaEvents::MODULE_PAYMENT_IS_VALID,
-            static fn (IsValidPaymentEvent $event) => $event->setMinimumAmount(10.0)->setMaximumAmount(500.0),
+            static fn (IsValidPaymentEvent $event): IsValidPaymentEvent => $event->setMinimumAmount(10.0)->setMaximumAmount(500.0),
             128,
         );
 

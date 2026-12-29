@@ -203,7 +203,7 @@ final class QuoteFreezeTest extends QuoteDomainTestCase
         $scenario = $this->requestedScenario();
         $this->quotes->saveDraft($scenario['quote'], null, $this->draftOfTheShop($scenario));
 
-        $statements = $this->recordSqlQueries(fn () => $this->quotes->send($scenario['quote'], null));
+        $statements = $this->recordSqlQueries(fn (): Quote => $this->quotes->send($scenario['quote'], null));
 
         $readsOfTheGoods = array_filter($statements, static fn (string $statement): bool => str_contains($statement, 'FROM `product` LEFT JOIN `product_i18n`') && str_contains($statement, '`product`.`id` IN'));
         self::assertCount(1, $readsOfTheGoods, 'the products and the tax rules of the lines are read for one calculation: '.implode("\n", $statements));

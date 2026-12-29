@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Domain\Order;
 
+use Thelia\Core\Event\Payment\ManageStockOnCreationEvent;
 use Thelia\Core\Event\ProductSaleElement\StockLevelChangedEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Catalog\Bundle\BundleCompositionService;
@@ -375,7 +376,7 @@ final class PreorderOrderTest extends ActionIntegrationTestCase
     {
         $this->manageTheStockWhenTheOrderIsPlaced();
         $product = $this->product(3, OutOfStockPolicy::Refuse, null);
-        $this->listen(TheliaEvents::PRODUCT_SALE_ELEMENTS_STOCK_CHANGED, static function (): void {
+        $this->listen(TheliaEvents::PRODUCT_SALE_ELEMENTS_STOCK_CHANGED, static function (): never {
             throw new \RuntimeException('A listener that fails.');
         });
 
@@ -434,7 +435,7 @@ final class PreorderOrderTest extends ActionIntegrationTestCase
     {
         $this->listen(
             TheliaEvents::getModuleEvent(TheliaEvents::MODULE_PAYMENT_MANAGE_STOCK, 'Cheque'),
-            static fn (\Thelia\Core\Event\Payment\ManageStockOnCreationEvent $event) => $event->setManageStock(true),
+            static fn (ManageStockOnCreationEvent $event): ManageStockOnCreationEvent => $event->setManageStock(true),
         );
     }
 }

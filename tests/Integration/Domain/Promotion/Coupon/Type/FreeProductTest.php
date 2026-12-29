@@ -148,7 +148,7 @@ final class FreeProductTest extends ActionIntegrationPromotionTestCase
         $cart = $this->newEmptyCart();
         $triggerLine = $this->addItem($cart, $trigger);
         $coupon = $this->freeProduct('GIFT', [$trigger->getId()], $gift);
-        $this->refusingTheNextCartAddition(static fn () => $coupon->exec());
+        $this->refusingTheNextCartAddition(static fn (): float => $coupon->exec());
 
         $this->deleteItem($cart, $triggerLine);
         self::assertSame(0.0, $coupon->exec(), 'Nothing triggers the gift.');
@@ -170,7 +170,7 @@ final class FreeProductTest extends ActionIntegrationPromotionTestCase
         $this->addItem($cart, $trigger);
         $coupon = $this->freeProduct('GIFT', [$trigger->getId()], $gift);
         $coupon->setConditions($this->getService(ConditionFactory::class)->unserializeConditionCollection($this->atLeastLines(2)));
-        $this->refusingTheNextCartAddition(static fn () => $coupon->exec());
+        $this->refusingTheNextCartAddition(static fn (): float => $coupon->exec());
 
         self::assertFalse($coupon->isMatching(), 'One line, two required.');
         $discount = $coupon->exec();
@@ -292,7 +292,7 @@ final class FreeProductTest extends ActionIntegrationPromotionTestCase
 
     private function refusingTheNextCartAddition(callable $action): void
     {
-        $listener = static function (): void {
+        $listener = static function (): never {
             throw new InvalidCartException('Refused by a module');
         };
         $this->dispatcher->addListener(TheliaEvents::CART_ADDITEM, $listener, 200);

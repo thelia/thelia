@@ -432,7 +432,7 @@ class RegisterHookListenersPass implements CompilerPassInterface
                 return $event;
             }
 
-            $callback = (static fn ($matches) => strtoupper((string) $matches[0]));
+            $callback = (static fn ($matches): string => strtoupper((string) $matches[0]));
             $event['method'] = 'on'.preg_replace_callback(
                 [
                     '/(?<=\b)[a-z]/i',

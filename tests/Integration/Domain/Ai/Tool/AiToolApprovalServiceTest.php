@@ -23,6 +23,7 @@ use Thelia\Domain\Ai\AiActorType;
 use Thelia\Domain\Ai\AiToolCall;
 use Thelia\Domain\Ai\Exception\InvalidAiArgumentException;
 use Thelia\Domain\Ai\Tool\AiToolApprovalStatus;
+use Thelia\Domain\Ai\Tool\AiToolApprovalView;
 use Thelia\Domain\Ai\Tool\AiToolChannel;
 use Thelia\Domain\Ai\Tool\AiToolContext;
 use Thelia\Domain\Ai\Tool\Exception\AiToolApprovalException;
@@ -95,7 +96,7 @@ final class AiToolApprovalServiceTest extends AiToolTestCase
         $this->logInAsAdmin($this->approver);
         $this->approvals->approve($id);
 
-        $this->assertRefused(AiToolApprovalFailure::NotPending, fn () => $this->approvals->approve($id));
+        $this->assertRefused(AiToolApprovalFailure::NotPending, fn (): AiToolApprovalView => $this->approvals->approve($id));
         self::assertSame(1, ProbeToolState::$applyCalls);
     }
 
@@ -104,9 +105,9 @@ final class AiToolApprovalServiceTest extends AiToolTestCase
         $id = $this->propose();
         $this->logInAsAdmin($this->approver);
         // The other administrator rejects while this one amends: propose() runs between the read of the row and the claim.
-        ProbeToolState::$onPropose = fn () => $this->approvalRows->reject($id, $this->proposer->getId(), 'marie', 'Too low', new \DateTimeImmutable());
+        ProbeToolState::$onPropose = fn (): bool => $this->approvalRows->reject($id, $this->proposer->getId(), 'marie', 'Too low', new \DateTimeImmutable());
 
-        $this->assertRefused(AiToolApprovalFailure::NotPending, fn () => $this->approvals->approve($id, ['id' => 7, 'value' => 'other']));
+        $this->assertRefused(AiToolApprovalFailure::NotPending, fn (): AiToolApprovalView => $this->approvals->approve($id, ['id' => 7, 'value' => 'other']));
         self::assertSame(0, ProbeToolState::$applyCalls);
         self::assertSame('rejected', AiToolApprovalQuery::create()->findPk($id)?->getStatus());
     }
@@ -141,7 +142,7 @@ final class AiToolApprovalServiceTest extends AiToolTestCase
     {
         $id = $this->propose();
 
-        $this->assertRefused(AiToolApprovalFailure::NoAdminSession, fn () => $this->approvals->approve($id));
+        $this->assertRefused(AiToolApprovalFailure::NoAdminSession, fn (): AiToolApprovalView => $this->approvals->approve($id));
         self::assertSame(0, ProbeToolState::$applyCalls);
     }
 
@@ -150,7 +151,7 @@ final class AiToolApprovalServiceTest extends AiToolTestCase
         $id = $this->propose();
         $this->requests->push($this->plainRequest());
 
-        $this->assertRefused(AiToolApprovalFailure::NoAdminSession, fn () => $this->approvals->reject($id));
+        $this->assertRefused(AiToolApprovalFailure::NoAdminSession, fn (): AiToolApprovalView => $this->approvals->reject($id));
     }
 
     public function testNoDecisionIsTakenWhileAToolRuns(): void
@@ -224,7 +225,7 @@ final class AiToolApprovalServiceTest extends AiToolTestCase
         $this->logInAsAdmin($this->approver);
         ProfileResourceQuery::create()->filterByProfileId($this->approver->getProfileId())->delete();
 
-        $this->assertRefused(AiToolApprovalFailure::NotFound, fn () => $this->approvals->approve($id));
+        $this->assertRefused(AiToolApprovalFailure::NotFound, fn (): AiToolApprovalView => $this->approvals->approve($id));
         self::assertSame(0, ProbeToolState::$applyCalls);
     }
 
@@ -234,7 +235,7 @@ final class AiToolApprovalServiceTest extends AiToolTestCase
         $viewer = $this->createFixtureFactory()->restrictedAdmin([AdminResources::PRODUCT => [AccessManager::VIEW]]);
         $this->logInAsAdmin($viewer);
 
-        $this->assertRefused(AiToolApprovalFailure::NotFound, fn () => $this->approvals->reject($id, 'no'));
+        $this->assertRefused(AiToolApprovalFailure::NotFound, fn (): AiToolApprovalView => $this->approvals->reject($id, 'no'));
     }
 
     public function testAForgedIdOfAProposalHeMayNotSeeAnswersLikeAnIdThatDoesNotExistAndMovesNothing(): void
@@ -266,9 +267,9 @@ final class AiToolApprovalServiceTest extends AiToolTestCase
         }
 
         foreach ([
-            'approve' => fn (int $id) => $this->approvals->approve($id),
-            'reject' => fn (int $id) => $this->approvals->reject($id, 'no'),
-            'markFailed' => fn (int $id) => $this->approvals->markFailed($id, 'no'),
+            'approve' => fn (int $id): AiToolApprovalView => $this->approvals->approve($id),
+            'reject' => fn (int $id): AiToolApprovalView => $this->approvals->reject($id, 'no'),
+            'markFailed' => fn (int $id): AiToolApprovalView => $this->approvals->markFailed($id, 'no'),
         ] as $decision => $call) {
             foreach ([$expired, $orphan, $orphanOfDeletedProposer] as $id) {
                 try {
@@ -295,7 +296,7 @@ final class AiToolApprovalServiceTest extends AiToolTestCase
         AiToolApprovalQuery::create()->filterById($id)->update(['AclAccess' => 'VIEW']);
         $this->logInAsAdmin($this->approver);
 
-        $this->assertRefused(AiToolApprovalFailure::ToolGone, fn () => $this->approvals->approve($id));
+        $this->assertRefused(AiToolApprovalFailure::ToolGone, fn (): AiToolApprovalView => $this->approvals->approve($id));
         self::assertSame(0, ProbeToolState::$applyCalls);
     }
 
@@ -305,7 +306,7 @@ final class AiToolApprovalServiceTest extends AiToolTestCase
         $this->buildServices(['aiprobemodule_read' => ProbeReadTool::class]);
         $this->logInAsAdmin($this->approver);
 
-        $this->assertRefused(AiToolApprovalFailure::ToolGone, fn () => $this->approvals->approve($id));
+        $this->assertRefused(AiToolApprovalFailure::ToolGone, fn (): AiToolApprovalView => $this->approvals->approve($id));
     }
 
     public function testAToolThatIsNoLongerAWriteToolIsGone(): void
@@ -314,7 +315,7 @@ final class AiToolApprovalServiceTest extends AiToolTestCase
         AiToolApprovalQuery::create()->filterById($id)->update(['ToolName' => 'aiprobemodule_read']);
         $this->logInAsAdmin($this->approver);
 
-        $this->assertRefused(AiToolApprovalFailure::ToolGone, fn () => $this->approvals->approve($id));
+        $this->assertRefused(AiToolApprovalFailure::ToolGone, fn (): AiToolApprovalView => $this->approvals->approve($id));
         self::assertSame(0, ProbeToolState::$applyCalls);
     }
 
@@ -355,7 +356,7 @@ final class AiToolApprovalServiceTest extends AiToolTestCase
     {
         $this->logInAsAdmin($this->approver);
 
-        $this->assertRefused(AiToolApprovalFailure::NotFound, fn () => $this->approvals->approve(2000000000));
+        $this->assertRefused(AiToolApprovalFailure::NotFound, fn (): AiToolApprovalView => $this->approvals->approve(2000000000));
     }
 
     public function testRejectingNeverApplies(): void
@@ -370,7 +371,7 @@ final class AiToolApprovalServiceTest extends AiToolTestCase
         self::assertSame('paul', $view->decidedByAdminLogin);
         self::assertSame(0, ProbeToolState::$applyCalls);
 
-        $this->assertRefused(AiToolApprovalFailure::NotPending, fn () => $this->approvals->approve($id));
+        $this->assertRefused(AiToolApprovalFailure::NotPending, fn (): AiToolApprovalView => $this->approvals->approve($id));
     }
 
     public function testAnAmendmentRebuildsTheProposalInTheContextOfTheApproverAndKeepsTheOriginal(): void
@@ -532,7 +533,7 @@ final class AiToolApprovalServiceTest extends AiToolTestCase
         $id = $this->propose();
         $this->logInAsAdmin($this->approver);
 
-        $this->assertRefused(AiToolApprovalFailure::NotPending, fn () => $this->approvals->markFailed($id, 'note'));
+        $this->assertRefused(AiToolApprovalFailure::NotPending, fn (): AiToolApprovalView => $this->approvals->markFailed($id, 'note'));
     }
 
     public function testDeletingAnAdministratorRejectsTheProposalsHeLeftPending(): void
@@ -563,7 +564,7 @@ final class AiToolApprovalServiceTest extends AiToolTestCase
 
         \Thelia\Model\AdminQuery::create()->filterById($leaving->getId())->delete();
 
-        $this->assertRefused(AiToolApprovalFailure::NotPending, fn () => $this->approvals->approve($id));
+        $this->assertRefused(AiToolApprovalFailure::NotPending, fn (): AiToolApprovalView => $this->approvals->approve($id));
         $row = AiToolApprovalQuery::create()->findPk($id);
         self::assertSame('rejected', $row?->getStatus());
         self::assertSame('admin_deleted', $row?->getDecisionNote());

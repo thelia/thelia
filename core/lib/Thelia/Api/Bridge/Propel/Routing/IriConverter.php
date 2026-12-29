@@ -60,7 +60,7 @@ class IriConverter implements IriConverterInterface
             try {
                 $identifiers = array_reduce(
                     $compositeIdentifiers[0]->getArguments()[0],
-                    static function (array $carry, $identifier) use ($resource) {
+                    static function (array $carry, $identifier) use ($resource): array {
                         $getter = 'get'.ucfirst($identifier);
                         $carry[$identifier] = $resource->{$getter}()->getId();
 

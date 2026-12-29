@@ -334,37 +334,37 @@ final class ApiContractExampleTest extends TestCase
     {
         $user = AiMessage::user('Hello');
 
-        yield 'usage id with the module code in camel case' => [static fn () => new AsAiUsage('TheliaCMS.page', 'p', AiAudience::Admin, AiTier::Fast)];
-        yield 'usage id without purpose' => [static fn () => new AsAiUsage('theliacms', 'p', AiAudience::Admin, AiTier::Fast)];
-        yield 'usage without purpose' => [static fn () => new AsAiUsage('theliacms.page', ' ', AiAudience::Admin, AiTier::Fast)];
-        yield 'usage repeating a capability' => [static fn () => new AsAiUsage('theliacms.page', 'p', AiAudience::Admin, AiTier::Fast, [AiCapability::Tools, AiCapability::Tools])];
-        yield 'usage listing a core guardrail' => [static fn () => new AsAiUsage('theliacms.page', 'p', AiAudience::Admin, AiTier::Fast, guardrails: [CoreGuardrail::Budget->value => GuardrailMode::Block])];
-        yield 'usage with no room for input' => [static fn () => new AsAiUsage('theliacms.page', 'p', AiAudience::Admin, AiTier::Fast, maxInputCharacters: 0)];
-        yield 'request without message' => [static fn () => new AiRequest('theliacms.page', [])];
-        yield 'request ending on the model' => [static fn () => new AiRequest('theliacms.page', [$user, AiMessage::assistant('Hi')])];
-        yield 'tool result answering no call' => [static fn () => new AiRequest('theliacms.page', [$user, AiMessage::toolResult('toolu_99', [])])];
+        yield 'usage id with the module code in camel case' => [static fn (): AsAiUsage => new AsAiUsage('TheliaCMS.page', 'p', AiAudience::Admin, AiTier::Fast)];
+        yield 'usage id without purpose' => [static fn (): AsAiUsage => new AsAiUsage('theliacms', 'p', AiAudience::Admin, AiTier::Fast)];
+        yield 'usage without purpose' => [static fn (): AsAiUsage => new AsAiUsage('theliacms.page', ' ', AiAudience::Admin, AiTier::Fast)];
+        yield 'usage repeating a capability' => [static fn (): AsAiUsage => new AsAiUsage('theliacms.page', 'p', AiAudience::Admin, AiTier::Fast, [AiCapability::Tools, AiCapability::Tools])];
+        yield 'usage listing a core guardrail' => [static fn (): AsAiUsage => new AsAiUsage('theliacms.page', 'p', AiAudience::Admin, AiTier::Fast, guardrails: [CoreGuardrail::Budget->value => GuardrailMode::Block])];
+        yield 'usage with no room for input' => [static fn (): AsAiUsage => new AsAiUsage('theliacms.page', 'p', AiAudience::Admin, AiTier::Fast, maxInputCharacters: 0)];
+        yield 'request without message' => [static fn (): AiRequest => new AiRequest('theliacms.page', [])];
+        yield 'request ending on the model' => [static fn (): AiRequest => new AiRequest('theliacms.page', [$user, AiMessage::assistant('Hi')])];
+        yield 'tool result answering no call' => [static fn (): AiRequest => new AiRequest('theliacms.page', [$user, AiMessage::toolResult('toolu_99', [])])];
         // @phpstan-ignore argument.type (the wrong type is the point)
-        yield 'request holding something else than messages' => [static fn () => new AiRequest('theliacms.page', ['Hello'])];
-        yield 'options of an unknown provider' => [static fn () => new AiRequest('theliacms.page', [$user], providerOptions: ['claude' => ['effort' => 'high']])];
-        yield 'output limit of zero' => [static fn () => new AiRequest('theliacms.page', [$user], maxOutputTokens: 0)];
-        yield 'correlation identifier with a space' => [static fn () => new AiRequest('theliacms.page', [$user], correlationId: 'page 42')];
-        yield 'two tools of the same name' => [static fn () => new AiRequest('theliacms.page', [$user], tools: [new AiToolDefinition('a', 'd', ['type' => 'object']), new AiToolDefinition('a', 'd', ['type' => 'object'])])];
-        yield 'tool name with a space' => [static fn () => new AiToolDefinition('list categories', 'd', ['type' => 'object'])];
-        yield 'tool schema that is not an object' => [static fn () => new AiToolDefinition('list', 'd', ['type' => 'array'])];
-        yield 'output schema that is not an object' => [static fn () => new AiOutputSchema('page', ['type' => 'string'])];
-        yield 'blank untrusted content' => [static fn () => new UntrustedContent(UntrustedSource::WebPage, '  ')];
-        yield 'blank user message' => [static fn () => AiMessage::user('')];
-        yield 'empty assistant message' => [static fn () => AiMessage::assistant('')];
-        yield 'negative tokens' => [static fn () => new AiTokenUsage(-1, 0)];
-        yield 'provider longer than the column of the log' => [static fn () => new AiExternalCost('pricewatch.offer_judgement', str_repeat('a', 33), 'jev-latest', '0.0001')];
-        yield 'cost with a comma' => [static fn () => new AiExternalCost('pricewatch.offer_judgement', 'typesafe', 'jev-latest', '0,0001')];
-        yield 'negative cost' => [static fn () => new AiExternalCost('pricewatch.offer_judgement', 'typesafe', 'jev-latest', '-1')];
-        yield 'currency in lower case' => [static fn () => new AiExternalCost('pricewatch.offer_judgement', 'typesafe', 'jev-latest', '1', 'usd')];
-        yield 'external cost with a gateway status' => [static fn () => new AiExternalCost('pricewatch.offer_judgement', 'typesafe', 'jev-latest', '1', status: AiUsageLogStatus::Rejected)];
-        yield 'response stopping for tools without any' => [static fn () => self::response('', null, [], new AiTokenUsage(1, 1), '0', 'm', 'c', AiFinishReason::ToolCalls, 1, null)];
-        yield 'response without log row' => [static fn () => self::response('ok', null, [], new AiTokenUsage(1, 1), '0', 'm', 'c', AiFinishReason::Completed, 0, null)];
-        yield 'failed verdict without reason' => [static fn () => GuardrailVerdict::fail('mistral_moderation', GuardrailStage::Input, ' ')];
-        yield 'blank actor' => [static fn () => AiActor::visitor('')];
+        yield 'request holding something else than messages' => [static fn (): AiRequest => new AiRequest('theliacms.page', ['Hello'])];
+        yield 'options of an unknown provider' => [static fn (): AiRequest => new AiRequest('theliacms.page', [$user], providerOptions: ['claude' => ['effort' => 'high']])];
+        yield 'output limit of zero' => [static fn (): AiRequest => new AiRequest('theliacms.page', [$user], maxOutputTokens: 0)];
+        yield 'correlation identifier with a space' => [static fn (): AiRequest => new AiRequest('theliacms.page', [$user], correlationId: 'page 42')];
+        yield 'two tools of the same name' => [static fn (): AiRequest => new AiRequest('theliacms.page', [$user], tools: [new AiToolDefinition('a', 'd', ['type' => 'object']), new AiToolDefinition('a', 'd', ['type' => 'object'])])];
+        yield 'tool name with a space' => [static fn (): AiToolDefinition => new AiToolDefinition('list categories', 'd', ['type' => 'object'])];
+        yield 'tool schema that is not an object' => [static fn (): AiToolDefinition => new AiToolDefinition('list', 'd', ['type' => 'array'])];
+        yield 'output schema that is not an object' => [static fn (): AiOutputSchema => new AiOutputSchema('page', ['type' => 'string'])];
+        yield 'blank untrusted content' => [static fn (): UntrustedContent => new UntrustedContent(UntrustedSource::WebPage, '  ')];
+        yield 'blank user message' => [static fn (): AiMessage => AiMessage::user('')];
+        yield 'empty assistant message' => [static fn (): AiMessage => AiMessage::assistant('')];
+        yield 'negative tokens' => [static fn (): AiTokenUsage => new AiTokenUsage(-1, 0)];
+        yield 'provider longer than the column of the log' => [static fn (): AiExternalCost => new AiExternalCost('pricewatch.offer_judgement', str_repeat('a', 33), 'jev-latest', '0.0001')];
+        yield 'cost with a comma' => [static fn (): AiExternalCost => new AiExternalCost('pricewatch.offer_judgement', 'typesafe', 'jev-latest', '0,0001')];
+        yield 'negative cost' => [static fn (): AiExternalCost => new AiExternalCost('pricewatch.offer_judgement', 'typesafe', 'jev-latest', '-1')];
+        yield 'currency in lower case' => [static fn (): AiExternalCost => new AiExternalCost('pricewatch.offer_judgement', 'typesafe', 'jev-latest', '1', 'usd')];
+        yield 'external cost with a gateway status' => [static fn (): AiExternalCost => new AiExternalCost('pricewatch.offer_judgement', 'typesafe', 'jev-latest', '1', status: AiUsageLogStatus::Rejected)];
+        yield 'response stopping for tools without any' => [static fn (): AiResponse => self::response('', null, [], new AiTokenUsage(1, 1), '0', 'm', 'c', AiFinishReason::ToolCalls, 1, null)];
+        yield 'response without log row' => [static fn (): AiResponse => self::response('ok', null, [], new AiTokenUsage(1, 1), '0', 'm', 'c', AiFinishReason::Completed, 0, null)];
+        yield 'failed verdict without reason' => [static fn (): GuardrailVerdict => GuardrailVerdict::fail('mistral_moderation', GuardrailStage::Input, ' ')];
+        yield 'blank actor' => [static fn (): AiActor => AiActor::visitor('')];
     }
 
     #[DataProvider('invalidInputs')]

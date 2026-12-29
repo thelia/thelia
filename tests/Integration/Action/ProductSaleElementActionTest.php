@@ -581,7 +581,7 @@ final class ProductSaleElementActionTest extends ActionIntegrationTestCase
         [$product, $pse, $currency] = $this->productWithASaleElement();
         $pse->setPreorderLimit(4.0)->setLowStockThreshold(3.0)->save();
 
-        foreach (['preorder limit' => fn () => $this->updateEventOf($product, $pse, $currency)->setPreorderLimit(-1.0), 'low stock threshold' => fn () => $this->updateEventOf($product, $pse, $currency)->setLowStockThreshold(-1.0)] as $setting => $event) {
+        foreach (['preorder limit' => fn (): ProductSaleElementUpdateEvent => $this->updateEventOf($product, $pse, $currency)->setPreorderLimit(-1.0), 'low stock threshold' => fn (): ProductSaleElementUpdateEvent => $this->updateEventOf($product, $pse, $currency)->setLowStockThreshold(-1.0)] as $setting => $event) {
             try {
                 $this->dispatch($event(), TheliaEvents::PRODUCT_UPDATE_PRODUCT_SALE_ELEMENT);
                 self::fail('A negative '.$setting.' is refused.');

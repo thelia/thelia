@@ -235,7 +235,7 @@ final class DatabaseBackupTest extends IntegrationTestCase
         $file = "DELIMITER //\nCREATE TRIGGER t BEGIN SET @a = 1; SET @b = 2; END//\nDELIMITER ;\nSELECT 1;\n";
 
         $statements = $this->database()->statementsOf($file);
-        $trigger = implode('', array_filter($statements, static fn (string $s) => str_contains($s, 'TRIGGER')));
+        $trigger = implode('', array_filter($statements, static fn (string $s): bool => str_contains($s, 'TRIGGER')));
 
         self::assertStringContainsString('SET @a = 1; SET @b = 2;', $trigger);
     }
@@ -246,7 +246,7 @@ final class DatabaseBackupTest extends IntegrationTestCase
         $file = "DELIMITER |\nCREATE TRIGGER t BEGIN SET @a = 1; SET @b = 2; END|\nDELIMITER ;\n";
 
         $statements = $this->database()->statementsOf($file);
-        $trigger = implode('', array_filter($statements, static fn (string $s) => str_contains($s, 'TRIGGER')));
+        $trigger = implode('', array_filter($statements, static fn (string $s): bool => str_contains($s, 'TRIGGER')));
 
         self::assertStringContainsString('SET @a = 1; SET @b = 2;', $trigger);
     }

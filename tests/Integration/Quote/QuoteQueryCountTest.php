@@ -16,6 +16,7 @@ namespace Thelia\Tests\Integration\Quote;
 
 use Thelia\Domain\Quote\DTO\QuoteDraftInput;
 use Thelia\Domain\Quote\DTO\QuoteDraftLine;
+use Thelia\Domain\Quote\DTO\QuoteTotals;
 use Thelia\Domain\Quote\PersonalData\QuotePersonalDataProvider;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Customer;
@@ -46,7 +47,7 @@ final class QuoteQueryCountTest extends QuoteDomainTestCase
 
         foreach ([1, 20] as $lines) {
             $draft = $this->draftOf($lines, 'lines '.$lines);
-            $statements = $this->recordSqlQueries(fn () => $this->quotes->totals($draft));
+            $statements = $this->recordSqlQueries(fn (): QuoteTotals => $this->quotes->totals($draft));
             $counts[$lines] = \count($statements);
         }
 
@@ -63,7 +64,7 @@ final class QuoteQueryCountTest extends QuoteDomainTestCase
 
         foreach ([1, 20] as $lines) {
             $draft = $this->draftOf($lines, 'lines '.$lines, '15');
-            $statements = $this->recordSqlQueries(fn () => $this->quotes->totals($draft));
+            $statements = $this->recordSqlQueries(fn (): QuoteTotals => $this->quotes->totals($draft));
             $counts[$lines] = \count($statements);
         }
 
@@ -81,7 +82,7 @@ final class QuoteQueryCountTest extends QuoteDomainTestCase
                 $this->sentQuoteOf($buyer, 3);
             }
 
-            $statements = $this->recordSqlQueries(static fn () => (new QuotePersonalDataProvider())->exportPersonalData($buyer));
+            $statements = $this->recordSqlQueries(static fn (): array => (new QuotePersonalDataProvider())->exportPersonalData($buyer));
             $counts[$quotes] = \count($statements);
             self::assertCount($quotes, (new QuotePersonalDataProvider())->exportPersonalData($buyer));
         }

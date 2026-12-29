@@ -74,7 +74,7 @@ final class OrderStatusLockOrderApiTest extends ApiTestCase
         ConfigQuery::resetCache();
 
         // The stock of the order is left for its payment: the payment takes it.
-        $listener = static fn (ManageStockOnCreationEvent $event) => $event->setManageStock(false);
+        $listener = static fn (ManageStockOnCreationEvent $event): ManageStockOnCreationEvent => $event->setManageStock(false);
         $eventName = TheliaEvents::getModuleEvent(TheliaEvents::MODULE_PAYMENT_MANAGE_STOCK, 'Cheque');
         $this->getService(EventDispatcherInterface::class)->addListener($eventName, $listener, 512);
         $this->registeredListeners[] = [$eventName, $listener];

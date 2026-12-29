@@ -60,7 +60,7 @@ class ProductFacadeTest extends TestCase
             ->expects($this->once())
             ->method('dispatch')
             ->with(
-                $this->callback(static function (ProductCreateEvent $event) use ($product) {
+                $this->callback(static function (ProductCreateEvent $event) use ($product): true {
                     self::assertSame('TEST-001', $event->getRef());
                     self::assertSame('Test Product', $event->getTitle());
                     self::assertSame('en_US', $event->getLocale());
@@ -101,7 +101,7 @@ class ProductFacadeTest extends TestCase
             ->expects($this->once())
             ->method('dispatch')
             ->with(
-                $this->callback(static function (ProductCreateEvent $event) use ($product) {
+                $this->callback(static function (ProductCreateEvent $event) use ($product): true {
                     self::assertSame('MINIMAL-001', $event->getRef());
                     self::assertSame('Minimal Product', $event->getTitle());
                     self::assertSame('fr_FR', $event->getLocale());

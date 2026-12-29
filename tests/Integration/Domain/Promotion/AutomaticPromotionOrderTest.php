@@ -72,7 +72,7 @@ final class AutomaticPromotionOrderTest extends ActionIntegrationPromotionTestCa
         // so make the order manage stock on creation and watch both lines move.
         $this->dispatcher->addListener(
             TheliaEvents::getModuleEvent(TheliaEvents::MODULE_PAYMENT_MANAGE_STOCK, 'Cheque'),
-            static fn (ManageStockOnCreationEvent $event) => $event->setManageStock(true),
+            static fn (ManageStockOnCreationEvent $event): ManageStockOnCreationEvent => $event->setManageStock(true),
         );
 
         [, $trigger, $gift] = $this->placeOrderWithAnOfferedGift();

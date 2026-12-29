@@ -22,6 +22,7 @@ use Thelia\Api\Resource\CompanyCustomer as CompanyCustomerResource;
 use Thelia\Api\Service\Company\CompanyBuyerChanges;
 use Thelia\Api\Service\Company\CompanyExceptionTranslator;
 use Thelia\Domain\Sales\Service\PortfolioResolver;
+use Thelia\Model\CompanyCustomer;
 use Thelia\Model\CompanyCustomerQuery;
 
 /**
@@ -49,7 +50,7 @@ final readonly class CompanyCustomerAdminUpdateProcessor implements ProcessorInt
             throw new NotFoundHttpException('Buyer not found.');
         }
 
-        $changed = CompanyExceptionTranslator::translating(fn () => $this->changes->apply($buyer, $data, null));
+        $changed = CompanyExceptionTranslator::translating(fn (): CompanyCustomer => $this->changes->apply($buyer, $data, null));
 
         /** @var CompanyCustomerResource $resource */
         $resource = $this->transformer->modelToResource(CompanyCustomerResource::class, $changed, $context);

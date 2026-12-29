@@ -26,6 +26,7 @@ use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Model\SupplierOrder;
 use Thelia\Model\SupplierOrderLine;
 use Thelia\Model\SupplierOrderLineQuery;
+use Thelia\Model\SupplierOrderReception;
 use Thelia\Model\SupplierOrderReceptionLineQuery;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\IntegrationTestCase;
@@ -247,9 +248,9 @@ final class SupplierOrderReceptionAverageCostTest extends IntegrationTestCase
 
         // Each measure starts as cold as the other: the provider remembers whether any main supplier has a price.
         $this->getService(ReferenceCostProvider::class)->reset();
-        $receivingOne = $this->recordSqlQueries(fn () => $this->receiver->receiveAll($one->getId(), null, true));
+        $receivingOne = $this->recordSqlQueries(fn (): SupplierOrderReception => $this->receiver->receiveAll($one->getId(), null, true));
         $this->getService(ReferenceCostProvider::class)->reset();
-        $receivingFour = $this->recordSqlQueries(fn () => $this->receiver->receiveAll($four->getId(), null, true));
+        $receivingFour = $this->recordSqlQueries(fn (): SupplierOrderReception => $this->receiver->receiveAll($four->getId(), null, true));
 
         self::assertCount(\count($receivingOne), $receivingFour, 'the stock, the costs and the prices of the main suppliers are read for all the lines at once');
     }

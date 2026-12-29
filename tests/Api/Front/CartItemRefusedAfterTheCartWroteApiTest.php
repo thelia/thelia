@@ -155,7 +155,7 @@ final class CartItemRefusedAfterTheCartWroteApiTest extends ApiTestCase
 
     private function refuseAfterTheCart(string $eventName): void
     {
-        $this->listen($eventName, static function (): void {
+        $this->listen($eventName, static function (): never {
             throw new InvalidCartException('Refused once the cart wrote the line.');
         }, self::AFTER_THE_CART);
     }

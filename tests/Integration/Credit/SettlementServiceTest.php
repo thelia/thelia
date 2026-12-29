@@ -99,8 +99,8 @@ final class SettlementServiceTest extends CreditTestCase
         $settlement = $this->service()->record($order, $accepted, new \DateTimeImmutable('2026-06-10'), 'transfer', null, null, $admin);
 
         foreach ([
-            fn () => $this->service()->record($order, $refused, new \DateTimeImmutable('2026-06-10'), 'transfer', null, null, $admin),
-            fn () => $this->service()->replace($settlement, 'typo', $refused, new \DateTimeImmutable('2026-06-10'), 'transfer', null, null, $admin),
+            fn (): OrderSettlement => $this->service()->record($order, $refused, new \DateTimeImmutable('2026-06-10'), 'transfer', null, null, $admin),
+            fn (): OrderSettlement => $this->service()->replace($settlement, 'typo', $refused, new \DateTimeImmutable('2026-06-10'), 'transfer', null, null, $admin),
         ] as $write) {
             try {
                 $write();

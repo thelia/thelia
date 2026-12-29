@@ -89,7 +89,7 @@ final class BundleOrderConcurrencyTest extends ActionIntegrationTestCase
         ConfigQuery::write('allow_negative_stock', '0');
         ConfigQuery::resetCache();
 
-        $this->onManageStock(static fn (ManageStockOnCreationEvent $event) => $event->setManageStock(true), 512);
+        $this->onManageStock(static fn (ManageStockOnCreationEvent $event): ManageStockOnCreationEvent => $event->setManageStock(true), 512);
     }
 
     protected function tearDown(): void

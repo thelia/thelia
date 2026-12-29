@@ -26,6 +26,7 @@ use Thelia\Api\Service\Company\CompanyCustomerLookupLimiter;
 use Thelia\Api\Service\Company\CompanyExceptionTranslator;
 use Thelia\Domain\Company\CompanyFacade;
 use Thelia\Domain\Sales\Service\PortfolioResolver;
+use Thelia\Model\CompanyCustomer;
 use Thelia\Model\CompanyCustomerQuery;
 use Thelia\Model\CompanyQuery;
 use Thelia\Model\Customer;
@@ -61,7 +62,7 @@ final readonly class CompanyCustomerAdminCreateProcessor implements ProcessorInt
             throw new NotFoundHttpException('Account not found.');
         }
 
-        $buyer = CompanyExceptionTranslator::translating(fn () => $this->facade->attach(
+        $buyer = CompanyExceptionTranslator::translating(fn (): CompanyCustomer => $this->facade->attach(
             $company,
             $customer,
             $data->getRoleCode(),

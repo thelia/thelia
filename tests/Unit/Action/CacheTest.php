@@ -362,7 +362,7 @@ final class CacheTest extends TestCase
         $transport->send(new Envelope(new \stdClass()));
         $transport->send(new Envelope(new \stdClass()));
 
-        $this->worker($transport, $dispatcher, function () use ($dispatcher): void {
+        $this->worker($transport, $dispatcher, function () use ($dispatcher): never {
             $dispatcher->dispatch(new CacheEvent($this->clearedDir, true, false), TheliaEvents::CACHE_CLEAR);
 
             throw new \RuntimeException('The job failed after asking for a clear.');

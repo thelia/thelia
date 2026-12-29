@@ -22,6 +22,7 @@ use Thelia\Api\Resource\Company as CompanyResource;
 use Thelia\Api\Security\AccountCaller;
 use Thelia\Api\Service\Company\CompanyExceptionTranslator;
 use Thelia\Domain\Company\Service\CompanyAccountWriter;
+use Thelia\Model\Company;
 use Thelia\Model\CompanyQuery;
 
 /**
@@ -48,7 +49,7 @@ final readonly class CompanyFrontUpdateProcessor implements ProcessorInterface
             throw new AccessDeniedHttpException('Only a buyer of a company edits it.');
         }
 
-        $company = CompanyExceptionTranslator::translating(fn () => $this->writer->updateCompany(
+        $company = CompanyExceptionTranslator::translating(fn (): Company => $this->writer->updateCompany(
             $customer,
             (string) $data->getName(),
             $data->getSiret(),

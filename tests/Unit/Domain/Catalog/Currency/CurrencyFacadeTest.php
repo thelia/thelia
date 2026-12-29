@@ -54,7 +54,7 @@ class CurrencyFacadeTest extends TestCase
             ->expects($this->once())
             ->method('dispatch')
             ->with(
-                $this->callback(static function (CurrencyCreateEvent $event) use ($currency) {
+                $this->callback(static function (CurrencyCreateEvent $event) use ($currency): true {
                     self::assertSame('US Dollar', $event->getCurrencyName());
                     self::assertSame('USD', $event->getCode());
                     self::assertSame('$', $event->getSymbol());
@@ -90,7 +90,7 @@ class CurrencyFacadeTest extends TestCase
             ->expects($this->once())
             ->method('dispatch')
             ->with(
-                $this->callback(static function (CurrencyCreateEvent $event) use ($currency) {
+                $this->callback(static function (CurrencyCreateEvent $event) use ($currency): true {
                     self::assertSame('Euro', $event->getCurrencyName());
                     self::assertSame('EUR', $event->getCode());
                     self::assertSame('€', $event->getSymbol());
@@ -131,7 +131,7 @@ class CurrencyFacadeTest extends TestCase
             ->expects($this->once())
             ->method('dispatch')
             ->with(
-                $this->callback(static function (CurrencyUpdateEvent $event) use ($currency) {
+                $this->callback(static function (CurrencyUpdateEvent $event) use ($currency): true {
                     self::assertSame(10, $event->getCurrencyId());
                     self::assertSame('Updated Dollar', $event->getCurrencyName());
                     self::assertSame('USD', $event->getCode());
@@ -172,7 +172,7 @@ class CurrencyFacadeTest extends TestCase
             ->expects($this->once())
             ->method('dispatch')
             ->with(
-                $this->callback(static function (CurrencyUpdateEvent $event) use ($currency) {
+                $this->callback(static function (CurrencyUpdateEvent $event) use ($currency): true {
                     self::assertSame(0, $event->getVisible());
                     self::assertSame(1, $event->getIsDefault());
 

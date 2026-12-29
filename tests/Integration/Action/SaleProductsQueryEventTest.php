@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Tests\Integration\Action;
 
 use Propel\Runtime\ActiveQuery\Criteria;
+use Symfony\Contracts\EventDispatcher\Event;
 use Thelia\Core\Event\Sale\SaleCreateEvent;
 use Thelia\Core\Event\Sale\SaleProductsQueryEvent;
 use Thelia\Core\Event\Sale\SaleToggleActivityEvent;
@@ -115,7 +116,7 @@ final class SaleProductsQueryEventTest extends ActionIntegrationTestCase
 
         $activeSale = SaleQuery::create()->findPk($sale->getId());
         self::assertTrue((bool) $activeSale?->getActive());
-        $this->withExclusion($clearance, fn () => $this->dispatch(new SaleToggleActivityEvent($activeSale), TheliaEvents::SALE_TOGGLE_ACTIVITY), keepPromoStatus: true);
+        $this->withExclusion($clearance, fn (): Event => $this->dispatch(new SaleToggleActivityEvent($activeSale), TheliaEvents::SALE_TOGGLE_ACTIVITY), keepPromoStatus: true);
 
         self::assertSame(0, (int) $this->defaultPseFor($kept)->getPromo(), 'the sale is over for the product it selects');
         self::assertSame(1, (int) $this->defaultPseFor($clearance)->getPromo(), 'not for the product it never selected');

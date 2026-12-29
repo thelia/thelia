@@ -25,6 +25,7 @@ use Thelia\Domain\Ai\AiActorType;
 use Thelia\Domain\Ai\Exception\InvalidAiArgumentException;
 use Thelia\Domain\Ai\Guardrail\AiSchemaValidator;
 use Thelia\Domain\Ai\Tool\AiApprovedChange;
+use Thelia\Domain\Ai\Tool\AiChangeProposal;
 use Thelia\Domain\Ai\Tool\AiToolApprovalServiceInterface;
 use Thelia\Domain\Ai\Tool\AiToolApprovalStatus;
 use Thelia\Domain\Ai\Tool\AiToolApprovalView;
@@ -260,7 +261,7 @@ final readonly class AiToolApprovalService implements AiToolApprovalServiceInter
         }
 
         $context = AiToolContext::forBackOffice(AiActor::admin($approver->getId()), $row->getUsageId(), $row->getCorrelationId(), $approver->getLocale());
-        $proposal = $this->guard->run(static fn () => $tool->propose($amendedArguments, $context));
+        $proposal = $this->guard->run(static fn (): AiChangeProposal => $tool->propose($amendedArguments, $context));
 
         if ($proposal->target !== $row->getTarget()) {
             throw new InvalidAiArgumentException('The amended arguments change what the proposal touches: reject it and ask for another one.');

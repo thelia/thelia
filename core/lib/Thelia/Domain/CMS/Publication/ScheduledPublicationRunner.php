@@ -62,19 +62,19 @@ final readonly class ScheduledPublicationRunner
         $report = new ScheduledPublicationReport();
         $now = PublicationMoment::atTheSecond($this->clock->now());
 
-        foreach ($this->inBatches(fn (int $afterId) => $this->contentsToPublish($now, $afterId, $batchSize), $afterEachBatch) as $content) {
+        foreach ($this->inBatches(fn (int $afterId): iterable => $this->contentsToPublish($now, $afterId, $batchSize), $afterEachBatch) as $content) {
             $this->release(self::CONTENT, $content, PublicationAction::Publish, $now, $dryRun, $report);
         }
 
-        foreach ($this->inBatches(fn (int $afterId) => $this->contentsToUnpublish($now, $afterId, $batchSize), $afterEachBatch) as $content) {
+        foreach ($this->inBatches(fn (int $afterId): iterable => $this->contentsToUnpublish($now, $afterId, $batchSize), $afterEachBatch) as $content) {
             $this->release(self::CONTENT, $content, PublicationAction::Unpublish, $now, $dryRun, $report);
         }
 
-        foreach ($this->inBatches(fn (int $afterId) => $this->foldersToPublish($now, $afterId, $batchSize), $afterEachBatch) as $folder) {
+        foreach ($this->inBatches(fn (int $afterId): iterable => $this->foldersToPublish($now, $afterId, $batchSize), $afterEachBatch) as $folder) {
             $this->release(self::FOLDER, $folder, PublicationAction::Publish, $now, $dryRun, $report);
         }
 
-        foreach ($this->inBatches(fn (int $afterId) => $this->foldersToUnpublish($now, $afterId, $batchSize), $afterEachBatch) as $folder) {
+        foreach ($this->inBatches(fn (int $afterId): iterable => $this->foldersToUnpublish($now, $afterId, $batchSize), $afterEachBatch) as $folder) {
             $this->release(self::FOLDER, $folder, PublicationAction::Unpublish, $now, $dryRun, $report);
         }
 

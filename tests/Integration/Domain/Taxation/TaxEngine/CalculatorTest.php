@@ -215,39 +215,39 @@ final class CalculatorTest extends IntegrationTestCase
         $taxRule = static fn (): TaxRule => (new TaxRule())->setId(1);
 
         yield 'load, product never saved' => [
-            static fn (Calculator $calculator) => $calculator->load(new Product(), $country()),
+            static fn (Calculator $calculator): Calculator => $calculator->load(new Product(), $country()),
             TaxEngineException::UNDEFINED_PRODUCT,
         ];
         yield 'load, country never saved' => [
-            static fn (Calculator $calculator) => $calculator->load($product(), new Country()),
+            static fn (Calculator $calculator): Calculator => $calculator->load($product(), new Country()),
             TaxEngineException::UNDEFINED_COUNTRY,
         ];
         yield 'loadTaxRule, tax rule never saved' => [
-            static fn (Calculator $calculator) => $calculator->loadTaxRule(new TaxRule(), $country(), $product()),
+            static fn (Calculator $calculator): Calculator => $calculator->loadTaxRule(new TaxRule(), $country(), $product()),
             TaxEngineException::UNDEFINED_TAX_RULE,
         ];
         yield 'loadTaxRule, country never saved' => [
-            static fn (Calculator $calculator) => $calculator->loadTaxRule($taxRule(), new Country(), $product()),
+            static fn (Calculator $calculator): Calculator => $calculator->loadTaxRule($taxRule(), new Country(), $product()),
             TaxEngineException::UNDEFINED_COUNTRY,
         ];
         yield 'loadTaxRule, product never saved' => [
-            static fn (Calculator $calculator) => $calculator->loadTaxRule($taxRule(), $country(), new Product()),
+            static fn (Calculator $calculator): Calculator => $calculator->loadTaxRule($taxRule(), $country(), new Product()),
             TaxEngineException::UNDEFINED_PRODUCT,
         ];
         yield 'loadTaxRuleWithoutCountry, tax rule never saved' => [
-            static fn (Calculator $calculator) => $calculator->loadTaxRuleWithoutCountry(new TaxRule(), $product()),
+            static fn (Calculator $calculator): Calculator => $calculator->loadTaxRuleWithoutCountry(new TaxRule(), $product()),
             TaxEngineException::UNDEFINED_TAX_RULE,
         ];
         yield 'loadTaxRuleWithoutCountry, product never saved' => [
-            static fn (Calculator $calculator) => $calculator->loadTaxRuleWithoutCountry($taxRule(), new Product()),
+            static fn (Calculator $calculator): Calculator => $calculator->loadTaxRuleWithoutCountry($taxRule(), new Product()),
             TaxEngineException::UNDEFINED_PRODUCT,
         ];
         yield 'loadTaxRuleWithoutProduct, tax rule never saved' => [
-            static fn (Calculator $calculator) => $calculator->loadTaxRuleWithoutProduct(new TaxRule(), $country()),
+            static fn (Calculator $calculator): Calculator => $calculator->loadTaxRuleWithoutProduct(new TaxRule(), $country()),
             TaxEngineException::UNDEFINED_TAX_RULE,
         ];
         yield 'loadTaxRuleWithoutProduct, country never saved' => [
-            static fn (Calculator $calculator) => $calculator->loadTaxRuleWithoutProduct($taxRule(), new Country()),
+            static fn (Calculator $calculator): Calculator => $calculator->loadTaxRuleWithoutProduct($taxRule(), new Country()),
             TaxEngineException::UNDEFINED_COUNTRY,
         ];
         yield 'getTaxedPrice, nothing loaded' => [

@@ -702,7 +702,7 @@ final class ZipCodeDeliveryZoneTest extends IntegrationTestCase
         });
         self::assertSame(1, $reads, 'The rules of the zone are read once.');
 
-        self::assertSame(0, $this->countRuleReads(static fn () => $query(null)), 'Without a postal code no rule is read.');
+        self::assertSame(0, $this->countRuleReads(static fn (): ?AreaDeliveryModule => $query(null)), 'Without a postal code no rule is read.');
 
         $inclusion = $this->rule($area, '75*');
 

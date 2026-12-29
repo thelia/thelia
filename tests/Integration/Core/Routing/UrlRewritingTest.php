@@ -169,7 +169,7 @@ final class UrlRewritingTest extends IntegrationTestCase
     private function withWarningsAsExceptions(callable $callback): mixed
     {
         set_error_handler(
-            static fn (int $severity, string $message, string $file, int $line) => throw new \ErrorException($message, 0, $severity, $file, $line),
+            static fn (int $severity, string $message, string $file, int $line): never => throw new \ErrorException($message, 0, $severity, $file, $line),
             \E_WARNING,
         );
 

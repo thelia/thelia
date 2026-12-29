@@ -79,7 +79,7 @@ final class OrderStatusRolledBackStockAnnouncementApiTest extends ApiTestCase
         });
         $this->listen(
             TheliaEvents::getModuleEvent(TheliaEvents::MODULE_PAYMENT_MANAGE_STOCK, 'Cheque'),
-            static fn (ManageStockOnCreationEvent $event) => $event->setManageStock(false),
+            static fn (ManageStockOnCreationEvent $event): ManageStockOnCreationEvent => $event->setManageStock(false),
             512,
         );
 
@@ -137,7 +137,7 @@ final class OrderStatusRolledBackStockAnnouncementApiTest extends ApiTestCase
         $this->committed['admin'] = (int) $admin->getId();
         $token = $this->authenticateAsAdmin($admin);
 
-        $this->listen(TheliaEvents::ORDER_UPDATE_STATUS, static function (): void {
+        $this->listen(TheliaEvents::ORDER_UPDATE_STATUS, static function (): never {
             throw new \RuntimeException('A listener after the stock refuses the change.');
         }, -100);
 

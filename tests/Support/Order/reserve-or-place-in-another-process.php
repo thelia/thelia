@@ -70,7 +70,7 @@ ConfigQuery::resetCache();
 $dispatcher = $container->get(EventDispatcherInterface::class);
 $dispatcher->addListener(
     TheliaEvents::getModuleEvent(TheliaEvents::MODULE_PAYMENT_MANAGE_STOCK, 'Cheque'),
-    static fn (ManageStockOnCreationEvent $event) => $event->setManageStock(true),
+    static fn (ManageStockOnCreationEvent $event): ManageStockOnCreationEvent => $event->setManageStock(true),
     512,
 );
 

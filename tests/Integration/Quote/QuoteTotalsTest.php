@@ -26,6 +26,7 @@ use Thelia\Model\Country;
 use Thelia\Model\ModuleConfigQuery;
 use Thelia\Model\ModuleQuery;
 use Thelia\Model\ProductQuery;
+use Thelia\Model\QuoteRevision;
 use Thelia\Model\State;
 use Thelia\Model\TaxRule;
 use Thelia\Model\TaxRuleCountry;
@@ -124,7 +125,7 @@ final class QuoteTotalsTest extends QuoteDomainTestCase
         $standard = $this->product('100', 'Standard');
         $book = $this->fixtures->product($this->fixtures->category(), $reduced, $this->fixtures->currency(), ['basePrice' => 100.0, 'baseQuantity' => 100, 'title' => 'Book']);
         $quote = $this->quotes->requestFromCart($this->cartOf($buyer, [[$standard, 1.0, '100'], [$book, 1.0, '100']]), $buyer, new QuoteRequestInput());
-        $draft = fn (string $postage) => $this->quotes->saveDraft($quote, null, $this->draftFrom($this->revisionOf($quote, 1), postage: $postage));
+        $draft = fn (string $postage): QuoteRevision => $this->quotes->saveDraft($quote, null, $this->draftFrom($this->revisionOf($quote, 1), postage: $postage));
 
         ConfigQuery::write('postage_tax_strategy', 'pro_rata');
         ConfigQuery::resetCache();

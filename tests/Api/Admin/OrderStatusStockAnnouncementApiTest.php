@@ -71,7 +71,7 @@ final class OrderStatusStockAnnouncementApiTest extends ApiTestCase
         // The stock of the order is left for its payment: the payment takes it.
         $this->listen(
             TheliaEvents::getModuleEvent(TheliaEvents::MODULE_PAYMENT_MANAGE_STOCK, 'Cheque'),
-            static fn (ManageStockOnCreationEvent $event) => $event->setManageStock(false),
+            static fn (ManageStockOnCreationEvent $event): ManageStockOnCreationEvent => $event->setManageStock(false),
             512,
         );
 
