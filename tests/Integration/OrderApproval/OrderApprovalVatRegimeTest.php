@@ -38,7 +38,7 @@ final class OrderApprovalVatRegimeTest extends OrderApprovalTestCase
     public function testALineThatIsNotShippedIsFrozenWithTheTaxOfTheInvoiceCountry(): void
     {
         ConfigQuery::write(VatRegime::CONFIG_KEY, VatRegime::ONE_STOP_SHOP->value);
-        [$buyer] = $this->buyerAndApprover();
+        [$buyer, $approver, $company] = $this->buyerAndApprover();
         $cart = $this->readyCart($buyer, '300');
         $deliveryCountry = $cart->getCartAddressRelatedByAddressDeliveryId()?->getCountry() ?? throw new \LogicException('The cart is delivered.');
         $invoiceCountry = $this->fixtures->country(['isocode' => '724', 'isoalpha2' => 'ES', 'isoalpha3' => 'ESX', 'shopCountry' => false]);
@@ -51,6 +51,9 @@ final class OrderApprovalVatRegimeTest extends OrderApprovalTestCase
         );
         $download->setVirtual(1)->save($this->getPropelConnection());
         $this->fixtures->cartItem($cart, $download, null, ['price' => '50', 'promoPrice' => '50']);
+        $billing = $this->fixtures->address($approver, $invoiceCountry);
+        $billing->setCompanyId($company->getId())->save($this->getPropelConnection());
+        $company->setBillingAddressId((int) $billing->getId())->save($this->getPropelConnection());
         $cart->setAddressInvoiceId($this->fixtures->cartAddress(null, $invoiceCountry)->getId())->save($this->getPropelConnection());
         $cart->clearCartItems();
 
