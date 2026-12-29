@@ -89,9 +89,41 @@ final class InvoiceTotalsTest extends IntegrationTestCase
     {
         $this->skipUnlessTheInvoiceReads('order_tax_breakdown');
 
+        $order = $this->orderWithSplitPostage();
+
+        $html = $this->html($order, 'invoice');
+
+        self::assertMatchesRegularExpression('#20 %</p></td>\s*<td class="align-right"><p>105\.00 €</p></td>\s*<td class="align-right"><p>21\.00 €#', $html);
+        self::assertMatchesRegularExpression('#5\.5 %</p></td>\s*<td class="align-right"><p>105\.00 €</p></td>\s*<td class="align-right"><p>5\.78 €#', $html);
+        self::assertStringContainsString('Postage tax amount 20 %', $html);
+        self::assertStringContainsString('Postage tax amount 5.5 %', $html);
+        self::assertStringNotContainsString('12.8 %', $html);
+    }
+
+    public function testTheCreditNoteNamesTheRatesOfTheOrderForTheSharesOfASplitPostage(): void
+    {
+        $file = $this->getService(TemplateHelperInterface::class)->getActivePdfTemplate()->getAbsolutePath()
+            .\DIRECTORY_SEPARATOR.'credit-note.html.twig';
+
+        if (!class_exists(CreditNoteCreator::class) || !file_exists($file) || !str_contains((string) file_get_contents($file), 'order_tax_breakdown')) {
+            self::markTestSkipped('The installed PDF theme works the rates of a credit note out of its rounded amounts.');
+        }
+
+        $order = $this->orderWithSplitPostage();
+        $creditNote = $this->getService(CreditNoteCreator::class)->fromOrder((int) $order->getId(), 'order_full_refund', [], 'accepted');
+
+        $html = $this->html($order, 'credit-note', ['credit_note_id' => $creditNote->getId()]);
+
+        self::assertStringContainsString('5.5 %', $html);
+        self::assertStringNotContainsString('5.6 %', $html);
+    }
+
+    private function orderWithSplitPostage(): Order
+    {
         $order = $this->order(1, '0');
         $order->setPostage('11.28')->setPostageTax('1.28')->save($this->getPropelConnection());
         $this->taxedLine($order, '100', '5.5', '5.5');
+
         foreach ([['5', '1', '20'], ['5', '0.28', '5.5']] as [$untaxed, $tax, $rate]) {
             (new OrderPostageTax())
                 ->setOrderId($order->getId())
@@ -102,13 +134,7 @@ final class InvoiceTotalsTest extends IntegrationTestCase
                 ->save($this->getPropelConnection());
         }
 
-        $html = $this->html($order, 'invoice');
-
-        self::assertMatchesRegularExpression('#20 %</p></td>\s*<td class="align-right"><p>105\.00 €</p></td>\s*<td class="align-right"><p>21\.00 €#', $html);
-        self::assertMatchesRegularExpression('#5\.5 %</p></td>\s*<td class="align-right"><p>105\.00 €</p></td>\s*<td class="align-right"><p>5\.78 €#', $html);
-        self::assertStringContainsString('Postage tax amount 20 %', $html);
-        self::assertStringContainsString('Postage tax amount 5.5 %', $html);
-        self::assertStringNotContainsString('12.8 %', $html);
+        return $order;
     }
 
     private function order(int $displayTaxedPrice, string $discount): Order
