@@ -135,11 +135,13 @@ largest ones over several windows.
 
 ### Moving from 3.4.x to 3.5.0
 
-Read `UPGRADE-3.5.md` for the breaking changes and what to do about each of them, including the encryption key to declare before the update. `CHANGELOG.md` holds the full detail.
+Follow the steps above: `composer update`, the themes included, `php local/setup/update.php`, then `php Thelia module:refresh`. Without the module refresh, a screen of a module that gained a column can answer 500. Read `UPGRADE-3.5.md` for what to check in your shop and for the breaking changes, including the encryption key to declare before the update. `CHANGELOG.md` holds the full detail.
 
 #### Scheduled tasks
 
-One task is new: `order:unpaid-followup`, every hour. It does nothing until the merchant fills the `unpaid_order_followup_schedule` setting with the reminders and the cancellation of unpaid orders.
+Four tasks are new.
+
+`order:unpaid-followup` runs every hour. It does nothing until the merchant fills the `unpaid_order_followup_schedule` setting with the reminders and the cancellation of unpaid orders.
 
 - If a worker consumes the Thelia scheduler (`messenger:consume scheduler_thelia`), there is nothing to do: it runs at twenty past every hour (`THELIA_SCHEDULE_ORDER_UNPAID_FOLLOWUP`).
 - If the shop runs its tasks from a crontab, add one line. Use one mode or the other, never both.
@@ -150,7 +152,7 @@ One task is new: `order:unpaid-followup`, every hour. It does nothing until the 
 
 Before setting a schedule, list the payment modules paid days later as a matter of course (bank transfer, cheque) in `unpaid_order_followup_excluded_payment_modules`, then run `php Thelia order:unpaid-followup --dry-run`: the old unpaid orders of a shop are due their last step at once, a cancellation included.
 
-One task is new: `order-return:expire-unanswered`, once a day. It expires the return requests the merchant left unanswered longer than the `order_return_unanswered_request_days` setting (30 days by default, counted from the last change of the request; 0 turns the rule off), so their quantity can be returned again. Each expired request sends the status e-mail to the customer.
+`order-return:expire-unanswered` runs once a day. It expires the return requests the merchant left unanswered longer than the `order_return_unanswered_request_days` setting (30 days by default, counted from the last change of the request; 0 turns the rule off), so their quantity can be returned again. Each expired request sends the status e-mail to the customer.
 
 - If a worker consumes the Thelia scheduler (`messenger:consume scheduler_thelia`), there is nothing to do: it runs at 3:45 (`THELIA_SCHEDULE_ORDER_RETURN_EXPIRY`).
 - If the shop runs its tasks from a crontab, add one line. Use one mode or the other, never both.
@@ -160,6 +162,16 @@ One task is new: `order-return:expire-unanswered`, once a day. It expires the re
 ```
 
 Before the first run, `php Thelia order-return:expire-unanswered --dry-run` lists the requests it would expire: a shop with old requests nobody answered sends that many e-mails at once.
+
+`order-approval:process` runs every hour. It expires the approval requests past their delay and reminds the approvers. `quote:expire` runs every day and marks the quotes past their validity date.
+
+- If a worker consumes the Thelia scheduler (`messenger:consume scheduler_thelia`), there is nothing to do (`THELIA_SCHEDULE_ORDER_APPROVAL`, `THELIA_SCHEDULE_QUOTE_EXPIRY`).
+- If the shop runs its tasks from a crontab, add two lines. Use one mode or the other, never both.
+
+```
+10 * * * * php /path/to/shop/Thelia order-approval:process
+50 3 * * * php /path/to/shop/Thelia quote:expire
+```
 
 ### Moving from 3.3.x to 3.4.0
 
