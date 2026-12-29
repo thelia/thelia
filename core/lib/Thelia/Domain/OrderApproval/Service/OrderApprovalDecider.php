@@ -58,6 +58,7 @@ final readonly class OrderApprovalDecider
         private OrderApprovalNotifier $notifier,
         private EventDispatcherInterface $dispatcher,
         private ClockInterface $clock,
+        private OrderApprovalPlacement $placement,
     ) {
     }
 
@@ -275,9 +276,7 @@ final readonly class OrderApprovalDecider
 
             if (!$pendingOnly) {
                 // A cart rebuilt from an accepted request no longer stands for it.
-                $release = $connection->prepare('UPDATE cart SET order_approval_request_id = NULL WHERE order_approval_request_id = :id');
-                $release->bindValue(':id', $requestId, \PDO::PARAM_INT);
-                $release->execute();
+                $this->placement->releaseCartsOf($requestId, $connection);
             }
 
             $this->history->record($requestId, self::actionOf($to), $actor, $reason, $connection);

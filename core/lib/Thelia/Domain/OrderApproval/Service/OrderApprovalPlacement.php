@@ -16,6 +16,7 @@ namespace Thelia\Domain\OrderApproval\Service;
 
 use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Exception\PropelException;
+use Thelia\Domain\Catalog\Stock\StockReservationService;
 use Thelia\Domain\OrderApproval\DTO\ApprovedPlacement;
 use Thelia\Domain\OrderApproval\Exception\OrderApprovalAlreadyDecidedException;
 use Thelia\Domain\OrderApproval\OrderApprovalActor;
@@ -25,6 +26,7 @@ use Thelia\Domain\Promotion\Coupon\Exception\CouponNoUsageLeftException;
 use Thelia\Model\Cart;
 use Thelia\Model\CartItem;
 use Thelia\Model\CartItemQuery;
+use Thelia\Model\CartQuery;
 use Thelia\Model\Order;
 use Thelia\Model\OrderApprovalRequest;
 use Thelia\Model\OrderApprovalRequestItem;
@@ -53,6 +55,7 @@ final readonly class OrderApprovalPlacement
     public function __construct(
         private OrderApprovalHistory $history,
         private OrderApprovalCoupons $coupons,
+        private ?StockReservationService $stockReservation = null,
     ) {
     }
 
@@ -106,7 +109,11 @@ final readonly class OrderApprovalPlacement
     }
 
     /**
-     * The cart no longer stands for its request: its prices are settled again from now on.
+     * The cart no longer stands for its request: its prices are settled again from now on, and what
+     * was frozen for the request alone leaves it. The coupons of the session were let go when the
+     * request was made: a discount, an offered line or a free delivery left on the cart would be
+     * explained by nothing. The promotions that still apply give theirs back when the cart is priced.
+     * The cart of a quote keeps the discount and the delivery that were agreed.
      *
      * @throws PropelException
      */
@@ -116,7 +123,37 @@ final readonly class OrderApprovalPlacement
             return;
         }
 
-        $cart->setOrderApprovalRequestId(null)->save($connection);
+        $cart->setOrderApprovalRequestId(null);
+
+        if (null === $cart->getQuoteId()) {
+            foreach (CartItemQuery::create()->filterByCartId((int) $cart->getId())->filterByIsOffered(1)->find($connection) as $gift) {
+                $held = $this->stockReservation?->heldLinesOf((int) $cart->getId(), (int) $gift->getId()) ?? [];
+                $gift->delete($connection);
+                $this->stockReservation?->announceReleased((int) $cart->getId(), $held);
+            }
+
+            $cart->clearCartItems();
+            $cart->setDiscount('0');
+
+            // No postage at all is what makes the payment quote the delivery again.
+            if (OrderApprovalAmount::isZero(OrderApprovalAmount::normalize($cart->getPostage()))) {
+                $cart->setPostage(null)->setPostageTax(null)->setPostageTaxRuleTitle(null);
+            }
+        }
+
+        $cart->save($connection);
+    }
+
+    /**
+     * {@see release()} for every cart rebuilt from the request.
+     *
+     * @throws PropelException
+     */
+    public function releaseCartsOf(int $requestId, ConnectionInterface $connection): void
+    {
+        foreach (CartQuery::create()->filterByOrderApprovalRequestId($requestId)->find($connection) as $cart) {
+            $this->release($cart, $connection);
+        }
     }
 
     /**

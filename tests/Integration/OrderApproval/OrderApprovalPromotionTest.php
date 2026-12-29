@@ -1,0 +1,230 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * This file is part of the Thelia package.
+ * http://www.thelia.net
+ *
+ * (c) OpenStudio <info@thelia.net>
+ *
+ * For the full copyright and license information, please view the LICENSE
+ * file that was distributed with this source code.
+ */
+
+namespace Thelia\Tests\Integration\OrderApproval;
+
+use Symfony\Contracts\EventDispatcher\Event;
+use Thelia\Action\Coupon as CouponAction;
+use Thelia\Condition\ConditionCollection;
+use Thelia\Condition\ConditionFactory;
+use Thelia\Condition\Operators;
+use Thelia\Core\HttpFoundation\Session\Session;
+use Thelia\Domain\Cart\Exception\CartPostageChangedException;
+use Thelia\Domain\Company\CompanyFacade;
+use Thelia\Domain\Company\Service\CompanyMembershipReader;
+use Thelia\Domain\OrderApproval\OrderApprovalActor;
+use Thelia\Domain\OrderApproval\Service\OrderApprovalDecider;
+use Thelia\Domain\Promotion\Coupon\Type\BuyXGetY;
+use Thelia\Model\Cart;
+use Thelia\Model\CartItemQuery;
+use Thelia\Model\CartQuery;
+use Thelia\Model\Coupon;
+use Thelia\Model\Customer;
+use Thelia\Model\Map\CartTableMap;
+use Thelia\Model\OrderApprovalRequest;
+use Thelia\Model\OrderCouponQuery;
+use Thelia\Model\OrderProductQuery;
+
+/**
+ * What a promotion gave the frozen cart (a discount, an offered line, a free delivery) follows the
+ * request to the order, and leaves the cart that no longer stands for the request.
+ */
+final class OrderApprovalPromotionTest extends OrderApprovalTestCase
+{
+    public function testTheOfferedLineIsApprovedAndOrderedWithTheDiscountThatPaysForIt(): void
+    {
+        [$buyer, $approver] = $this->buyerAndApprover();
+        $request = $this->submit($this->cartWithAGift($buyer), $buyer);
+        self::assertSame(['300.000000', '50.000000'], [$request->getTotalAmount(), $request->getDiscount()]);
+
+        $this->accept($request, $approver);
+        $rebuilt = $this->resume($request, $buyer);
+        $gift = CartItemQuery::create()->filterByCartId($rebuilt->getId())->filterByIsOffered(1)->findOne();
+        $this->session()->setSessionCart($rebuilt);
+        $order = $this->place($rebuilt, $buyer);
+
+        self::assertSame(
+            ['total' => 300.0, 'discount' => 50.0, 'lines' => 2],
+            ['total' => (float) $order->getTotalAmount(), 'discount' => (float) $order->getDiscount(), 'lines' => $this->lineCountOf($order->getId())],
+        );
+        self::assertNotNull($gift?->getOfferedByCouponId(), 'The promotion that offers the line is still named.');
+        self::assertSame((int) $order->getId(), (int) $this->fresh($request)->getOrderId());
+    }
+
+    public function testTheCartOfAClosedRequestLosesTheFrozenDiscount(): void
+    {
+        [$buyer, $approver] = $this->buyerAndApprover();
+        $request = $this->submit($this->withCoupon($this->readyCart($buyer, '400'), $buyer, $this->onceOnlyCoupon()), $buyer);
+        self::assertSame('150.000000', $request->getDiscount());
+        $rebuilt = $this->rebuiltInTheSession($request, $buyer, $approver);
+
+        $this->getService(OrderApprovalDecider::class)->cancel((int) $request->getId(), OrderApprovalActor::system(), 'No longer needed');
+        $this->raiseTheLimitOf($buyer);
+        $order = $this->place($this->reread($rebuilt), $buyer);
+
+        self::assertSame(
+            ['discount' => 0.0, 'total' => 400.0, 'coupons' => 0],
+            ['discount' => (float) $order->getDiscount(), 'total' => (float) $order->getTotalAmount(), 'coupons' => OrderCouponQuery::create()->filterByOrderId($order->getId())->count()],
+        );
+    }
+
+    public function testTheCartOfABuyerWhoLeftTheCompanyLosesTheFrozenDiscount(): void
+    {
+        [$buyer, $approver] = $this->buyerAndApprover();
+        $request = $this->submit($this->withCoupon($this->readyCart($buyer, '400'), $buyer, $this->onceOnlyCoupon()), $buyer);
+        $rebuilt = $this->rebuiltInTheSession($request, $buyer, $approver);
+
+        $this->getService(CompanyFacade::class)->detach($buyer);
+
+        self::assertSame(0.0, (float) $this->place($this->reread($rebuilt), $buyer)->getDiscount());
+    }
+
+    public function testTheCartOfAClosedRequestKeepsNoGiftTheBuyerWouldPay(): void
+    {
+        [$buyer, $approver] = $this->buyerAndApprover();
+        $request = $this->submit($this->cartWithAGift($buyer), $buyer);
+        $rebuilt = $this->rebuiltInTheSession($request, $buyer, $approver);
+
+        $this->getService(OrderApprovalDecider::class)->cancel((int) $request->getId(), OrderApprovalActor::system(), 'No longer needed');
+
+        self::assertSame(0.0, (float) $this->reread($rebuilt)->getDiscount());
+        self::assertSame(0, CartItemQuery::create()->filterByCartId($rebuilt->getId())->filterByIsOffered(1)->count());
+
+        // The promotion still applies: the ordinary pricing gives the gift and its discount back.
+        $this->raiseTheLimitOf($buyer);
+        $order = $this->place($this->reread($rebuilt), $buyer);
+        self::assertSame([300.0, 2], [(float) $order->getTotalAmount(), $this->lineCountOf($order->getId())]);
+    }
+
+    public function testTheCartOfAClosedRequestDoesNotKeepADeliveryACouponOffered(): void
+    {
+        [$buyer, $approver] = $this->buyerAndApprover();
+        $coupon = $this->fixtures->coupon(['code' => 'FREE-'.uniqid(), 'effects' => ['amount' => 0.0], 'isRemovingPostage' => true, 'conditions' => $this->atLeastOneArticle()]);
+        $cart = $this->withCoupon($this->readyCart($buyer, '300'), $buyer, $coupon);
+        $cart->setPostage(null)->setPostageTax(null)->save($this->getPropelConnection());
+        $this->carrierPostage = 12.0;
+        $request = $this->submit($cart, $buyer);
+        self::assertSame('0.000000', $request->getPostage());
+        $rebuilt = $this->rebuiltInTheSession($request, $buyer, $approver);
+        $this->getService(OrderApprovalDecider::class)->cancel((int) $request->getId(), OrderApprovalActor::system(), 'No longer needed');
+        $this->raiseTheLimitOf($buyer);
+
+        $this->expectException(CartPostageChangedException::class);
+
+        $this->place($this->reread($rebuilt), $buyer);
+    }
+
+    private function cartWithAGift(Customer $buyer): Cart
+    {
+        $cart = $this->readyCart($buyer, '300');
+        $bought = $cart->getCartItems()->getFirst()->getProduct();
+        $gift = $this->fixtures->product($this->fixtures->category(), $this->fixtures->taxRule(['isDefault' => false]), $cart->getCurrency(), ['baseQuantity' => 100, 'basePrice' => 50.0]);
+        $this->fixtures->coupon([
+            'code' => null,
+            'triggerMode' => Coupon::TRIGGER_MODE_AUTOMATIC,
+            'type' => 'thelia.coupon.type.buy_x_get_y',
+            'effects' => [
+                BuyXGetY::TRIGGER_SCOPE_FIELD => BuyXGetY::TRIGGER_SCOPE_PRODUCT,
+                BuyXGetY::TRIGGER_IDS_FIELD => [$bought->getId()],
+                BuyXGetY::TRIGGER_QUANTITY_FIELD => 1,
+                BuyXGetY::TARGET_MODE_FIELD => BuyXGetY::TARGET_MODE_PRODUCT,
+                BuyXGetY::TARGET_PRODUCT_ID_FIELD => $gift->getId(),
+                BuyXGetY::OFFERED_QUANTITY_FIELD => 1,
+                BuyXGetY::DISCOUNT_TYPE_FIELD => BuyXGetY::DISCOUNT_TYPE_FREE,
+                BuyXGetY::DISCOUNT_VALUE_FIELD => 0.0,
+            ],
+            'conditions' => $this->atLeastOneArticle(),
+        ]);
+
+        return $this->pricedInTheSession($cart, $buyer);
+    }
+
+    private function onceOnlyCoupon(): Coupon
+    {
+        return $this->fixtures->coupon([
+            'code' => 'ONCE-'.uniqid(),
+            'maxUsage' => 1,
+            'effects' => ['amount' => 150.0],
+            'conditions' => $this->atLeastOneArticle(),
+        ]);
+    }
+
+    private function withCoupon(Cart $cart, Customer $buyer, Coupon $coupon): Cart
+    {
+        return $this->pricedInTheSession($cart, $buyer, [$coupon->getCode()]);
+    }
+
+    /**
+     * The cart of the session, priced with its promotions, as the checkout leaves it.
+     *
+     * @param list<string> $codes
+     */
+    private function pricedInTheSession(Cart $cart, Customer $buyer, array $codes = []): Cart
+    {
+        $session = $this->session();
+        $session->setCustomerUser($buyer);
+        $session->setSessionCart($cart);
+        $session->setConsumedCoupons($codes);
+        $this->getService(CouponAction::class)->updateOrderDiscount(new Event(), 'test.recompute', $this->dispatcher);
+
+        return CartQuery::create()->findPk($cart->getId()) ?? $cart;
+    }
+
+    private function rebuiltInTheSession(OrderApprovalRequest $request, Customer $buyer, Customer $approver): Cart
+    {
+        $this->accept($request, $approver);
+        $rebuilt = $this->resume($request, $buyer);
+        $this->session()->setSessionCart($rebuilt);
+
+        return $rebuilt;
+    }
+
+    private function raiseTheLimitOf(Customer $buyer): void
+    {
+        $this->getService(CompanyFacade::class)->changeLimits($buyer, '1000', null, null);
+        $this->getService(CompanyMembershipReader::class)->reset();
+    }
+
+    private function reread(Cart $cart): Cart
+    {
+        CartTableMap::clearInstancePool();
+
+        return CartQuery::create()->findPk($cart->getId()) ?? self::fail('The cart is gone.');
+    }
+
+    private function lineCountOf(?int $orderId): int
+    {
+        return OrderProductQuery::create()->filterByOrderId($orderId)->count();
+    }
+
+    private function atLeastOneArticle(): string
+    {
+        $conditions = new ConditionCollection();
+        $conditions[] = $this->getService(ConditionFactory::class)->build(
+            'thelia.condition.match_for_x_articles',
+            ['quantity' => Operators::SUPERIOR_OR_EQUAL],
+            ['quantity' => 1],
+        );
+
+        return $this->getService(ConditionFactory::class)->serializeConditionCollection($conditions);
+    }
+
+    private function session(): Session
+    {
+        $session = static::getContainer()->get('request_stack')->getCurrentRequest()?->getSession();
+        self::assertInstanceOf(Session::class, $session);
+
+        return $session;
+    }
+}
