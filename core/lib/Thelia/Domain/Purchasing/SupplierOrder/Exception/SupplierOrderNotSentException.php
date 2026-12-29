@@ -52,7 +52,8 @@ final class SupplierOrderNotSentException extends \RuntimeException
 
     public static function mailFailed(\Throwable $previous): self
     {
-        return new self(self::MAIL_FAILED, 'The purchase order could not be e-mailed: '.$previous->getMessage(), $previous);
+        // What the mail server answered names its host and its account: it stays in the log.
+        return new self(self::MAIL_FAILED, 'The purchase order could not be e-mailed.', $previous);
     }
 
     public function getReason(): string
