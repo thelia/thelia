@@ -433,6 +433,26 @@ final class BundleOrderStockTest extends ActionIntegrationTestCase
     /**
      * @return array{0: array<string, mixed>, 1: Order, 2?: Customer}
      */
+    public function testAPackReturnedUnfitForSaleLeavesTheStockTheRefundHadPutItIn(): void
+    {
+        $this->manageTheStockWhenTheOrderIsPlaced();
+        [$example, $order, $customer] = $this->orderOfThePlan(withCustomer: true);
+        $this->payTheOrder($order);
+        [$bundleLine] = $this->linesOf($order);
+        $return = $this->pendingReturn($customer, $order, $bundleLine, 1.0);
+        $this->dispatch(new OrderReturnEvent($return), TheliaEvents::ORDER_RETURN_CREATE);
+        $return->setOrderReturnStatus(OrderReturnStatusQuery::create()->findOneByCode(OrderReturnStatus::CODE_ACCEPTED))->save();
+        $this->moveOrderTo($order, OrderStatus::CODE_REFUNDED);
+        self::assertSame([7.0, 5.0, 10.0], $this->stocksOf($example));
+
+        $this->dispatch(
+            (new OrderReturnEvent($return))->setReceivedLines([(int) $return->getOrderReturnLines()->getFirst()->getId() => ['quantity' => 1.0, 'resellable' => false]]),
+            TheliaEvents::ORDER_RETURN_RECEIVE,
+        );
+
+        self::assertSame([6.0, 3.0, 8.0], $this->stocksOf($example), 'The components of the pack are out for good.');
+    }
+
     private function orderOfThePlan(bool $withCustomer = false): array
     {
         $service = $this->getService(BundleCompositionService::class);

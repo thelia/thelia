@@ -265,6 +265,26 @@ final class SaleUnitRestockTest extends ActionIntegrationTestCase
         self::assertSame(self::NATIONAL_STOCK, $this->nationalStock());
     }
 
+    public function testAUnitUnfitForSaleLeavesTheStockOfTheSaleUnitOfItsOrder(): void
+    {
+        ConfigQuery::write('order_return_enabled', '1');
+        ConfigQuery::write('order_return_restock_mode', OrderReturnAction::RESTOCK_MODE_RESELLABLE);
+        $this->factory->saleUnitProductSaleElements($this->saleUnit, $this->productSaleElements, self::UNIT_STOCK);
+        $order = $this->orderOf($this->saleUnit, OrderStatus::CODE_PAID);
+        [$return, $line] = $this->acceptedReturnOf($order);
+        $this->moveOrderTo($order, OrderStatus::CODE_REFUNDED);
+        $this->toldOnTheSaleUnits = [];
+
+        $this->dispatch(
+            (new OrderReturnEvent($return))->setReceivedLines([(int) $line->getId() => ['quantity' => 1.0, 'resellable' => false]]),
+            TheliaEvents::ORDER_RETURN_RECEIVE,
+        );
+
+        self::assertSame(self::UNIT_STOCK + self::ORDERED - 1.0, $this->unitStock());
+        self::assertSame(self::NATIONAL_STOCK, $this->nationalStock());
+        $this->assertToldOnTheSaleUnitOnly(self::UNIT_STOCK + self::ORDERED, self::UNIT_STOCK + self::ORDERED - 1.0);
+    }
+
     public function testANationalOrderStillRestocksTheNationalCounter(): void
     {
         $this->factory->saleUnitProductSaleElements($this->saleUnit, $this->productSaleElements, self::UNIT_STOCK);

@@ -17,6 +17,7 @@ namespace Thelia\Domain\OrderReturn\Service;
 use Propel\Runtime\Connection\ConnectionInterface;
 use Thelia\Core\Event\ProductSaleElement\StockLevelChange;
 use Thelia\Domain\Order\Service\StockDecrementer;
+use Thelia\Domain\Order\Service\StockMovement;
 use Thelia\Model\OrderProduct;
 use Thelia\Model\OrderProductQuery;
 
@@ -72,6 +73,41 @@ readonly class StockIncrementer
         }
 
         return $this->stockDecrementer->levelsAfterPutBack($putBack, $connection, $saleUnitId);
+    }
+
+    /**
+     * {@see incrementInAscendingId()} for a return that also brings back units unfit for sale:
+     * a quantity below zero leaves the stock, where a change of order status had put it.
+     *
+     * @param list<array{0: int, 1: float}> $quantities sale element and quantity
+     *
+     * @return list<StockLevelChange>
+     */
+    public function moveInAscendingId(array $quantities, ConnectionInterface $connection, ?int $saleUnitId = null): array
+    {
+        if ([] === array_filter($quantities, static fn (array $move): bool => $move[1] < 0.0)) {
+            return $this->incrementInAscendingId($quantities, $connection, $saleUnitId);
+        }
+
+        // On one sale element, what goes back comes before what leaves.
+        usort($quantities, static fn (array $first, array $second): int => [$first[0], $second[1]] <=> [$second[0], $first[1]]);
+        $movements = [];
+
+        foreach ($quantities as [$productSaleElementsId, $quantity]) {
+            if ($quantity < 0.0) {
+                $movements[] = $this->stockDecrementer->writeOff($productSaleElementsId, -$quantity, $connection, $saleUnitId);
+
+                continue;
+            }
+
+            $this->increment($productSaleElementsId, $quantity, $connection, $saleUnitId);
+
+            foreach ($this->stockDecrementer->levelsAfterPutBack([$productSaleElementsId => $quantity], $connection, $saleUnitId) as $level) {
+                $movements[] = new StockMovement($productSaleElementsId, $level->saleUnitId, $level->previousQuantity, $level->newQuantity);
+            }
+        }
+
+        return StockMovement::foldIntoChanges($movements);
     }
 
     /**

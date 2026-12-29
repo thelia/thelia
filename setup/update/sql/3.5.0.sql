@@ -2962,10 +2962,12 @@ UPDATE `customer_title_i18n` SET `short` = 'Sig.na', `long` = 'Signorina' WHERE 
 --
 -- `quantity_restocked` is what the returns received on a line put back, `quantity_released`
 -- what a change of order status put back and has not taken again: the same units never go
--- back twice. Both are filled when the columns are created, then never again, so replaying the
--- script changes nothing: the first from the returns already received, as the shop restocks
--- them (all, the resellable ones, none), the second from the refunded and cancelled orders,
--- those without a return included, since the merchant may still open one.
+-- back twice. `quantity_written_off` is what came back unfit for sale, which a change of status
+-- does not put back either. The three are filled when `quantity_restocked` is created, then never
+-- again, so replaying the script changes nothing: the first and the third from the returns
+-- already received, as the shop restocks them (all, the resellable ones, none; a unit is known
+-- to be unfit in the second case only), the second from the refunded and cancelled orders, those
+-- without a return included, since the merchant may still open one. No stock is changed.
 -- ---------------------------------------------------------------------
 
 SET @add_quantity_restocked := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_product' AND `COLUMN_NAME` = 'quantity_restocked');
@@ -2982,6 +2984,12 @@ PREPARE add_column_statement FROM @statement;
 EXECUTE add_column_statement;
 DEALLOCATE PREPARE add_column_statement;
 
+SET @add_quantity_written_off := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_product' AND `COLUMN_NAME` = 'quantity_written_off');
+SET @statement := IF(@add_quantity_written_off, 'ALTER TABLE `order_product` ADD `quantity_written_off` DOUBLE DEFAULT 0 NOT NULL COMMENT ''how much of the line came back unfit for sale: it never goes back in stock'' AFTER `quantity_released`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
 SET @statement := IF(@returns_backfill, 'UPDATE `order_product` AS line INNER JOIN (SELECT return_line.`order_product_id`, SUM(return_line.`quantity_received`) AS `quantity` FROM `order_return_line` AS return_line INNER JOIN `order_return` AS returned ON returned.`id` = return_line.`order_return_id` INNER JOIN `order_return_status` AS return_status ON return_status.`id` = returned.`status_id` WHERE (return_line.`resellable` = 1 OR EXISTS (SELECT 1 FROM `config` WHERE `name` = ''order_return_restock_mode'' AND `value` = ''auto'')) AND return_line.`quantity_received` > 0 AND CASE WHEN return_status.`protected_status` = 1 OR COALESCE(return_status.`equivalent_code`, '''') = '''' THEN return_status.`code` ELSE return_status.`equivalent_code` END IN (''received'', ''settled'') AND NOT EXISTS (SELECT 1 FROM `config` WHERE `name` = ''order_return_restock_mode'' AND `value` = ''never'') GROUP BY return_line.`order_product_id`) AS back ON back.`order_product_id` = line.`id` SET line.`quantity_restocked` = LEAST(back.`quantity`, line.`quantity`) WHERE line.`line_type` <> ''bundle''', 'DO 0');
 PREPARE returns_backfill_statement FROM @statement;
 EXECUTE returns_backfill_statement;
@@ -2992,7 +3000,17 @@ PREPARE returns_backfill_statement FROM @statement;
 EXECUTE returns_backfill_statement;
 DEALLOCATE PREPARE returns_backfill_statement;
 
-SET @statement := IF(@returns_backfill, 'UPDATE `order_product` AS line INNER JOIN `order` AS placed ON placed.`id` = line.`order_id` INNER JOIN `order_status` AS status ON status.`id` = placed.`status_id` SET line.`quantity_released` = GREATEST(line.`quantity` - line.`quantity_restocked`, 0) WHERE line.`line_type` <> ''bundle'' AND CASE WHEN status.`protected_status` = 1 OR COALESCE(status.`equivalent_code`, '''') = '''' THEN status.`code` ELSE status.`equivalent_code` END IN (''canceled'', ''refunded'')', 'DO 0');
+SET @statement := IF(@returns_backfill, 'UPDATE `order_product` AS line INNER JOIN (SELECT return_line.`order_product_id`, SUM(return_line.`quantity_received`) AS `quantity` FROM `order_return_line` AS return_line INNER JOIN `order_return` AS returned ON returned.`id` = return_line.`order_return_id` INNER JOIN `order_return_status` AS return_status ON return_status.`id` = returned.`status_id` WHERE return_line.`resellable` = 0 AND return_line.`quantity_received` > 0 AND CASE WHEN return_status.`protected_status` = 1 OR COALESCE(return_status.`equivalent_code`, '''') = '''' THEN return_status.`code` ELSE return_status.`equivalent_code` END IN (''received'', ''settled'') AND NOT EXISTS (SELECT 1 FROM `config` WHERE `name` = ''order_return_restock_mode'' AND `value` IN (''auto'', ''never'')) GROUP BY return_line.`order_product_id`) AS back ON back.`order_product_id` = line.`id` SET line.`quantity_written_off` = LEAST(back.`quantity`, GREATEST(line.`quantity` - line.`quantity_restocked`, 0)) WHERE line.`line_type` <> ''bundle''', 'DO 0');
+PREPARE returns_backfill_statement FROM @statement;
+EXECUTE returns_backfill_statement;
+DEALLOCATE PREPARE returns_backfill_statement;
+
+SET @statement := IF(@returns_backfill, 'UPDATE `order_product` AS component INNER JOIN `order_product` AS pack ON pack.`id` = component.`parent` INNER JOIN (SELECT return_line.`order_product_id`, SUM(return_line.`quantity_received`) AS `quantity` FROM `order_return_line` AS return_line INNER JOIN `order_return` AS returned ON returned.`id` = return_line.`order_return_id` INNER JOIN `order_return_status` AS return_status ON return_status.`id` = returned.`status_id` WHERE return_line.`resellable` = 0 AND return_line.`quantity_received` > 0 AND CASE WHEN return_status.`protected_status` = 1 OR COALESCE(return_status.`equivalent_code`, '''') = '''' THEN return_status.`code` ELSE return_status.`equivalent_code` END IN (''received'', ''settled'') AND NOT EXISTS (SELECT 1 FROM `config` WHERE `name` = ''order_return_restock_mode'' AND `value` IN (''auto'', ''never'')) GROUP BY return_line.`order_product_id`) AS back ON back.`order_product_id` = pack.`id` SET component.`quantity_written_off` = LEAST(ROUND(component.`quantity` * back.`quantity` / pack.`quantity`, 6), GREATEST(component.`quantity` - component.`quantity_restocked`, 0)) WHERE component.`line_type` = ''bundle_component'' AND pack.`line_type` = ''bundle'' AND pack.`quantity` > 0', 'DO 0');
+PREPARE returns_backfill_statement FROM @statement;
+EXECUTE returns_backfill_statement;
+DEALLOCATE PREPARE returns_backfill_statement;
+
+SET @statement := IF(@returns_backfill, 'UPDATE `order_product` AS line INNER JOIN `order` AS placed ON placed.`id` = line.`order_id` INNER JOIN `order_status` AS status ON status.`id` = placed.`status_id` SET line.`quantity_released` = GREATEST(line.`quantity` - line.`quantity_restocked` - line.`quantity_written_off`, 0) WHERE line.`line_type` <> ''bundle'' AND CASE WHEN status.`protected_status` = 1 OR COALESCE(status.`equivalent_code`, '''') = '''' THEN status.`code` ELSE status.`equivalent_code` END IN (''canceled'', ''refunded'')', 'DO 0');
 PREPARE returns_backfill_statement FROM @statement;
 EXECUTE returns_backfill_statement;
 DEALLOCATE PREPARE returns_backfill_statement;

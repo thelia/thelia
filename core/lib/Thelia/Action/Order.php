@@ -678,8 +678,8 @@ class Order extends BaseAction implements EventSubscriberInterface
                 continue;
             }
 
-            // What the returns of the line put back already is neither given back nor taken again.
-            $quantity = round((float) $orderProduct->getQuantity() - (float) $orderProduct->getQuantityRestocked(), QuantityScale::MAXIMUM_DECIMALS);
+            // What the returns of the line brought back, fit for sale or not, is neither given back nor taken again.
+            $quantity = $orderProduct->getQuantityNotReturned();
 
             if ($quantity <= 0.0) {
                 continue;
