@@ -20,7 +20,13 @@ use Thelia\Core\Event\Currency\CurrencyUpdateEvent;
 use Thelia\Core\Event\Currency\CurrencyUpdateRateEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\CurrencyConverter\Provider\ECBProvider;
+use Thelia\Model\Currency;
 use Thelia\Model\CurrencyQuery;
+use Thelia\Model\CustomerGroupProductPriceQuery;
+use Thelia\Model\ProductPrice;
+use Thelia\Model\ProductSaleElements;
+use Thelia\Model\SaleUnitProductPriceQuery;
+use Thelia\Test\FixtureFactory;
 use Thelia\Test\IntegrationTestCase;
 
 final class CurrencyActionTest extends IntegrationTestCase
@@ -88,9 +94,7 @@ final class CurrencyActionTest extends IntegrationTestCase
     {
         // The test container builds the ECB provider without its web service
         // (see TestOfflineCurrencyProviderPass): rates come from a fixed feed.
-        $provider = $this->getService('currency.converter.ecbProvider');
-        self::assertInstanceOf(ECBProvider::class, $provider);
-        $provider->loadFromXml((string) file_get_contents(\dirname(__DIR__, 2).'/fixtures/currency/eurofxref-daily.xml'));
+        $this->serveTheFixedExchangeRates();
 
         CurrencyQuery::create()->deleteAll();
         $ids = [];
@@ -131,5 +135,77 @@ final class CurrencyActionTest extends IntegrationTestCase
             (bool) $event->getCurrency()->getByDefault(),
             'First currency created should be the default'
         );
+    }
+
+    public function testTheNewDefaultCurrencyKeepsThePricesTheShopSoldAt(): void
+    {
+        $this->serveTheFixedExchangeRates();
+        $factory = $this->createFixtureFactory();
+        $euro = Currency::getDefaultCurrency();
+        $dollar = $factory->currency(['code' => 'USD', 'symbol' => '$', 'rate' => 1.5]);
+        $unknownToTheProvider = $factory->currency(['code' => 'ZZD', 'symbol' => 'Z', 'rate' => 3.0]);
+        $following = $this->saleElementAt($factory, 20.0);
+        $withoutRow = $this->saleElementAt($factory, 40.0);
+        $typed = $this->saleElementAt($factory, 60.0);
+        $this->priceRow($following, $dollar, '0', true);
+        $this->priceRow($typed, $dollar, '55', false);
+        $saleUnit = $factory->saleUnit();
+        $factory->saleUnitProductPrice($saleUnit, $following, $euro, 18.0);
+        $group = $factory->customerGroup('pro-default-currency');
+        $factory->customerGroupProductPrice($group, $following, $euro, 16.0, 14.0);
+        $factory->customerGroupProductPrice($group, $following, $dollar, 23.0);
+
+        $this->makeDefault($dollar);
+
+        try {
+            $dollar = CurrencyQuery::create()->findPk($dollar->getId());
+            $euro = CurrencyQuery::create()->findPk($euro->getId());
+            self::assertTrue((bool) $dollar->getByDefault());
+            self::assertEqualsWithDelta(30.0, $following->getPricesByCurrency($dollar)->getPrice(), 0.0001, 'A price that followed the rate.');
+            self::assertEqualsWithDelta(60.0, $withoutRow->getPricesByCurrency($dollar)->getPrice(), 0.0001, 'A price with no row in the currency.');
+            self::assertEqualsWithDelta(55.0, $typed->getPricesByCurrency($dollar)->getPrice(), 0.0001, 'A price typed in the currency.');
+            self::assertEqualsWithDelta(20.0, $following->getPricesByCurrency($euro)->getPrice(), 0.0001, 'A price typed in the previous default currency.');
+            self::assertEqualsWithDelta(120.0, $withoutRow->getPricesByCurrency(CurrencyQuery::create()->findPk($unknownToTheProvider->getId()))->getPrice(), 0.001, 'The rate the provider does not know: 3 for 1 euro is 2 for 1 dollar.');
+
+            $unitPrice = SaleUnitProductPriceQuery::create()->filterBySaleUnitId($saleUnit->getId())->filterByCurrencyId($dollar->getId())->findOne();
+            self::assertEqualsWithDelta(27.0, (float) $unitPrice?->getPrice(), 0.0001);
+            $groupPrice = CustomerGroupProductPriceQuery::create()->filterByCustomerGroupId($group->getId())->filterByCurrencyId($dollar->getId())->findOne();
+            self::assertEqualsWithDelta(23.0, (float) $groupPrice?->getPrice(), 0.0001, 'Typed for the group.');
+            self::assertEqualsWithDelta(21.0, (float) $groupPrice->getPromoPrice(), 0.0001, 'Left empty for the group: it followed the rate.');
+        } finally {
+            Currency::resetDefaultCurrencyCache();
+        }
+    }
+
+    private function serveTheFixedExchangeRates(): void
+    {
+        $provider = $this->getService('currency.converter.ecbProvider');
+        self::assertInstanceOf(ECBProvider::class, $provider);
+        $provider->loadFromXml((string) file_get_contents(\dirname(__DIR__, 2).'/fixtures/currency/eurofxref-daily.xml'));
+    }
+
+    private function saleElementAt(FixtureFactory $factory, float $price): ProductSaleElements
+    {
+        $product = $factory->product($factory->category(), $factory->taxRule(), Currency::getDefaultCurrency(), ['basePrice' => $price]);
+
+        return $product->getDefaultSaleElements();
+    }
+
+    private function priceRow(ProductSaleElements $saleElement, Currency $currency, string $price, bool $followsTheRate): void
+    {
+        (new ProductPrice())
+            ->setProductSaleElementsId($saleElement->getId())
+            ->setCurrencyId($currency->getId())
+            ->setPrice($price)
+            ->setPromoPrice($price)
+            ->setFromDefaultCurrency($followsTheRate)
+            ->save($this->getPropelConnection());
+    }
+
+    private function makeDefault(Currency $currency): void
+    {
+        $event = new CurrencyUpdateEvent($currency->getId());
+        $event->setIsDefault(1)->setVisible(1);
+        $this->dispatcher->dispatch($event, TheliaEvents::CURRENCY_SET_DEFAULT);
     }
 }
