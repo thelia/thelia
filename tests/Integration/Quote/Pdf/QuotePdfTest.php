@@ -20,9 +20,12 @@ use Thelia\Core\Event\PdfEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\Template\Helper\FormatService;
 use Thelia\Core\Template\TemplateHelperInterface;
+use Thelia\Domain\Quote\Document\QuoteDocumentContext;
+use Thelia\Domain\Quote\DTO\QuoteRequestInput;
 use Thelia\Domain\Quote\Exception\QuoteDocumentUnavailableException;
 use Thelia\Domain\Quote\Pdf\QuotePdfService;
 use Thelia\Model\ConfigQuery;
+use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Model\Quote;
 use Thelia\Tests\Integration\Quote\QuoteDomainTestCase;
 
@@ -79,6 +82,23 @@ final class QuotePdfTest extends QuoteDomainTestCase
         self::assertMatchesRegularExpression('/Product A.*?12.*?100[.,]00.*?90[.,]00.*?1[\s.,]?080[.,]00/s', $text);
         self::assertMatchesRegularExpression('/Product B.*?4.*?50[.,]00.*?45[.,]00.*?180[.,]00/s', $text);
         self::assertMatchesRegularExpression('/Product C.*?5.*?20[.,]00.*?20[.,]00.*?100[.,]00/s', $text);
+    }
+
+    public function testAQuantitySoldByMeasureIsWrittenInTheLanguageOfTheDocumentWithItsUnit(): void
+    {
+        $buyer = $this->customer();
+        $cheese = $this->product('100', 'Cheese');
+        ProductSaleElementsQuery::create()->findPk($this->saleElementId($cheese))?->setQuantityDecimals(2)->setUnitCode('kg')->save();
+        $quote = $this->quotes->requestFromCart($this->cartOf($buyer, [[$cheese, 1.25, '100']]), $buyer, new QuoteRequestInput());
+        $revision = $this->revisionOf($quote, 1);
+        $context = $this->getService(QuoteDocumentContext::class);
+
+        self::assertSame('1,25 kg', $context->build($quote, $revision, 'fr_FR')['lines'][0]['quantity']);
+        self::assertSame('1.25 kg', $context->build($quote, $revision, 'en_US')['lines'][0]['quantity']);
+
+        $this->getPropelConnection()->exec('DELETE FROM `product` WHERE `id` = '.(int) $cheese->getId());
+
+        self::assertSame('1,25', $context->build($quote, $revision, 'fr_FR')['lines'][0]['quantity'], 'The quote stays readable without its product.');
     }
 
     public function testTheTotalsAreTheOnesOfTheExample(): void
@@ -221,7 +241,7 @@ final class QuotePdfTest extends QuoteDomainTestCase
         $quote = $this->quotes->requestFromCart(
             $this->cartOf($buyer, [[$this->product('100', 'Product A'), 2.0, '100']]),
             $buyer,
-            new \Thelia\Domain\Quote\DTO\QuoteRequestInput(invoiceAddressId: (int) $invoice->getId()),
+            new QuoteRequestInput(invoiceAddressId: (int) $invoice->getId()),
         );
         $this->quotes->saveDraft($quote, null, $this->draftFrom($this->revisionOf($quote, 1)));
         $this->quotes->send($quote, null);
