@@ -16,6 +16,7 @@ namespace Thelia\Domain\Purchasing\Cost;
 
 use Propel\Runtime\ActiveQuery\Criteria;
 use Symfony\Contracts\Service\ResetInterface;
+use Thelia\Domain\Order\Sql\OrderAmountSql;
 use Thelia\Domain\Pricing\CurrencyConverter;
 use Thelia\Model\Currency;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
@@ -92,7 +93,7 @@ final class ReferenceCostProvider implements ResetInterface
 
         $defaultCurrency = Currency::getDefaultCurrency();
         $defaultRate = (float) $defaultCurrency->getRate();
-        $converted = $defaultRate > 0.0 ? 'pss.price * '.self::decimal($defaultRate).' / currency.rate' : 'NULL';
+        $converted = $defaultRate > 0.0 ? 'pss.price * '.number_format($defaultRate, 12, '.', '').' / '.OrderAmountSql::exchangeRate('currency.rate') : 'NULL';
 
         return \sprintf(
             'COALESCE(%1$s.purchase_price, (SELECT CASE WHEN supplier.currency_id = %2$d THEN pss.price WHEN currency.rate > 0 THEN %3$s END
