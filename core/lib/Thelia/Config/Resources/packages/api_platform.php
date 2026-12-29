@@ -16,6 +16,7 @@ namespace Symfony\Component\DependencyInjection\Loader\Configurator;
 
 use ApiPlatform\Metadata\Exception\InvalidArgumentException as ApiPlatformInvalidArgumentException;
 use Symfony\Component\Serializer\Exception\ExceptionInterface as SerializerExceptionInterface;
+use Thelia\Api\Bridge\Propel\State\ItemNotDeletableException;
 use Thelia\Core\TheliaKernel;
 use Thelia\Domain\Catalog\Bundle\Exception\BundleDefinitionException;
 use Thelia\Domain\Catalog\Bundle\Exception\BundleWriteConflictException;
@@ -62,6 +63,7 @@ return static function (ContainerConfigurator $container): void {
             SerializerExceptionInterface::class => 400,
             ApiPlatformInvalidArgumentException::class => 400,
 
+            ItemNotDeletableException::class => 409,
             StoredMethodRefusedException::class => 409,
             // A payment the core refuses to make up (instant means that leave a balance to a
             // module that cannot charge it): a state of the cart, not a malformed request.

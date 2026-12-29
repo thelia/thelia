@@ -132,6 +132,11 @@ readonly class AddressService
             throw new CustomerException();
         }
 
+        // The model keeps a default address without a word: refused here, or the deletion is announced as done.
+        if ($address->getIsDefault()) {
+            throw new CustomerException('The default address cannot be deleted.');
+        }
+
         $addressEvent = new AddressEvent($address);
         $this->dispatcher->dispatch($addressEvent, TheliaEvents::ADDRESS_DELETE);
     }

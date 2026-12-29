@@ -57,7 +57,7 @@ readonly class PropelRemoveProcessor implements ProcessorInterface
             $propelModel->delete();
 
             if (!$propelModel->isDeleted()) {
-                throw new \Exception('This item cannot be deleted, possibly because it is the default one.');
+                throw new ItemNotDeletableException('This item cannot be deleted, possibly because it is the default one.');
             }
 
             $connection->commit();

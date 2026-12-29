@@ -158,6 +158,23 @@ final class AddressSharingTest extends AddressTestCase
         }
     }
 
+    public function testTheDefaultAddressOfItsOwnerIsRefusedForDeletionRatherThanSilentlyKept(): void
+    {
+        $world = $this->twoCompanies();
+        $warehouse = $this->addressOf($world['creator'], $world['first'], 'Warehouse');
+        $warehouse->makeItDefault();
+        $administrator = $world['administratorOfFirst'];
+
+        foreach ([$this->serviceFor($administrator)->deleteAddress(...), $this->addressFacadeOf($administrator)->delete(...)] as $delete) {
+            try {
+                $delete((int) $warehouse->getId());
+                self::fail('The deletion of a default address was announced as done.');
+            } catch (CustomerException) {
+                self::assertNotNull(AddressQuery::create()->findPk($warehouse->getId()));
+            }
+        }
+    }
+
     public function testTheAccountFormsServiceKeepsTheDefaultAddressOfItsOwner(): void
     {
         $world = $this->twoCompanies();
