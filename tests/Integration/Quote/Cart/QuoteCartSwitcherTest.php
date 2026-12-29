@@ -69,6 +69,18 @@ final class QuoteCartSwitcherTest extends QuoteCartTestCase
         self::assertNull($this->reloaded($this->quoteCart)->getSetAsideCartId());
     }
 
+    public function testTheCartSetAsideForAQuoteFollowsTheBuyerToAnotherOne(): void
+    {
+        $other = $this->quoteCart();
+        $this->holdInSession($this->ordinaryCart);
+        $this->switcher()->putInSession($this->quoteCart);
+
+        $this->switcher()->putInSession($other);
+
+        self::assertNull($this->reloaded($this->quoteCart)->getSetAsideCartId(), 'a cart is set aside once');
+        self::assertSame($this->ordinaryCart->getId(), $this->switcher()->restoreSetAside()?->getId());
+    }
+
     public function testAnOrdinaryCartIsNotPutInTheSessionAsIfItWasAQuote(): void
     {
         self::assertFalse($this->switcher()->putInSession($this->ordinaryCart));

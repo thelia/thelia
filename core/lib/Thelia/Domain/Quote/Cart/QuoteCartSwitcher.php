@@ -45,8 +45,8 @@ final readonly class QuoteCartSwitcher
 
     /**
      * The cart of the quote becomes the cart of the session. The cart it replaces is remembered on it,
-     * unless that one is a cart of a quote itself, or the cart of the quote: the cart set aside is
-     * always an ordinary cart.
+     * or, when that one took the place of another cart itself, the cart it had set aside: the cart set
+     * aside is always an ordinary cart.
      *
      * @return bool whether the session holds the cart of the quote now
      */
@@ -60,8 +60,14 @@ final readonly class QuoteCartSwitcher
 
         $current = $this->sessionCartOf($session);
 
-        if (null !== $current && !$this->takesThePlaceOfAnotherCart($current) && $current->getId() !== $quoteCart->getId()) {
-            $quoteCart->setSetAsideCartId($current->getId())->save();
+        if (null !== $current && $current->getId() !== $quoteCart->getId()) {
+            if (!$this->takesThePlaceOfAnotherCart($current)) {
+                $quoteCart->setSetAsideCartId($current->getId())->save();
+            } elseif (null !== $current->getSetAsideCartId()) {
+                // The buyer goes from one quote to another: their own cart waits behind the one they pay.
+                $quoteCart->setSetAsideCartId($current->getSetAsideCartId())->save();
+                $current->setSetAsideCartId(null)->save();
+            }
         }
 
         $session->setSessionCart($quoteCart);
