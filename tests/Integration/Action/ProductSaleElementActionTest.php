@@ -27,9 +27,11 @@ use Thelia\Domain\Catalog\Stock\OutOfStockPolicy;
 use Thelia\Domain\Purchasing\Exception\NoSupplierToOrderFromException;
 use Thelia\Model\AttributeCombinationQuery;
 use Thelia\Model\Currency;
+use Thelia\Model\Map\ProductPriceTableMap;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
 use Thelia\Model\Product;
 use Thelia\Model\ProductDocument;
+use Thelia\Model\ProductPrice;
 use Thelia\Model\ProductPriceQuery;
 use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Model\ProductSaleElementsSupplier;
@@ -886,6 +888,75 @@ final class ProductSaleElementActionTest extends ActionIntegrationTestCase
                 'A document deleted with the source product must not be handed over to the clone',
             );
         }
+    }
+
+    public function testACloneKeepsThePricesOfEveryCurrency(): void
+    {
+        $product = $this->factory->product($this->factory->category(), $this->factory->taxRule(), Currency::getDefaultCurrency());
+        $product->setLocale('en_US')->setTitle('Priced in three currencies')->save();
+        $pse = ProductSaleElementsQuery::create()->filterByProductId($product->getId())->findOne();
+        self::assertNotNull($pse);
+        $own = $this->factory->currency(['code' => 'QQA', 'symbol' => 'Q', 'rate' => 2.0]);
+        $this->priceRow($pse->getId(), $own, '33.000000', '22.000000', 0);
+        $following = $this->factory->currency(['code' => 'QQB', 'symbol' => 'R', 'rate' => 3.0]);
+        $this->priceRow($pse->getId(), $following, '0.000000', '0.000000', 1);
+
+        $event = new ProductCloneEvent($product->getRef().'-CLONE', 'en_US', $product);
+        $this->dispatch($event, TheliaEvents::PRODUCT_CLONE);
+
+        self::assertSame($this->priceRowsOf($product), $this->priceRowsOf($event->getClonedProduct()));
+    }
+
+    public function testACloneIsPricedWhenTheDefaultCurrencyIsNotTheFirst(): void
+    {
+        $former = Currency::getDefaultCurrency();
+        $default = $this->factory->currency(['code' => 'QQC', 'symbol' => 'S', 'rate' => 1.0]);
+        $former->setByDefault(0)->save();
+        $default->setByDefault(1)->save();
+        Currency::resetDefaultCurrencyCache();
+
+        try {
+            $product = $this->factory->product($this->factory->category(), $this->factory->taxRule(), $default, ['basePrice' => 50.0]);
+            $product->setLocale('en_US')->setTitle('Priced in the new default currency')->save();
+            $pse = ProductSaleElementsQuery::create()->filterByProductId($product->getId())->findOne();
+            self::assertNotNull($pse);
+            $this->priceRow($pse->getId(), $former, '0.000000', '0.000000', 1);
+
+            $event = new ProductCloneEvent($product->getRef().'-CLONE', 'en_US', $product);
+            $this->dispatch($event, TheliaEvents::PRODUCT_CLONE);
+
+            self::assertSame($this->priceRowsOf($product), $this->priceRowsOf($event->getClonedProduct()));
+        } finally {
+            Currency::resetDefaultCurrencyCache();
+        }
+    }
+
+    private function priceRow(int $productSaleElementsId, Currency $currency, string $price, string $promoPrice, int $fromDefaultCurrency): void
+    {
+        (new ProductPrice())
+            ->setProductSaleElementsId($productSaleElementsId)
+            ->setCurrencyId($currency->getId())
+            ->setPrice($price)
+            ->setPromoPrice($promoPrice)
+            ->setFromDefaultCurrency($fromDefaultCurrency)
+            ->save();
+    }
+
+    /**
+     * @return list<array{int, string, string, int}> currency, price, sale price and following flag of the default combination
+     */
+    private function priceRowsOf(?Product $product): array
+    {
+        self::assertNotNull($product);
+        ProductSaleElementsTableMap::clearInstancePool();
+        ProductPriceTableMap::clearInstancePool();
+        $pse = ProductSaleElementsQuery::create()->filterByProductId($product->getId())->filterByIsDefault(1)->findOne();
+        self::assertNotNull($pse);
+
+        return array_map(
+            static fn (ProductPrice $row): array => [(int) $row->getCurrencyId(), (string) $row->getPrice(), (string) $row->getPromoPrice(), (int) $row->getFromDefaultCurrency()],
+            iterator_to_array(ProductPriceQuery::create()->filterByProductSaleElementsId($pse->getId())->orderByCurrencyId()->find(), false),
+        );
     }
 
     private function createVirtualProduct(Currency $currency): Product

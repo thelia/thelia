@@ -173,8 +173,7 @@ class Product extends BaseAction implements EventSubscriberInterface
                     ->findOneById($originalProduct->getId());
             }
 
-            $originalProductDefaultPrice = ProductPriceQuery::create()
-                ->findOneByProductSaleElementsId($originalProduct->getDefaultSaleElements()->getId());
+            $originalProductDefaultPrice = ProductPriceQuery::findReferencePrice((int) $originalProduct->getDefaultSaleElements()->getId());
 
             // Cloning process
 
