@@ -103,6 +103,7 @@ final readonly class SupplierOrderService
 
         $saleElements = ProductSaleElementsQuery::create()->findPk($productSaleElementsId)
             ?? throw SupplierOrderRefusedException::saleElementNotFound($productSaleElementsId);
+        self::assertNotBundle($saleElements);
 
         if (null !== $quantity) {
             $this->assertFits($quantity, (int) $saleElements->getQuantityDecimals());
@@ -212,7 +213,8 @@ final readonly class SupplierOrderService
 
         $saleElements = [];
 
-        foreach (ProductSaleElementsQuery::create()->filterById(array_keys($saleElementIds), Criteria::IN)->find() as $each) {
+        foreach (ProductSaleElementsQuery::create()->filterById(array_keys($saleElementIds), Criteria::IN)->joinWithProduct()->find() as $each) {
+            self::assertNotBundle($each);
             $saleElements[(int) $each->getId()] = $each;
         }
 
@@ -876,6 +878,13 @@ final readonly class SupplierOrderService
             $this->quantityPolicy->assertLineFits($quantity, $decimals, ...$held);
         } catch (QuantityRefusedException|UnreadableQuantityException $refusal) {
             throw SupplierOrderRefusedException::quantityDoesNotFit($refusal);
+        }
+    }
+
+    private static function assertNotBundle(ProductSaleElements $saleElements): void
+    {
+        if (1 === (int) $saleElements->getProduct()?->getIsBundle()) {
+            throw SupplierOrderRefusedException::bundleNotOrdered((string) $saleElements->getRef());
         }
     }
 

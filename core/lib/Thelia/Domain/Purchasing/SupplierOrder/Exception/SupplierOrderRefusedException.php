@@ -41,6 +41,7 @@ final class SupplierOrderRefusedException extends \DomainException
     public const string RECEPTION_CHANGED = 'reception_changed';
     public const string ALREADY_SENT = 'already_sent';
     public const string NOT_ORDERED_FROM = 'not_ordered_from';
+    public const string BUNDLE_NOT_ORDERED = 'bundle_not_ordered';
 
     private function __construct(private readonly string $reason, string $message, ?\Throwable $previous = null)
     {
@@ -131,6 +132,12 @@ final class SupplierOrderRefusedException extends \DomainException
     public static function notOrderedFrom(int $supplierId, int $productSaleElementsId): self
     {
         return new self(self::NOT_ORDERED_FROM, \sprintf('Product sale element %d is not replenished from supplier %d: the supplier is not linked to it, inactive, or not ordered from again, or the article is not replenished.', $productSaleElementsId, $supplierId));
+    }
+
+    /** The stock of a bundle is the one of its components: goods received on it would never be sold. */
+    public static function bundleNotOrdered(string $reference): self
+    {
+        return new self(self::BUNDLE_NOT_ORDERED, \sprintf('"%s" is a bundle: its components are ordered from the supplier, not the bundle.', $reference));
     }
 
     public function getReason(): string
