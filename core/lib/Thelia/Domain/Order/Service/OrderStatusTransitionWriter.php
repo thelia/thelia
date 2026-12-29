@@ -66,15 +66,33 @@ final readonly class OrderStatusTransitionWriter
     }
 
     /**
-     * Drops every transition and action that names a status, before that status is deleted.
+     * Drops every transition and action that names a status, before that status is deleted. A status
+     * left with no target stays framed: a transition to itself holds it until its transitions are saved.
      */
     public function forgetStatus(int $statusId): void
     {
+        $sources = OrderStatusTransitionQuery::create()
+            ->filterByToStatusId($statusId)
+            ->select(['FromStatusId'])
+            ->find()
+            ->getData();
+
         OrderStatusTransitionQuery::create()
             ->filterByFromStatusId($statusId)
             ->_or()
             ->filterByToStatusId($statusId)
             ->delete();
+
+        foreach ($sources as $sourceId) {
+            if ((int) $sourceId === $statusId || OrderStatusTransitionQuery::create()->filterByFromStatusId((int) $sourceId)->exists()) {
+                continue;
+            }
+
+            (new OrderStatusTransition())
+                ->setFromStatusId((int) $sourceId)
+                ->setToStatusId((int) $sourceId)
+                ->save();
+        }
 
         OrderStatusActionQuery::create()
             ->filterByFromStatusId($statusId)

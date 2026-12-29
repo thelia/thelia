@@ -245,6 +245,45 @@ final class OrderStatusTransitionGuardTest extends ActionIntegrationTestCase
     }
 
     /**
+     * A status whose only targets are deleted stays framed: it never turns into one that goes anywhere.
+     */
+    public function testDeletingTheOnlyTargetOfAStatusDoesNotSetItFree(): void
+    {
+        $review = $this->factory->orderStatus(['code' => 'under_review']);
+        $like = $this->factory->orderStatus(['code' => 'like_sent', 'equivalentCode' => OrderStatus::CODE_SENT]);
+        $sent = $this->orderStatus(OrderStatus::CODE_SENT);
+        $notPaid = $this->orderStatus(OrderStatus::CODE_NOT_PAID);
+        $this->writer->replaceTargets($sent->getId(), [$review->getId()]);
+
+        $this->dispatch(new OrderStatusDeleteEvent($review->getId()), TheliaEvents::ORDER_STATUS_DELETE);
+
+        self::assertFalse($this->guard->isFree($sent->getId()));
+        self::assertSame([], $this->guard->allowedTargets($sent->getId()));
+        self::assertFalse($this->guard->isAllowed($sent->getId(), $notPaid->getId()));
+        self::assertFalse($this->guard->isAllowed($like->getId(), $sent->getId()), 'Nothing is opened to the statuses equivalent to it either.');
+
+        $this->writer->replaceTargets($sent->getId(), []);
+
+        self::assertTrue($this->guard->isFree($sent->getId()), 'Saving its transitions is what sets it free.');
+    }
+
+    public function testAStatusKeptFramedByADeletionIsNotCountedAsReached(): void
+    {
+        $from = $this->factory->orderStatus(['code' => 'awaiting_review']);
+        $review = $this->factory->orderStatus(['code' => 'under_review']);
+        $this->writer->replaceTargets($from->getId(), [$review->getId()]);
+        foreach (OrderStatusQuery::create()->find() as $status) {
+            if (!\in_array($status->getId(), [$from->getId(), $review->getId()], true)) {
+                $this->writer->replaceTargets($status->getId(), [$this->orderStatus(OrderStatus::CODE_CANCELED)->getId(), $this->orderStatus(OrderStatus::CODE_NOT_PAID)->getId()]);
+            }
+        }
+
+        $this->dispatch(new OrderStatusDeleteEvent($review->getId()), TheliaEvents::ORDER_STATUS_DELETE);
+
+        self::assertContains('awaiting_review', array_map(static fn (OrderStatus $status): string => $status->getCode(), $this->guard->unreachableStatuses()));
+    }
+
+    /**
      * @param list<string> $toCodes
      */
     private function allowOnly(string $fromCode, array $toCodes): void
