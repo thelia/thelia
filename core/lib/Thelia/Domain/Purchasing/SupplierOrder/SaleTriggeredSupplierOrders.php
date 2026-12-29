@@ -18,6 +18,7 @@ use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Propel;
 use Thelia\Domain\Catalog\Quantity\QuantityScale;
+use Thelia\Domain\Catalog\Quantity\SaleElementsDecimals;
 use Thelia\Domain\Catalog\Stock\OutOfStockPolicy;
 use Thelia\Domain\Purchasing\Enum\SupplierOrderAlert;
 use Thelia\Domain\Purchasing\Enum\SupplierOrderState;
@@ -96,12 +97,22 @@ final readonly class SaleTriggeredSupplierOrders
      * and 1 on order call for 2; a stock or an ordered quantity that covers the shortfall calls
      * for nothing.
      *
-     * @param float $stock    the national stock now, below zero when the sales took more than it had
-     * @param float $expected what is on order
+     * @param float    $stock    the national stock now, below zero when the sales took more than it had
+     * @param float    $expected what is on order
+     * @param int|null $decimals the decimals the article is sold with; the shortfall is rounded up to them,
+     *                           so that a stock left with a fraction never orders part of a piece
      */
-    public static function quantityToOrder(float $stock, float $expected): float
+    public static function quantityToOrder(float $stock, float $expected, ?int $decimals = null): float
     {
-        return max(0.0, round(-($stock + $expected), QuantityScale::MAXIMUM_DECIMALS));
+        $quantity = max(0.0, round(-($stock + $expected), QuantityScale::MAXIMUM_DECIMALS));
+
+        if (null === $decimals) {
+            return $quantity;
+        }
+
+        $scale = 10 ** max(0, $decimals);
+
+        return ceil(round($quantity * $scale, 6)) / $scale;
     }
 
     /**
@@ -229,11 +240,12 @@ final readonly class SaleTriggeredSupplierOrders
             ->find()
             ->toKeyValue(ProductSaleElementsTableMap::COL_ID, ProductSaleElementsTableMap::COL_QUANTITY);
         $expected = $this->expected->forSaleElements($ids);
+        $decimals = SaleElementsDecimals::of($ids);
         $short = [];
 
         foreach ($lines as $line) {
             $id = (int) $line->getProductSaleElementsId();
-            $short[(int) $line->getId()] = self::quantityToOrder((float) ($stocks[$id] ?? 0.0), $expected[$id]->ordered());
+            $short[(int) $line->getId()] = self::quantityToOrder((float) ($stocks[$id] ?? 0.0), $expected[$id]->ordered(), $decimals[$id] ?? null);
         }
 
         if (max($short) <= ExpectedQuantityReader::NOTHING) {
@@ -290,16 +302,16 @@ final readonly class SaleTriggeredSupplierOrders
         $lockOrder->bindValue(':id', $orderId, \PDO::PARAM_INT);
         $lockOrder->execute();
 
-        $lockStock = $connection->prepare('SELECT `id`, `quantity` FROM `product_sale_elements` WHERE `id` IN ('.implode(',', $ids).') ORDER BY `id` FOR UPDATE');
+        $lockStock = $connection->prepare('SELECT `id`, `quantity`, `quantity_decimals` FROM `product_sale_elements` WHERE `id` IN ('.implode(',', $ids).') ORDER BY `id` FOR UPDATE');
         $lockStock->execute();
         $expected = $this->expected->forSaleElements($ids, $connection);
         $drafts = $this->expected->draftsOfOrder($orderId, $ids, $connection);
         $quantities = [];
 
-        foreach ($lockStock->fetchAll(\PDO::FETCH_NUM) as [$id, $stock]) {
+        foreach ($lockStock->fetchAll(\PDO::FETCH_NUM) as [$id, $stock, $decimals]) {
             $id = (int) $id;
             // The drafts of this order count: a recall must not add.
-            $quantities[$id] = self::quantityToOrder((float) $stock, $expected[$id]->ordered() + $drafts[$id]);
+            $quantities[$id] = self::quantityToOrder((float) $stock, $expected[$id]->ordered() + $drafts[$id], (int) $decimals);
         }
 
         return $quantities;

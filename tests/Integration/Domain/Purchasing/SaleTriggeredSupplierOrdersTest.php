@@ -614,6 +614,33 @@ final class SaleTriggeredSupplierOrdersTest extends ActionIntegrationTestCase
         self::assertSame(8.0, $this->orderedFor($first), 'A recall of the first orders what the stock still lacks: its 3 and the 5 of the second, whether its draft is open or sent (grouping is #634).');
     }
 
+    public function testAPieceArticleWithAFractionalStockIsOrderedInWholePieces(): void
+    {
+        $supplier = $this->supplier();
+        $saleElements = $this->orderedFromSupplier($supplier, 0.75);
+        $order = $this->orderOf([[$saleElements, 1.0]]);
+
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+
+        self::assertSame(-0.25, $this->stockOf($saleElements));
+        self::assertSame([(int) $saleElements->getId() => 1.0], $this->linesOf($this->onlySupplierOrderOf($order, $supplier)));
+    }
+
+    public function testCancellingCutsTheDraftOfAPieceArticleWithAFractionalStockInWholePieces(): void
+    {
+        $supplier = $this->supplier();
+        $saleElements = $this->orderedFromSupplier($supplier, 0.5);
+        $first = $this->orderOf([[$saleElements, 3.0]]);
+        $second = $this->orderOf([[$saleElements, 2.0]]);
+        $this->moveOrderTo($first, OrderStatus::CODE_PAID);
+        $this->moveOrderTo($second, OrderStatus::CODE_PAID);
+
+        $this->moveOrderTo($first, OrderStatus::CODE_CANCELED);
+
+        self::assertSame(-1.5, $this->stockOf($saleElements));
+        self::assertSame([(int) $saleElements->getId() => 2.0], $this->linesOf($this->onlySupplierOrderOf($first, $supplier)));
+    }
+
     private function orderedFor(Order $order): float
     {
         $ordered = 0.0;
