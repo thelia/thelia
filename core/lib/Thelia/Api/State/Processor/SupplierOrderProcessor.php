@@ -45,7 +45,7 @@ use Thelia\Model\SupplierOrderQuery;
  * What the administration does with a supplier order through the API: each operation reads its
  * body field by field and hands the work to the purchasing services, which own the states and the
  * stock. Their refusals become 404 (nothing there), 409 (the state does not allow it) or 422 (a
- * request the shop cannot take), with the reason in the message.
+ * request the shop cannot take), the reason beside the message (QuoteProblemNormalizer).
  *
  * @implements ProcessorInterface<mixed, SupplierOrderResource|SupplierOrderLineResource|null>
  */
@@ -96,11 +96,11 @@ final readonly class SupplierOrderProcessor implements ProcessorInterface
                 SupplierOrderRefusedException::NOTHING_TO_RECEIVE,
                 SupplierOrderRefusedException::NO_RECEPTION,
                 SupplierOrderRefusedException::RECEPTION_CHANGED,
-                SupplierOrderRefusedException::ALREADY_SENT => new ConflictHttpException($refused->getReason().': '.$refused->getMessage(), $refused),
-                default => new UnprocessableEntityHttpException($refused->getReason().': '.$refused->getMessage(), $refused),
+                SupplierOrderRefusedException::ALREADY_SENT => new ConflictHttpException($refused->getMessage(), $refused),
+                default => new UnprocessableEntityHttpException($refused->getMessage(), $refused),
             };
         } catch (SupplierOrderNotSentException $notSent) {
-            throw new UnprocessableEntityHttpException($notSent->getReason().': '.$notSent->getMessage(), $notSent);
+            throw new UnprocessableEntityHttpException($notSent->getMessage(), $notSent);
         }
 
         if (null === $model) {

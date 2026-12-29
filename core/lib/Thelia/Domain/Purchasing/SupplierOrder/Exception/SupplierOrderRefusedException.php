@@ -17,12 +17,13 @@ namespace Thelia\Domain\Purchasing\SupplierOrder\Exception;
 use Thelia\Domain\Catalog\Quantity\QuantityRefusedException;
 use Thelia\Domain\Catalog\Quantity\UnreadableQuantityException;
 use Thelia\Domain\Purchasing\Enum\SupplierOrderState;
+use Thelia\Domain\Shared\Contract\RefusalReasonInterface;
 
 /**
  * A change of a supplier order that its state, or its lines, do not allow. The reason is a stable
  * code the back office and the API translate; the message is for the logs.
  */
-final class SupplierOrderRefusedException extends \DomainException
+final class SupplierOrderRefusedException extends \DomainException implements RefusalReasonInterface
 {
     public const string NOT_FOUND = 'not_found';
     public const string SUPPLIER_NOT_FOUND = 'supplier_not_found';
@@ -141,6 +142,11 @@ final class SupplierOrderRefusedException extends \DomainException
     }
 
     public function getReason(): string
+    {
+        return $this->reason;
+    }
+
+    public function reason(): string
     {
         return $this->reason;
     }

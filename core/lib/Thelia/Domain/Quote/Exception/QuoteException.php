@@ -14,13 +14,15 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Quote\Exception;
 
+use Thelia\Domain\Shared\Contract\RefusalReasonInterface;
+
 /**
  * A quote operation the shop refuses.
  *
  * The message is a sentence of the core, translated where it is shown; reason() is the stable
  * code an API or a screen answers with, and does not depend on the language.
  */
-abstract class QuoteException extends \RuntimeException
+abstract class QuoteException extends \RuntimeException implements RefusalReasonInterface
 {
     abstract public function reason(): string;
 }

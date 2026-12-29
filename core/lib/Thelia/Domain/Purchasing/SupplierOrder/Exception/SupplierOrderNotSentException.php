@@ -14,10 +14,12 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Purchasing\SupplierOrder\Exception;
 
+use Thelia\Domain\Shared\Contract\RefusalReasonInterface;
+
 /**
  * The purchase order could not be e-mailed: the order is left as it was, nothing marked as sent.
  */
-final class SupplierOrderNotSentException extends \RuntimeException
+final class SupplierOrderNotSentException extends \RuntimeException implements RefusalReasonInterface
 {
     public const string NO_ADDRESS = 'no_address';
     public const string NO_SHOP_ADDRESS = 'no_shop_address';
@@ -57,6 +59,11 @@ final class SupplierOrderNotSentException extends \RuntimeException
     }
 
     public function getReason(): string
+    {
+        return $this->reason;
+    }
+
+    public function reason(): string
     {
         return $this->reason;
     }
