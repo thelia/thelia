@@ -600,6 +600,62 @@ final class MailerFactoryTest extends IntegrationTestCase
         self::assertSame('<p>Corpo</p>', $email->getHtmlBody());
     }
 
+    public function testAMessageWithoutABodyInTheRequestedLocaleFallsBackToTheDefaultLanguage(): void
+    {
+        $defaultLocale = LangQuery::create()->findOneByByDefault(1)?->getLocale();
+        self::assertIsString($defaultLocale);
+        self::assertNotSame('it_IT', $defaultLocale);
+
+        $message = new Message();
+        $message->setName('test_message_written_in_one_language');
+        $message->setLocale($defaultLocale);
+        $message->setSubject('Default subject');
+        $message->setHtmlMessage('<p>Default body</p>');
+        $message->setTextMessage('Default body');
+        $message->setLocale('it_IT');
+        $message->setSubject('Oggetto');
+        $message->save();
+
+        $email = $this->createStoredBodyMailerFactory()->createEmailMessage(
+            'test_message_written_in_one_language',
+            ['sender@example.com' => 'Sender'],
+            ['recipient@example.com' => 'Recipient'],
+            [],
+            'it_IT',
+        );
+
+        self::assertSame('Oggetto', $email->getSubject());
+        self::assertSame('<p>Default body</p>', $email->getHtmlBody());
+        self::assertSame('Default body', $email->getTextBody());
+    }
+
+    public function testABodyWrittenOnlyInHtmlInTheRequestedLocaleIsNotCompletedInAnotherLanguage(): void
+    {
+        $defaultLocale = LangQuery::create()->findOneByByDefault(1)?->getLocale();
+        self::assertIsString($defaultLocale);
+
+        $message = new Message();
+        $message->setName('test_message_in_html_only');
+        $message->setLocale($defaultLocale);
+        $message->setSubject('Default subject');
+        $message->setTextMessage('Default body');
+        $message->setLocale('it_IT');
+        $message->setSubject('Oggetto');
+        $message->setHtmlMessage('<p>Corpo</p>');
+        $message->save();
+
+        $email = $this->createStoredBodyMailerFactory()->createEmailMessage(
+            'test_message_in_html_only',
+            ['sender@example.com' => 'Sender'],
+            ['recipient@example.com' => 'Recipient'],
+            [],
+            'it_IT',
+        );
+
+        self::assertSame('<p>Corpo</p>', $email->getHtmlBody());
+        self::assertNotSame('Default body', $email->getTextBody());
+    }
+
     public function testAMessageWithoutASubjectInAnyLocaleIsStillSent(): void
     {
         // Defined behaviour, and the reason the model logs it: a mail carrying an order
