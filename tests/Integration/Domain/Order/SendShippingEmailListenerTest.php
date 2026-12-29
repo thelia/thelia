@@ -32,6 +32,7 @@ use Thelia\Model\Module;
 use Thelia\Model\ModuleConfigQuery;
 use Thelia\Model\Order;
 use Thelia\Model\OrderQuery;
+use Thelia\Model\OrderShipment;
 use Thelia\Model\OrderStatus;
 use Thelia\Module\BaseModule;
 use Thelia\Test\ActionIntegrationTestCase;
@@ -146,6 +147,46 @@ final class SendShippingEmailListenerTest extends ActionIntegrationTestCase
         $sent = $this->mailer->parametersOfMessagesSent(SendShippingEmailListener::MESSAGE_CODE);
         self::assertSame('Former carrier', $sent[0]['carrier']);
         self::assertNull($sent[0]['tracking_url']);
+    }
+
+    public function testEveryParcelOfAnOrderSentInSeveralIsNamed(): void
+    {
+        $carrier = $this->carrier('https://carrier.example/%ID%');
+        $order = $this->processingOrderShippedBy($carrier, 'FIRST-1');
+        $this->shippedParcel($order, $carrier, 'FIRST-1');
+        $this->shippedParcel($order, $carrier, 'SECOND-2');
+
+        $this->listener()->onOrderStatusUpdate($this->statusChange($order, OrderStatus::CODE_PROCESSING, OrderStatus::CODE_SENT));
+
+        self::assertSame(
+            [
+                ['carrier' => 'Carrier for the shipping e-mail', 'delivery_ref' => 'FIRST-1', 'tracking_url' => 'https://carrier.example/FIRST-1'],
+                ['carrier' => 'Carrier for the shipping e-mail', 'delivery_ref' => 'SECOND-2', 'tracking_url' => 'https://carrier.example/SECOND-2'],
+            ],
+            $this->mailer->parametersOfMessagesSent(SendShippingEmailListener::MESSAGE_CODE)[0]['parcels'],
+        );
+    }
+
+    public function testAnOrderSentInOneParcelIsNotGivenAListOfParcels(): void
+    {
+        $carrier = $this->carrier(null);
+        $order = $this->processingOrderShippedBy($carrier, '6A12');
+        $this->shippedParcel($order, $carrier, '6A12');
+
+        $this->listener()->onOrderStatusUpdate($this->statusChange($order, OrderStatus::CODE_PROCESSING, OrderStatus::CODE_SENT));
+
+        self::assertSame([], $this->mailer->parametersOfMessagesSent(SendShippingEmailListener::MESSAGE_CODE)[0]['parcels']);
+    }
+
+    private function shippedParcel(Order $order, Module $carrier, string $trackingNumber): void
+    {
+        (new OrderShipment())
+            ->setOrderId($order->getId())
+            ->setRef($order->getRef().'-'.$trackingNumber)
+            ->setStatus(OrderShipment::STATUS_SHIPPED)
+            ->setDeliveryModuleId($carrier->getId())
+            ->setDeliveryRef($trackingNumber)
+            ->save($this->getPropelConnection());
     }
 
     public function testAnOrderSavedAgainInTheSentStatusIsNotMailedTwice(): void
