@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Action;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Propel\Runtime\Propel;
 use Thelia\Core\Event\Product\ProductCloneEvent;
 use Thelia\Core\Event\Product\ProductCombinationGenerationEvent;
@@ -928,6 +929,54 @@ final class ProductSaleElementActionTest extends ActionIntegrationTestCase
         $rules = CatalogRestrictionQuery::create()->filterByProductId($clone->getId())->find();
         self::assertCount(1, $rules);
         self::assertSame([(int) $group->getId(), 'deny'], [(int) $rules->getFirst()->getCustomerGroupId(), $rules->getFirst()->getMode()]);
+    }
+
+    public function testCombinationsGeneratedOnSaleWithoutASalePriceAreSoldAtTheirPrice(): void
+    {
+        $product = $this->factory->product($this->factory->category(), $this->factory->taxRule(), Currency::getDefaultCurrency());
+        $value = $this->factory->attributeAv($this->factory->attribute());
+        $event = new ProductCombinationGenerationEvent($product, Currency::getDefaultCurrency()->getId(), [[$value->getId()]]);
+        $event->setPrice(25.0)->setWeight(0.0)->setQuantity(5)->setOnsale(true)->setIsnew(false)->setEanCode('');
+
+        $this->dispatch($event, TheliaEvents::PRODUCT_COMBINATION_GENERATION);
+
+        $combination = ProductSaleElementsQuery::create()->filterByProductId($product->getId())->findOne();
+        self::assertSame(1, (int) $combination?->getPromo());
+        self::assertSame(25.0, $this->salePriceOf((int) $combination->getId()));
+    }
+
+    #[DataProvider('storedSalePrices')]
+    public function testACombinationPutOnSaleWithoutASalePriceIsSoldAtItsPrice(bool $onSale, string $storedSalePrice, float $expected): void
+    {
+        $product = $this->factory->product($this->factory->category(), $this->factory->taxRule(), Currency::getDefaultCurrency());
+        $combination = $this->factory->productSaleElement($product);
+        $combination->setPromo((int) $onSale)->save();
+        $this->factory->productPrice($combination, Currency::getDefaultCurrency(), ['price' => '25.000000'])->setPromoPrice($storedSalePrice)->save();
+        $event = (new ProductSaleElementUpdateEvent($product, $combination->getId()))
+            ->setReference('ON-SALE')->setPrice(25.0)->setSalePrice(0.0)->setCurrencyId(Currency::getDefaultCurrency()->getId())
+            ->setWeight(0.0)->setQuantity(10)->setOnsale(1)->setIsnew(0)->setIsdefault(false)->setEanCode('')
+            ->setTaxRuleId((int) $product->getTaxRuleId())->setFromDefaultCurrency(0);
+
+        $this->dispatch($event, TheliaEvents::PRODUCT_UPDATE_PRODUCT_SALE_ELEMENT);
+
+        self::assertSame($expected, $this->salePriceOf((int) $combination->getId()));
+    }
+
+    /**
+     * @return iterable<string, array{bool, string, float}>
+     */
+    public static function storedSalePrices(): iterable
+    {
+        yield 'none stored' => [false, '0.000000', 25.0];
+        yield 'one stored' => [true, '20.000000', 25.0];
+        yield 'given away by an operation at 100 %' => [true, '0.000000', 0.0];
+    }
+
+    private function salePriceOf(int $productSaleElementsId): float
+    {
+        ProductPriceTableMap::clearInstancePool();
+
+        return (float) ProductPriceQuery::create()->filterByProductSaleElementsId($productSaleElementsId)->findOneByCurrencyId(Currency::getDefaultCurrency()->getId())?->getPromoPrice();
     }
 
     public function testACloneKeepsThePricesOfEveryCurrency(): void
