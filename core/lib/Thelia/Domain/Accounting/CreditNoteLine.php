@@ -26,7 +26,7 @@ final readonly class CreditNoteLine
         public string $type,
         public float $unitPrice,
         public float $unitPriceWithTax,
-        public int $quantity,
+        public float $quantity,
     ) {
     }
 

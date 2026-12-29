@@ -40,7 +40,7 @@ use Thelia\Test\ActionIntegrationTestCase;
  * The credit notes of the CreditNote module in the sales journal: each numbered credit note
  * is a piece that reverses the sales it gives back, by tax rate, read from the tables of the
  * module while it is active. The module is not shipped with the core: its tables are
- * created for this class, with the columns of CreditNote 4.4.0, and dropped after it. In a
+ * created for this class, with the columns of CreditNote 5.1.0, and dropped after it. In a
  * shop that has the module, its own tables are set aside meanwhile and put back after the class.
  */
 final class CreditNoteJournalTest extends ActionIntegrationTestCase
@@ -69,7 +69,7 @@ final class CreditNoteJournalTest extends ActionIntegrationTestCase
                 `id` INTEGER NOT NULL AUTO_INCREMENT, `credit_note_id` INTEGER NOT NULL,
                 `price` DECIMAL(16,6) DEFAULT 0.000000, `price_with_tax` DECIMAL(16,6) DEFAULT 0.000000,
                 `tax_rule_id` INTEGER, `order_product_id` INTEGER, `type` VARCHAR(55),
-                `quantity` INTEGER DEFAULT 0 NOT NULL, `title` VARCHAR(255), `created_at` DATETIME, `updated_at` DATETIME,
+                `quantity` DOUBLE DEFAULT 0 NOT NULL, `title` VARCHAR(255), `created_at` DATETIME, `updated_at` DATETIME,
                 PRIMARY KEY (`id`)
             ) ENGINE=InnoDB
             SQL,
@@ -179,6 +179,26 @@ final class CreditNoteJournalTest extends ActionIntegrationTestCase
             'tax 445720 20.00 D200 C0',
             'tax 445705 5.50 D55 C0',
         ], $this->described($this->pieceOf($this->pieces(), $creditNote)));
+    }
+
+    public function testAQuantitySoldByMeasureIsGivenBackForWhatItWeighs(): void
+    {
+        $order = $this->invoicedOrder('10', [[10.0, 3, 2.0]]);
+        $line = $this->linesOf($order)[0];
+        $heavy = $this->creditNote('back_product', 'accepted', '20', $order, [['product', 10.0, 12.0, 1.25, $line]]);
+        $light = $this->creditNote('back_product', 'accepted', '21', $order, [['product', 10.0, 12.0, 0.5, $line]]);
+        $pieces = $this->pieces();
+
+        self::assertSame([
+            'customer 411000 - D0 C1500',
+            'product 706200 20.00 D1250 C0',
+            'tax 445720 20.00 D250 C0',
+        ], $this->described($this->pieceOf($pieces, $heavy)));
+        self::assertSame([
+            'customer 411000 - D0 C600',
+            'product 706200 20.00 D500 C0',
+            'tax 445720 20.00 D100 C0',
+        ], $this->described($this->pieceOf($pieces, $light)));
     }
 
     public function testTheDiscountOfACreditNoteIsUntaxedFromItsAmountWithTax(): void
@@ -482,7 +502,7 @@ final class CreditNoteJournalTest extends ActionIntegrationTestCase
         $connection->exec("DELETE FROM `module` WHERE `code` = 'CreditNote'");
 
         if ($active) {
-            $connection->exec("INSERT INTO `module` (`code`, `version`, `type`, `activate`, `position`, `full_namespace`, `created_at`, `updated_at`) VALUES ('CreditNote', '4.4.0', 1, 1, 999, 'CreditNote\\\\CreditNote', NOW(), NOW())");
+            $connection->exec("INSERT INTO `module` (`code`, `version`, `type`, `activate`, `position`, `full_namespace`, `created_at`, `updated_at`) VALUES ('CreditNote', '5.1.0', 1, 1, 999, 'CreditNote\\\\CreditNote', NOW(), NOW())");
         }
     }
 
@@ -529,7 +549,7 @@ final class CreditNoteJournalTest extends ActionIntegrationTestCase
     /**
      * What a full refund holds: each line of the order at its frozen prices, and its shipping.
      *
-     * @return list<array{string, float, float, int, ?OrderProduct}>
+     * @return list<array{string, float, float, float|int, ?OrderProduct}>
      */
     private function wholeOrder(Order $order): array
     {
@@ -551,7 +571,7 @@ final class CreditNoteJournalTest extends ActionIntegrationTestCase
      * A credit note as the module writes it: the totals are the sum of its details less its
      * discount, the reference and date of invoice given when it is accepted.
      *
-     * @param list<array{string, float, float, int, ?OrderProduct}> $details type, unit price, unit price with tax, quantity, line of the order
+     * @param list<array{string, float, float, float|int, ?OrderProduct}> $details type, unit price, unit price with tax, quantity, line of the order
      *
      * @return string the reference of the credit note
      */

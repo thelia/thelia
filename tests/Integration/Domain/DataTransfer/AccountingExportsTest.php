@@ -528,7 +528,7 @@ final class AccountingExportsTest extends ActionIntegrationTestCase
             return;
         }
 
-        $connection->exec("INSERT INTO `module` (`code`, `version`, `type`, `activate`, `position`, `full_namespace`, `created_at`, `updated_at`) VALUES ('CreditNote', '4.4.0', 1, 1, 999, 'CreditNote\\\\CreditNote', NOW(), NOW())");
+        $connection->exec("INSERT INTO `module` (`code`, `version`, `type`, `activate`, `position`, `full_namespace`, `created_at`, `updated_at`) VALUES ('CreditNote', '5.1.0', 1, 1, 999, 'CreditNote\\\\CreditNote', NOW(), NOW())");
     }
 
     /**

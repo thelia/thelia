@@ -73,7 +73,7 @@ the products, an invoice of zero) is left out and named in the report.
 
 When the `CreditNote` module is active and its tables are there, the journal also
 books its credit notes. The core does not depend on the module: `CreditNoteReader`
-reads its tables in SQL (the columns of CreditNote 4.4.0), and a change of their
+reads its tables in SQL (the columns of CreditNote 5.1.0), and a change of their
 schema in the module breaks the read.
 
 - A credit note is booked once it has an invoice reference and a status the
