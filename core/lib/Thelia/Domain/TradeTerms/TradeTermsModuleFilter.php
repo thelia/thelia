@@ -16,6 +16,7 @@ namespace Thelia\Domain\TradeTerms;
 
 use Symfony\Contracts\Service\ResetInterface;
 use Thelia\Model\Customer;
+use Thelia\Model\ModuleQuery;
 use Thelia\Model\TradeTermsModuleQuery;
 use Thelia\Module\BaseModule;
 
@@ -24,6 +25,7 @@ use Thelia\Module\BaseModule;
  *
  * A module the terms deny is closed. Once the terms allow at least one module of a kind (payment
  * or delivery), only the modules of that kind they allow stay open; the other kind is left alone.
+ * The delivery the shop sets by itself on a cart of virtual products is closed by a deny only.
  * A customer with no terms, a visitor and a guest are not restricted. It comes on top of the
  * restriction by customer group, which stays what it is.
  *
@@ -34,6 +36,8 @@ final class TradeTermsModuleFilter implements ResetInterface
 {
     /** @var array<int, array{denied: list<int>, allowed: array<int, list<int>>}> by id of the set; allowed by module type */
     private array $rules = [];
+
+    private ?int $virtualDeliveryModuleId = null;
 
     public function __construct(
         private readonly TradeTermsResolver $resolver,
@@ -53,6 +57,7 @@ final class TradeTermsModuleFilter implements ResetInterface
     public function reset(): void
     {
         $this->rules = [];
+        $this->virtualDeliveryModuleId = null;
     }
 
     private function isAllowed(int|\Closure $moduleId, int $moduleType, ?Customer $customer): bool
@@ -77,7 +82,17 @@ final class TradeTermsModuleFilter implements ResetInterface
             return false;
         }
 
-        return [] === $allowed || \in_array($moduleId, $allowed, true);
+        return [] === $allowed
+            || \in_array($moduleId, $allowed, true)
+            || (BaseModule::DELIVERY_MODULE_TYPE === $moduleType && $moduleId === $this->virtualDeliveryModuleId());
+    }
+
+    /**
+     * The delivery the shop sets by itself on a cart of virtual products: the buyer never chooses it.
+     */
+    private function virtualDeliveryModuleId(): int
+    {
+        return $this->virtualDeliveryModuleId ??= (int) ModuleQuery::create()->filterByCode('VirtualProductDelivery')->select('Id')->findOne();
     }
 
     /**

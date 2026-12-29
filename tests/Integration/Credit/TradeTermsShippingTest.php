@@ -20,10 +20,12 @@ use Thelia\Domain\Cart\Service\CartGuard;
 use Thelia\Domain\Checkout\Exception\InvalidDeliveryException;
 use Thelia\Domain\Shipping\ProductRule\ProductShippingRuleQuoter;
 use Thelia\Domain\Shipping\Service\DeliveryModuleEligibilityChecker;
+use Thelia\Domain\TradeTerms\TradeTermsModuleFilter;
 use Thelia\Model\Cart;
 use Thelia\Model\Customer;
 use Thelia\Model\LangQuery;
 use Thelia\Model\Module;
+use Thelia\Model\ModuleQuery;
 use Thelia\Model\OrderPostage;
 use Thelia\Module\BaseModule;
 
@@ -65,6 +67,23 @@ final class TradeTermsShippingTest extends OnAccountCheckoutTestCase
         $cart = $this->readyCart($customer, '10');
 
         self::assertFalse($this->isEligible($cart));
+    }
+
+    public function testTheDeliveryTheShopSetsOnAVirtualCartStaysOpenUnlessItIsDenied(): void
+    {
+        $virtualDelivery = ModuleQuery::create()->findOneByCode('VirtualProductDelivery') ?? throw new \LogicException('Seeded.');
+        $filter = $this->getService(TradeTermsModuleFilter::class);
+
+        $oneCarrier = $this->customer();
+        $this->moduleRule($terms = $this->terms('one-carrier'), $this->deliveryModule(), 'allow');
+        $this->assignTo($terms, $oneCarrier);
+        $denied = $this->customer();
+        $this->moduleRule($terms = $this->terms('no-virtual'), $virtualDelivery, 'deny');
+        $this->assignTo($terms, $denied);
+
+        self::assertTrue($filter->isDeliveryModuleAllowed((int) $virtualDelivery->getId(), $oneCarrier));
+        self::assertFalse($filter->isDeliveryModuleAllowed((int) $this->otherDeliveryModule()->getId(), $oneCarrier));
+        self::assertFalse($filter->isDeliveryModuleAllowed((int) $virtualDelivery->getId(), $denied));
     }
 
     public function testAnAllowOnAPaymentModuleLeavesTheCarriersAlone(): void

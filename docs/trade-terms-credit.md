@@ -195,6 +195,8 @@ restriction by customer group, which stays what it is.
 - A `deny` always closes the module.
 - Once the set has an `allow` for at least one module of a kind (payment or delivery), only the modules of that kind it
   allows stay open. The other kind is left alone.
+- `VirtualProductDelivery`, which the shop sets by itself on a cart of virtual products, stays open next to an `allow`
+  on another carrier. Only a `deny` closes it.
 - A customer with no terms, a visitor and a guest are not restricted.
 
 Payment: `TradeTermsPaymentOfferListener` listens to `MODULE_PAYMENT_IS_VALID` at priority 1024. It refuses a closed
