@@ -32,20 +32,20 @@ final readonly class VolumeDatasetFingerprint
      * Columns holding the identifier of a module. An install numbers its modules in the order it
      * finds them, so two fresh installs give a module two identifiers: the digest reads its code.
      */
-    private const MODULE_COLUMNS = ['order' => ['payment_module_id', 'delivery_module_id']];
+    private const array MODULE_COLUMNS = ['order' => ['payment_module_id', 'delivery_module_id']];
 
     /**
      * Columns that point at another row without a foreign key in the schema, and the table of
      * that row. The foreign keys of the schema are read from the database.
      */
-    private const UNDECLARED_REFERENCES = [
+    private const array UNDECLARED_REFERENCES = [
         'category' => ['parent' => 'category', 'default_template_id' => 'template'],
         'order' => ['cart_id' => 'cart'],
         'order_product' => ['parent' => 'order_product', 'product_sale_elements_id' => 'product_sale_elements'],
     ];
 
     /** The row a URL rewrites is named by its view and its view_id. */
-    private const VIEW_TABLES = ['product' => 'product', 'category' => 'category'];
+    private const array VIEW_TABLES = ['product' => 'product', 'category' => 'category'];
 
     /**
      * @param array<string, int>    $rows   rows read, per table

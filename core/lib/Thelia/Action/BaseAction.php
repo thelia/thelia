@@ -101,7 +101,7 @@ class BaseAction
         try {
             $object->setRewrittenUrl($event->getLocale(), $event->getUrl());
         } catch (UrlRewritingException $e) {
-            throw new FormValidationException($e->getMessage(), $e->getCode());
+            throw new FormValidationException($e->getMessage(), $e->getCode(), $e);
         }
 
         $event->setObject($object);

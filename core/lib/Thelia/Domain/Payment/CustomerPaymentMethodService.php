@@ -57,7 +57,7 @@ use Thelia\Module\PaymentModuleWithStoredMethodsInterface;
 final readonly class CustomerPaymentMethodService
 {
     // The size of the `label` column, in characters.
-    public const LABEL_MAXIMUM_LENGTH = 255;
+    public const int LABEL_MAXIMUM_LENGTH = 255;
 
     public function __construct(
         private ContainerInterface $container,

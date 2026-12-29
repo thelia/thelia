@@ -45,17 +45,17 @@ use Thelia\Model\OrderPaymentTransactionQuery;
  */
 final readonly class ProviderCallRunner
 {
-    private const ERROR_CODE_EXCEPTION = 'exception';
+    private const string ERROR_CODE_EXCEPTION = 'exception';
 
-    private const ERROR_CODE_CONFLICTING_REFERENCE = 'conflicting_reference';
+    private const string ERROR_CODE_CONFLICTING_REFERENCE = 'conflicting_reference';
 
-    private const ERROR_CODE_JOURNAL_BUSY = 'journal_busy';
+    private const string ERROR_CODE_JOURNAL_BUSY = 'journal_busy';
 
-    private const ERROR_CODE_MISSING_REFERENCE = 'missing_reference';
+    private const string ERROR_CODE_MISSING_REFERENCE = 'missing_reference';
 
-    private const ERROR_CODE_INVALID_REFERENCE = 'invalid_reference';
+    private const string ERROR_CODE_INVALID_REFERENCE = 'invalid_reference';
 
-    private const UNKNOWN_OUTCOME_MESSAGE = 'The payment module could not get an answer from the provider: the outcome is known once the provider confirms it.';
+    private const string UNKNOWN_OUTCOME_MESSAGE = 'The payment module could not get an answer from the provider: the outcome is known once the provider confirms it.';
 
     public function __construct(
         private PaymentTransactionRecorder $recorder,

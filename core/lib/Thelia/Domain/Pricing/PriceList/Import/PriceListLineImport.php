@@ -127,7 +127,7 @@ final readonly class PriceListLineImport
         } catch (\Throwable $exception) {
             $connection?->rollBack();
 
-            throw new PriceListImportException(\sprintf('The database refused a batch of lines (lines %d to %d); %d earlier batch(es) of %d lines were written.', $rows[0]->line, $rows[array_key_last($rows)]->line, $writtenBatches, self::BATCH_SIZE), 0, $exception);
+            throw new PriceListImportException('The database refused a batch of lines (lines %first to %last); %batches earlier batch(es) of %size lines were written.', previous: $exception, parameters: ['%first' => $rows[0]->line, '%last' => $rows[array_key_last($rows)]->line, '%batches' => $writtenBatches, '%size' => self::BATCH_SIZE]);
         }
     }
 

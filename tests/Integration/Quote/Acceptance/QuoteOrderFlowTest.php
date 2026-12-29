@@ -29,6 +29,7 @@ use Thelia\Domain\Quote\Exception\QuoteAlreadyOrderedException;
 use Thelia\Domain\Quote\Exception\QuoteCartChangedException;
 use Thelia\Domain\Quote\Exception\QuoteLinesUnavailableException;
 use Thelia\Domain\Quote\Exception\QuoteTransitionRefusedException;
+use Thelia\Domain\Quote\Exception\UnknownQuoteException;
 use Thelia\Model\CartItemQuery;
 use Thelia\Model\Country;
 use Thelia\Model\Customer;
@@ -90,6 +91,26 @@ final class QuoteOrderFlowTest extends QuoteAcceptanceTestCase
         self::assertSame(2, $heard[0]->getRevisionNumber());
         self::assertSame($quote->getId(), $heard[0]->getQuote()->getId());
         self::assertSame(self::TEST_TRANSACTION_LEVELS, $this->quoteEvents[TheliaEvents::QUOTE_ORDERED][0]['transactionLevel']);
+    }
+
+    public function testAColleagueWhoLeftTheCompanyNoLongerOrdersAtThePricesOfItsQuote(): void
+    {
+        $company = $this->company();
+        $buyer = $this->buyerOf($company);
+        $colleague = $this->buyerOf($company, 'company_admin');
+        $this->buyerOf($company, 'company_admin');
+        $quote = $this->quotedScenario($buyer)['quote'];
+        $cart = $this->withAddresses($this->quotes->accept($quote, $colleague, 2));
+        $this->facade->detach($colleague);
+
+        try {
+            $this->pay($cart, $colleague);
+            self::fail('An account that left the company ordered its quote.');
+        } catch (UnknownQuoteException) {
+        }
+
+        self::assertSame(QuoteState::Accepted->value, $this->reread($quote)->getState(), 'the company still has its quote');
+        self::assertSame(0, OrderQuery::create()->filterByCartId($cart->getId())->count());
     }
 
     public function testAnOrderSentToAnApproverLeavesTheQuoteAcceptedAndTellsNothing(): void

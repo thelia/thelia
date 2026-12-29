@@ -18,10 +18,12 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\State\ProcessorInterface;
 use Propel\Runtime\ActiveQuery\Criteria;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Thelia\Api\Bridge\Propel\Service\ApiResourcePropelTransformerService;
 use Thelia\Api\Resource\CompanyRole as CompanyRoleResource;
+use Thelia\Domain\Company\CompanyRoleCode;
 use Thelia\Domain\Company\Service\CompanyPermissionRegistry;
 use Thelia\Model\CompanyQuery;
 use Thelia\Model\CompanyRole;
@@ -31,7 +33,7 @@ use Thelia\Model\CompanyRoleQuery;
  * Writes a role: the list of permissions (each one the shop knows, none twice) and its titles. The
  * code and the company of a role are chosen when it is created and never changed, since buyers
  * reach their role by that code; a role of a company may not take the code of a role every company
- * shares, which would never be the one found.
+ * shares, which would never be the one found. The three roles the shop installs are read-only.
  */
 final readonly class CompanyRoleWriteProcessor implements ProcessorInterface
 {
@@ -53,6 +55,10 @@ final readonly class CompanyRoleWriteProcessor implements ProcessorInterface
             $role = $this->created($data);
         } else {
             $role = CompanyRoleQuery::create()->findPk((int) ($uriVariables['id'] ?? 0)) ?? throw new NotFoundHttpException('Role not found.');
+
+            if (CompanyRoleCode::isInstalledByTheShop($role)) {
+                throw new ConflictHttpException('A role the shop installs cannot be changed.');
+            }
 
             if (null !== $data->getCode() && $data->getCode() !== $role->getCode()) {
                 throw new UnprocessableEntityHttpException('The code of a role cannot be changed.');

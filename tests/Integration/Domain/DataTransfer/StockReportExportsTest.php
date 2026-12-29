@@ -90,7 +90,7 @@ final class StockReportExportsTest extends IntegrationTestCase
         self::assertNotSame('', (string) $export->setLocale('fr_FR')->getTitle());
     }
 
-    public function testTheValuationUsesTheCostElseTheSellingPriceAndLeavesOutVirtualAndEmptyStock(): void
+    public function testTheValuationIsAtCostAndLeavesOutVirtualAndEmptyStock(): void
     {
         $this->product('A', price: 10.0, quantity: 3, purchase: '4.000000');
         $this->product('B', price: 20.0, quantity: 2);
@@ -101,12 +101,43 @@ final class StockReportExportsTest extends IntegrationTestCase
 
         [$headers, $rows] = $this->csv(StockValuationExport::class, null);
 
-        self::assertSame(['Reference', 'Product', 'Quantity', 'Cost', 'Selling price excl. tax', 'Value, cost else selling price', 'Value at the selling price excl. tax'], $headers);
+        self::assertSame(['Reference', 'Product', 'Quantity', 'Cost', 'Selling price excl. tax', 'Value at cost', 'Value at the selling price excl. tax'], $headers);
         self::assertSame([
-            [self::PREFIX.'B', 'Product B', '2', '', '20', '40', '40'],
             [self::PREFIX.'A', 'Product A', '3', '4', '10', '12', '30'],
             [self::PREFIX.'SUPPLIED', 'Product SUPPLIED', '1', '6', '20', '6', '20'],
+            [self::PREFIX.'B', 'Product B', '2', '', '20', '', '40'],
         ], $this->mine($rows), 'A cost left empty stays empty, it is not a cost of zero; without purchase price, the main supplier gives the cost.');
+    }
+
+    public function testTheValuationFileAddsUpToTheTwoTotalsWithoutASummaryRow(): void
+    {
+        $this->product('A', price: 8.0, quantity: 10, purchase: '3.000000');
+        $this->product('B', price: 20.0, quantity: 5);
+
+        [, $rows] = $this->csv(StockValuationExport::class, null);
+        $mine = $this->mine($rows);
+
+        self::assertSame([
+            [self::PREFIX.'A', 'Product A', '10', '3', '8', '30', '80'],
+            [self::PREFIX.'B', 'Product B', '5', '', '20', '', '100'],
+        ], $mine);
+        self::assertSame(30.0, array_sum(array_map(floatval(...), array_column($mine, 5))), 'the total at cost');
+        self::assertSame(180.0, array_sum(array_map(floatval(...), array_column($mine, 6))), 'the total at the selling price');
+
+        foreach ($rows as $row) {
+            self::assertNotNull(ProductSaleElementsQuery::create()->findOneByRef($row[0]), 'every row is a combination, there is no summary row');
+        }
+    }
+
+    public function testTheValuationFileListsTheLinesWithoutCostAfterTheOnesSortedByValueAtCost(): void
+    {
+        $this->product('LOW', price: 10.0, quantity: 1, purchase: '5.000000');
+        $this->product('NOCOST', price: 20.0, quantity: 5);
+        $this->product('HIGH', price: 10.0, quantity: 10, purchase: '3.000000');
+
+        [, $rows] = $this->csv(StockValuationExport::class, null);
+
+        self::assertSame([self::PREFIX.'HIGH', self::PREFIX.'LOW', self::PREFIX.'NOCOST'], array_column($this->mine($rows), 0));
     }
 
     public function testACombinationWithoutCostNorSellingPriceHasNoValueRatherThanZero(): void

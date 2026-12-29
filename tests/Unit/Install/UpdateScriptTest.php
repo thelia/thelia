@@ -269,6 +269,40 @@ final class UpdateScriptTest extends TestCase
     }
 
     /**
+     * A variable the script adds gets a row in every language the fresh install
+     * seeds, its title NULL where there is no wording: a missing row is not the
+     * same shop as a fresh install.
+     */
+    public function testThePendingUpdateScriptGivesEveryVariableItSeedsEveryLocale(): void
+    {
+        $expected = $this->localesSeededIn($this->freshInstallSeed(), 'config_i18n');
+        self::assertGreaterThan(2, \count($expected), 'The fresh install seeds config_i18n in fewer locales than expected.');
+
+        $seeded = $this->localesByVariableIn($this->pendingScript());
+        $incomplete = [];
+        $judged = 0;
+
+        foreach ($this->insertsInto($this->pendingScript(), 'config') as $statement) {
+            preg_match_all("/\\(\\s*'([^']+)',\\s*(?:'(?:[^']|'')*'|@\\w+),\\s*\\d,\\s*0,\\s*NOW\\(\\)/", $statement, $rows);
+
+            foreach ($rows[1] as $name) {
+                ++$judged;
+                $missing = array_diff($expected, array_keys($seeded[$name] ?? []));
+
+                if ([] !== $missing) {
+                    $incomplete[] = \sprintf('%s (%s)', $name, implode(', ', $missing));
+                }
+            }
+        }
+
+        if (0 === $judged) {
+            self::markTestSkipped(\sprintf('%s seeds no visible variable yet.', $this->pendingScriptName()));
+        }
+
+        self::assertSame([], $incomplete, \sprintf('%s seeds these variables without a config_i18n row in every locale of the fresh install.', $this->pendingScriptName()));
+    }
+
+    /**
      * The same, for every table the fresh install translates: a row seeded in a
      * table the shop reads through its `_i18n` companion, without that companion,
      * is a status, a reason, a message or a hook with no label at all. This test
@@ -599,8 +633,8 @@ final class UpdateScriptTest extends TestCase
 
     /**
      * The statements of a script, comments stripped. Naive on purpose: the
-     * scripts hold no semicolon inside a string literal, and a stored routine
-     * would need a DELIMITER the scripts never use.
+     * scripts hold no semicolon inside a string literal. The one DELIMITER block,
+     * a trigger, is cut into fragments none of the tests here reads.
      *
      * @return list<string>
      */
@@ -665,6 +699,53 @@ final class UpdateScriptTest extends TestCase
         }
 
         return $titles;
+    }
+
+    /**
+     * The locales a script writes a config_i18n row for, by variable name, through
+     * the three forms the scripts use: one SELECT per locale, rows of a
+     * config_title_seed table, and VALUES on an id read back into a variable.
+     *
+     * @return array<string, array<string, true>>
+     */
+    private function localesByVariableIn(string $sql): array
+    {
+        $locales = [];
+
+        preg_match_all('/SET\\s+(@\\w+)\\s*:=\\s*\\(SELECT\\s+`id`\\s+FROM\\s+`config`\\s+WHERE\\s+`name`\\s*=\\s*\'([^\']+)\'\\)/i', $sql, $variables, \PREG_SET_ORDER);
+        $names = array_column($variables, 2, 1);
+
+        foreach ($this->insertsInto($sql, 'config_title_seed') as $statement) {
+            preg_match_all("/\\(\\s*'([^']+)',\\s*'([a-z]{2}_[A-Z]{2})'/", $statement, $rows, \PREG_SET_ORDER);
+
+            foreach ($rows as [, $name, $locale]) {
+                $locales[$name][$locale] = true;
+            }
+        }
+
+        foreach ($this->insertsInto($sql, 'config_i18n') as $statement) {
+            preg_match_all("/\\(\\s*(@\\w+),\\s*'([a-z]{2}_[A-Z]{2})'/", $statement, $rows, \PREG_SET_ORDER);
+
+            foreach ($rows as [, $variable, $locale]) {
+                if (isset($names[$variable])) {
+                    $locales[$names[$variable]][$locale] = true;
+                }
+            }
+
+            foreach (preg_split('/\\bUNION\\s+ALL\\b/i', $statement) ?: [] as $select) {
+                if (1 !== preg_match('/SELECT\\s+`config`\\.`id`,\\s*\'([a-z]{2}_[A-Z]{2})\'.*\\bWHERE\\s+`config`\\.`name`\\s*(?:=|IN)(.*)$/s', $select, $matches)) {
+                    continue;
+                }
+
+                preg_match_all("/'([^']+)'/", $matches[2], $selected);
+
+                foreach ($selected[1] as $name) {
+                    $locales[$name][$matches[1]] = true;
+                }
+            }
+        }
+
+        return $locales;
     }
 
     /**

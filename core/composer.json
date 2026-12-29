@@ -19,7 +19,7 @@
         "composer/composer": "^2.9",
         "composer/installers": "^1.0 || ^2.0",
 
-        "api-platform/symfony": "^4.4.11",
+        "api-platform/symfony": "^4.4.13",
         "lexik/jwt-authentication-bundle": "^3.0",
         "nelmio/cors-bundle": "^2.2",
         "nyholm/psr7": "^1.8",
@@ -110,6 +110,7 @@
         "symfony/twig-bridge": "Queue a TemplatedEmail once rendered (Thelia\\Messenger\\Serializer\\QueuedMailFiles)"
     },
     "conflict": {
+        "api-platform/serializer": "<4.4.13",
         "symfony/expression-language": "<7.4.24",
         "symfony/framework-bundle": "<7.4.24",
         "symfony/html-sanitizer": "<7.4.24",

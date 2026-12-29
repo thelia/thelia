@@ -18,7 +18,7 @@ use Thelia\Core\HttpFoundation\Session\Session;
 
 final readonly class DeliverySessionStorage
 {
-    private const SESSION_PREFIX = 'thelia.delivery.';
+    private const string SESSION_PREFIX = 'thelia.delivery.';
 
     public function __construct(private Session $session)
     {

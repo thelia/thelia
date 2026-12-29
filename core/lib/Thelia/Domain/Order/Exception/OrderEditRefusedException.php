@@ -18,7 +18,7 @@ use Thelia\Domain\Order\Enum\OrderEditRefusal;
 
 final class OrderEditRefusedException extends OrderException
 {
-    public const EDIT_REFUSED = 310;
+    public const int EDIT_REFUSED = 310;
 
     public function __construct(
         public readonly OrderEditRefusal $refusal,

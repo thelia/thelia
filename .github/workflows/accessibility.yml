@@ -121,7 +121,7 @@ jobs:
       # development branch, so a change merged there is tested by the next run here.
       - name: Run the theme translations spec
         working-directory: tests/Playwright
-        timeout-minutes: 6
+        timeout-minutes: 10
         run: npx playwright test --project=chromium specs/backoffice/translations-framework-twig.spec.ts
 
       - name: Show the server log

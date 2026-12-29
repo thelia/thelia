@@ -32,20 +32,20 @@ use Thelia\Model\Map\CartItemTableMap;
 final readonly class DatabaseReservedQuantity implements ReservedQuantityProvider
 {
     /** A line counts while its reservation is still ahead; an expired one is never counted, whatever the purge did. */
-    public const ACTIVE_RESERVATION = '`cart_item`.`reserved_until` > NOW()';
+    public const string ACTIVE_RESERVATION = '`cart_item`.`reserved_until` > NOW()';
 
     /**
      * What a line holds: the quantity its hold wrote, less than the line asks when the unpaid order of
      * its cart already took a part of it from the stock (StockReservationService), and never more than
      * the line asks now. The quantity of the line when the hold wrote none.
      */
-    public const HELD_QUANTITY = 'LEAST(COALESCE(`cart_item`.`reserved_quantity`, `cart_item`.`quantity`), `cart_item`.`quantity`)';
+    public const string HELD_QUANTITY = 'LEAST(COALESCE(`cart_item`.`reserved_quantity`, `cart_item`.`quantity`), `cart_item`.`quantity`)';
 
     /** Joins the own stock row of the sale unit of the cart, when that unit keeps one for the sale element. */
-    public const OWN_STOCK_JOIN = 'LEFT JOIN `sale_unit_product_sale_elements` `own` ON `own`.`sale_unit_id` = `cart`.`sale_unit_id` AND `own`.`product_sale_elements_id` = `cart_item`.`product_sale_elements_id` ';
+    public const string OWN_STOCK_JOIN = 'LEFT JOIN `sale_unit_product_sale_elements` `own` ON `own`.`sale_unit_id` = `cart`.`sale_unit_id` AND `own`.`product_sale_elements_id` = `cart_item`.`product_sale_elements_id` ';
 
     /** Needs OWN_STOCK_JOIN: the carts that sell from the national counter. */
-    public const NATIONAL_STOCK = '`own`.`id` IS NULL';
+    public const string NATIONAL_STOCK = '`own`.`id` IS NULL';
 
     public function __construct(private StockSettings $stockSettings)
     {

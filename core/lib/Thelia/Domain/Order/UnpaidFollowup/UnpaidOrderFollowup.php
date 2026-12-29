@@ -16,14 +16,18 @@ namespace Thelia\Domain\Order\UnpaidFollowup;
 
 use Propel\Runtime\ActiveQuery\Criteria;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Thelia\Core\Event\Order\OrderEvent;
+use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Order\Enum\OrderHistoryEventType;
 use Thelia\Domain\Order\Service\OrderHistoryRecorder;
 use Thelia\Log\Tlog;
 use Thelia\Mailer\Exception\EmailNotSentException;
 use Thelia\Mailer\MailerFactory;
+use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\Order;
 use Thelia\Model\OrderHistoryQuery;
 use Thelia\Model\OrderQuery;
+use Thelia\Model\OrderSettlementQuery;
 use Thelia\Model\OrderStatus;
 use Thelia\Model\OrderStatusQuery;
 
@@ -31,7 +35,9 @@ use Thelia\Model\OrderStatusQuery;
  * Applies the follow-up schedule to the unpaid orders: reminds their customer, then cancels
  * them if the merchant asked for it.
  *
- * An order is unpaid when its status stands for `not_paid`, custom equivalents included.
+ * An order is unpaid when its status stands for `not_paid`, custom equivalents included. One
+ * paid on account, or partly settled, is not late: its customer owes it under their terms, and
+ * the due payments follow it.
  * Each step applied is written in the order history (`unpaid_followup`, with the delay of
  * the step), and that line is what keeps a step from being applied twice, however often the
  * follow-up runs. A reminder is written only once the e-mail has left, so one that failed is
@@ -54,11 +60,12 @@ final readonly class UnpaidOrderFollowup
     }
 
     /**
-     * The orders that are due a step now, oldest id first, at most $limit of them.
+     * The orders that are due a step now, oldest id first, at most $limit of them, after the
+     * order $afterOrderId.
      *
      * @return list<DueUnpaidFollowup>
      */
-    public function dueFollowups(\DateTimeImmutable $now, int $limit): array
+    public function dueFollowups(\DateTimeImmutable $now, int $limit, int $afterOrderId = 0): array
     {
         $schedule = $this->settings->schedule();
         $notPaidStatusIds = $this->notPaidStatusIds();
@@ -70,7 +77,7 @@ final readonly class UnpaidOrderFollowup
 
         $excludedModuleIds = $this->settings->excludedPaymentModuleIds();
         $due = [];
-        $afterId = 0;
+        $afterId = $afterOrderId;
 
         // Read in slices: the orders already followed up to their last step stay unpaid and
         // keep matching, and they must not hide the ones further down that are due.
@@ -82,7 +89,9 @@ final readonly class UnpaidOrderFollowup
                 $afterId = $orderId;
                 $step = $schedule->stepDue($this->ageInHours($createdAt, $now), $lastApplied[$orderId] ?? null);
 
-                if (null !== $step) {
+                // An order whose payment is secured keeps matching for as long as it waits: it takes
+                // no place in the limit.
+                if (null !== $step && null !== $this->unpaidOrder($orderId)) {
                     $due[] = new DueUnpaidFollowup($orderId, $step);
                 }
 
@@ -101,9 +110,9 @@ final readonly class UnpaidOrderFollowup
      */
     public function apply(DueUnpaidFollowup $followup): UnpaidFollowupOutcome
     {
-        $order = OrderQuery::create()->findPk($followup->orderId);
+        $order = $this->unpaidOrder($followup->orderId);
 
-        if (null === $order || !$this->isUnpaid($order) || $this->wasApplied($followup)) {
+        if (null === $order || $this->wasApplied($followup)) {
             return UnpaidFollowupOutcome::SKIPPED;
         }
 
@@ -133,11 +142,23 @@ final readonly class UnpaidOrderFollowup
 
     private function cancel(Order $order, UnpaidFollowupStep $step): UnpaidFollowupOutcome
     {
+        $unpaidStatusId = (int) $order->getStatusId();
+        $cancelledStatus = OrderStatusQuery::create()->findOneByCode(OrderStatus::CODE_CANCELED);
+
+        if (null === $cancelledStatus) {
+            return UnpaidFollowupOutcome::FAILED;
+        }
+
         try {
             // Through the status flow, like a cancellation made by hand: the stock and the
             // coupons are given back by its listeners. A refused transition, or a listener
-            // that throws, undoes the change of this order only: the run goes on.
-            $order->setCancelled($this->dispatcher);
+            // that throws, undoes the change of this order only: the run goes on. The status
+            // is the one the order was read with: a payment confirmed since wins, and the
+            // cancellation is dropped.
+            $this->dispatcher->dispatch(
+                (new OrderEvent($order))->setStatus((int) $cancelledStatus->getId())->expectStatus($unpaidStatusId),
+                TheliaEvents::ORDER_UPDATE_STATUS,
+            );
         } catch (\Throwable $exception) {
             Tlog::getInstance()->error(\sprintf('The unpaid order %s could not be cancelled: %s', $order->getRef(), $exception->getMessage()));
 
@@ -147,7 +168,7 @@ final readonly class UnpaidOrderFollowup
         $order->reload();
 
         if (!$order->getOrderStatus()->hasStatusHelper(OrderStatus::CODE_CANCELED)) {
-            return UnpaidFollowupOutcome::FAILED;
+            return $unpaidStatusId === (int) $order->getStatusId() ? UnpaidFollowupOutcome::FAILED : UnpaidFollowupOutcome::SKIPPED;
         }
 
         $this->record($order, $step);
@@ -169,12 +190,26 @@ final readonly class UnpaidOrderFollowup
     }
 
     /**
+     * The order as the database holds it now, when it is still one to follow up.
+     */
+    private function unpaidOrder(int $orderId): ?Order
+    {
+        // Read again, never taken from the pool: it may have been paid since it was loaded.
+        OrderTableMap::clearInstancePool();
+        $order = OrderQuery::create()->findPk($orderId);
+
+        return null !== $order && $this->isUnpaid($order) ? $order : null;
+    }
+
+    /**
      * An order whose payment is authorized, or whose authorization awaits its answer, has
      * nothing left for its customer to pay, whatever its status says.
      */
     private function isUnpaid(Order $order): bool
     {
         return $order->getOrderStatus()->hasStatusHelper(OrderStatus::CODE_NOT_PAID)
+            && 1 !== (int) $order->getOutstanding()
+            && !OrderSettlementQuery::create()->filterByOrderId($order->getId())->filterByCancelledAt(null, Criteria::ISNULL)->exists()
             && !$order->isPaymentSecured();
     }
 
@@ -195,6 +230,7 @@ final readonly class UnpaidOrderFollowup
     {
         $query = OrderQuery::create()
             ->filterByStatusId($notPaidStatusIds, Criteria::IN)
+            ->filterByOutstanding(0)
             ->filterByCreatedAt($createdBefore, Criteria::LESS_EQUAL)
             ->filterById($afterId, Criteria::GREATER_THAN);
 

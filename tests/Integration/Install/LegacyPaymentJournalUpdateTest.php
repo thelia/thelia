@@ -16,15 +16,19 @@ namespace Thelia\Tests\Integration\Install;
 
 use Propel\Runtime\Propel;
 use Thelia\Core\Install\Database;
+use Thelia\Domain\Payment\Enum\OrderPaymentPartState;
 use Thelia\Domain\Payment\Enum\PaymentTransactionState;
 use Thelia\Domain\Payment\Enum\PaymentTransactionType;
 use Thelia\Domain\Payment\Service\PaymentTransactionRecorder;
 use Thelia\Domain\Payment\Service\PaymentTransactionTotalsReader;
 use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\Order;
+use Thelia\Model\OrderPaymentPart;
 use Thelia\Model\OrderPaymentTransactionQuery;
 use Thelia\Model\OrderStatus;
 use Thelia\Test\ActionIntegrationTestCase;
+use Thelia\Tests\Support\Payment\InstantTestPaymentModule;
+use Thelia\Tests\Support\Payment\UsesInstantPaymentModules;
 
 /**
  * Orders paid before 3.4.0 have no payment journal: the update writes the capture they
@@ -32,6 +36,8 @@ use Thelia\Test\ActionIntegrationTestCase;
  */
 final class LegacyPaymentJournalUpdateTest extends ActionIntegrationTestCase
 {
+    use UsesInstantPaymentModules;
+
     public function testAPaidOrderWithoutJournalGetsTheCaptureItWasPaidWith(): void
     {
         $order = $this->order(OrderStatus::CODE_SENT, 'PSP-2024-118');
@@ -58,6 +64,33 @@ final class LegacyPaymentJournalUpdateTest extends ActionIntegrationTestCase
         $this->runTheUpdateStep();
 
         self::assertCount(1, OrderPaymentTransactionQuery::create()->findJournal((int) $order->getId()));
+    }
+
+    public function testAnOrderPartlyPaidWithAGiftCardGetsTheCaptureOfWhatItsProviderTook(): void
+    {
+        $order = $this->order(OrderStatus::CODE_PAID);
+        $this->paymentPart($order, '30', false, (int) $order->getPaymentModuleId());
+        $this->paymentPart($order, '54', true, (int) $order->getPaymentModuleId());
+
+        $this->runTheUpdateStep();
+
+        self::assertSame(['54.000000'], $this->amountsJournaledOn($order));
+    }
+
+    public function testAnOrderPaidWithGiftCardsAloneGetsACaptureOfNothing(): void
+    {
+        $order = $this->order(OrderStatus::CODE_PAID);
+        $giftCard = $this->installPaymentModule(InstantTestPaymentModule::class, static::getContainer(), $this->getPropelConnection());
+        $this->paymentPart($order, '30', false, (int) $giftCard->getId());
+        $this->paymentPart($order, '54', true, (int) $giftCard->getId());
+
+        try {
+            $this->runTheUpdateStep();
+        } finally {
+            $this->uninstallThePaymentModules(static::getContainer());
+        }
+
+        self::assertSame(['0.000000'], $this->amountsJournaledOn($order));
     }
 
     public function testAReferenceThatWouldHideTextIsLeftOut(): void
@@ -88,6 +121,16 @@ final class LegacyPaymentJournalUpdateTest extends ActionIntegrationTestCase
         self::assertCount(1, OrderPaymentTransactionQuery::create()->findJournal((int) $journaled->getId()));
     }
 
+    public function testAnOrderOnAccountShippedAndNotSettledIsLeftAloneWhenTheUpdateIsReplayed(): void
+    {
+        $order = $this->order(OrderStatus::CODE_SENT);
+        $order->setOutstanding(1)->save();
+
+        $this->runTheUpdateStep();
+
+        self::assertSame([], $this->amountsJournaledOn($order));
+    }
+
     public function testRunningTheUpdateAgainWritesNothingMore(): void
     {
         $order = $this->order(OrderStatus::CODE_PAID);
@@ -107,6 +150,32 @@ final class LegacyPaymentJournalUpdateTest extends ActionIntegrationTestCase
         $lines = OrderPaymentTransactionQuery::create()->findJournal((int) $order->getId());
         self::assertCount(1, $lines);
         self::assertNull($lines[0]->getPspReference());
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function amountsJournaledOn(Order $order): array
+    {
+        $amounts = [];
+
+        foreach (OrderPaymentTransactionQuery::create()->findJournal((int) $order->getId()) as $line) {
+            $amounts[] = (string) $line->getAmount();
+        }
+
+        return $amounts;
+    }
+
+    private function paymentPart(Order $order, string $amount, bool $isPrimary, int $moduleId): void
+    {
+        (new OrderPaymentPart())
+            ->setOrderId((int) $order->getId())
+            ->setPaymentModuleId($moduleId)
+            ->setAmount($amount)
+            ->setState(OrderPaymentPartState::SETTLED->value)
+            ->setIsPrimary($isPrimary ? 1 : 0)
+            ->setPosition($isPrimary ? 1 : 0)
+            ->save($this->getPropelConnection());
     }
 
     private function order(string $statusCode, ?string $transactionRef = null): Order

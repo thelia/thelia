@@ -37,6 +37,7 @@ use Thelia\Domain\QuickOrder\DTO\Candidate;
 use Thelia\Domain\QuickOrder\DTO\QuickOrderLine;
 use Thelia\Domain\QuickOrder\DTO\QuickOrderTable;
 use Thelia\Domain\QuickOrder\Enum\LineStatus;
+use Thelia\Domain\SaleUnit\Stock\SaleUnitAvailableStock;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorFactoryInterface;
 use Thelia\Domain\Taxation\TaxEngine\TaxEngine;
 use Thelia\Model\AttributeAvI18n;
@@ -94,6 +95,7 @@ final readonly class ReferenceResolver
         private QuantityPolicy $quantityPolicy = new QuantityPolicy(),
         private ?UnpaidOrderUnitSharer $unpaidOrderUnitSharer = null,
         private ?CartLineAvailability $cartLineAvailability = null,
+        private ?SaleUnitAvailableStock $saleUnitAvailableStock = null,
     ) {
     }
 
@@ -145,7 +147,9 @@ final readonly class ReferenceResolver
         $prices = $this->untaxedUnitPricesOf($chosen, $customer, $currency, $this->quantitiesOf($decisions, $cart));
         $bundleStocks = $this->bundleDisplayedStock->forModels($chosen);
         $bundleStocks = $this->withThePacksOfTheUnpaidOrder($decisions, $bundleStocks, $cart);
-        $unitsOfTheUnpaidOrder = $this->unitsOfTheUnpaidOrder($decisions, $cart);
+        // The stock the visitor buys from: the own stock of the sale unit where it keeps one.
+        $ownStocks = $this->saleUnitAvailableStock?->ownQuantities(array_keys($chosen)) ?? [];
+        $unitsOfTheUnpaidOrder = $this->unitsOfTheUnpaidOrder($decisions, $cart, $ownStocks);
         $this->warmTaxRulesOf($chosen);
         // Read once: it goes through the session cart and, for a signed-in customer
         // without a delivery address yet, their default address.
@@ -154,7 +158,7 @@ final readonly class ReferenceResolver
         $tableLines = [];
 
         foreach ($decisions as $decision) {
-            $tableLines[] = $this->lineOf($decision['line'], $decision['chosen'], $decision['candidates'], $titles, $attributes, $prices, $deliveryCountry, $bundleStocks, $unitsOfTheUnpaidOrder);
+            $tableLines[] = $this->lineOf($decision['line'], $decision['chosen'], $decision['candidates'], $titles, $attributes, $prices, $deliveryCountry, $bundleStocks, $unitsOfTheUnpaidOrder, $ownStocks);
         }
 
         return new QuickOrderTable($tableLines);
@@ -167,6 +171,7 @@ final readonly class ReferenceResolver
      * @param array<int, array{untaxed: float, promo: bool}|null>       $prices
      * @param array<int, int>                                           $bundleStocks          what the components of a bundle supply, by product id
      * @param array<int, float>                                         $unitsOfTheUnpaidOrder what the unpaid order of the cart took, by sale element id
+     * @param array<int, float>                                         $ownStocks             what the sale unit keeps of its own, by sale element id
      */
     private function lineOf(
         ReferenceQuantity $line,
@@ -178,6 +183,7 @@ final readonly class ReferenceResolver
         ?Country $deliveryCountry,
         array $bundleStocks = [],
         array $unitsOfTheUnpaidOrder = [],
+        array $ownStocks = [],
     ): QuickOrderLine {
         if (null === $chosen) {
             if (\count($candidates) < 2 || null !== $line->productSaleElementsId) {
@@ -214,7 +220,7 @@ final readonly class ReferenceResolver
         if (ConfigQuery::checkAvailableStock() && ($isBundle || 0 === (int) $chosen->getProduct()->getVirtual())) {
             // What a sale element may sell, below zero stock included when its sale mode allows it
             // (SellableStock); null when it sells without limit.
-            $stock = $isBundle ? (float) $bundleStocks[$productId] : SellableStock::ceilingOfPse($chosen, (float) $chosen->getQuantity() + ($unitsOfTheUnpaidOrder[$saleElementsId] ?? 0.0));
+            $stock = $isBundle ? (float) $bundleStocks[$productId] : SellableStock::ceilingOfPse($chosen, ($ownStocks[$saleElementsId] ?? (float) $chosen->getQuantity()) + ($unitsOfTheUnpaidOrder[$saleElementsId] ?? 0.0));
 
             if (null !== $stock && $stock <= 0) {
                 return new QuickOrderLine($line->reference, $line->quantity, LineStatus::Unavailable, $saleElementsId, $productId, $title, availableQuantity: 0.0);
@@ -274,10 +280,11 @@ final readonly class ReferenceResolver
      * one of the lines or when the cart holds a pack.
      *
      * @param list<array{line: ReferenceQuantity, chosen: ?ProductSaleElements, candidates: list<ProductSaleElements>}> $decisions
+     * @param array<int, float>                                                                                         $ownStocks
      *
      * @return array<int, float> by sale element id
      */
-    private function unitsOfTheUnpaidOrder(array $decisions, ?Cart $cart): array
+    private function unitsOfTheUnpaidOrder(array $decisions, ?Cart $cart, array $ownStocks): array
     {
         if (null === $cart || !ConfigQuery::checkAvailableStock()) {
             return [];
@@ -290,7 +297,7 @@ final readonly class ReferenceResolver
                 continue;
             }
 
-            $ceiling = SellableStock::ceilingOfPse($chosen);
+            $ceiling = SellableStock::ceilingOfPse($chosen, $ownStocks[(int) $chosen->getId()] ?? null);
 
             if (null !== $ceiling && QuantityScale::micro($line->quantity) > QuantityScale::micro($ceiling)) {
                 $isCovered = false;

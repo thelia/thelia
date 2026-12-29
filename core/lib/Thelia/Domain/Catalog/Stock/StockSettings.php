@@ -27,19 +27,19 @@ use Thelia\Model\Map\ConfigTableMap;
  */
 final readonly class StockSettings
 {
-    public const RESERVATION_ENABLED = 'stock_reservation_enabled';
-    public const RESERVATION_SCOPE = 'stock_reservation_scope';
-    public const RESERVATION_DURATION = 'stock_reservation_duration';
-    public const LOW_STOCK_THRESHOLD = 'low_stock_threshold';
+    public const string RESERVATION_ENABLED = 'stock_reservation_enabled';
+    public const string RESERVATION_SCOPE = 'stock_reservation_scope';
+    public const string RESERVATION_DURATION = 'stock_reservation_duration';
+    public const string LOW_STOCK_THRESHOLD = 'low_stock_threshold';
 
     /** Written once a hold dated a line: '1' from then on, absent on a shop that never held one. */
-    public const RESERVATION_HAS_HELD = 'stock_reservation_has_held';
+    public const string RESERVATION_HAS_HELD = 'stock_reservation_has_held';
 
-    public const DEFAULT_RESERVATION_DURATION_MINUTES = 15;
-    public const DEFAULT_LOW_STOCK_THRESHOLD = 5.0;
+    public const int DEFAULT_RESERVATION_DURATION_MINUTES = 15;
+    public const float DEFAULT_LOW_STOCK_THRESHOLD = 5.0;
 
     /** How many reservation durations a line may stay held from its first hold. */
-    public const LONGEST_HOLD_IN_DURATIONS = 4;
+    public const int LONGEST_HOLD_IN_DURATIONS = 4;
 
     public function reservationEnabled(): bool
     {

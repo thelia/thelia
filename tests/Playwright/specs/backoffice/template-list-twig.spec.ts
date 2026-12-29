@@ -26,7 +26,7 @@ test.describe('Back-office — product template list (BO Twig)', () => {
     await page.goto('/admin/configuration/templates/update?template_id=1');
     await expect(page.getByTestId('template-edit-page')).toBeVisible();
     await expect(page.getByTestId('template-edit-form')).toBeVisible();
-    await expect(page.getByTestId('template-features-table')).toBeVisible();
-    await expect(page.getByTestId('template-attributes-table')).toBeVisible();
+    await expect(page.getByTestId('datatable-template-features-table')).toBeVisible();
+    await expect(page.getByTestId('datatable-template-attributes-table')).toBeVisible();
   });
 });

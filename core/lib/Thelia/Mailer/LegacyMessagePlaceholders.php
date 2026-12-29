@@ -28,7 +28,7 @@ namespace Thelia\Mailer;
  */
 final class LegacyMessagePlaceholders
 {
-    private const SMARTY_VARIABLE = '/\{\$([A-Za-z_][A-Za-z0-9_]*)\}/';
+    private const string SMARTY_VARIABLE = '/\{\$([A-Za-z_][A-Za-z0-9_]*)\}/';
 
     /**
      * `{config key="store_name"}` or `{config key='store_name'}`, with the spacing Smarty accepts
@@ -36,7 +36,7 @@ final class LegacyMessagePlaceholders
      * `{ config` as literal text). A double-quoted key that Smarty would interpolate (`$`,
      * backticks, braces) or a key holding an escape is not a plain key, and is left alone.
      */
-    private const SMARTY_CONFIG_TAG = '/\{config\s+key\s*=\s*(?|"([^"$`{}\\\\]*)"|\'([^\'\\\\]*)\')\s*\}/';
+    private const string SMARTY_CONFIG_TAG = '/\{config\s+key\s*=\s*(?|"([^"$`{}\\\\]*)"|\'([^\'\\\\]*)\')\s*\}/';
 
     public static function interpolate(?string $source): string
     {

@@ -191,7 +191,7 @@ for (const { name, viewport } of VIEWPORTS) {
     test('sort: dragging the lock above the bike reorders the components', async ({ page }) => {
       await openComposition(page, world);
       const rows = page.locator('[data-testid="datatable-product-bundle-items-row"]');
-      await (await itemRow(page, world.lock)).dragTo(await itemRow(page, world.bike));
+      await (await itemRow(page, world.lock)).locator('[data-bo-sortable-handle]').dragTo(await itemRow(page, world.bike));
       await page.waitForLoadState('networkidle');
       await expect(rows.first()).toContainText(world.lock.title, { timeout: 10_000 });
       const order = await ddevMysql(

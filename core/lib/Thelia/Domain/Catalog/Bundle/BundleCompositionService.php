@@ -19,6 +19,10 @@ use Propel\Runtime\Exception\PropelException;
 use Propel\Runtime\Propel;
 use Thelia\Domain\Catalog\Bundle\Exception\BundleDefinitionException;
 use Thelia\Domain\Catalog\Bundle\Exception\BundleWriteConflictException;
+use Thelia\Domain\Catalog\Quantity\QuantityPolicy;
+use Thelia\Domain\Catalog\Quantity\QuantityRefusedException;
+use Thelia\Domain\Catalog\Quantity\SaleElementsDecimals;
+use Thelia\Domain\Catalog\Quantity\UnreadableQuantityException;
 use Thelia\Domain\Shared\Database\LockConflictDetector;
 use Thelia\Model\Map\ProductBundleItemTableMap;
 use Thelia\Model\Product;
@@ -33,11 +37,17 @@ use Thelia\Model\ProductSaleElementsQuery;
  *
  * Refused: a component that is the bundle itself or a bundle, a bundle that is a component of
  * another bundle, the same sale element twice in one bundle, a quantity that is not positive,
- * a minimum above the maximum, a quantity outside its own bounds, a required item whose
- * minimum is not above zero. Every write is one transaction.
+ * or carries more decimals than its component is sold with, a minimum above the maximum, a
+ * quantity outside its own bounds, a required item whose minimum is not above zero. Every
+ * write is one transaction.
  */
 final readonly class BundleCompositionService
 {
+    public function __construct(
+        private QuantityPolicy $quantityPolicy = new QuantityPolicy(),
+    ) {
+    }
+
     /**
      * @param int|null $position null puts the item after the others
      *
@@ -81,6 +91,7 @@ final readonly class BundleCompositionService
 
             $this->assertComponent($bundleProductId, $productSaleElementsId, $component);
             [$quantity, $minQuantity, $maxQuantity] = $this->assertQuantities($quantity, $minQuantity, $maxQuantity, $required);
+            $this->assertQuantitiesFit($productSaleElementsId, [$quantity, $minQuantity, $maxQuantity]);
 
             $item = (new ProductBundleItem())
                 ->setBundleProductId($bundleProductId)
@@ -127,6 +138,7 @@ final readonly class BundleCompositionService
             }
 
             [$quantity, $minQuantity, $maxQuantity] = $this->assertQuantities($quantity, $minQuantity, $maxQuantity, $required);
+            $this->assertQuantitiesFit($productSaleElementsId, [$quantity, $minQuantity, $maxQuantity], $item);
 
             $item
                 ->setQuantity($quantity)
@@ -352,6 +364,33 @@ final readonly class BundleCompositionService
 
         if ($exists) {
             throw BundleDefinitionException::componentAlreadyInBundle($productSaleElementsId, $bundleProductId);
+        }
+    }
+
+    /**
+     * What a pack sells leaves the stock of its components: no more decimals than each is sold with.
+     * A value the item already holds is not judged.
+     *
+     * @param list<string|null> $quantities
+     *
+     * @throws BundleDefinitionException
+     */
+    private function assertQuantitiesFit(int $productSaleElementsId, array $quantities, ?ProductBundleItem $stored = null): void
+    {
+        $decimals = SaleElementsDecimals::of([$productSaleElementsId]);
+
+        if (!isset($decimals[$productSaleElementsId])) {
+            return;
+        }
+
+        $held = null === $stored ? [] : array_filter([$stored->getQuantity(), $stored->getMinQuantity(), $stored->getMaxQuantity()], is_numeric(...));
+
+        foreach (array_filter($quantities, is_string(...)) as $quantity) {
+            try {
+                $this->quantityPolicy->assertLineFits((float) $quantity, $decimals[$productSaleElementsId], ...array_values(array_map(floatval(...), $held)));
+            } catch (QuantityRefusedException|UnreadableQuantityException $refusal) {
+                throw BundleDefinitionException::quantityDoesNotFit($refusal);
+            }
         }
     }
 

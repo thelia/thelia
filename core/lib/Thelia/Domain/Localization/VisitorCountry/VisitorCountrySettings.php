@@ -22,10 +22,10 @@ use Thelia\Model\ConfigQuery;
  */
 final readonly class VisitorCountrySettings
 {
-    public const HEADER_CONFIG_KEY = 'visitor_country_header';
-    public const DATABASE_CONFIG_KEY = 'visitor_country_database';
+    public const string HEADER_CONFIG_KEY = 'visitor_country_header';
+    public const string DATABASE_CONFIG_KEY = 'visitor_country_database';
 
-    public const DEFAULT_HEADER = 'CF-IPCountry';
+    public const string DEFAULT_HEADER = 'CF-IPCountry';
 
     public function mode(): VisitorCountryMode
     {

@@ -42,7 +42,7 @@ class PublicPriceSegmentWriter
 {
     public const TABLE = 'catalog_price_rule_price';
 
-    private const INSERT_CHUNK = 500;
+    private const int INSERT_CHUNK = 500;
 
     public function __construct(
         private readonly ScopeReader $scopeReader,

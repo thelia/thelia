@@ -44,9 +44,9 @@ use Thelia\Domain\Order\Exception\StockShortageException;
 #[AsController]
 final readonly class ExpressCheckoutController
 {
-    public const TOKEN_HEADER = 'X-Express-Confirmation-Token';
+    public const string TOKEN_HEADER = 'X-Express-Confirmation-Token';
 
-    public const TOKEN_FIELD = 'express_confirmation_token';
+    public const string TOKEN_FIELD = 'express_confirmation_token';
 
     public function __construct(
         private ExpressCheckoutConfirmationService $confirmationService,

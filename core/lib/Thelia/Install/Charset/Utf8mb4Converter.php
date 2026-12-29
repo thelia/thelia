@@ -31,18 +31,18 @@ use Propel\Runtime\Connection\ConnectionInterface;
  */
 final class Utf8mb4Converter
 {
-    public const CHARSET = 'utf8mb4';
-    public const COLLATION = 'utf8mb4_general_ci';
+    public const string CHARSET = 'utf8mb4';
+    public const string COLLATION = 'utf8mb4_general_ci';
 
-    private const CONVERTIBLE_CHARSETS = ['utf8', 'utf8mb3'];
+    private const array CONVERTIBLE_CHARSETS = ['utf8', 'utf8mb3'];
 
-    private const BYTES_PER_CHARACTER = 4;
+    private const int BYTES_PER_CHARACTER = 4;
 
     /**
      * Longest index key each engine accepts, in bytes. An InnoDB table is moved to the
      * DYNAMIC row format when it is not in it, so the 767 bytes of COMPACT never apply.
      */
-    private const MAXIMUM_KEY_LENGTH = [
+    private const array MAXIMUM_KEY_LENGTH = [
         'innodb' => 3072,
         'myisam' => 1000,
     ];
@@ -53,7 +53,7 @@ final class Utf8mb4Converter
      * fresh install declares these columns TEXT, so each keeps its type: MariaDB honours a
      * MODIFY given in the same statement, MySQL widens anyway and needs a second statement.
      */
-    private const TYPES_CONVERT_TO_WIDENS = ['tinytext', 'text', 'mediumtext'];
+    private const array TYPES_CONVERT_TO_WIDENS = ['tinytext', 'text', 'mediumtext'];
 
     private ?bool $mariaDb = null;
 

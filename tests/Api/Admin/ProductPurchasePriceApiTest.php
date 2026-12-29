@@ -14,6 +14,8 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Api\Admin;
 
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\HttpFoundation\Response;
 use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
@@ -108,6 +110,7 @@ final class ProductPurchasePriceApiTest extends ApiTestCase
 
         $refused = $this->jsonRequest('PATCH', '/api/admin/product_sale_elements/'.$combination->getId(), ['purchasePrice' => 1, 'ref' => 'RENAMED-'.$combination->getId()], $token, 'merge-patch+json');
         self::assertSame(403, $refused->getStatusCode(), (string) $refused->getContent());
+        self::assertStringContainsString('needs the update right on the purchase prices', (string) $refused->getContent());
         ProductSaleElementsTableMap::clearInstancePool();
         $stored = ProductSaleElementsQuery::create()->findPk($combination->getId());
         self::assertSame('12.500000', (string) $stored?->getPurchasePrice());
@@ -129,6 +132,120 @@ final class ProductPurchasePriceApiTest extends ApiTestCase
         $read = self::decodeJson($this->jsonRequest('GET', '/api/admin/product_sale_elements/'.$combination->getId(), token: $token));
 
         self::assertSame(12.5, (float) $read['purchasePrice']);
+    }
+
+    public function testAPutThatLeavesThePurchasePriceOutKeepsIt(): void
+    {
+        $combination = $this->combination();
+        $combination->setPurchasePrice('12.5')->save();
+        $withoutTheRight = $this->authenticateAsAdmin($this->createFixtureFactory()->restrictedAdmin([AdminResources::PRODUCT => self::ALL_ACCESSES]));
+
+        foreach (['with the right' => $this->authenticateAsAdmin(), 'without the right' => $withoutTheRight] as $who => $token) {
+            $response = $this->jsonRequest('PUT', '/api/admin/product_sale_elements/'.$combination->getId(), $this->putBody($combination), $token);
+
+            self::assertJsonResponseSuccessful($response);
+            self::assertSame('12.500000', $this->storedPurchasePrice($combination), $who);
+        }
+    }
+
+    public function testAPutWithANullPurchasePriceErasesIt(): void
+    {
+        $combination = $this->combination();
+        $combination->setPurchasePrice('12.5')->save();
+
+        $response = $this->jsonRequest('PUT', '/api/admin/product_sale_elements/'.$combination->getId(), ['purchasePrice' => null] + $this->putBody($combination), $this->authenticateAsAdmin());
+
+        self::assertJsonResponseSuccessful($response);
+        self::assertNull($this->storedPurchasePrice($combination));
+    }
+
+    #[DataProvider('nestedWrites')]
+    public function testACombinationSentInsideItsProductWithoutItsPurchasePriceKeepsIt(string $method, bool $byReference): void
+    {
+        $combination = $this->combination();
+        $combination->setPurchasePrice('12.5')->save();
+        $element = ['ref' => (string) $combination->getRef(), 'quantity' => 7] + ($byReference ? [] : ['id' => $combination->getId()]);
+
+        $response = $this->writeProduct($method, $combination, $element, $this->authenticateAsAdmin());
+
+        self::assertJsonResponseSuccessful($response);
+        self::assertSame('12.500000', $this->storedPurchasePrice($combination));
+        self::assertEqualsWithDelta(7, ProductSaleElementsQuery::create()->findPk($combination->getId())?->getQuantity(), 0.001);
+    }
+
+    #[DataProvider('nestedWrites')]
+    public function testACombinationSentInsideItsProductWithANullPurchasePriceLosesIt(string $method, bool $byReference): void
+    {
+        $combination = $this->combination();
+        $combination->setPurchasePrice('12.5')->save();
+        $element = ['ref' => (string) $combination->getRef(), 'quantity' => 7, 'purchasePrice' => null] + ($byReference ? [] : ['id' => $combination->getId()]);
+
+        $response = $this->writeProduct($method, $combination, $element, $this->authenticateAsAdmin());
+
+        self::assertJsonResponseSuccessful($response);
+        self::assertNull($this->storedPurchasePrice($combination));
+    }
+
+    #[DataProvider('nestedWrites')]
+    public function testWithoutThePurchasePriceRightACombinationSentInsideItsProductWithOneIsRefused(string $method, bool $byReference): void
+    {
+        $combination = $this->combination();
+        $combination->setPurchasePrice('12.5')->save();
+        $token = $this->authenticateAsAdmin($this->createFixtureFactory()->restrictedAdmin([AdminResources::PRODUCT => self::ALL_ACCESSES]));
+        $element = ['ref' => (string) $combination->getRef(), 'quantity' => 7, 'purchasePrice' => 1] + ($byReference ? [] : ['id' => $combination->getId()]);
+
+        $refused = $this->writeProduct($method, $combination, $element, $token);
+
+        self::assertSame(403, $refused->getStatusCode(), (string) $refused->getContent());
+        self::assertSame('12.500000', $this->storedPurchasePrice($combination));
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function nestedWrites(): iterable
+    {
+        yield 'PATCH, by reference' => ['PATCH', true];
+        yield 'PATCH, by id' => ['PATCH', false];
+        yield 'PUT, by reference' => ['PUT', true];
+        yield 'PUT, by id' => ['PUT', false];
+    }
+
+    /**
+     * @param array<string, mixed> $element the combination, as the body of its product carries it
+     */
+    private function writeProduct(string $method, ProductSaleElements $combination, array $element, string $token): Response
+    {
+        $product = $combination->getProduct();
+
+        return $this->jsonRequest($method, '/api/admin/products/'.$product->getId(), [
+            'ref' => (string) $product->getRef(),
+            'visible' => true,
+            'virtual' => false,
+            'taxRule' => '/api/admin/tax_rules/'.$product->getTaxRuleId(),
+            'i18ns' => ['en_US' => ['title' => 'Product', 'locale' => 'en_US']],
+            'productCategories' => [['category' => '/api/admin/categories/'.$product->getDefaultCategoryId(), 'defaultCategory' => true]],
+            'productSaleElements' => [$element],
+        ], $token, 'PATCH' === $method ? 'merge-patch+json' : 'jsonld');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function putBody(ProductSaleElements $combination): array
+    {
+        return [
+            'product' => '/api/admin/products/'.$combination->getProductId(),
+            'ref' => (string) $combination->getRef(),
+            'quantity' => 7,
+        ];
+    }
+
+    private function storedPurchasePrice(ProductSaleElements $combination): ?string
+    {
+        ProductSaleElementsTableMap::clearInstancePool();
+
+        return ProductSaleElementsQuery::create()->findPk($combination->getId())?->getPurchasePrice();
     }
 
     private function combination(): ProductSaleElements

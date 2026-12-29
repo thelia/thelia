@@ -253,8 +253,13 @@ if (null === $updateError) {
         if (askConfirmation('Would you like to restore the backup database ? (Y/n)')) {
             cliOutput('Database restore started. Wait, it could take a while...');
 
+            $printedMessages = count($update->getMessages());
             $restored = $update->restoreDb();
             dropSharedConfiguration($thelia);
+
+            foreach (array_slice($update->getMessages(), $printedMessages) as $message) {
+                cliOutput($message[0], $message[1]);
+            }
 
             if (false === $restored) {
                 cliOutput($update->getRestoreFailure() ?? 'The backup could not be restored.', 'error');
@@ -266,6 +271,10 @@ if (null === $updateError) {
             }
 
             cliOutput('Database successfully restore.');
+            cliOutput(sprintf(
+                'The restore only rewrites the tables of the backup: the tables added by version %s are still there and have no effect.',
+                $update->getLatestVersion(),
+            ), 'info');
             exit(5);
         }
     }

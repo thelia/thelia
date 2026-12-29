@@ -34,6 +34,7 @@ use Thelia\Domain\OrderApproval\OrderApprovalEventAction;
 use Thelia\Domain\OrderApproval\OrderApprovalSettings;
 use Thelia\Domain\OrderApproval\OrderApprovalStatus;
 use Thelia\Domain\OrderApproval\Rule\OrderApprovalTrigger;
+use Thelia\Domain\Quote\Cart\QuoteCartSwitcher;
 use Thelia\Domain\Taxation\Service\TaxationCountryResolver;
 use Thelia\Model\Cart;
 use Thelia\Model\CartAddress;
@@ -54,7 +55,8 @@ use Thelia\Model\ProductI18nQuery;
  * choices and the coupons whose discount it freezes ({@see OrderApprovalCoupons}). Written in one transaction with the emptying of the cart, so that a cart is never both
  * frozen and still holding its lines, nor emptied for nothing. The lines are read in one statement
  * and written in one statement; the stock the cart held is given back, as the stock is not held
- * while the request waits.
+ * while the request waits. The cart of a quote gives its quote to the request, line by line, so that
+ * the order placed once it is accepted is the order of that quote.
  *
  * Works without a session: the front API and the command line freeze a cart the same way.
  */
@@ -73,6 +75,7 @@ final readonly class OrderApprovalSubmitter
         private ClockInterface $clock,
         private OrderApprovalCoupons $coupons,
         private ?StockReservationService $stockReservation = null,
+        private ?QuoteCartSwitcher $quoteCartSwitcher = null,
     ) {
     }
 
@@ -94,7 +97,9 @@ final readonly class OrderApprovalSubmitter
         $total = $this->checkoutTotal->of($cart);
         $lines = $this->linesOf($cart, $taxedFor?->getCountry(), $cart->getCartAddressRelatedByAddressInvoiceId()?->getCountry(), $locale);
         $giftWrapping = null === $taxedFor?->getCountry() ? null : $this->giftWrappingLineFactory->freeze($cart, $taxedFor->getCountry(), $taxedFor->getState(), $locale, $cart->isVatExempted());
-        $coupons = $this->coupons->keptForTheCart();
+        // The discount of a quote is the one that was agreed: a code the session still holds was typed
+        // for the ordinary cart of the buyer, and stays with it.
+        $coupons = null === $cart->getQuoteId() ? $this->coupons->keptForTheCart() : [];
         $now = $this->clock->now();
 
         $request = (new OrderApprovalRequest())
@@ -119,6 +124,8 @@ final readonly class OrderApprovalSubmitter
             ->setGiftWrapping(null === $giftWrapping ? null : json_encode($giftWrapping, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE))
             ->setDeliveryDate($cart->getDeliveryDate())
             ->setDeliverySlotId($cart->getDeliverySlotId())
+            ->setQuoteId($cart->getQuoteId())
+            ->setQuoteRevision($cart->getQuoteRevision())
             ->setExpiresAt($now->modify(\sprintf('+%d days', $this->settings->expiryDays())));
 
         $connection = Propel::getWriteConnection(OrderApprovalRequestTableMap::DATABASE_NAME);
@@ -139,6 +146,10 @@ final readonly class OrderApprovalSubmitter
         }
 
         $cart->clearCartItems();
+
+        // The quote now belongs to the request: the emptied cart takes lines again, and the buyer finds
+        // the cart that was set aside while they paid the quote.
+        $this->quoteCartSwitcher?->letGoOfTheQuote($cart);
 
         // The coupons now belong to the request, as they would to an order: the session lets them go.
         if ([] !== $coupons) {
@@ -257,6 +268,7 @@ final readonly class OrderApprovalSubmitter
                 'bundle_composition' => $item->getBundleComposition(),
                 'price_list_id' => $item->getPriceListId(),
                 'subscription_plan_id' => $item->getSubscriptionPlanId(),
+                'quote_item_id' => $item->getQuoteItemId(),
                 'position' => $position,
             ];
         }

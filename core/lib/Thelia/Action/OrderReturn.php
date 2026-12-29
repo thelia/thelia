@@ -166,16 +166,16 @@ class OrderReturn extends BaseAction implements EventSubscriberInterface
                 throw new ReturnNotAllowedException('A return must carry at least one line.');
             }
 
-            $refunds = $this->composer->priceRequestedLines($order, $customer, $requested);
+            // Each line is rounded to the cent, the return as a whole is not the sum of
+            // these: the order rounded the sum of its lines, and that is what was paid.
+            $priced = $this->composer->priceRequestedReturn($order, $customer, $requested);
 
             foreach ($lines as $index => [$line, $orderProduct]) {
                 $line->setProductSaleElementsId($orderProduct->getProductSaleElementsId());
-                $line->setRefundAmount(number_format($refunds[$index], 6, '.', ''));
+                $line->setRefundAmount(number_format($priced['lines'][$index], 6, '.', ''));
             }
 
-            // Each line is rounded to the cent, the return as a whole is not the sum of
-            // these: the order rounded the sum of its lines, and that is what was paid.
-            $total = $this->refundCalculator->linesRefund($order, $requested);
+            $total = $priced['total'];
 
             $reason = $return->getOrderReturnReason();
 
@@ -226,7 +226,7 @@ class OrderReturn extends BaseAction implements EventSubscriberInterface
             $fromCode = $return->getStatusCode();
 
             if (null === $fromCode || !$this->stateMachine->canTransition($fromCode, OrderReturnStatus::CODE_RECEIVED)) {
-                throw new ReturnNotAllowedException(\sprintf('The return cannot move from "%s" to "%s".', $fromCode ?? 'none', OrderReturnStatus::CODE_RECEIVED));
+                throw new ReturnNotAllowedException('The return cannot move from "%from" to "%to".', parameters: ['%from' => $fromCode ?? 'none', '%to' => OrderReturnStatus::CODE_RECEIVED]);
             }
 
             foreach ($return->getOrderReturnLines() as $line) {
@@ -238,13 +238,7 @@ class OrderReturn extends BaseAction implements EventSubscriberInterface
 
                 $quantity = (float) $declared['quantity'];
 
-                if ($quantity < 0) {
-                    throw new ReturnNotAllowedException('The received quantity cannot be negative.');
-                }
-
-                if ($quantity > (float) $line->getQuantity() + ReturnEligibilityChecker::QUANTITY_TOLERANCE) {
-                    throw new ReturnNotAllowedException(\sprintf('The received quantity (%s) cannot exceed the returned quantity (%s) of this line.', $quantity, $line->getQuantity()));
-                }
+                $this->eligibility->assertReceivable($line->getOrderProduct($connection), $quantity, (float) $line->getQuantity(), (float) $line->getQuantityReceived());
 
                 $line->setQuantityReceived($quantity);
 
@@ -262,7 +256,7 @@ class OrderReturn extends BaseAction implements EventSubscriberInterface
             $changes = $this->restockReceivedLines($return, $connection);
 
             $return
-                ->setRefundAmount(number_format(MoneyRounding::toTheCent($this->refundCalculator->compute($return, true)), 2, '.', ''))
+                ->setRefundAmount(number_format(MoneyRounding::toTheCent($this->repriceOnTheReceivedQuantities($return, $connection)), 2, '.', ''))
                 ->setStatusId((int) $receivedStatus->getId())
                 ->save($connection);
 
@@ -300,20 +294,20 @@ class OrderReturn extends BaseAction implements EventSubscriberInterface
             $fromCode = $return->getStatusCode();
 
             if (null === $fromCode || !$this->stateMachine->canTransition($fromCode, $toCode)) {
-                throw new ReturnNotAllowedException(\sprintf('The return cannot move from "%s" to "%s".', $fromCode ?? 'none', $toCode));
+                throw new ReturnNotAllowedException('The return cannot move from "%from" to "%to".', parameters: ['%from' => $fromCode ?? 'none', '%to' => $toCode]);
             }
 
             $expectedCode = $event->getExpectedStatusCode();
 
             if (null !== $expectedCode && $expectedCode !== $fromCode) {
-                throw new ReturnNotAllowedException(\sprintf('The return is no longer "%s" but "%s".', $expectedCode, $fromCode));
+                throw new ReturnNotAllowedException('The return is no longer "%expected" but "%actual".', parameters: ['%expected' => $expectedCode, '%actual' => $fromCode]);
             }
 
             $changes = [];
 
             if (OrderReturnStatus::CODE_RECEIVED === $toCode) {
                 $changes = $this->restockReceivedLines($return, $connection);
-                $return->setRefundAmount(number_format(MoneyRounding::toTheCent($this->refundCalculator->compute($return, true)), 2, '.', ''));
+                $return->setRefundAmount(number_format(MoneyRounding::toTheCent($this->repriceOnTheReceivedQuantities($return, $connection)), 2, '.', ''));
             }
 
             if (OrderReturnStatus::CODE_REFUSED === $toCode && null !== $event->getRefusalReason()) {
@@ -363,6 +357,22 @@ class OrderReturn extends BaseAction implements EventSubscriberInterface
             'refusal_reason' => $return->getRefusalReason(),
             'previous_status_code' => $event->getPreviousStatusCode(),
         ]);
+    }
+
+    /**
+     * What the return refunds once received, its lines priced again on what came
+     * back: a line keeps the amount it refunds, which is what the next return on
+     * the same order product is capped by.
+     */
+    private function repriceOnTheReceivedQuantities(OrderReturnModel $return, ConnectionInterface $connection): float
+    {
+        $total = $this->composer->repriceReturn($return, true, $connection);
+
+        foreach ($return->getOrderReturnLines(null, $connection) as $line) {
+            $line->save($connection);
+        }
+
+        return $total;
     }
 
     /**

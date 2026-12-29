@@ -32,9 +32,9 @@ use Thelia\Model\Admin;
 #[AsEventListener(event: KernelEvents::CONTROLLER, priority: 64)]
 final readonly class AdminTwoFactorEnrolmentListener
 {
-    public const SETUP_ROUTE = 'admin.two-factor.setup';
+    public const string SETUP_ROUTE = 'admin.two-factor.setup';
 
-    private const ROUTES_OPEN_BEFORE_ENROLMENT = [
+    private const array ROUTES_OPEN_BEFORE_ENROLMENT = [
         self::SETUP_ROUTE,
         'admin.two-factor.confirm',
         'admin.logout',

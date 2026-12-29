@@ -56,6 +56,14 @@ final class SupplierApiTest extends ApiTestCase
         self::assertNull(SupplierQuery::create()->findOneByName('Too rich'));
     }
 
+    public function testALeadTimeLongerThanTenYearsIsAValidationError(): void
+    {
+        $response = $this->jsonRequest('POST', '/api/admin/suppliers', ['name' => 'Too slow', 'leadTimeDays' => 2000000000], $this->authenticateAsAdmin());
+
+        self::assertSame(422, $response->getStatusCode(), (string) $response->getContent());
+        self::assertNull(SupplierQuery::create()->findOneByName('Too slow'));
+    }
+
     public function testTheFirstLinkPostedBecomesMainAndASecondOneMadeMainLeavesOne(): void
     {
         $token = $this->authenticateAsAdmin();

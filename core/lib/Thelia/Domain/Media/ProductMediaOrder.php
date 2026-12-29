@@ -36,8 +36,8 @@ use Thelia\Model\ProductVideoQuery;
  */
 final readonly class ProductMediaOrder
 {
-    public const TYPE_IMAGE = 'image';
-    public const TYPE_VIDEO = 'video';
+    public const string TYPE_IMAGE = 'image';
+    public const string TYPE_VIDEO = 'video';
 
     public function nextPosition(int $productId): int
     {

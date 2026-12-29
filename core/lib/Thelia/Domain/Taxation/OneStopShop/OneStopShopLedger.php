@@ -51,7 +51,7 @@ use Thelia\Model\TaxQuery;
  */
 final readonly class OneStopShopLedger
 {
-    private const BATCH_SIZE = 200;
+    private const int BATCH_SIZE = 200;
 
     public function __construct(
         private EuropeanUnionCountries $europeanUnion = new EuropeanUnionCountries(),

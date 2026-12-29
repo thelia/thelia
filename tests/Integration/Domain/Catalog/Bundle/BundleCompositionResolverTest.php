@@ -94,6 +94,20 @@ final class BundleCompositionResolverTest extends ActionIntegrationTestCase
         ]));
     }
 
+    public function testHalfAComponentSoldByThePieceIsRefused(): void
+    {
+        $example = $this->exampleBundle($this->factory, $this->service);
+
+        $this->expectException(InvalidBundleCompositionException::class);
+        $this->expectExceptionMessage('The quantity must be a whole number.');
+
+        $this->resolver->resolve((int) $example['bundle']->getId(), BundleComposition::fromArray([
+            ['bundleItemId' => $example['bike']->getId(), 'quantity' => '1'],
+            ['bundleItemId' => $example['helmet']->getId(), 'quantity' => '2'],
+            ['bundleItemId' => $example['lock']->getId(), 'quantity' => '1.5'],
+        ]));
+    }
+
     public function testAFixedQuantityCannotBeChanged(): void
     {
         $example = $this->exampleBundle($this->factory, $this->service);

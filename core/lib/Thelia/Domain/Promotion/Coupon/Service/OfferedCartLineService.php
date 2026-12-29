@@ -18,7 +18,6 @@ use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Contracts\Service\ResetInterface;
 use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Core\Translation\Translator;
-use Thelia\Domain\Cart\Bundle\CartLineAvailability;
 use Thelia\Domain\Cart\Service\CartLinePricer;
 use Thelia\Domain\Cart\Service\UnpaidOrderUnitSharer;
 use Thelia\Domain\Catalog\Bundle\BundleAvailability;
@@ -30,6 +29,7 @@ use Thelia\Domain\Promotion\Coupon\FacadeInterface;
 use Thelia\Domain\Promotion\Coupon\OfferedLine\OfferedLineProviderInterface;
 use Thelia\Domain\Promotion\Coupon\OfferedLine\OfferedLineRequest;
 use Thelia\Domain\Promotion\Coupon\Type\CouponInterface;
+use Thelia\Domain\SaleUnit\Stock\SaleUnitAvailableStock;
 use Thelia\Domain\Shipping\DestinationRestriction\CartDestinations;
 use Thelia\Domain\Shipping\DestinationRestriction\DestinationRestrictionChecker;
 use Thelia\Log\Tlog;
@@ -84,7 +84,8 @@ class OfferedCartLineService implements ResetInterface
         private readonly ?ReservedQuantityProvider $reservedQuantityProvider = null,
         private readonly ?StockReservationService $stockReservation = null,
         private readonly ?SellableStock $sellableStock = null,
-        private readonly ?CartLineAvailability $cartLineAvailability = null,
+        private readonly ?UnpaidOrderUnitSharer $unpaidOrderUnitSharer = null,
+        private readonly ?SaleUnitAvailableStock $saleUnitAvailableStock = null,
     ) {
     }
 
@@ -386,26 +387,46 @@ class OfferedCartLineService implements ResetInterface
             return $requestedQuantity;
         }
 
-        // The sale element of a bundle holds no stock of its own: what the shop can offer is
-        // how many bundles its components supply (the default composition, the one an
-        // offered line is ordered with), asked where that is decided.
-        if (1 === (int) $product->getIsBundle() && null !== $this->bundleAvailability) {
-            $supplied = $this->bundleAvailability->forBundles([(int) $product->getId()])[(int) $product->getId()] ?? 0;
-            $supplied = $this->cartLineAvailability?->forDefaultPackAskedBy($cart, (int) $product->getId(), (float) $requestedQuantity, $supplied, $lineId) ?? $supplied;
+        $isBundle = 1 === (int) $product->getIsBundle() && null !== $this->bundleAvailability;
 
-            return max(0, min($requestedQuantity, $supplied));
-        }
-
-        if (1 === (int) $product->getVirtual()) {
+        if (!$isBundle && 1 === (int) $product->getVirtual()) {
             return $requestedQuantity;
         }
 
-        // What the sale element may still sell, below zero stock included when its sale mode allows it,
-        // less what the other carts hold of it, and the units the unpaid order of the cart took.
-        $available = ($this->sellableStock ?? new SellableStock($this->reservedQuantityProvider ?? new NoReservedQuantity()))
-            ->forPseAskedBy($cart, $productSaleElements, (float) $requestedQuantity, lineId: $lineId);
+        $supplied = 0;
 
-        return null === $available ? $requestedQuantity : max(0, min($requestedQuantity, (int) $available));
+        // The stock less what the other lines of the cart use; the unpaid order of the cart, whose
+        // units are not missing to it, is read only when that does not cover the gift.
+        foreach ([false, true] as $withTheUnpaidOrder) {
+            $units = $this->unpaidOrderUnitSharer?->unitsForAGift($cart, $lineId, $withTheUnpaidOrder) ?? [];
+            $supplied = $isBundle
+                ? $this->bundleAvailability->forDefaultCompositionOf($cart, (int) $product->getId(), $units)
+                : $this->suppliedUnits($productSaleElements, $cart, $units[(int) $productSaleElements->getId()] ?? 0.0);
+
+            if (null === $supplied || $supplied >= $requestedQuantity) {
+                return $requestedQuantity;
+            }
+        }
+
+        return max(0, $supplied);
+    }
+
+    /**
+     * What the sale element may still sell, from the own stock of the sale unit when it keeps one: below
+     * zero stock included when its sale mode allows it, less what the other carts hold of it. Null
+     * without limit.
+     */
+    private function suppliedUnits(ProductSaleElements $productSaleElements, Cart $cart, float $addedUnits): ?int
+    {
+        $cartId = (int) $cart->getId();
+        $available = ($this->sellableStock ?? new SellableStock($this->reservedQuantityProvider ?? new NoReservedQuantity()))->forPse(
+            $productSaleElements,
+            ($this->saleUnitAvailableStock?->availableQuantity($productSaleElements) ?? (float) $productSaleElements->getQuantity()) + $addedUnits,
+            $cart->getSaleUnitId(),
+            $cartId > 0 ? $cartId : null,
+        );
+
+        return null === $available ? null : (int) $available;
     }
 
     /**

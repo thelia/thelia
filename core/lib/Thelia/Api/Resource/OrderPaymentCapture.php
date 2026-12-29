@@ -61,7 +61,7 @@ use Thelia\Api\State\Processor\OrderPaymentCaptureProcessor;
 )]
 final class OrderPaymentCapture
 {
-    public const GROUP_ADMIN_WRITE = 'admin:order_payment_capture:write';
+    public const string GROUP_ADMIN_WRITE = 'admin:order_payment_capture:write';
 
     #[ApiProperty(
         description: 'What to take, in the currency of the order. Omitted, everything the authorization still holds.',

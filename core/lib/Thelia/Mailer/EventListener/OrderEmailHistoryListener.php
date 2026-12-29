@@ -37,8 +37,8 @@ use Thelia\Messenger\JobFailureMessage;
  */
 final class OrderEmailHistoryListener
 {
-    public const ORDER_ID_HEADER = 'X-Thelia-Order-Id';
-    public const MESSAGE_CODE_HEADER = 'X-Thelia-Message-Code';
+    public const string ORDER_ID_HEADER = 'X-Thelia-Order-Id';
+    public const string MESSAGE_CODE_HEADER = 'X-Thelia-Message-Code';
 
     /** @var \WeakMap<Envelope, array{int, string}> */
     private \WeakMap $pending;

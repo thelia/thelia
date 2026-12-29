@@ -23,10 +23,10 @@ use Thelia\Model\ConfigQuery;
  */
 final readonly class CustomerPasswordRule
 {
-    public const DEFAULT_MINIMUM_LENGTH = 12;
+    public const int DEFAULT_MINIMUM_LENGTH = 12;
 
     /** Classes are Unicode ones: whatever is neither a letter with a case nor a digit is special. */
-    private const PATTERNS = [
+    private const array PATTERNS = [
         'LowercaseLetter' => '/\p{Ll}/u',
         'UppercaseLetter' => '/\p{Lu}/u',
         'Digit' => '/\p{Nd}/u',

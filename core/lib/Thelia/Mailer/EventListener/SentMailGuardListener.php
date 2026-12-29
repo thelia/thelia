@@ -47,7 +47,7 @@ use Thelia\Messenger\JobFailureMessage;
  */
 final class SentMailGuardListener
 {
-    public const MAIL_ID_HEADER = 'X-Thelia-Mail-Id';
+    public const string MAIL_ID_HEADER = 'X-Thelia-Mail-Id';
 
     /**
      * Longer than a worker is ever expected to stay down: a job taken by a worker that

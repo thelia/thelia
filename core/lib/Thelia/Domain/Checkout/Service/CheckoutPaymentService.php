@@ -198,8 +198,16 @@ readonly class CheckoutPaymentService
         // The company of the buyer may want an approver to see this order first: the cart, priced
         // above, is then frozen in an approval request and emptied, and nothing is placed or charged.
         // Asked after the payment retry above, whose order already exists, and before anything is
-        // cancelled or written.
-        $this->approvalGate?->stopIfApprovalIsRequired($cart);
+        // cancelled or written. The unpaid order of the cart is the one the new order replaces: it is
+        // not counted next to it, and it is taken back too when the request takes its place, as it
+        // would hold the stock, the coupon or the quote the request is about.
+        try {
+            $this->approvalGate?->stopIfApprovalIsRequired($cart, null === $unpaidOrder ? null : (int) $unpaidOrder->getId());
+        } catch (OrderApprovalRequestedException $requested) {
+            $unpaidOrder?->setCancelled($this->dispatcher);
+
+            throw $requested;
+        }
 
         $this->refuseAStoredMethodPaymentOverTheAllowance($cart, $request->paymentModuleId, $composition);
 

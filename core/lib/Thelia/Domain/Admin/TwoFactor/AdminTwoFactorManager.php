@@ -34,12 +34,12 @@ use Thelia\Model\Map\AdminTwoFactorTableMap;
 
 final readonly class AdminTwoFactorManager
 {
-    public const REQUIRED_CONFIG_KEY = 'admin_two_factor_required';
-    public const BACKUP_CODE_COUNT = 10;
-    public const BACKUP_CODE_LENGTH = 10;
-    private const BACKUP_CODE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
-    private const LOG_RESOURCE = 'admin';
-    private const LOG_ACTION = 'TWO_FACTOR';
+    public const string REQUIRED_CONFIG_KEY = 'admin_two_factor_required';
+    public const int BACKUP_CODE_COUNT = 10;
+    public const int BACKUP_CODE_LENGTH = 10;
+    private const string BACKUP_CODE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
+    private const string LOG_RESOURCE = 'admin';
+    private const string LOG_ACTION = 'TWO_FACTOR';
 
     public function __construct(
         private Totp $totp,

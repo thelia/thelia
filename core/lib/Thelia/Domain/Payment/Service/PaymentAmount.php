@@ -32,10 +32,10 @@ use Thelia\Domain\Payment\Exception\InvalidPaymentAmountException;
  */
 final class PaymentAmount
 {
-    public const SCALE = 6;
+    public const int SCALE = 6;
 
     /** The largest amount a DECIMAL(16,6) holds, in millionths. */
-    private const MAX_UNITS = 9_999_999_999_999_999;
+    private const int MAX_UNITS = 9_999_999_999_999_999;
 
     private function __construct()
     {

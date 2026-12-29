@@ -51,6 +51,15 @@ final class CompanyAdminApiTest extends CompanyApiTestCase
         self::assertSame('Globex', $this->body($filtered)['hydra:member'][0]['name']);
     }
 
+    public function testACompanyCreatedNotActiveIsSuspended(): void
+    {
+        $created = $this->jsonRequest('POST', '/api/admin/companies', ['name' => 'Not yet', 'active' => false], $this->authenticateAsAdmin());
+
+        self::assertSame(201, $created->getStatusCode(), (string) $created->getContent());
+        self::assertFalse($this->body($created)['active']);
+        self::assertSame(0, (int) CompanyQuery::create()->findOneByName('Not yet')?->getActive());
+    }
+
     public function testACompanyWithoutNameIsRefused(): void
     {
         $response = $this->jsonRequest('POST', '/api/admin/companies', ['siret' => '123'], $this->authenticateAsAdmin());
@@ -279,6 +288,22 @@ final class CompanyAdminApiTest extends CompanyApiTestCase
         $free = $this->roleOf('free', $company, []);
         self::assertSame(204, $this->jsonRequest('DELETE', '/api/admin/company_roles/'.$free->getId(), token: $token)->getStatusCode());
         self::assertSame(409, $this->jsonRequest('DELETE', '/api/admin/company_roles/'.$this->sharedRole('approver')->getId(), token: $token)->getStatusCode());
+    }
+
+    public function testTheRolesTheShopInstallsAreReadOnlyAndTheOthersAreNot(): void
+    {
+        $token = $this->authenticateAsAdmin();
+
+        foreach ([CompanyRoleCode::ADMINISTRATOR, CompanyRoleCode::BUYER, CompanyRoleCode::APPROVER] as $code) {
+            $role = $this->sharedRole($code);
+            $permissions = $role->getPermissionList();
+
+            self::assertSame(409, $this->jsonRequest('PATCH', '/api/admin/company_roles/'.$role->getId(), ['permissions' => ['order.place']], $token, 'merge-patch+json')->getStatusCode(), $code);
+            self::assertSame($permissions, $this->sharedRole($code)->getPermissionList());
+        }
+
+        $ownShared = $this->roleOf('auditor', null, ['order.view_company']);
+        self::assertJsonResponseSuccessful($this->jsonRequest('PATCH', '/api/admin/company_roles/'.$ownShared->getId(), ['permissions' => ['order.place']], $token, 'merge-patch+json'));
     }
 
     public function testACustomerTokenNeverOpensAnAdministrationOperation(): void

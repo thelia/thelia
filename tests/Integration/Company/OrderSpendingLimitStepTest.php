@@ -101,6 +101,27 @@ final class OrderSpendingLimitStepTest extends OrderCompanyTestCase
         self::assertInstanceOf(CompanyPeriodLimitExceededException::class, $this->exceededOf($this->cartOf($buyer, '450')));
     }
 
+    public function testAnOrderUnderAStatusOfTheShopThatStandsForCancelledOrRefundedIsNotCounted(): void
+    {
+        [$buyer, $company] = $this->limitedBuyer();
+        $this->alreadyOrdered($buyer, $company, '1600');
+
+        foreach ([OrderStatus::CODE_CANCELED, OrderStatus::CODE_REFUNDED] as $standsFor) {
+            $status = $this->fixtures->orderStatus(['code' => 'shop-'.$standsFor.'-'.uniqid(), 'equivalentCode' => $standsFor]);
+            $this->moveTo($this->alreadyOrdered($buyer, $company, '400'), (string) $status->getCode());
+        }
+
+        self::assertNull($this->exceededOf($this->cartOf($buyer, '300')), '1 600 + 300 = 1 900 within 2 000');
+
+        // A status that stands for another one, or for itself, still counts.
+        $paid = $this->fixtures->orderStatus(['code' => 'shop-paid-'.uniqid(), 'equivalentCode' => OrderStatus::CODE_PAID]);
+        $own = $this->fixtures->orderStatus(['code' => 'shop-own-'.uniqid(), 'equivalentCode' => '']);
+        $this->moveTo($this->alreadyOrdered($buyer, $company, '60'), (string) $paid->getCode());
+        $this->moveTo($this->alreadyOrdered($buyer, $company, '60'), (string) $own->getCode());
+
+        self::assertInstanceOf(CompanyPeriodLimitExceededException::class, $this->exceededOf($this->cartOf($buyer, '300')), '1 600 + 60 + 60 + 300 = 2 020');
+    }
+
     public function testThePostageIsPartOfTheAmountJudged(): void
     {
         [$buyer] = $this->limitedBuyer();

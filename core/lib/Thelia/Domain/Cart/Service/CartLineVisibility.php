@@ -58,7 +58,7 @@ final readonly class CartLineVisibility
      * The flash bag key the sentence telling the visitor which lines were taken out is
      * written under: the one the checkout pages of the theme print.
      */
-    public const FLASH_KEY = 'error';
+    public const string FLASH_KEY = 'error';
 
     public function __construct(
         private ProductVisibility $productVisibility,

@@ -106,6 +106,30 @@ final readonly class QuoteCartSwitcher
         return $setAside;
     }
 
+    /**
+     * The cart no longer stands for its quote, which an order approval request carries from now on:
+     * it is an ordinary cart again. When it is the one the session holds, the cart that was set aside
+     * for it comes back.
+     */
+    public function letGoOfTheQuote(Cart $quoteCart): void
+    {
+        if (!$this->inspector->isQuoteCart($quoteCart)) {
+            return;
+        }
+
+        $session = $this->sessionOf(null);
+
+        if (null !== $session && (int) $session->get(Session::SESSION_CART_ID_NAME) === (int) $quoteCart->getId()) {
+            $this->restoreSetAside($session, $quoteCart);
+        }
+
+        $quoteCart
+            ->setQuoteId(null)
+            ->setQuoteRevision(null)
+            ->setSetAsideCartId(null)
+            ->save();
+    }
+
     private function sessionOf(Request|Session|null $from): ?Session
     {
         if ($from instanceof Session) {

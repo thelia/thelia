@@ -40,7 +40,7 @@ use Thelia\Model\Map\CartItemTableMap;
  */
 final readonly class StockReservationPurger
 {
-    public const DEFAULT_BATCH_SIZE = 500;
+    public const int DEFAULT_BATCH_SIZE = 500;
 
     public function __construct(private StockSettings $stockSettings, private ?StockReservationAnnouncer $announcer = null)
     {

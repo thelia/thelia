@@ -25,7 +25,7 @@ use Thelia\Model\ConfigQuery;
 
 final readonly class SharedCachePolicy
 {
-    public const SHAREABLE_VIEWS = ['index', 'category', 'product', 'content', 'folder', 'brand'];
+    public const array SHAREABLE_VIEWS = ['index', 'category', 'product', 'content', 'folder', 'brand'];
 
     /**
      * The routes shared like the views, with the keys their answer is tagged with. The
@@ -33,14 +33,14 @@ final readonly class SharedCachePolicy
      * carries the list keys a change of a product, a category, a content, a folder or a
      * brand purges.
      */
-    public const SHAREABLE_ROUTES = [
+    public const array SHAREABLE_ROUTES = [
         'front_sitemap_index' => self::SITEMAP_KEYS,
         'front_sitemap_section' => self::SITEMAP_KEYS,
     ];
 
-    private const SITEMAP_KEYS = ['products', 'product_images', 'categories', 'contents', 'folders', 'brands'];
+    private const array SITEMAP_KEYS = ['products', 'product_images', 'categories', 'contents', 'folders', 'brands'];
 
-    public const SENSITIVE_PREFIXES = [
+    public const array SENSITIVE_PREFIXES = [
         'admin',
         'api',
         'open_api',
@@ -60,11 +60,11 @@ final readonly class SharedCachePolicy
         'back-to-cart',
     ];
 
-    public const TTL_CONFIG_KEY = 'shared_cache_ttl';
+    public const string TTL_CONFIG_KEY = 'shared_cache_ttl';
 
-    public const DEFAULT_TTL = 300;
+    public const int DEFAULT_TTL = 300;
 
-    public const MAX_TTL = 86400;
+    public const int MAX_TTL = 86400;
 
     /** @var list<string> */
     private array $shareableViews;

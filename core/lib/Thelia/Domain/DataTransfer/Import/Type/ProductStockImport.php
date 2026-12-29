@@ -87,10 +87,13 @@ class ProductStockImport extends AbstractImport
             );
         }
 
-        // A stock holds the decimals its combination is sold with: 12.5 of a combination
-        // sold by the piece is a unit the combination does not sell in.
+        // Read from the table, not from the instance: a pooled one may be older than the row.
+        $storedStock = $this->storedStockOf((int) $pse->getId());
+
+        // A stock that changes holds the decimals its combination is sold with: 12.5 of a
+        // combination sold by the piece is a unit the combination does not sell in.
         try {
-            $stock = (new QuantityPolicy())->assertStockFits((float) $data['stock'], $pse);
+            $stock = (new QuantityPolicy())->assertStockWriteFits((float) $data['stock'], $storedStock, $pse);
         } catch (QuantityRefusedException|UnreadableQuantityException|InvalidQuantityRuleException $refusal) {
             return new TranslatableMessage(
                 'The stock %stock of the product sale element id %id cannot be kept: %reason',
@@ -98,8 +101,7 @@ class ProductStockImport extends AbstractImport
             );
         }
 
-        // Read from the table, not from the instance: a pooled one may be older than the row.
-        $stockBefore = $this->stockBefore[(int) $pse->getId()] ?? $this->storedStockOf((int) $pse->getId());
+        $stockBefore = $this->stockBefore[(int) $pse->getId()] ?? $storedStock;
 
         $pse->setQuantity($stock);
 

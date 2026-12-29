@@ -14,10 +14,19 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Pricing\Rule\Exception;
 
+use Thelia\Domain\Shared\Translation\RefusalMessage;
+
 /**
  * A rule definition the shop refuses to store. The message is meant for the
  * merchant who typed it.
  */
 class InvalidCatalogPriceRuleException extends \InvalidArgumentException
 {
+    /**
+     * @param array<string, scalar|null> $parameters the values of the placeholders of the message
+     */
+    public function __construct(string $message = '', int $code = 0, ?\Throwable $previous = null, array $parameters = [])
+    {
+        parent::__construct(RefusalMessage::translate($message, $parameters), $code, $previous);
+    }
 }

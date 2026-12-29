@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\SalesRep;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -314,9 +315,7 @@ final class ImpersonationTest extends ActionIntegrationTestCase
         }
     }
 
-    /**
-     * @dataProvider forbiddenRoutes
-     */
+    #[DataProvider('forbiddenRoutes')]
     public function testEachForbiddenActionIsRefusedWhateverAskedForIt(string $route): void
     {
         [, $customer] = $this->repAndCustomer();

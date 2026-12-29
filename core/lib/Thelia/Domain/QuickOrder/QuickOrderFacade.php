@@ -19,7 +19,6 @@ use Thelia\Core\Translation\Translator;
 use Thelia\Domain\Cart\CartFacade;
 use Thelia\Domain\Cart\DTO\CartItemAddDTO;
 use Thelia\Domain\Cart\Exception\NotEnoughStockException;
-use Thelia\Domain\Cart\Service\UnpaidOrderUnitSharer;
 use Thelia\Domain\Catalog\Bundle\BundleDisplayedStock;
 use Thelia\Domain\Catalog\DTO\ReferenceQuantityLines;
 use Thelia\Domain\Catalog\Quantity\QuantityScale;
@@ -33,6 +32,7 @@ use Thelia\Domain\QuickOrder\Exception\QuickOrderCartNotFoundException;
 use Thelia\Domain\QuickOrder\Exception\QuickOrderRateLimitedException;
 use Thelia\Domain\QuickOrder\Service\QuickOrderLimiter;
 use Thelia\Domain\QuickOrder\Service\ReferenceResolver;
+use Thelia\Domain\SaleUnit\Stock\SaleUnitAvailableStock;
 use Thelia\Domain\Shipping\DestinationRestriction\CartDestinations;
 use Thelia\Domain\Shipping\DestinationRestriction\DestinationRestrictionChecker;
 use Thelia\Domain\Shipping\DestinationRestriction\RestrictedLine;
@@ -77,7 +77,7 @@ final readonly class QuickOrderFacade
         private ?BundleDisplayedStock $bundleDisplayedStock = null,
         private ?SellableStock $sellableStock = null,
         private ?StockReservationService $stockReservation = null,
-        private ?UnpaidOrderUnitSharer $unpaidOrderUnitSharer = null,
+        private ?SaleUnitAvailableStock $saleUnitAvailableStock = null,
     ) {
     }
 
@@ -159,25 +159,22 @@ final readonly class QuickOrderFacade
                         $line->quantity,
                     ));
                 } catch (NotEnoughStockException $refusal) {
-                    // A bundle line is refused out loud by the cart (nothing is capped): the
-                    // control table tells what is left of the components. Any other line is
-                    // judged by the resolver before, and its refusal stays an error.
+                    // The resolver judged the line on the stock it read: an earlier line of the table
+                    // or another buyer used it since. The control table tells what is left, the
+                    // other lines go on.
                     if (1 !== (int) ProductQuery::create()->findPk((int) $line->productId)?->getIsBundle()) {
-                        // Unless the lines before it, a pack for one, used what its unpaid order had taken.
-                        if ([] === ($this->unpaidOrderUnitSharer?->unitsFor($cart, false, null) ?? [])) {
-                            throw $refusal;
-                        }
-
+                        $held = $this->quantityHeldBy($cart, $line);
                         $tableLines[] = $line->refusedByTheCart($this->sellableFor(
                             ProductSaleElementsQuery::create()->findPk((int) $line->productSaleElementsId) ?? throw $refusal,
                             $cart,
-                            $line->quantity,
-                            UnpaidOrderUnitSharer::NEW_LINE,
-                        ));
+                            $held + $line->quantity,
+                            null,
+                        ) - $held);
 
                         continue;
                     }
 
+                    // A bundle: what is left of its components.
                     $tableLines[] = $line->refusedByTheCart($this->bundleStockLeftFor($cart, $line));
 
                     continue;
@@ -216,6 +213,14 @@ final readonly class QuickOrderFacade
             return 0.0;
         }
 
+        return max(0.0, (float) ($this->bundleDisplayedStock->forProducts([(int) $line->productId])[(int) $line->productId] ?? 0) - $this->quantityHeldBy($cart, $line));
+    }
+
+    /**
+     * What the cart holds of the sale element of a line, whatever the number of its own lines.
+     */
+    private function quantityHeldBy(Cart $cart, QuickOrderLine $line): float
+    {
         $held = 0.0;
 
         foreach (CartItemQuery::create()
@@ -225,7 +230,7 @@ final readonly class QuickOrderFacade
             $held += (float) $item->getQuantity();
         }
 
-        return max(0.0, (float) ($this->bundleDisplayedStock->forProducts([(int) $line->productId])[(int) $line->productId] ?? 0) - $held);
+        return $held;
     }
 
     /**
@@ -293,9 +298,17 @@ final readonly class QuickOrderFacade
      * What the cart may still hold of a sale element, below zero stock included when its sale mode
      * allows it and the units its unpaid order took, less what the other carts hold of it, never below
      * zero (SellableStock); 0.0 when it sells without limit, as before.
+     *
+     * @param int|null $lineId the line the quantity is asked for, null when it counts every line of the sale element
      */
-    private function sellableFor(ProductSaleElements $productSaleElements, Cart $cart, float $askedQuantity, int $lineId): float
+    private function sellableFor(ProductSaleElements $productSaleElements, Cart $cart, float $askedQuantity, ?int $lineId): float
     {
-        return ($this->sellableStock ?? SellableStock::withoutReservations())->forPseAskedBy($cart, $productSaleElements, $askedQuantity, lineId: $lineId) ?? 0.0;
+        return ($this->sellableStock ?? SellableStock::withoutReservations())->forPseAskedBy(
+            $cart,
+            $productSaleElements,
+            $askedQuantity,
+            $this->saleUnitAvailableStock?->availableQuantity($productSaleElements),
+            $lineId,
+        ) ?? 0.0;
     }
 }

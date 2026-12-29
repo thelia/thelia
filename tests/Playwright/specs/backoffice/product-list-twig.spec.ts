@@ -43,6 +43,18 @@ test.describe('Back-office — product list (BO Twig)', () => {
     await page.goto('/admin/products/update?product_id=1');
     await expect(page.getByTestId('product-edit-page')).toBeVisible();
     await expect(page.getByTestId('product-edit-form')).toBeVisible();
-    await expect(page.getByTestId('product-tab-seo')).toBeVisible();
+
+    // The tabs that do not fit on the row are reached through the "More" menu.
+    const seoTab = page.getByTestId('product-tab-seo');
+    const seoEntry = page.getByTestId('bo-tab-overflow-product-tab-seo');
+    const more = page.getByTestId('bo-tab-overflow-more').getByRole('button').first();
+    await expect(page.getByTestId('bo-tab-overflow-more')).toBeAttached();
+    if (await seoTab.isVisible()) {
+      await seoTab.click();
+    } else {
+      await more.click();
+      await seoEntry.click();
+    }
+    await expect(page.getByTestId('product-seo-form')).toBeVisible();
   });
 });

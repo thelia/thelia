@@ -20,8 +20,8 @@ namespace Thelia\Domain\Accounting;
  */
 final readonly class AccountingPiece
 {
-    public const INVOICE = 'invoice';
-    public const CREDIT_NOTE = 'credit_note';
+    public const string INVOICE = 'invoice';
+    public const string CREDIT_NOTE = 'credit_note';
 
     /**
      * @param self::INVOICE|self::CREDIT_NOTE $kind

@@ -33,6 +33,7 @@ use Thelia\Api\Bridge\Propel\Attribute\CompositeIdentifiers;
 use Thelia\Api\Bridge\Propel\Attribute\Relation;
 use Thelia\Api\Bridge\Propel\Event\ModelToResourceEvent;
 use Thelia\Api\Resource\HidesSecretTranslations;
+use Thelia\Api\Resource\KeepsUnsentPropertiesInterface;
 use Thelia\Api\Resource\PropelResourceInterface;
 use Thelia\Api\Resource\ResourceAddonInterface;
 use Thelia\Api\Resource\TranslatableResourceInterface;
@@ -409,6 +410,10 @@ readonly class ApiResourcePropelTransformerService
 
         foreach ($resourceReflection->getProperties() as $property) {
             if ('id' === $property->name && !$previousPropelModel) {
+                continue;
+            }
+
+            if ($data instanceof KeepsUnsentPropertiesInterface && $data->keepsStoredValueOf($property->name)) {
                 continue;
             }
 

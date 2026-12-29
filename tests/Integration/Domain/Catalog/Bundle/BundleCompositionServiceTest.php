@@ -82,6 +82,30 @@ final class BundleCompositionServiceTest extends ActionIntegrationTestCase
         }
     }
 
+    public function testHalfAComponentSoldByThePieceIsRefused(): void
+    {
+        $example = $this->exampleBundle($this->factory, $this->service);
+        $added = (int) $this->saleElementsOf($this->component($this->factory, '10', 5))->getId();
+        $helmet = (int) $this->saleElementsOf($example['helmetProduct'])->getId();
+        $measured = $this->saleElementsOf($this->component($this->factory, '10', 5));
+        $measured->setQuantityDecimals(1)->save($this->getPropelConnection());
+
+        foreach ([
+            'added' => fn () => $this->service->addItem((int) $example['bundle']->getId(), $added, '0.5'),
+            'a bound' => fn () => $this->service->addItem((int) $example['bundle']->getId(), $added, '1', '1', '2.5'),
+            'changed' => fn () => $this->service->updateItem((int) $example['helmet']->getId(), $helmet, '2.5', null, null, true),
+        ] as $case => $gesture) {
+            try {
+                $gesture();
+                self::fail($case.': part of a piece went into the bundle.');
+            } catch (BundleDefinitionException $refused) {
+                self::assertSame('The quantity must be a whole number.', $refused->getMessage(), $case);
+            }
+        }
+
+        self::assertSame(0.5, (float) $this->service->addItem((int) $example['bundle']->getId(), (int) $measured->getId(), '0.5')->getQuantity());
+    }
+
     public function testABundleCannotBeItsOwnComponent(): void
     {
         $bundle = $this->bundleProduct($this->factory, $this->service);

@@ -31,7 +31,7 @@ use Thelia\Model\Lang;
  */
 final readonly class ImportJobLauncher
 {
-    private const MAX_NAME_LENGTH = 100;
+    private const int MAX_NAME_LENGTH = 100;
 
     public function __construct(
         private ImportHandler $importHandler,
@@ -66,7 +66,7 @@ final readonly class ImportJobLauncher
         }
 
         try {
-            $this->lifecycle->dispatch($job, new RunImportJob($job->getId()));
+            $this->lifecycle->dispatch($job, new RunImportJob($job->getId(), adminId: $adminId));
         } catch (\Throwable $exception) {
             // The queue refused the job: the row is failed, and the file goes with it.
             if (is_file($stored->getPathname())) {

@@ -28,8 +28,8 @@ use Thelia\Model\LangQuery;
  */
 final class CustomersImporter extends AbstractDemoImporter
 {
-    private const FRANCE_COUNTRY_ID = 64;
-    private const DEMO_PASSWORD = 'thelia';
+    private const int FRANCE_COUNTRY_ID = 64;
+    private const string DEMO_PASSWORD = 'thelia';
 
     public function priority(): int
     {

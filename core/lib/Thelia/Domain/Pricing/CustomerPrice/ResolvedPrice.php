@@ -30,13 +30,13 @@ use Thelia\Domain\Pricing\PriceList\PriceListTierPolicy;
 final readonly class ResolvedPrice
 {
     /** The catalog price and promo price, less the discount of the group. */
-    public const SOURCE_BASE = 'base';
+    public const string SOURCE_BASE = 'base';
 
     /** A price the group has of its own. */
-    public const SOURCE_CUSTOMER_GROUP = 'customer_group';
+    public const string SOURCE_CUSTOMER_GROUP = 'customer_group';
 
     /** A price list line, priced as the shop policy says. */
-    public const SOURCE_PRICE_LIST = 'price_list';
+    public const string SOURCE_PRICE_LIST = 'price_list';
 
     public function __construct(
         /** The untaxed price retained, discounts included, not rounded. */

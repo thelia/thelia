@@ -19,9 +19,11 @@ use Propel\Runtime\Util\PropelModelPager;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Thelia\Api\Bridge\Propel\Extension\ProductPriceSortExtension;
 use Thelia\Api\Bridge\Propel\Filter\CustomFilters\ProductFilter\ProductPriceSortRequests;
+use Thelia\Api\Bridge\Propel\Filter\CustomFilters\ProductFilter\ProductPublicPriceOrder;
 use Thelia\Api\Resource\Product;
 use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Model\Currency;
+use Thelia\Model\ProductPriceQuery;
 use Thelia\Model\ProductQuery;
 use Thelia\Test\ActionIntegrationTestCase;
 
@@ -92,6 +94,32 @@ final class ProductPriceSortExtensionTest extends ActionIntegrationTestCase
         $this->getService(ProductPriceSortRequests::class)->request($query, 'ASC');
 
         self::assertSame(['Z3B', 'Z3A'], $this->refsOf($extension->getResult($query, Product::class)));
+    }
+
+    /**
+     * MariaDB refuses the alias of an aggregate inside an expression of the ORDER BY (error 1247), which MySQL
+     * accepts: the order names the computed columns bare. The clauses are read, so the test tells on both servers.
+     */
+    public function testTheDatabaseOrdersOnTheAliasesOfTheComputedColumnsAlone(): void
+    {
+        $this->products(['Z3A' => 30.0, 'Z3B' => 20.0, 'Z3C' => 10.0]);
+        ProductPriceQuery::create()
+            ->filterByProductSaleElementsId(ProductQuery::create()->findOneByRef('Z3C')?->getDefaultSaleElements()->getId())
+            ->delete();
+        $order = $this->getService(ProductPublicPriceOrder::class);
+
+        foreach (['apply', 'applyCatalogPrice'] as $method) {
+            foreach (['ASC' => ['Z3B', 'Z3A', 'Z3C'], 'DESC' => ['Z3A', 'Z3B', 'Z3C']] as $direction => $refs) {
+                $query = $this->query();
+                $order->{$method}($query, $direction);
+
+                foreach ($query->getOrderByColumns() as $clause) {
+                    self::assertMatchesRegularExpression('/^\w+ (ASC|DESC)$/', $clause);
+                }
+
+                self::assertSame($refs, $this->refsOf($query->find()), 'The product without a price comes last in both directions.');
+            }
+        }
     }
 
     private function query(): ProductQuery

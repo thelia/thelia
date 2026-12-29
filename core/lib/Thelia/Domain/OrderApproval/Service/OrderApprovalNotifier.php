@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Domain\OrderApproval\Service;
 
 use Thelia\Core\Template\Helper\FormatService;
+use Thelia\Domain\OrderApproval\DTO\OrderApprovalCharges;
 use Thelia\Domain\OrderApproval\DTO\OrderApprovalLineView;
 use Thelia\Domain\OrderApproval\OrderApprovalStatus;
 use Thelia\Domain\OrderApproval\Rule\OrderApprovalTrigger;
@@ -109,6 +110,11 @@ final readonly class OrderApprovalNotifier
     {
         $currencyId = (int) $request->getCurrencyId();
         $requester = $request->getRequester();
+        $charges = OrderApprovalCharges::of($request, $lines);
+        // An amount of zero is not a line of the order: it is left out.
+        $amount = fn (?string $value): ?string => null === $value || OrderApprovalAmount::isZero($value)
+            ? null
+            : $this->format->price($value, $currencyId, $locale);
 
         return [
             'approval_request_id' => (int) $request->getId(),
@@ -117,6 +123,10 @@ final readonly class OrderApprovalNotifier
             'requester_email' => $requester?->getEmail(),
             'total' => $this->format->price(OrderApprovalAmount::normalize($request->getTotalAmount()), $currencyId, $locale),
             'currency_code' => (string) $request->getCurrency()?->getCode(),
+            'postage' => $amount($charges->deliveryAmount),
+            'discount' => $amount(OrderApprovalAmount::normalize($request->getDiscount())),
+            'gift_wrapping' => $amount($charges->giftWrappingAmount),
+            'gift_wrapping_title' => $charges->giftWrappingTitle,
             'triggers' => array_map(static fn (OrderApprovalTrigger $trigger): string => $trigger->message, OrderApprovalReader::triggersOf($request)),
             'trigger_codes' => array_map(static fn (OrderApprovalTrigger $trigger): string => $trigger->code, OrderApprovalReader::triggersOf($request)),
             'buyer_comment' => $request->getBuyerComment(),

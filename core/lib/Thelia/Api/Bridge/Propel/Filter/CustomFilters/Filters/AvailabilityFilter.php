@@ -45,9 +45,9 @@ final readonly class AvailabilityFilter implements TheliaFilterInterface, Thelia
 {
     use SelectedValuesTrait;
 
-    public const IN_STOCK = 1;
+    public const int IN_STOCK = 1;
 
-    public const OUT_OF_STOCK = 2;
+    public const int OUT_OF_STOCK = 2;
 
     public function __construct(private Translator $translator, private ?StockSettings $stockSettings = null, private ?VisitorCart $visitorCart = null)
     {

@@ -259,7 +259,7 @@ test.describe('Price lists: quantity tiers', () => {
       expect(await everyoneFlagOf(id as number)).toBe(true);
 
       await admin.goto('/admin/pricing/price-lists');
-      const row = admin.locator('tr', { hasText: code });
+      const row = admin.getByTestId('datatable-price-lists-row').filter({ hasText: code });
       await expect(row).toContainText(/\bAll\b|\bTous\b/);
       await capture(admin, 'bo-list-for-everyone');
     });

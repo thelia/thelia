@@ -23,7 +23,7 @@ namespace Thelia\Domain\Payment\Service;
  */
 final class CurrencyMinorUnit
 {
-    private const DEFAULT_DECIMALS = 2;
+    private const int DEFAULT_DECIMALS = 2;
 
     /** @var array<string, int> */
     private static array $decimals = [];

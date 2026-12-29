@@ -185,8 +185,8 @@ final readonly class ImpersonationService
 
         try {
             $log->save();
-        } catch (\Throwable) {
-            throw new ImpersonationRefusedException('The link was already used.');
+        } catch (\Throwable $e) {
+            throw new ImpersonationRefusedException('The link was already used.', previous: $e);
         }
 
         $marker = new ImpersonationMarker(

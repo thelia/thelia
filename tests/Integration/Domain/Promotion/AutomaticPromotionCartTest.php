@@ -23,6 +23,8 @@ use Thelia\Domain\Cart\Service\CartLinePricer;
 use Thelia\Domain\Promotion\Coupon\Service\CouponManager;
 use Thelia\Domain\Promotion\Coupon\Service\OfferedCartLineService;
 use Thelia\Domain\Promotion\Coupon\Type\BuyXGetY;
+use Thelia\Domain\SaleUnit\SaleUnitActivityChecker;
+use Thelia\Domain\SaleUnit\SaleUnitContext;
 use Thelia\Domain\Taxation\TaxEngine\TaxEngine;
 use Thelia\Model\Cart;
 use Thelia\Model\CartItem;
@@ -558,6 +560,64 @@ final class AutomaticPromotionCartTest extends ActionIntegrationPromotionTestCas
         self::assertCount(1, $offered, 'One unit left grants one unit, not nothing.');
         self::assertSame(1.0, (float) $offered[0]->getQuantity());
         self::assertSame([], $this->getService(OfferedCartLineService::class)->getUnavailablePromotions());
+    }
+
+    /** "2 bought, 1 offered" on the product itself: the gift would take it beyond its stock. */
+    public function testAGiftTheOtherLinesOfTheCartLeaveNoStockForIsNotOffered(): void
+    {
+        $product = $this->product(['baseQuantity' => 2]);
+        $this->buyXGetYPromotion($product, $product, triggerQuantity: 2);
+
+        $cart = $this->newEmptyCart();
+        $this->addItem($cart, $product, quantity: 2);
+
+        self::assertCount(0, $this->offeredLines($cart));
+        self::assertCount(1, $this->getService(OfferedCartLineService::class)->getUnavailablePromotions());
+
+        $this->defaultPseFor($product)->setQuantity(3)->save();
+        $this->recomputeDiscount();
+
+        self::assertSame(1.0, (float) $this->offeredLines($cart)[0]->getQuantity(), 'The third unit is the gift.');
+        self::assertCount(0, $this->getService(OfferedCartLineService::class)->getUnavailablePromotions());
+    }
+
+    public function testAGiftGrantsWhatTheOtherLinesOfTheCartLeaveOfTheStock(): void
+    {
+        $product = $this->product(['baseQuantity' => 5]);
+        $this->buyXGetYPromotion($product, $product, triggerQuantity: 2);
+
+        $cart = $this->newEmptyCart();
+        $this->addItem($cart, $product, quantity: 4);
+
+        self::assertSame(1.0, (float) $this->offeredLines($cart)[0]->getQuantity(), 'Two lots ask for two, the fifth unit is the only one left.');
+    }
+
+    /** The unit sells from its own stock: the national counter grants nothing the order would then refuse. */
+    public function testAGiftFollowsTheOwnStockOfTheSaleUnit(): void
+    {
+        $trigger = $this->product();
+        $gift = $this->product(['baseQuantity' => 50]);
+        $this->buyXGetYPromotion($trigger, $gift, triggerQuantity: 2);
+        $saleUnit = $this->factory->saleUnit();
+        $ownStock = $this->factory->saleUnitProductSaleElements($saleUnit, $this->defaultPseFor($gift), 0.0);
+        $context = $this->getService(SaleUnitContext::class);
+        $context->setSaleUnit($saleUnit);
+
+        try {
+            $cart = $this->newEmptyCart();
+            $cart->setSaleUnitId($saleUnit->getId())->save();
+            $this->addItem($cart, $trigger, quantity: 4);
+
+            self::assertCount(0, $this->offeredLines($cart));
+
+            $ownStock->setQuantity('1.000000')->save();
+            $this->recomputeDiscount();
+
+            self::assertSame(1.0, (float) $this->offeredLines($cart)[0]->getQuantity());
+        } finally {
+            $context->reset();
+            $this->getService(SaleUnitActivityChecker::class)->reset();
+        }
     }
 
     /**

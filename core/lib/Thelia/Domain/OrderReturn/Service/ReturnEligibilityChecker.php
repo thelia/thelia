@@ -17,7 +17,9 @@ namespace Thelia\Domain\OrderReturn\Service;
 use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Propel;
 use Thelia\Config\DatabaseConfiguration;
-use Thelia\Core\Translation\Translator;
+use Thelia\Domain\Catalog\Quantity\QuantityPolicy;
+use Thelia\Domain\Catalog\Quantity\QuantityRefusedException;
+use Thelia\Domain\Catalog\Quantity\UnreadableQuantityException;
 use Thelia\Domain\OrderReturn\Exception\ReturnNotAllowedException;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Customer;
@@ -47,27 +49,27 @@ use Thelia\Model\OrderStatus;
  */
 final class ReturnEligibilityChecker
 {
-    public const ENABLED_CONFIG_KEY = 'order_return_enabled';
-    public const WINDOW_CONFIG_KEY = 'order_return_window_days';
-    public const DEFAULT_WINDOW_DAYS = 14;
+    public const string ENABLED_CONFIG_KEY = 'order_return_enabled';
+    public const string WINDOW_CONFIG_KEY = 'order_return_window_days';
+    public const int DEFAULT_WINDOW_DAYS = 14;
 
     /**
      * What a customer is told of an order that is not theirs and of one that does
      * not exist: the same words, so that the two get the same refusal.
      */
-    public const ORDER_NOT_USABLE_MESSAGE = 'This order cannot be used for a return.';
+    public const string ORDER_NOT_USABLE_MESSAGE = 'This order cannot be used for a return.';
 
     /**
      * The same for an order product that is on another order and one that does
      * not exist.
      */
-    public const ORDER_PRODUCT_NOT_USABLE_MESSAGE = 'This product line does not belong to the order.';
+    public const string ORDER_PRODUCT_NOT_USABLE_MESSAGE = 'This product line does not belong to the order.';
 
     /**
      * The line of a component of a bundle: the bundle is what a customer returns, its line
      * carries the refund. It is the key of the message in the core catalogs, translated where it is thrown.
      */
-    public const BUNDLE_COMPONENT_NOT_RETURNABLE_MESSAGE = 'This item is part of a bundle and cannot be returned on its own.';
+    public const string BUNDLE_COMPONENT_NOT_RETURNABLE_MESSAGE = 'This item is part of a bundle and cannot be returned on its own.';
 
     /**
      * The order statuses a return may be opened on, as a comma separated list of
@@ -75,7 +77,7 @@ final class ReturnEligibilityChecker
      * status, the rule until now. A shop that takes back what it has shipped only
      * lists `sent`, and the return button, the form and every opening path follow.
      */
-    public const ORDER_STATUSES_CONFIG_KEY = 'order_return_order_statuses';
+    public const string ORDER_STATUSES_CONFIG_KEY = 'order_return_order_statuses';
 
     /**
      * Whether the returns already opened on a line hold part of its quantity.
@@ -84,7 +86,7 @@ final class ReturnEligibilityChecker
      * goods it shipped again can be returned in turn: each request is then
      * bounded by the ordered quantity alone.
      */
-    public const CUMULATIVE_QUANTITY_CONFIG_KEY = 'order_return_cumulative_quantity';
+    public const string CUMULATIVE_QUANTITY_CONFIG_KEY = 'order_return_cumulative_quantity';
 
     /**
      * How many days a request may wait for the answer of the merchant before it expires
@@ -92,8 +94,8 @@ final class ReturnEligibilityChecker
      * the last change made to the return, so a request the customer has just completed
      * after a question of the merchant starts a new delay.
      */
-    public const UNANSWERED_REQUEST_DAYS_CONFIG_KEY = 'order_return_unanswered_request_days';
-    public const DEFAULT_UNANSWERED_REQUEST_DAYS = 30;
+    public const string UNANSWERED_REQUEST_DAYS_CONFIG_KEY = 'order_return_unanswered_request_days';
+    public const int DEFAULT_UNANSWERED_REQUEST_DAYS = 30;
 
     /**
      * Quantities are floats - Thelia sells by weight and by length as much as
@@ -103,11 +105,12 @@ final class ReturnEligibilityChecker
      * finer than any quantity a shop sells in and coarser than the error, so
      * it separates the two without ever granting a unit that is not there.
      */
-    public const QUANTITY_PRECISION = 6;
-    public const QUANTITY_TOLERANCE = 1e-6;
+    public const int QUANTITY_PRECISION = 6;
+    public const float QUANTITY_TOLERANCE = 1e-6;
 
     public function __construct(
         private readonly OrderReturnWriteTransaction $transaction,
+        private readonly QuantityPolicy $quantityPolicy = new QuantityPolicy(),
     ) {
     }
 
@@ -426,6 +429,90 @@ final class ReturnEligibilityChecker
     }
 
     /**
+     * What the other open returns already refund on a line, read from the
+     * amount each of their lines carries, or null when the shop does not count
+     * the returns cumulatively: each return is then refunded on its own, as it
+     * is bounded by the ordered quantity alone.
+     *
+     * Read the way computeRemainingQuantity() reads the quantities, for the
+     * same reasons: plain values out of the instance pool, a locking read where
+     * the transaction may have read before it locked.
+     *
+     * @param int|null $excludeReturnId the return being priced, left out of the count
+     */
+    public function refundHeldByOtherReturns(OrderProduct $orderProduct, ?int $excludeReturnId = null): ?float
+    {
+        if (!$this->isQuantityCumulative()) {
+            return null;
+        }
+
+        $query = OrderReturnLineQuery::create()
+            ->filterByOrderProductId((int) $orderProduct->getId())
+            ->useOrderReturnQuery()
+                ->filterByStatusId($this->consumingStatusIds(), Criteria::IN)
+            ->endUse();
+
+        if (null !== $excludeReturnId) {
+            $query->filterByOrderReturnId($excludeReturnId, Criteria::NOT_EQUAL);
+        }
+
+        $connection = null;
+        if ($this->needsLockingReads()) {
+            $query->lockForShare();
+            $connection = Propel::getWriteConnection(DatabaseConfiguration::THELIA_CONNECTION_NAME);
+        }
+
+        $held = 0.0;
+        foreach ($query->select(['RefundAmount'])->find($connection) as $refundAmount) {
+            $held += (float) $refundAmount;
+        }
+
+        return $held;
+    }
+
+    /**
+     * What the other open returns of the order already refund for its lines,
+     * the postage they carry left out, or null when the shop does not count the
+     * returns cumulatively. Read from the amount of each return, which follows
+     * what it refunds: the requested quantities, then the received ones.
+     *
+     * Every return write holds the order row, so the count cannot change
+     * under the return being priced.
+     *
+     * @param int|null $excludeReturnId the return being priced, left out of the count
+     */
+    public function linesRefundHeldByOtherReturns(Order $order, ?int $excludeReturnId = null): ?float
+    {
+        if (!$this->isQuantityCumulative()) {
+            return null;
+        }
+
+        $query = OrderReturnQuery::create()
+            ->filterByOrderId((int) $order->getId())
+            ->filterByStatusId($this->consumingStatusIds(), Criteria::IN);
+
+        if (null !== $excludeReturnId) {
+            $query->filterById($excludeReturnId, Criteria::NOT_EQUAL);
+        }
+
+        $connection = null;
+        if ($this->needsLockingReads()) {
+            $query->lockForShare();
+            $connection = Propel::getWriteConnection(DatabaseConfiguration::THELIA_CONNECTION_NAME);
+        }
+
+        $postage = (float) $order->getPostage();
+        $held = 0.0;
+
+        /** @var array{RefundAmount: string|null, IncludePostage: bool|int|string|null} $return */
+        foreach ($query->select(['RefundAmount', 'IncludePostage'])->find($connection) as $return) {
+            $held += (float) $return['RefundAmount'] - ((bool) $return['IncludePostage'] ? $postage : 0.0);
+        }
+
+        return $held;
+    }
+
+    /**
      * Assert that the given quantity of a product line may be returned by the customer.
      *
      * @param int|null $excludeReturnId a return to leave out of the cumulative count
@@ -452,7 +539,7 @@ final class ReturnEligibilityChecker
         }
 
         if ($orderProduct->isBundleComponentLine()) {
-            throw new ReturnNotAllowedException(Translator::getInstance()->trans(self::BUNDLE_COMPONENT_NOT_RETURNABLE_MESSAGE));
+            throw new ReturnNotAllowedException(self::BUNDLE_COMPONENT_NOT_RETURNABLE_MESSAGE);
         }
 
         if (!$this->isProductReturnable($orderProduct)) {
@@ -467,6 +554,55 @@ final class ReturnEligibilityChecker
 
         if ($quantity > $remaining + self::QUANTITY_TOLERANCE) {
             throw new ReturnNotAllowedException('The returned quantity exceeds the returnable quantity of this line.');
+        }
+
+        $this->assertFitsTheLine($quantity, $orderProduct, $remaining);
+    }
+
+    /**
+     * Assert that the given quantity may be received on a return line: never below zero nor above
+     * what was asked back, and with no more decimals than the order line froze, since it is what
+     * enters the stock and what is refunded.
+     *
+     * @param float $requested the quantity of the return line
+     * @param float $recorded  the received quantity the line already carries
+     *
+     * @throws ReturnNotAllowedException
+     */
+    public function assertReceivable(?OrderProduct $orderProduct, float $quantity, float $requested, float $recorded = 0.0): void
+    {
+        if ($quantity < 0) {
+            throw new ReturnNotAllowedException('The received quantity cannot be negative.');
+        }
+
+        if ($quantity > $requested + self::QUANTITY_TOLERANCE) {
+            throw new ReturnNotAllowedException('The received quantity (%received) cannot exceed the returned quantity (%returned) of this line.', parameters: ['%received' => $quantity, '%returned' => $requested]);
+        }
+
+        // The order line may be gone: nothing says any more how it was sold.
+        if (null !== $orderProduct) {
+            $this->assertFitsTheLine($quantity, $orderProduct, $requested, $recorded);
+        }
+    }
+
+    /**
+     * The decimals are those the order line froze when it was sold. A quantity the line still holds
+     * is accepted as it is: the line of an older order may carry 2.5 of an article sold by the piece.
+     *
+     * @throws ReturnNotAllowedException
+     */
+    private function assertFitsTheLine(float $quantity, OrderProduct $orderProduct, float ...$held): void
+    {
+        foreach ($held as $heldQuantity) {
+            if (abs($quantity - $heldQuantity) <= self::QUANTITY_TOLERANCE) {
+                return;
+            }
+        }
+
+        try {
+            $this->quantityPolicy->assertLineFits($quantity, (int) $orderProduct->getQuantityDecimals());
+        } catch (QuantityRefusedException|UnreadableQuantityException $refusal) {
+            throw new ReturnNotAllowedException($refusal->getMessage(), previous: $refusal);
         }
     }
 

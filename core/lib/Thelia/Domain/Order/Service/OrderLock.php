@@ -32,7 +32,7 @@ final readonly class OrderLock
      * MySQL refuses a user lock name longer than 64 bytes; MariaDB accepts 192. The
      * shorter of the two is the one a name has to fit.
      */
-    public const NAME_MAX_LENGTH = 64;
+    public const int NAME_MAX_LENGTH = 64;
 
     /**
      * Returns false rather than throwing when the lock cannot be had within the timeout:

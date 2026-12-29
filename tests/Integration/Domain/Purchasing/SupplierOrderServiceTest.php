@@ -332,6 +332,26 @@ final class SupplierOrderServiceTest extends IntegrationTestCase
         self::assertSame('2026-12-20', $expected->nearestSentDate?->format('Y-m-d'));
     }
 
+    public function testAddingMoreOfAConfirmedLineDropsWhatTheSupplierConfirmed(): void
+    {
+        [$saleElements] = $this->saleElements($this->factory);
+        $order = $this->sentOrder($this->supplier(['leadTimeDays' => 5])->getId(), $saleElements->getId(), 6.0, '2026-12-01');
+        $line = SupplierOrderLineQuery::create()->findOneBySupplierOrderId($order->getId());
+        $this->service->confirm($order->getId(), new SupplierAcknowledgement(
+            new \DateTimeImmutable('2026-12-02'),
+            'AR-779',
+            [$line->getId() => ['quantity' => 4.0, 'date' => new \DateTimeImmutable('2026-12-20')]],
+        ));
+
+        $this->service->addLine($order->getId(), $saleElements->getId(), 5.0, 'en_US');
+
+        $raised = $this->freshLine($line);
+        self::assertSame(11.0, $raised->getQuantity());
+        self::assertNull($raised->getConfirmedQuantity());
+        self::assertNull($raised->getConfirmedOn());
+        self::assertSame(11.0, $this->expected->forSaleElement($saleElements->getId())->total);
+    }
+
     public function testAnOrderWithoutConfirmationExpectsWhatWasOrderedAtTheComputedDate(): void
     {
         [$saleElements] = $this->saleElements($this->factory);
@@ -619,5 +639,50 @@ final class SupplierOrderServiceTest extends IntegrationTestCase
 
             return $changes;
         };
+    }
+
+    public function testHalfAPieceIsNeitherOrderedNorConfirmed(): void
+    {
+        [$saleElements, $byMeasure] = $this->saleElements($this->factory, 2);
+        $byMeasure->setQuantityDecimals(1)->save($this->getPropelConnection());
+        $supplier = $this->supplier();
+        $order = $this->service->createDraft($supplier->getId());
+        $line = $this->service->addLine($order->getId(), $saleElements->getId(), 4.0, 'en_US');
+        $measured = $this->service->addLine($order->getId(), $byMeasure->getId(), 2.5, 'en_US');
+        self::assertSame(2.5, $measured->getQuantity(), 'sold by measure');
+
+        $this->assertDecimalsRefused(fn () => $this->service->addLine($order->getId(), $saleElements->getId(), 2.5, 'en_US'), 'a line added');
+        $this->assertDecimalsRefused(fn () => $this->service->updateLine($line->getId(), 2.5, null), 'a line changed');
+        $this->assertDecimalsRefused(fn () => $this->service->createDrafts([$supplier->getId() => [$saleElements->getId() => 2.5]], 'en_US'), 'the drafts of the replenishment');
+
+        $this->service->markSent($order->getId(), new \DateTimeImmutable('2026-12-01'));
+        $this->assertDecimalsRefused(fn () => $this->service->confirm($order->getId(), new SupplierAcknowledgement(null, null, [$line->getId() => ['quantity' => 2.5]])), 'a line confirmed');
+
+        self::assertSame(4.0, $this->freshLine($line)->getQuantity());
+        self::assertNull($this->freshLine($line)->getConfirmedQuantity());
+    }
+
+    public function testAnOlderLineOfTwoAndAHalfKeepsItsQuantityWhenItsPriceChanges(): void
+    {
+        [$saleElements] = $this->saleElements($this->factory);
+        $order = $this->service->createDraft($this->supplier()->getId());
+        $line = $this->service->addLine($order->getId(), $saleElements->getId(), 3.0, 'en_US');
+        $this->freshLine($line)->setQuantity(2.5)->save($this->getPropelConnection());
+
+        $this->service->updateLine($line->getId(), 2.5, '4');
+        $this->service->markSent($order->getId(), new \DateTimeImmutable('2026-12-01'));
+        $this->service->confirm($order->getId(), new SupplierAcknowledgement(null, null, [$line->getId() => ['quantity' => 2.5]]));
+
+        self::assertSame(2.5, $this->freshLine($line)->getConfirmedQuantity());
+    }
+
+    private function assertDecimalsRefused(callable $gesture, string $case): void
+    {
+        try {
+            $gesture();
+            self::fail($case.': half a piece was accepted.');
+        } catch (SupplierOrderRefusedException $refused) {
+            self::assertSame(SupplierOrderRefusedException::TOO_MANY_DECIMALS, $refused->getReason(), $case);
+        }
     }
 }

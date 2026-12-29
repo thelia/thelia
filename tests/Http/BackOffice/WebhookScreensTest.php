@@ -152,9 +152,8 @@ final class WebhookScreensTest extends WebIntegrationTestCase
 
         $this->createThrough(['title' => 'Inside', 'url' => 'https://10.0.0.5/in', 'events' => ['order.created']]);
 
-        self::assertSame(302, $this->client->getResponse()->getStatusCode());
+        $this->showTheRefusal();
         self::assertSame(0, WebhookSubscriptionQuery::create()->count());
-        $this->client->followRedirect();
         self::assertStringContainsString('not a public address', (string) $this->client->getResponse()->getContent());
     }
 
@@ -364,7 +363,7 @@ final class WebhookScreensTest extends WebIntegrationTestCase
         $values['thelia_webhook_update']['title'] = 'Renamed';
         $values['thelia_webhook_update']['id'] = (string) $other->getId();
         $this->client->request('POST', $form->getUri(), $values);
-        $this->client->followRedirect();
+        $this->showTheRefusal();
 
         self::assertSame('Page one', WebhookSubscriptionQuery::create()->findPk($page->getId())?->getTitle());
         self::assertSame('Other one', WebhookSubscriptionQuery::create()->findPk($other->getId())?->getTitle());
@@ -381,7 +380,7 @@ final class WebhookScreensTest extends WebIntegrationTestCase
         $values = $form->getPhpValues();
         $values['thelia_webhook_update']['status'] = WebhookStatus::SUBSCRIPTION_ERROR;
         $this->client->request('POST', $form->getUri(), $values);
-        $this->client->followRedirect();
+        $this->showTheRefusal();
 
         self::assertSame(WebhookStatus::SUBSCRIPTION_ACTIVE, WebhookSubscriptionQuery::create()->findPk($subscription->getId())?->getStatus());
         self::assertStringContainsString('only an exhausted delivery puts a subscription in error', $this->client->getCrawler()->filter('.alert-danger')->text(''));
@@ -564,6 +563,20 @@ final class WebhookScreensTest extends WebIntegrationTestCase
         $body = $this->client->getCrawler()->filter('[data-testid="webhook-delivery-payload"]')->text();
         self::assertStringContainsString('"data": {}', $body);
         self::assertStringContainsString('"ratio": 12.0', $body);
+    }
+
+    /**
+     * A theme sends a refused form back to its screen, or shows the screen again at once with what was typed.
+     */
+    private function showTheRefusal(): void
+    {
+        if ($this->client->getResponse()->isRedirect()) {
+            $this->client->followRedirect();
+
+            return;
+        }
+
+        self::assertSame(422, $this->client->getResponse()->getStatusCode());
     }
 
     /**

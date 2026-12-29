@@ -32,9 +32,9 @@ use Thelia\Model\OrderPaymentTransaction;
  */
 final readonly class SettleOrderPaymentTransactionListener
 {
-    public const ERROR_CODE_SETTLED_BY_HAND = 'settled_by_hand';
+    public const string ERROR_CODE_SETTLED_BY_HAND = 'settled_by_hand';
 
-    private const DEFAULT_NOTE = 'Outcome recorded by hand from the provider\'s back office.';
+    private const string DEFAULT_NOTE = 'Outcome recorded by hand from the provider\'s back office.';
 
     public function __construct(
         private PaymentTransactionRecorder $recorder,

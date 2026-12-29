@@ -485,7 +485,7 @@ test.describe('Companies: shop front', () => {
       await buyer.locator('form[name="thelia_cart_add"] button[type="submit"]').first().click();
       await buyer.waitForLoadState('networkidle').catch(() => {});
       await buyer.goto('/checkout/cart');
-      const orderLink = buyer.locator('a:has-text("Order")').last();
+      const orderLink = buyer.locator('a', { hasText: /Order|Continue to (delivery|payment)/ }).last();
       await expect(orderLink).toBeVisible();
       await orderLink.click();
       await expect(buyer).toHaveURL(/\/checkout\/cart/);

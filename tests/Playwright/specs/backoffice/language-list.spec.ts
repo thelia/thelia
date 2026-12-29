@@ -53,11 +53,11 @@ test.describe('Back-office — language list (BO Twig)', () => {
 
     // Read the outcome from a fresh render: right after the click the ticked
     // radio only reflects what the cursor did, saved or not.
-    await list.defaultRadioFor(Number(other)).check();
+    await list.chooseDefault(Number(other));
     await list.goto();
     expect(await list.checkedDefaultValue()).toBe(other);
 
-    await list.defaultRadioFor(Number(initialDefault)).check();
+    await list.chooseDefault(Number(initialDefault));
     await list.goto();
     expect(await list.checkedDefaultValue()).toBe(initialDefault);
   });

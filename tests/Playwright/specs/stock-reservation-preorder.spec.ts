@@ -254,7 +254,7 @@ test.describe('Stock: reservation, preorder, low stock threshold', () => {
         const delivered = await mailpitMessage(sent.ID);
         console.log(`[mailpit] ${mode.label}: order confirmation id=${delivered.ID} subject="${delivered.Subject}"`);
         const shopTemplateMentions = /pre-?order/i.test(delivered.HTML + delivered.Text);
-        test.info().annotations.push({ type: 'mail-template', description: shopTemplateMentions ? 'the shop mail template carries the preorder mention' : 'the shop mail template (pinned by ACTIVE_MAIL_TEMPLATE) has no preorder mention: content checked by rendering with templates/email-dev' });
+        test.info().annotations.push({ type: 'mail-template', description: shopTemplateMentions ? 'the shop mail template carries the preorder mention' : 'the shop mail template (pinned by ACTIVE_MAIL_TEMPLATE) has no preorder mention: content checked by rendering with the theme of the checkout' });
 
         // ... and the template of the clone carries the date of the order line.
         const rendered = renderMail('order_confirmation', { order: await orderIdOf(orderRef) });
@@ -399,7 +399,7 @@ test.describe('Stock: reservation, preorder, low stock threshold', () => {
           expect(mail.HTML).toContain(title);
         } else {
           await expect.poll(logged, { timeout: 30_000, message: 'the alert must be raised (and its sending logged as failed)' }).toBe(1);
-          test.info().annotations.push({ type: 'mail-template', description: 'the shop mail template (pinned by ACTIVE_MAIL_TEMPLATE) has no low_stock_alert: the alert is raised but not delivered; content checked by rendering with templates/email-dev' });
+          test.info().annotations.push({ type: 'mail-template', description: 'the shop mail template (pinned by ACTIVE_MAIL_TEMPLATE) has no low_stock_alert: the alert is raised but not delivered; content checked by rendering with the theme of the checkout' });
         }
 
         // The template of the clone renders the alert with the stock figures.
@@ -425,7 +425,7 @@ test.describe('Stock: reservation, preorder, low stock threshold', () => {
 
   // ------------------------------------------------------------------ 7: back-office combinations grid
 
-  test('7. back-office combinations grid: the four stock fields are in the grid, the limit only in limited mode, an entry is read back', async ({ browser }) => {
+  test('7. back-office combinations grid: the four stock fields are under the line, the limit only in limited mode, an entry is read back', async ({ browser }) => {
     mkdirSync(SHOT_DIR, { recursive: true });
     await writeConfig('low_stock_threshold', '5');
     await Promise.all(GRID_PSES.map((pse) => writePse(pse, { outOfStockPolicy: POLICY_REFUSE, preorderLimit: null, restockDate: null, lowStockThreshold: null })));
@@ -443,7 +443,9 @@ test.describe('Stock: reservation, preorder, low stock threshold', () => {
       const table = admin.getByTestId('combinations-table');
       await expect(table).toBeVisible();
 
-      // The four fields are laid out in the grid itself, not folded behind "show the other fields".
+      // The four fields sit in the fold of their line; one switch opens every fold.
+      await expect(admin.getByTestId(`combinations-stock-fields-${first}`)).toBeHidden();
+      await admin.locator('#combinations-folds-toggle').check();
       for (const pse of GRID_PSES) {
         const fields = admin.getByTestId(`combinations-stock-fields-${pse}`);
         await expect(fields).toBeVisible();

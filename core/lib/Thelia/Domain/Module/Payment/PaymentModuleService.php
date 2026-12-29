@@ -116,7 +116,7 @@ readonly class PaymentModuleService
             && null !== $this->onAccountEligibility
             && (null === $this->tradeTermsModuleFilter || $this->tradeTermsModuleFilter->isPaymentModuleAllowed((int) $paymentModule->getId(), $cart->getCustomer()))
         ) {
-            $decision = $this->onAccountEligibility->decideForCart($cart);
+            $decision = $this->onAccountEligibility->decideForCart($cart, paymentModuleId: (int) $paymentModule->getId());
 
             if (OnAccountStatus::NotEntitled !== $decision->status) {
                 $paymentModuleApi->setOnAccount([

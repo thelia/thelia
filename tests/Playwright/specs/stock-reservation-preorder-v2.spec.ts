@@ -152,17 +152,17 @@ test.describe('Stock v2: sellable figure, preorder filter, follow-up screen, che
     await admin.goto(tab);
     const note = admin.getByTestId(`combinations-sellable-${bike.saleElementsId}`);
     await expect(note).toBeVisible();
-    await expect(note, '7 physical - 3 held').toContainText(/\b4\b/);
-    expect(await note.innerText()).not.toMatch(/\b7\b/);
+    await expect(note, '7 physical - 3 held').toHaveAccessibleName(/^\D*4\b/);
 
-    // It sits under the physical stock field.
-    const stockField = admin.locator('#default_pse_quantity, input[name="quantity[]"]').first();
+    // It sits on the line of the physical stock field.
+    const stockField = admin.locator(`input[name="quantity[${bike.saleElementsId}]"]`);
     const fieldBox = (await stockField.boundingBox())!;
     const noteBox = (await note.boundingBox())!;
-    expect(noteBox.y, 'the figure is below the stock input').toBeGreaterThanOrEqual(fieldBox.y + fieldBox.height - 1);
+    expect(noteBox.y, 'the figure is beside the stock input').toBeLessThan(fieldBox.y + fieldBox.height);
+    expect(noteBox.y + noteBox.height).toBeGreaterThan(fieldBox.y);
 
     // Tooltip on hover: held quantity, number of carts, nearest end of hold.
-    await admin.getByTestId(`combinations-sellable-hint-${bike.saleElementsId}`).hover();
+    await admin.getByTestId(`combinations-sellable-${bike.saleElementsId}`).hover();
     const tooltip = admin.locator('.tooltip-inner');
     await expect(tooltip).toBeVisible();
     const tooltipText = (await tooltip.innerText()).trim();
@@ -175,8 +175,8 @@ test.describe('Stock v2: sellable figure, preorder filter, follow-up screen, che
     await admin.mouse.move(0, 0);
     await expireReservations(bike.saleElementsId);
     await admin.goto(tab);
-    await expect(admin.getByTestId(`combinations-sellable-${bike.saleElementsId}`)).toContainText(/\b7\b/);
-    await admin.getByTestId(`combinations-sellable-hint-${bike.saleElementsId}`).hover();
+    await expect(admin.getByTestId(`combinations-sellable-${bike.saleElementsId}`)).toHaveAccessibleName(/^\D*7\b/);
+    await admin.getByTestId(`combinations-sellable-${bike.saleElementsId}`).hover();
     await expect(admin.locator('.tooltip-inner')).toBeVisible();
     expect((await admin.locator('.tooltip-inner').innerText()).trim(), 'no hold left: no quantity, no date').not.toMatch(/\d{4}-\d{2}-\d{2}/);
 
@@ -184,7 +184,7 @@ test.describe('Stock v2: sellable figure, preorder filter, follow-up screen, che
     await admin.mouse.move(0, 0);
     await writePse(bike.saleElementsId, { outOfStockPolicy: POLICY_UNLIMITED });
     await admin.goto(tab);
-    await expect(admin.getByTestId(`combinations-sellable-${bike.saleElementsId}`)).toContainText(/unlimited|illimit/i);
+    await expect(admin.getByTestId(`combinations-sellable-${bike.saleElementsId}`)).toHaveAccessibleName(/without limit|sans limite/i);
 
     // A grid of five combinations: every row carries its figure, right for the policy it has (the data is read, not written).
     await admin.goto(`/admin/products/update?product_id=${GRID_PRODUCT}&current_tab=pse`);
@@ -193,9 +193,9 @@ test.describe('Stock v2: sellable figure, preorder filter, follow-up screen, che
       const gridNote = admin.getByTestId(`combinations-sellable-${pseId}`);
       await expect(gridNote, `combination ${pseId}`).toBeVisible();
       if (POLICY_UNLIMITED === stock.outOfStockPolicy) {
-        await expect(gridNote).toContainText(/unlimited|illimit/i);
+        await expect(gridNote).toHaveAccessibleName(/without limit|sans limite/i);
       } else if (POLICY_REFUSE === stock.outOfStockPolicy) {
-        await expect(gridNote).toContainText(new RegExp(`\\b${Math.max(0, stock.quantity)}\\b`));
+        await expect(gridNote).toHaveAccessibleName(new RegExp(`^\\D*${Math.max(0, stock.quantity)}\\b`));
       }
     }
     await admin.screenshot({ path: `${SHOT_DIR}d13-sellable-grid-1440.png`, fullPage: false });
@@ -241,7 +241,7 @@ test.describe('Stock v2: sellable figure, preorder filter, follow-up screen, che
     await expect(admin.locator('tr', { hasText: preorderB })).toBeVisible();
     await expect(admin.locator('tr', { hasText: preorderC })).toBeVisible();
     await expect(admin.locator('tr', { hasText: served })).toHaveCount(0);
-    const rows = await admin.locator('tbody tr').count();
+    const rows = await admin.locator('tbody tr[data-row-id]').count();
     const badges = await admin.getByTestId('bo-order-preorder-badge').count();
     console.log(`[v2] D14 with: ${rows} rows, ${badges} badges`);
     expect(rows).toBeGreaterThan(0);

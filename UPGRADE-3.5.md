@@ -6,8 +6,15 @@ These changes ship in a minor release, which departs from `BC-PROMISE.md`. Each 
 
 ### Before the update
 
-- **Encryption key.** Generate a key with `php Thelia thelia:secrets:generate-key`, declare it as `THELIA_ENCRYPTION_KEY`, update, then run `php Thelia thelia:secrets:encrypt` once. Without the key the shop runs and reads the secrets stored in clear, but saving a secret raises `EncryptionKeyException` and no payment method can be stored.
+- **Encryption key.** Generate a key with `openssl rand -base64 32`, declare it as `THELIA_ENCRYPTION_KEY`, update, then run `php Thelia thelia:secrets:encrypt` once. The `thelia:secrets:*` commands arrive with 3.5 and cannot run before the update. Without the key the shop runs and reads the secrets stored in clear, but saving a secret raises `EncryptionKeyException` and no payment method can be stored.
 - **LiipImagineBundle.** A project created before 3.5 sets `templating: false` under `liip_imagine` in `config/packages/liip_imagine.yaml`, or runs `composer recipes:update liip/imagine-bundle`.
+
+- **API Platform.** `thelia/core` requires `api-platform/symfony` `^4.4.11`. A project that pins an older version in its own `composer.json` raises it.
+- **A shop already on a 3.5 development version** runs `setup/update/sql/3.5.0.sql` again (it can be replayed), then empties `var/propel` and the cache.
+
+### Customer passwords
+
+- **Stronger rule.** On an updated shop that never set `password.length`, the minimum goes from 4 to 12 characters, and a new password also needs a lowercase letter, an uppercase letter, a digit and a special character. This applies to registration, guest account creation, password change and reset, the customer sheet of the back office and the API. Existing passwords still sign in. A child theme or a module that states or checks the old minimum (help text, `minlength`, script) updates it, and an integration that creates customers through the API sends passwords that meet the rule. `password.length` changes the minimum length only.
 
 ### Back office and installation
 
@@ -34,12 +41,15 @@ A class built by the container, and a module that only reads a service from it, 
 
 ### API
 
+- **Purchase price.** A client without the right `admin.purchase-price` that sends `purchasePrice` inside a product answers 403: it drops the property.
 - **Another customer's order or address** answers 404 instead of 403 on `/api/front/account/orders/{id}` and `/api/front/account/addresses/{id}`.
 - **`expectedQuantity`** (`/api/admin/replenishment_lines`, the overstock export) no longer counts draft supplier orders. A client that read it as "ordered or in draft" adds `expectedInDraft`.
 - **Stock refusal.** A status change refused for lack of stock answers 409 on `PATCH /api/admin/orders/{id}` instead of 500.
 
 ### Prices, stock and orders
 
+- **Orders shipped before they were paid.** The update writes the payment capture of each order that is paid, processing or sent and has no payment journal, so that it can be refunded. An order shipped on account before 3.5 and still unpaid gets one too: check that the money came in before you refund it.
+- **Quantities.** An integration that receives, ships, returns or quotes a fraction of an article sold by the piece is refused: give the article its decimals on the product sheet, or send whole quantities.
 - **Price tiers.** A new install uses the `lowest` tier policy: a price list line no longer wins over a cheaper promotion or discount. An updated shop keeps `tier`.
 - **VAT regime.** The default, `per_country_rules`, changes no tax. Before choosing `one_stop_shop`, give each tax rule a rate for every member state the shop sells to.
 - **Quantities with decimals.** `ReferenceQuantity::$quantity`, `QuickOrderLine::$quantity` and the column `customer_list_item.quantity` become decimal numbers. Code that reads them as `int` casts them or compares with `QuantityScale::isTheSameQuantity()`.
@@ -54,6 +64,8 @@ A class built by the container, and a module that only reads a service from it, 
 - **Stored tokens.** Remember-me and administrator password renewal tokens are stored as fingerprints. Code that writes `remember_me_token` or `password_renew_token` itself writes `TokenFingerprint::of($token)`. Administrators who relied on "remember me" sign in once more.
 
 ### Imports and exports
+
+- **Rights on the exports.** The exports drawn from orders, returns and customers need the view right on what they hold, on top of the right on the exports. Give it to the profiles that run them, scheduled reports included.
 
 A file produced or read by an external tool is worth checking after the update: the product price imports refuse unknown currencies and `promo` values other than `0`, `1`, `true` or `false`, and several exports change their rows or columns. See "Fixed" in the CHANGELOG.
 

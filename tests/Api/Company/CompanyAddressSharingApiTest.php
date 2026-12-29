@@ -19,6 +19,7 @@ use Thelia\Model\Address;
 use Thelia\Model\AddressQuery;
 use Thelia\Model\Company;
 use Thelia\Model\Customer;
+use Thelia\Model\Map\AddressTableMap;
 
 /**
  * The addresses a company shares over the account API: the colleagues read and choose them, the
@@ -117,6 +118,22 @@ final class CompanyAddressSharingApiTest extends CompanyApiTestCase
         self::assertSame($this->first->getId(), $address->getCompanyId(), 'The address stays shared.');
     }
 
+    public function testAnAdministratorChangingTheSharedAddressLeavesTheDefaultAddressOfItsCreatorAlone(): void
+    {
+        $token = $this->token($this->administrator);
+        $this->warehouse->setIsDefault(1)->save();
+
+        foreach ([[], ['isDefault' => false]] as $sent) {
+            self::assertJsonResponseSuccessful($this->jsonRequest('PUT', '/api/front/account/addresses/'.$this->warehouse->getId(), $sent + $this->payload(), $token));
+            self::assertSame(1, $this->storedDefault($this->warehouse), 'The creator keeps its default address.');
+        }
+
+        $this->warehouse->setIsDefault(0)->save();
+
+        self::assertJsonResponseSuccessful($this->jsonRequest('PUT', '/api/front/account/addresses/'.$this->warehouse->getId(), ['isDefault' => true] + $this->payload(), $token));
+        self::assertSame(0, $this->storedDefault($this->warehouse), 'The creator gets no second default address.');
+    }
+
     public function testTheCreatorChangesTheSharedAddressTheyCreated(): void
     {
         $response = $this->jsonRequest('PUT', '/api/front/account/addresses/'.$this->warehouse->getId(), $this->payload(), $this->token($this->creator));
@@ -142,6 +159,13 @@ final class CompanyAddressSharingApiTest extends CompanyApiTestCase
 
         self::assertSame([(int) $own->getId()], $this->memberIds($this->jsonRequest('GET', '/api/front/account/addresses', token: $token)));
         self::assertSame(404, $this->jsonRequest('GET', '/api/front/account/addresses/'.$this->warehouse->getId(), token: $token)->getStatusCode());
+    }
+
+    private function storedDefault(Address $address): int
+    {
+        AddressTableMap::clearInstancePool();
+
+        return (int) AddressQuery::create()->findPk($address->getId())?->getIsDefault();
     }
 
     /**

@@ -78,7 +78,7 @@ final readonly class RunImportJobHandler
         }
 
         try {
-            $this->recordOutcome($job, $this->run($job));
+            $this->recordOutcome($job, $this->run($job, $message->launchedByAdminId()));
 
             if ($ownsTransaction) {
                 $connection->commit();
@@ -110,7 +110,7 @@ final readonly class RunImportJobHandler
         }
     }
 
-    private function run(ImportJob $job): ImportEvent
+    private function run(ImportJob $job, ?int $launchedByAdminId): ImportEvent
     {
         // The row goes with its import (ON DELETE CASCADE): a job always has one.
         $import = $job->getImport();
@@ -137,23 +137,21 @@ final readonly class RunImportJobHandler
             static function () use ($heartbeat, $jobId): void {
                 $heartbeat->beat(JobTable::Import, $jobId);
             },
-            self::adminOf($job),
+            self::adminOf($job->getAdminId() ?? $launchedByAdminId),
         );
     }
 
     /**
-     * The administrator who launched the import. One deleted since keeps no right: an empty
-     * administrator, not the console's null, which has them all.
+     * The administrator who launched the import, null for the console. One deleted since has no
+     * right left to check, and an administrator without a profile has them all: the import is refused.
      */
-    private static function adminOf(ImportJob $job): ?Admin
+    private static function adminOf(?int $adminId): ?Admin
     {
-        $adminId = $job->getAdminId();
-
         if (null === $adminId) {
             return null;
         }
 
-        return AdminQuery::create()->findPk($adminId) ?? new Admin();
+        return AdminQuery::create()->findPk($adminId) ?? throw new JobRefusedException('The administrator who asked for this import no longer exists.');
     }
 
     private function recordOutcome(ImportJob $job, ImportEvent $event): void

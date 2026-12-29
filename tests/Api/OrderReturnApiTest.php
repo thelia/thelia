@@ -18,6 +18,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
 use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
+use Thelia\Domain\Catalog\Quantity\QuantityScale;
 use Thelia\Domain\OrderReturn\Service\ReturnEligibilityChecker;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Customer;
@@ -267,6 +268,43 @@ final class OrderReturnApiTest extends ApiTestCase
             (int) $created->getStatusId(),
         );
         self::assertSame(10.0, (float) $created->getRefundAmount());
+    }
+
+    /**
+     * Two lines of 1.25 kg at 14.82 were charged 37.05, the order rounding their
+     * sum: a return opened through the API refunds that, as one opened by
+     * ORDER_RETURN_CREATE does, not the 37.06 of the two rounded lines.
+     */
+    public function testAReturnOpenedThroughTheApiRefundsWhatTheOrderCharged(): void
+    {
+        ConfigQuery::write(ReturnEligibilityChecker::ENABLED_CONFIG_KEY, '1');
+
+        $customer = $this->customer();
+        $order = $this->factory->order($customer, ['statusCode' => OrderStatus::CODE_PAID]);
+        $first = $this->orderProductFor($order, 1.25, '14.820000');
+        $second = $this->orderProductFor($order, 1.25, '14.820000');
+
+        $response = $this->jsonRequest(
+            'POST',
+            '/api/front/account/order_returns',
+            [
+                'order' => '/api/front/account/orders/'.$order->getId(),
+                'orderReturnLines' => [
+                    ['orderProduct' => '/api/front/account/order_products/'.$first->getId(), 'quantity' => 1.25],
+                    ['orderProduct' => '/api/front/account/order_products/'.$second->getId(), 'quantity' => 1.25],
+                ],
+            ],
+            token: $this->authenticateAsCustomer($customer),
+        );
+
+        self::assertSame(201, $response->getStatusCode());
+
+        $created = OrderReturnQuery::create()
+            ->filterByCustomerId((int) $customer->getId())
+            ->findOne($this->getPropelConnection());
+
+        self::assertSame(37.05, $order->getTotalAmount(), 'The fixture is not the order this test needs.');
+        self::assertSame(37.05, (float) $created?->getRefundAmount());
     }
 
     public function testACustomerSaysWhatTheyWishToReceiveInExchange(): void
@@ -667,6 +705,24 @@ final class OrderReturnApiTest extends ApiTestCase
         self::assertSame(0.0, (float) $line->getQuantityReceived(), 'The excessive received quantity was written anyway.');
     }
 
+    public function testAnAdminCannotRecordPartOfAPiece(): void
+    {
+        $return = $this->returnWithLine($this->customer(), OrderReturnStatus::CODE_ACCEPTED, quantity: 2.0);
+        $line = $return->getOrderReturnLines()->getFirst();
+        $token = $this->authenticateAsAdmin();
+
+        foreach (['quantityReceived', 'quantity'] as $field) {
+            $response = $this->jsonRequest('PATCH', '/api/admin/order_return_lines/'.$line->getId(), [$field => 1.5], $token, 'merge-patch+json');
+
+            self::assertSame(422, $response->getStatusCode(), $field.': '.$response->getContent());
+            self::assertStringContainsString('The quantity must be a whole number.', (string) $response->getContent(), $field);
+        }
+
+        $line->reload(false, $this->getPropelConnection());
+        self::assertSame(0.0, (float) $line->getQuantityReceived());
+        self::assertSame(2.0, (float) $line->getQuantity());
+    }
+
     public function testAnAdminCanRecordUpToTheRequestedQuantity(): void
     {
         $customer = $this->customer();
@@ -685,6 +741,35 @@ final class OrderReturnApiTest extends ApiTestCase
 
         $line->reload(false, $this->getPropelConnection());
         self::assertSame(2.0, (float) $line->getQuantityReceived());
+    }
+
+    /**
+     * What a line refunds caps the next return on its order product: a new
+     * quantity prices the line, and its return, again.
+     */
+    public function testAnAdminChangingTheQuantityOfALinePricesItsReturnAgain(): void
+    {
+        $customer = $this->customer();
+        $return = $this->returnWithLine($customer, OrderReturnStatus::CODE_ACCEPTED, quantity: 2.0);
+        $line = $return->getOrderReturnLines()->getFirst();
+        $line->setRefundAmount('20.000000')->save($this->getPropelConnection());
+        $return->setRefundAmount('20.00')->save($this->getPropelConnection());
+
+        $response = $this->jsonRequest(
+            'PATCH',
+            '/api/admin/order_return_lines/'.$line->getId(),
+            ['quantity' => 1.0],
+            $this->authenticateAsAdmin(),
+            'merge-patch+json',
+        );
+
+        self::assertJsonResponseSuccessful($response);
+        self::assertEqualsWithDelta(10.0, json_decode((string) $response->getContent(), true)['refundAmount'] ?? null, 0.000001, 'The answer shows the amount the line now refunds.');
+
+        $line->reload(false, $this->getPropelConnection());
+        $return->reload(false, $this->getPropelConnection());
+        self::assertSame(10.0, (float) $line->getRefundAmount());
+        self::assertSame(10.0, (float) $return->getRefundAmount());
     }
 
     /**
@@ -1533,7 +1618,7 @@ final class OrderReturnApiTest extends ApiTestCase
         return [$order, $this->orderProductFor($order)];
     }
 
-    private function orderProductFor(Order $order, float $quantity = 1.0): OrderProductModel
+    private function orderProductFor(Order $order, float $quantity = 1.0, string $price = '10.000000'): OrderProductModel
     {
         $orderProduct = (new OrderProductModel())
             ->setOrderId((int) $order->getId())
@@ -1542,8 +1627,9 @@ final class OrderReturnApiTest extends ApiTestCase
             ->setProductSaleElementsId(1)
             ->setTitle('A returnable product')
             ->setQuantity($quantity)
-            ->setPrice('10.000000')
-            ->setPromoPrice('10.000000')
+            ->setQuantityDecimals(QuantityScale::fits($quantity, 0) ? 0 : 3)
+            ->setPrice($price)
+            ->setPromoPrice($price)
             ->setWasNew(1)
             ->setWasInPromo(0)
             ->setVirtual(0);

@@ -32,7 +32,7 @@ use Thelia\Model\CartItemQuery;
 final readonly class UnpaidOrderUnitSharer
 {
     /** The line the quantity is asked for is not written yet: every line of the cart is another one. */
-    public const NEW_LINE = 0;
+    public const int NEW_LINE = 0;
 
     public function __construct(
         private UnpaidOrderStock $unpaidOrderStock,
@@ -85,6 +85,20 @@ final readonly class UnpaidOrderUnitSharer
     public function leftByThePacks(Cart $cart, array $taken): array
     {
         return [] === $taken ? [] : self::less($taken, $this->unitsUsed($cart, null));
+    }
+
+    /**
+     * What to add to the stock for a gift the shop puts in the cart by itself: less the units every
+     * other line uses, whether the cart has an unpaid order or not. The buyer cannot take a gift out,
+     * so one the stock does not cover beside the other lines would have the order refused.
+     *
+     * @param bool $withTheUnpaidOrder add the units the unpaid order of the cart took
+     *
+     * @return array<int, float> by sale element id, below zero when the other lines draw on the stock
+     */
+    public function unitsForAGift(Cart $cart, int $lineId, bool $withTheUnpaidOrder): array
+    {
+        return self::less($withTheUnpaidOrder ? $this->unpaidOrderStock->takenFor($cart) : [], $this->unitsUsed($cart, $lineId));
     }
 
     /**

@@ -51,7 +51,7 @@ use Thelia\Messenger\Transport\ConfiguredQueues;
  */
 final readonly class BackgroundJobsMonitor
 {
-    public const DEFAULT_TRANSPORT = 'async';
+    public const string DEFAULT_TRANSPORT = 'async';
 
     public function __construct(
         #[Autowire(service: 'messenger.transport.async')]

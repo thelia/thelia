@@ -60,12 +60,12 @@ test.describe('Accessibility (RGAA / WCAG 2.1 AA)', () => {
     await page.waitForLoadState('networkidle').catch(() => {});
 
     await gotoCart(page);
-    await tabTo(page, page.locator('a:has-text("Order")').last(), 'the order link of the cart');
+    await tabTo(page, page.locator('a', { hasText: /Order|Continue to (delivery|payment)/ }).last(), 'the order link of the cart');
     await Promise.all([page.waitForURL(/\/checkout\/delivery/), page.keyboard.press('Enter')]);
 
     await tabTo(page, page.locator('button[data-live-event-param="SET_DELIVERY_MODULE_OPTION"]'), 'a delivery method');
     await page.keyboard.press('Enter');
-    await tabTo(page, page.locator('a:has-text("Order")').last(), 'the order link of the delivery step');
+    await tabTo(page, page.locator('a', { hasText: /Order|Continue to (delivery|payment)/ }).last(), 'the order link of the delivery step');
     await Promise.all([page.waitForURL(/\/checkout\/payment/), page.keyboard.press('Enter')]);
 
     const invoiceAddress = page.locator('button[data-live-event-param="SET_INVOICE_ORDER_ADDRESS_ID"]');

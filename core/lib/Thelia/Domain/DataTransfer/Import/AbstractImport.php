@@ -27,7 +27,7 @@ use Thelia\Model\Lang;
  */
 abstract class AbstractImport implements \Iterator
 {
-    private const LARGEST_STORABLE_NUMBER = 1e10;
+    private const float LARGEST_STORABLE_NUMBER = 1e10;
 
     private ?array $data = null;
     protected File $file;

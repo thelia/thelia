@@ -16,7 +16,43 @@ SELECT `config`.`id`, 'en_US', 'Days without an order after which a customer is 
 FROM `config` WHERE `config`.`name` = 'customer_dormant_after_days'
 UNION ALL
 SELECT `config`.`id`, 'fr_FR', 'Jours sans commande après lesquels un client est dormant dans les rapports clients (180 si invalide)', NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'customer_dormant_after_days'
+UNION ALL
+SELECT `config`.`id`, 'cs_CZ', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'customer_dormant_after_days'
+UNION ALL
+SELECT `config`.`id`, 'de_DE', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'customer_dormant_after_days'
+UNION ALL
+SELECT `config`.`id`, 'es_ES', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'customer_dormant_after_days'
+UNION ALL
+SELECT `config`.`id`, 'it_IT', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'customer_dormant_after_days'
+UNION ALL
+SELECT `config`.`id`, 'nl_NL', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'customer_dormant_after_days'
+UNION ALL
+SELECT `config`.`id`, 'ru_RU', NULL, NULL, NULL, NULL
 FROM `config` WHERE `config`.`name` = 'customer_dormant_after_days';
+
+-- ---------------------------------------------------------------------
+-- Trigger removing the free text value of a deleted product feature
+-- ---------------------------------------------------------------------
+-- The backup of earlier versions did not hold triggers: a shop that restored one
+-- lost it. update.php creates it only where it is missing, and reports a database
+-- user that may not create it.
+-- ---------------------------------------------------------------------
+
+DROP TRIGGER IF EXISTS `remove_free_text_feature_av`;
+
+DELIMITER $$
+CREATE TRIGGER `remove_free_text_feature_av` AFTER DELETE ON `feature_product`
+ FOR EACH ROW IF OLD.`is_free_text` = 1 THEN
+  DELETE FROM `feature_av` WHERE `id` = OLD.`feature_av_id`;
+END IF
+$$
+DELIMITER ;
 
 -- ---------------------------------------------------------------------
 -- Company accounts
@@ -414,6 +450,24 @@ SELECT `config`.`id`, 'en_US', 'Name of the picking slip view in the current PDF
 FROM `config` WHERE `config`.`name` = 'pdf_preparation_file'
 UNION ALL
 SELECT `config`.`id`, 'fr_FR', 'Nom de la vue du bon de préparation dans le modèle PDF en cours (sans extension)', NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'pdf_preparation_file'
+UNION ALL
+SELECT `config`.`id`, 'cs_CZ', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'pdf_preparation_file'
+UNION ALL
+SELECT `config`.`id`, 'de_DE', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'pdf_preparation_file'
+UNION ALL
+SELECT `config`.`id`, 'es_ES', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'pdf_preparation_file'
+UNION ALL
+SELECT `config`.`id`, 'it_IT', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'pdf_preparation_file'
+UNION ALL
+SELECT `config`.`id`, 'nl_NL', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'pdf_preparation_file'
+UNION ALL
+SELECT `config`.`id`, 'ru_RU', NULL, NULL, NULL, NULL
 FROM `config` WHERE `config`.`name` = 'pdf_preparation_file';
 
 -- ---------------------------------------------------------------------
@@ -818,6 +872,25 @@ INNER JOIN `config` ON `config`.`id` = `config_i18n`.`id`
 INNER JOIN `config_title_seed` ON `config_title_seed`.`name` = `config`.`name` AND `config_title_seed`.`locale` = `config_i18n`.`locale`
 SET `config_i18n`.`title` = `config_title_seed`.`title`
 WHERE `config_i18n`.`title` IS NULL OR `config_i18n`.`title` = '';
+
+INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`)
+SELECT `config`.`id`, 'cs_CZ', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` IN ('search_log_enabled', 'search_log_sample_rate', 'search_log_retention_days')
+UNION ALL
+SELECT `config`.`id`, 'de_DE', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` IN ('search_log_enabled', 'search_log_sample_rate', 'search_log_retention_days')
+UNION ALL
+SELECT `config`.`id`, 'es_ES', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` IN ('search_log_enabled', 'search_log_sample_rate', 'search_log_retention_days')
+UNION ALL
+SELECT `config`.`id`, 'it_IT', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` IN ('search_log_enabled', 'search_log_sample_rate', 'search_log_retention_days')
+UNION ALL
+SELECT `config`.`id`, 'nl_NL', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` IN ('search_log_enabled', 'search_log_sample_rate', 'search_log_retention_days')
+UNION ALL
+SELECT `config`.`id`, 'ru_RU', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` IN ('search_log_enabled', 'search_log_sample_rate', 'search_log_retention_days');
 
 DROP TEMPORARY TABLE IF EXISTS `config_title_seed`;
 
@@ -1427,6 +1500,8 @@ SET @statement := IF(@create_table, 'CREATE TABLE `order_approval_request`
     `gift_wrapping` TEXT COMMENT \'JSON copy of the gift wrapping line as frozen: code, title, description, price without taxes, tax rule, taxes\',
     `delivery_date` DATE,
     `delivery_slot_id` INTEGER COMMENT \'the delivery slot the cart named, a plain column\',
+    `quote_id` INTEGER COMMENT \'the quote the cart carried, which the order is the order of; NULL for an ordinary cart\',
+    `quote_revision` INTEGER COMMENT \'the number of the accepted revision of the quote\',
     `expires_at` DATETIME NOT NULL COMMENT \'a pending request is expired from this moment on, whether or not the expiry command ran\',
     `reminded_at` DATETIME COMMENT \'when the approvers were reminded, NULL while they were not\',
     `decided_at` DATETIME,
@@ -1446,6 +1521,7 @@ SET @statement := IF(@create_table, 'CREATE TABLE `order_approval_request`
     INDEX `idx_order_approval_request_payment_module_id` (`payment_module_id`),
     INDEX `idx_order_approval_request_decided_by_customer_id` (`decided_by_customer_id`),
     INDEX `idx_order_approval_request_decided_by_admin_id` (`decided_by_admin_id`),
+    INDEX `idx_order_approval_request_quote_id` (`quote_id`),
     CONSTRAINT `fk_order_approval_request_company_id`
         FOREIGN KEY (`company_id`)
         REFERENCES `company` (`id`)
@@ -1485,6 +1561,11 @@ SET @statement := IF(@create_table, 'CREATE TABLE `order_approval_request`
         FOREIGN KEY (`order_id`)
         REFERENCES `order` (`id`)
         ON UPDATE RESTRICT
+        ON DELETE SET NULL,
+    CONSTRAINT `fk_order_approval_request_quote_id`
+        FOREIGN KEY (`quote_id`)
+        REFERENCES `quote` (`id`)
+        ON UPDATE RESTRICT
         ON DELETE SET NULL
 ) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC;', 'DO 0');
 PREPARE create_table_statement FROM @statement;
@@ -1496,6 +1577,30 @@ SET @statement := IF(@add_column, 'ALTER TABLE `order_approval_request` ADD COLU
 PREPARE add_column_statement FROM @statement;
 EXECUTE add_column_statement;
 DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_approval_request' AND `COLUMN_NAME` = 'quote_id');
+SET @statement := IF(@add_column, 'ALTER TABLE `order_approval_request` ADD COLUMN `quote_id` INTEGER COMMENT ''the quote the cart carried, which the order is the order of; NULL for an ordinary cart'' AFTER `delivery_slot_id`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_approval_request' AND `COLUMN_NAME` = 'quote_revision');
+SET @statement := IF(@add_column, 'ALTER TABLE `order_approval_request` ADD COLUMN `quote_revision` INTEGER COMMENT ''the number of the accepted revision of the quote'' AFTER `quote_id`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_index := (SELECT COUNT(*) = 0 FROM `information_schema`.`STATISTICS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_approval_request' AND `INDEX_NAME` = 'idx_order_approval_request_quote_id');
+SET @statement := IF(@add_index, 'ALTER TABLE `order_approval_request` ADD INDEX `idx_order_approval_request_quote_id` (`quote_id`)', 'DO 0');
+PREPARE add_index_statement FROM @statement;
+EXECUTE add_index_statement;
+DEALLOCATE PREPARE add_index_statement;
+
+SET @add_foreign_key := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLE_CONSTRAINTS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_approval_request' AND `CONSTRAINT_NAME` = 'fk_order_approval_request_quote_id');
+SET @statement := IF(@add_foreign_key, 'ALTER TABLE `order_approval_request` ADD CONSTRAINT `fk_order_approval_request_quote_id` FOREIGN KEY (`quote_id`) REFERENCES `quote` (`id`) ON UPDATE RESTRICT ON DELETE SET NULL', 'DO 0');
+PREPARE add_foreign_key_statement FROM @statement;
+EXECUTE add_foreign_key_statement;
+DEALLOCATE PREPARE add_foreign_key_statement;
 
 SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_approval_request_item');
 SET @statement := IF(@create_table, 'CREATE TABLE `order_approval_request_item`
@@ -1516,11 +1621,13 @@ SET @statement := IF(@create_table, 'CREATE TABLE `order_approval_request_item`
     `bundle_composition` TEXT,
     `price_list_id` INTEGER COMMENT \'the price list the cart line was priced by, a plain column\',
     `subscription_plan_id` INTEGER COMMENT \'the subscription plan of the cart line, a plain column\',
+    `quote_item_id` INTEGER COMMENT \'the line of the quote the cart line carried the price of; NULL for an ordinary line\',
     `position` INTEGER DEFAULT 0 NOT NULL,
     PRIMARY KEY (`id`),
     INDEX `idx_order_approval_request_item_request_id` (`order_approval_request_id`),
     INDEX `idx_order_approval_request_item_product_id` (`product_id`),
     INDEX `idx_order_approval_request_item_pse_id` (`product_sale_elements_id`),
+    INDEX `idx_order_approval_request_item_quote_item_id` (`quote_item_id`),
     CONSTRAINT `fk_order_approval_request_item_request_id`
         FOREIGN KEY (`order_approval_request_id`)
         REFERENCES `order_approval_request` (`id`)
@@ -1535,11 +1642,34 @@ SET @statement := IF(@create_table, 'CREATE TABLE `order_approval_request_item`
         FOREIGN KEY (`product_sale_elements_id`)
         REFERENCES `product_sale_elements` (`id`)
         ON UPDATE RESTRICT
+        ON DELETE SET NULL,
+    CONSTRAINT `fk_order_approval_request_item_quote_item_id`
+        FOREIGN KEY (`quote_item_id`)
+        REFERENCES `quote_item` (`id`)
+        ON UPDATE RESTRICT
         ON DELETE SET NULL
 ) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC;', 'DO 0');
 PREPARE create_table_statement FROM @statement;
 EXECUTE create_table_statement;
 DEALLOCATE PREPARE create_table_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_approval_request_item' AND `COLUMN_NAME` = 'quote_item_id');
+SET @statement := IF(@add_column, 'ALTER TABLE `order_approval_request_item` ADD COLUMN `quote_item_id` INTEGER COMMENT ''the line of the quote the cart line carried the price of; NULL for an ordinary line'' AFTER `subscription_plan_id`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_index := (SELECT COUNT(*) = 0 FROM `information_schema`.`STATISTICS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_approval_request_item' AND `INDEX_NAME` = 'idx_order_approval_request_item_quote_item_id');
+SET @statement := IF(@add_index, 'ALTER TABLE `order_approval_request_item` ADD INDEX `idx_order_approval_request_item_quote_item_id` (`quote_item_id`)', 'DO 0');
+PREPARE add_index_statement FROM @statement;
+EXECUTE add_index_statement;
+DEALLOCATE PREPARE add_index_statement;
+
+SET @add_foreign_key := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLE_CONSTRAINTS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_approval_request_item' AND `CONSTRAINT_NAME` = 'fk_order_approval_request_item_quote_item_id');
+SET @statement := IF(@add_foreign_key, 'ALTER TABLE `order_approval_request_item` ADD CONSTRAINT `fk_order_approval_request_item_quote_item_id` FOREIGN KEY (`quote_item_id`) REFERENCES `quote_item` (`id`) ON UPDATE RESTRICT ON DELETE SET NULL', 'DO 0');
+PREPARE add_foreign_key_statement FROM @statement;
+EXECUTE add_foreign_key_statement;
+DEALLOCATE PREPARE add_foreign_key_statement;
 
 SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_approval_request_event');
 SET @statement := IF(@create_table, 'CREATE TABLE `order_approval_request_event`
@@ -2346,6 +2476,24 @@ SELECT `config`.`id`, 'en_US', 'How a quantity tier of a price list meets the pr
 FROM `config` WHERE `config`.`name` = 'price_list_tier_policy'
 UNION ALL
 SELECT `config`.`id`, 'fr_FR', 'Comment un palier de quantité d''une liste de prix se combine avec la promotion et les remises : lowest (le prix le plus bas gagne), tier (le palier prime) ou compose (le palier s''y ajoute)', NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'price_list_tier_policy'
+UNION ALL
+SELECT `config`.`id`, 'cs_CZ', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'price_list_tier_policy'
+UNION ALL
+SELECT `config`.`id`, 'de_DE', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'price_list_tier_policy'
+UNION ALL
+SELECT `config`.`id`, 'es_ES', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'price_list_tier_policy'
+UNION ALL
+SELECT `config`.`id`, 'it_IT', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'price_list_tier_policy'
+UNION ALL
+SELECT `config`.`id`, 'nl_NL', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'price_list_tier_policy'
+UNION ALL
+SELECT `config`.`id`, 'ru_RU', NULL, NULL, NULL, NULL
 FROM `config` WHERE `config`.`name` = 'price_list_tier_policy';
 
 -- ---------------------------------------------------------------------
@@ -2840,4 +2988,22 @@ SELECT `config`.`id`, 'en_US', 'Minimum number of characters of a customer passw
 FROM `config` WHERE `config`.`name` = 'password.length'
 UNION ALL
 SELECT `config`.`id`, 'fr_FR', 'Nombre minimal de caractères d''un mot de passe client', NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'password.length'
+UNION ALL
+SELECT `config`.`id`, 'cs_CZ', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'password.length'
+UNION ALL
+SELECT `config`.`id`, 'de_DE', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'password.length'
+UNION ALL
+SELECT `config`.`id`, 'es_ES', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'password.length'
+UNION ALL
+SELECT `config`.`id`, 'it_IT', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'password.length'
+UNION ALL
+SELECT `config`.`id`, 'nl_NL', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'password.length'
+UNION ALL
+SELECT `config`.`id`, 'ru_RU', NULL, NULL, NULL, NULL
 FROM `config` WHERE `config`.`name` = 'password.length';

@@ -52,7 +52,7 @@ final readonly class CategoryVisibilityExtension implements QueryCollectionExten
      *
      * @var array<class-string, array{0: class-string<ModelCriteria>, 1: string}>
      */
-    private const CATEGORY_COLUMN_BY_RESOURCE = [
+    private const array CATEGORY_COLUMN_BY_RESOURCE = [
         Category::class => [CategoryQuery::class, CategoryTableMap::COL_ID],
         ProductCategory::class => [ProductCategoryQuery::class, ProductCategoryTableMap::COL_CATEGORY_ID],
         CategoryImage::class => [CategoryImageQuery::class, CategoryImageTableMap::COL_CATEGORY_ID],

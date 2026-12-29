@@ -20,6 +20,9 @@ use Propel\Runtime\Propel;
 /**
  * Runs a test on a session that keeps ONLY_FULL_GROUP_BY, which the kernel only removes
  * when the server lets it.
+ *
+ * MySQL only: MariaDB does not infer that the columns of a table depend on its grouped primary key,
+ * and refuses there (error 1055) statements that are valid on MySQL.
  */
 trait KeepsOnlyFullGroupBy
 {
@@ -28,6 +31,11 @@ trait KeepsOnlyFullGroupBy
     private function keepOnlyFullGroupBy(): void
     {
         $connection = Propel::getConnection('TheliaMain');
+
+        if (str_contains((string) $connection->query('SELECT VERSION()')->fetchColumn(), 'MariaDB')) {
+            self::markTestSkipped('MariaDB does not infer the functional dependencies ONLY_FULL_GROUP_BY relies on: it refuses statements that are valid on MySQL.');
+        }
+
         $this->originalSqlMode = (string) $connection->query('SELECT @@SESSION.sql_mode')->fetchColumn();
         $connection->exec("SET SESSION sql_mode = 'ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION'");
     }

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { loginAdmin } from '../helpers/admin';
+import { DEFAULT_ADMIN, loginAdmin } from '../helpers/admin';
+import { ddevMysql } from '../helpers/db';
 import { crawlBackofficeGet, crawlBackofficeForms } from '../helpers/backoffice-crawler';
 
 /**
@@ -28,6 +29,16 @@ test.describe('Backoffice smoke', () => {
   // The crawl can take a few minutes when MAX_PAGES is high; raise the timeout
   // so it doesn't fail spuriously in the middle of a run.
   test.setTimeout(20 * 60_000);
+
+  // The crawl follows the interface language links of the header, which the back-office
+  // remembers on the account: give the administrator their language back for the next specs.
+  let adminLocale = '';
+  test.beforeAll(async () => {
+    adminLocale = await ddevMysql(`SELECT locale FROM admin WHERE login = '${DEFAULT_ADMIN.username}'`);
+  });
+  test.afterAll(async () => {
+    await ddevMysql(`UPDATE admin SET locale = '${adminLocale}' WHERE login = '${DEFAULT_ADMIN.username}'`);
+  });
 
   test('no 5xx on backoffice navigation and form re-submission', async ({ page, context, baseURL }) => {
     expect(baseURL, 'BASE_URL must be set').toBeTruthy();

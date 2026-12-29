@@ -16,6 +16,7 @@ namespace Thelia\Tests\Integration\Domain\Checkout;
 
 use Propel\Runtime\Connection\ConnectionWrapper;
 use Propel\Runtime\Propel;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
@@ -78,6 +79,7 @@ use Thelia\Tests\Support\Stock\TestCallerTransaction;
 final class PayingAnUnpaidOrderAgainWithReservedStockTest extends ActionIntegrationTestCase
 {
     use BuildsBundles;
+    use ClockSensitiveTrait;
     use PlacesBundleOrders;
 
     /** @var list<array{0: string, 1: callable}> */
@@ -128,6 +130,8 @@ final class PayingAnUnpaidOrderAgainWithReservedStockTest extends ActionIntegrat
         [$cart, $product] = $this->cartReadyToPay('Cheque');
 
         $this->pay($cart);
+        // At once, it would be the order button clicked twice (RepeatedPlacementTest).
+        self::mockTime('+2 minutes');
         $this->pay($cart);
 
         $orders = $this->ordersOf($cart);

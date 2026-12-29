@@ -79,24 +79,24 @@ final readonly class PaymentTransactionRecorder
      * How long, in seconds, the capture written for a module that keeps no journal stands
      * for the same capture written again.
      */
-    private const REPLAY_WINDOW_SECONDS = 60;
+    private const int REPLAY_WINDOW_SECONDS = 60;
 
     /**
      * The error code of a void the provider made itself when the authorization lapsed
      * before it was captured.
      */
-    public const REASON_EXPIRED = 'expired';
+    public const string REASON_EXPIRED = 'expired';
 
     /**
      * Annotates the refund line deduced from the status of the order alone, which no
      * module nor administrator reported: the money went back, nobody said how.
      */
-    public const REASON_REFUNDED_STATUS = 'refunded_status';
+    public const string REASON_REFUNDED_STATUS = 'refunded_status';
 
-    private const DUPLICATE_KEY_SQLSTATE = '23000';
+    private const string DUPLICATE_KEY_SQLSTATE = '23000';
 
     /** The size of the psp_reference column. */
-    private const PSP_REFERENCE_MAX_LENGTH = 100;
+    private const int PSP_REFERENCE_MAX_LENGTH = 100;
 
     private PaymentAnnouncementQueue $announcements;
 

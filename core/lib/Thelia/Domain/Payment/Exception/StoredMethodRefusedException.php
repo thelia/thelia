@@ -27,7 +27,7 @@ namespace Thelia\Domain\Payment\Exception;
  */
 final class StoredMethodRefusedException extends CustomerPaymentMethodException
 {
-    public const MESSAGE = 'The payment provider refused to forget this stored payment method.';
+    public const string MESSAGE = 'The payment provider refused to forget this stored payment method.';
 
     public function __construct(
         public readonly ?string $providerReason = null,
