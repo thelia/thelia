@@ -750,6 +750,9 @@ class ProductSaleElement extends BaseAction implements EventSubscriberInterface
                 ->setPromoPrice($price->getPromoPrice())
                 ->setFromDefaultCurrency($price->getFromDefaultCurrency())
                 ->save();
+
+            // A new price reads a promo price of 0 as a missing one: the clone of an offered combination is offered too.
+            $copy->setPromoPrice($price->getPromoPrice())->save();
         }
     }
 

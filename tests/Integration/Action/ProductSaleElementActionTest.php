@@ -996,6 +996,25 @@ final class ProductSaleElementActionTest extends ActionIntegrationTestCase
         self::assertSame($this->priceRowsOf($product), $this->priceRowsOf($event->getClonedProduct()));
     }
 
+    public function testACloneOfACombinationOfferedInEveryCurrencyIsOfferedInEachOfThem(): void
+    {
+        $product = $this->factory->product($this->factory->category(), $this->factory->taxRule(), Currency::getDefaultCurrency());
+        $product->setLocale('en_US')->setTitle('Offered in two currencies')->save();
+        $pse = ProductSaleElementsQuery::create()->filterByProductId($product->getId())->findOne();
+        self::assertNotNull($pse);
+        $own = $this->factory->currency(['code' => 'QQD', 'symbol' => 'T', 'rate' => 2.0]);
+        $this->priceRow($pse->getId(), $own, '22.000000', '22.000000', 0);
+        foreach (ProductPriceQuery::create()->filterByProductSaleElementsId($pse->getId())->find() as $price) {
+            $price->setPromoPrice('0.000000')->save();
+        }
+
+        $event = new ProductCloneEvent($product->getRef().'-CLONE', 'en_US', $product);
+        $this->dispatch($event, TheliaEvents::PRODUCT_CLONE);
+
+        self::assertSame(['0.000000', '0.000000'], array_column($this->priceRowsOf($product), 2), 'Control: the original is offered.');
+        self::assertSame($this->priceRowsOf($product), $this->priceRowsOf($event->getClonedProduct()));
+    }
+
     public function testACloneIsPricedWhenTheDefaultCurrencyIsNotTheFirst(): void
     {
         $former = Currency::getDefaultCurrency();
