@@ -413,6 +413,11 @@ final readonly class QuoteFacade
 
                 $revision = $this->currentRevisionOf($quote, $revisionNumber, $connection);
                 $acceptance->assertSellable($quote, $revision, $connection);
+
+                if (QuoteState::Accepted !== $state) {
+                    $acceptance->assertInStock($revision, $connection);
+                }
+
                 $cart = $acceptance->cartFor($quote, $revision, $buyer, $connection);
 
                 if (QuoteState::Accepted !== $state) {
