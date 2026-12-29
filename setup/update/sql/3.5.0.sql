@@ -2583,7 +2583,7 @@ WHERE `locale` IN ('en_US', 'es_ES') AND `datetime_format` = 'm-d-Y h:i:s';
 UPDATE `lang` SET `datetime_format` = 'd/m/Y H:i:s'
 WHERE `locale` = 'it_IT' AND `datetime_format` = 'd/m/y H:i:s';
 
--- VAT regime (#335): per_country_rules keeps what Thelia has always done, so an upgrade changes no price
+-- VAT regime: per_country_rules keeps what Thelia has always done, so an upgrade changes no price
 
 INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`, `updated_at`) VALUES
     ('vat_regime', 'per_country_rules', 0, 0, NOW(), NOW());
@@ -2615,7 +2615,7 @@ INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description
     (@oss_threshold_config_id, 'nl_NL', 'Jaarbedrag exclusief btw van de verkopen aan consumenten in andere lidstaten waarboven het éénloketsysteem geldt (10000 indien ongeldig)', NULL, NULL, NULL),
     (@oss_threshold_config_id, 'ru_RU', 'Годовая сумма без НДС продаж потребителям других государств-членов, выше которой применяется единое окно (10000, если значение недопустимо)', NULL, NULL, NULL);
 
--- VAT regime (#335): the rate and the country that taxed each line, frozen on the order
+-- VAT regime: the rate and the country that taxed each line, frozen on the order
 
 SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_product_tax' AND `COLUMN_NAME` = 'tax_rate');
 SET @statement := IF(@add_column, 'ALTER TABLE `order_product_tax` ADD COLUMN `tax_rate` DECIMAL(10,4) COMMENT ''the percentage the tax applied, NULL for a tax of a fixed amount and for an order placed before it was kept'' AFTER `promo_amount`', 'DO 0');
