@@ -25,6 +25,8 @@ use Thelia\Core\Event\Administrator\AdministratorUpdatePasswordEvent;
 use Thelia\Core\Event\DefaultActionEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\Security\Authentication\AdminUsernamePasswordFormAuthenticator;
+use Thelia\Core\Security\Encryption\EncryptionKeyException;
+use Thelia\Core\Security\Encryption\StoredSecret;
 use Thelia\Core\Security\Exception\AuthenticationException;
 use Thelia\Core\Security\Token\TokenFingerprint;
 use Thelia\Core\Security\User\UserInterface;
@@ -513,6 +515,11 @@ class SessionController extends BaseAdminController
             $this->setupFormErrorContext('Second factor activation', $exception->getMessage(), $codeForm, $exception);
 
             return $this->renderTwoFactorSetupPage($admin);
+        } catch (EncryptionKeyException $exception) {
+            // The page says which key is missing.
+            Tlog::getInstance()->addError(\sprintf('Second factor activation refused: %s', $exception->getMessage()));
+
+            return $this->renderTwoFactorSetupPage($admin);
         }
 
         if (null === $backupCodes) {
@@ -586,6 +593,7 @@ class SessionController extends BaseAdminController
             'two_factor_secret' => $secret,
             'two_factor_provisioning_uri' => $this->twoFactorManager->provisioningUriFor($admin, $secret),
             'two_factor_required' => $this->twoFactorManager->isRequired(),
+            'two_factor_key_missing' => !StoredSecret::cipher()->hasKey(),
         ]));
     }
 
