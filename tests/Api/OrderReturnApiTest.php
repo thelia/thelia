@@ -201,6 +201,21 @@ final class OrderReturnApiTest extends ApiTestCase
         );
     }
 
+    public function testTheVisibleFilterOfTheReasonsReadsItsWords(): void
+    {
+        $visible = $this->reason(true);
+        $hidden = $this->reason(false);
+        $token = $this->authenticateAsAdmin();
+
+        foreach (['visible=true' => [true, false], 'visible=1' => [true, false], 'visible=false' => [false, true], 'visible[]=true' => [true, false], 'visible[]=true&visible[]=false' => [true, true]] as $query => [$listsVisible, $listsHidden]) {
+            $response = $this->jsonRequest('GET', '/api/admin/order_return_reasons?itemsPerPage=100&'.$query, token: $token);
+            $codes = array_column($this->decodeMembers($response), 'code');
+
+            self::assertSame($listsVisible, \in_array($visible->getCode(), $codes, true), $query);
+            self::assertSame($listsHidden, \in_array($hidden->getCode(), $codes, true), $query);
+        }
+    }
+
     public function testAnAdminMovesAReturnThroughItsCycle(): void
     {
         $customer = $this->customer();
