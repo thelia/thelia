@@ -948,6 +948,7 @@ return [
     'The quantity asked for must be a positive number.' => 'Die verlangte Menge muss eine positive Zahl sein.',
     'The quantity of a line must be a positive number.' => 'Die Menge einer Position muss eine positive Zahl sein.',
     'The quote has a more recent revision than the one you answered.' => 'Das Angebot hat eine neuere Version als die, auf die Sie geantwortet haben.',
+    'The quote was ordered.' => 'Das Angebot wurde bestellt.',
     'The quote is not in a state that allows this.' => 'Das Angebot befindet sich nicht in einem Zustand, der dies erlaubt.',
     'The quote was not found.' => 'Das Angebot wurde nicht gefunden.',
     'There is no revision waiting to be sent.' => 'Es wartet keine Version auf den Versand.',

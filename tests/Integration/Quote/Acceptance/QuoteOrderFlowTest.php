@@ -29,6 +29,11 @@ use Thelia\Domain\Checkout\Enum\CheckoutViolationCode;
 use Thelia\Domain\Checkout\Exception\CheckoutRefusedException;
 use Thelia\Domain\Checkout\Exception\OrderApprovalRequestedException;
 use Thelia\Domain\Checkout\Service\CheckoutPlacementService;
+use Thelia\Domain\Company\CompanyRoleCode;
+use Thelia\Domain\Company\Service\CompanyMembershipReader;
+use Thelia\Domain\OrderApproval\OrderApprovalActor;
+use Thelia\Domain\OrderApproval\OrderApprovalStatus;
+use Thelia\Domain\OrderApproval\Service\OrderApprovalDecider;
 use Thelia\Domain\Quote\Acceptance\QuotePlacement;
 use Thelia\Domain\Quote\DTO\QuoteDraftInput;
 use Thelia\Domain\Quote\DTO\QuoteDraftLine;
@@ -43,7 +48,9 @@ use Thelia\Domain\Quote\Exception\UnknownQuoteException;
 use Thelia\Domain\Taxation\Enum\VatExemptionMode;
 use Thelia\Model\Address;
 use Thelia\Model\AddressQuery;
+use Thelia\Model\Cart;
 use Thelia\Model\CartItemQuery;
+use Thelia\Model\Company;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Country;
 use Thelia\Model\CountryQuery;
@@ -51,11 +58,15 @@ use Thelia\Model\Customer;
 use Thelia\Model\Map\CartItemTableMap;
 use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
+use Thelia\Model\OrderApprovalRequest;
+use Thelia\Model\OrderApprovalRequestItemQuery;
+use Thelia\Model\OrderApprovalRequestQuery;
 use Thelia\Model\OrderProductQuery;
 use Thelia\Model\OrderProductTaxQuery;
 use Thelia\Model\OrderQuery;
 use Thelia\Model\OrderStatusQuery;
 use Thelia\Model\Product;
+use Thelia\Model\ProductQuery;
 use Thelia\Model\Quote;
 use Thelia\Model\TaxRule;
 use Thelia\Model\TaxRuleCountry;
@@ -244,6 +255,62 @@ final class QuoteOrderFlowTest extends QuoteAcceptanceTestCase
         // nested in the one of the test only marks it. What is read is the quote, which is written last.
         self::assertSame(QuoteState::Accepted->value, $this->reread($scenario['quote'])->getState());
         self::assertSame([], $this->eventsOf(TheliaEvents::QUOTE_ORDERED));
+    }
+
+    public function testAQuoteAlreadyInTheHandsOfAnApproverIsNotSentToThemASecondTime(): void
+    {
+        [$quote, $buyer] = $this->quoteOverTheLimitOfItsBuyer();
+        $first = $this->theRequestThePaymentStopsOn($this->quotes->accept($quote, $buyer, 2));
+
+        $second = $this->theRequestThePaymentStopsOn($this->quotes->accept($quote, $buyer, 2));
+
+        self::assertSame($first->getId(), $second->getId());
+        self::assertSame(1, OrderApprovalRequestQuery::create()->filterByQuoteId($quote->getId())->count());
+    }
+
+    #[TestWith(['waiting'])]
+    #[TestWith(['approved'])]
+    public function testTheOtherRequestsOfAQuoteAreClosedWhenItIsOrdered(string $request): void
+    {
+        [$quote, $buyer, $company] = $this->quoteOverTheLimitOfItsBuyer();
+        $open = $this->theRequestThePaymentStopsOn($this->quotes->accept($quote, $buyer, 2));
+
+        if ('approved' === $request) {
+            $approver = $this->buyerOf($company, CompanyRoleCode::APPROVER);
+            $this->getService(OrderApprovalDecider::class)->accept((int) $open->getId(), OrderApprovalActor::customer($approver));
+        }
+
+        // Raised since: the buyer no longer needs anyone to order the quote.
+        $this->facade->changeLimits($buyer, null, null, null);
+        $this->getService(CompanyMembershipReader::class)->reset();
+        $order = $this->pay($this->quotes->accept($quote, $buyer, 2), $buyer);
+
+        self::assertSame($quote->getId(), $order->getQuoteId());
+        $open->reload();
+        self::assertSame(OrderApprovalStatus::Cancelled->value, $open->getStatus());
+    }
+
+    /**
+     * @return array{Quote, Customer, Company}
+     */
+    private function quoteOverTheLimitOfItsBuyer(): array
+    {
+        $company = $this->company();
+        $buyer = $this->buyerOf($company, 'buyer', null, '100');
+        $this->fixtures->address($buyer, Country::getDefaultCountry())->setIsDefault(1)->save($this->getPropelConnection());
+
+        return [$this->quotedScenario($buyer)['quote'], $buyer, $company];
+    }
+
+    private function theRequestThePaymentStopsOn(Cart $cart): OrderApprovalRequest
+    {
+        try {
+            $this->pay($cart);
+        } catch (OrderApprovalRequestedException $stopped) {
+            return $stopped->request;
+        }
+
+        self::fail('An order over the limit of the buyer was placed without an approval.');
     }
 
     public function testAnOrderThatIsCancelledGivesTheQuoteBackAndThePaymentIsTriedAgain(): void
@@ -466,6 +533,63 @@ final class QuoteOrderFlowTest extends QuoteAcceptanceTestCase
         self::assertSame($quote->getId(), $order->getQuoteId());
         CartItemTableMap::clearInstancePool();
         self::assertNull(CartItemQuery::create()->filterByCartId($own->getId())->findOne()?->getReservedUntil(), 'The cart set aside holds nothing of what the quote takes.');
+    }
+
+    /**
+     * The buyer opens their quote a second time while its cart is at the payment step.
+     */
+    public function testTheCartThatPaysTheQuoteKeepsItsHoldWhenTheBuyerComesBackToTheQuote(): void
+    {
+        $this->theShopHoldsStock();
+        $scenario = $this->quotedScenario();
+        $this->setTheStockOf($scenario['c'], 8, OutOfStockPolicy::Refuse);
+        $cart = $this->quotes->accept($scenario['quote'], $scenario['buyer'], 2);
+        $this->getService(StockReservationService::class)->holdForCheckout($this->reloaded($cart));
+
+        $again = $this->quotes->accept($scenario['quote'], $scenario['buyer'], 2);
+
+        self::assertSame($cart->getId(), $again->getId());
+        self::assertTrue($this->isHeld($cart, $scenario['c']));
+    }
+
+    public function testTheQuoteReleasesNothingButItsOwnArticles(): void
+    {
+        $this->theShopHoldsStock();
+        $scenario = $this->quotedScenario();
+        $this->setTheStockOf($scenario['c'], 20, OutOfStockPolicy::Refuse);
+        $elsewhere = $this->product('10', 'Not in the quote');
+        $this->setTheStockOf($elsewhere, 1, OutOfStockPolicy::Refuse);
+        $own = $this->cartOf($scenario['buyer'], [[$scenario['c'], 1.0, '20'], [$elsewhere, 1.0, '10']]);
+        $this->getService(StockReservationService::class)->holdForCheckout($own);
+
+        $this->quotes->accept($scenario['quote'], $scenario['buyer'], 2);
+
+        self::assertFalse($this->isHeld($own, $scenario['c']));
+        self::assertTrue($this->isHeld($own, $elsewhere));
+    }
+
+    public function testTheCartOfAnApprovedOrderKeepsItsHoldWhenItsBuyerTakesAQuote(): void
+    {
+        $this->theShopHoldsStock();
+        [$quote, $buyer, $company] = $this->quoteOverTheLimitOfItsBuyer();
+        $request = $this->theRequestThePaymentStopsOn($this->quotes->accept($quote, $buyer, 2));
+        $line = OrderApprovalRequestItemQuery::create()->filterByOrderApprovalRequestId($request->getId())->findOne();
+        $product = ProductQuery::create()->findPk($line?->getProductId()) ?? self::fail('The request has no line.');
+        $this->setTheStockOf($product, 100, OutOfStockPolicy::Refuse);
+        $approved = $this->cartOf($buyer, [[$product, 1.0, '20']]);
+        $approved->setOrderApprovalRequestId($request->getId())->save($this->getPropelConnection());
+        $this->getService(StockReservationService::class)->holdForCheckout($approved);
+
+        $this->quotes->accept($quote, $buyer, 2);
+
+        self::assertTrue($this->isHeld($approved, $product));
+    }
+
+    private function isHeld(Cart $cart, Product $product): bool
+    {
+        CartItemTableMap::clearInstancePool();
+
+        return null !== CartItemQuery::create()->filterByCartId($cart->getId())->filterByProductId($product->getId())->findOne()?->getReservedUntil();
     }
 
     public function testTheStockAnotherBuyerHoldsStillRefusesTheQuote(): void

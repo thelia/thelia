@@ -167,6 +167,30 @@ final readonly class OrderApprovalSubmitter
     }
 
     /**
+     * The cart of a quote whose request is already open: nothing is frozen again, and the buyer is left
+     * as {@see submit()} leaves them.
+     *
+     * @throws PropelException
+     */
+    public function letGoOfTheCart(Cart $cart): void
+    {
+        $connection = Propel::getWriteConnection(OrderApprovalRequestTableMap::DATABASE_NAME);
+        $connection->beginTransaction();
+
+        try {
+            $this->emptyTheCart($cart, $connection);
+            $connection->commit();
+        } catch (\Throwable $throwable) {
+            $connection->rollBack();
+
+            throw $throwable;
+        }
+
+        $cart->clearCartItems();
+        $this->quoteCartSwitcher?->letGoOfTheQuote($cart);
+    }
+
+    /**
      * The copy of an address of the cart a request keeps, as JSON, without its identifiers.
      */
     public static function snapshot(?CartAddress $address): ?string

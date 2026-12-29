@@ -201,17 +201,28 @@ final readonly class OrderApprovalPlacement
 
         if (OrderApprovalStatus::Accepted->value !== $request->getStatus()
             || !$this->isOrderedByNoOtherCart($request, $cart)
-            || (int) $request->getCustomerId() !== (int) $cart->getCustomerId()
-            || (int) $request->getCurrencyId() !== (int) $cart->getCurrencyId()
-            || (int) $request->getDeliveryModuleId() !== (int) $cart->getDeliveryModuleId()
-            || OrderApprovalAmount::normalize($request->getDiscount()) !== OrderApprovalAmount::normalize($cart->getDiscount())
-            || (1 === (int) $request->getVatExempted()) !== $cart->isVatExempted()
-            || !$this->isShippedToTheFrozenAddress($cart, $request)
+            || !$this->holdsWhatWasFrozen($cart, $request)
         ) {
             return null;
         }
 
-        return $this->holdsTheFrozenLines($cart, $this->itemsOf($request)) ? $request : null;
+        return $request;
+    }
+
+    /**
+     * Whether the cart, rebuilt from the request or not, says what the request froze.
+     *
+     * @throws PropelException
+     */
+    public function holdsWhatWasFrozen(Cart $cart, OrderApprovalRequest $request): bool
+    {
+        return !((int) $request->getCustomerId() !== (int) $cart->getCustomerId()
+            || (int) $request->getCurrencyId() !== (int) $cart->getCurrencyId()
+            || (int) $request->getDeliveryModuleId() !== (int) $cart->getDeliveryModuleId()
+            || OrderApprovalAmount::normalize($request->getDiscount()) !== OrderApprovalAmount::normalize($cart->getDiscount())
+            || (1 === (int) $request->getVatExempted()) !== $cart->isVatExempted()
+            || !$this->isShippedToTheFrozenAddress($cart, $request))
+            && $this->holdsTheFrozenLines($cart, $this->itemsOf($request));
     }
 
     /**

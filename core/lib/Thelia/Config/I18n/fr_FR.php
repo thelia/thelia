@@ -1348,6 +1348,7 @@ return [
     'The quantity asked for must be a positive number.' => 'La quantité demandée doit être un nombre positif.',
     'The quantity of a line must be a positive number.' => 'La quantité d\'une ligne doit être un nombre positif.',
     'The quote has a more recent revision than the one you answered.' => 'Le devis a une révision plus récente que celle à laquelle vous avez répondu.',
+    'The quote was ordered.' => 'Le devis a été commandé.',
     'The quote is not in a state that allows this.' => 'Le devis n\'est pas dans un état qui permet cette action.',
     'The quote was not found.' => 'Le devis est introuvable.',
     'There is no revision waiting to be sent.' => 'Aucune révision n\'est en attente d\'envoi.',
