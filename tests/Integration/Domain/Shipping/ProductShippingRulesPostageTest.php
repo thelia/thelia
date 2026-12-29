@@ -360,6 +360,31 @@ final class ProductShippingRulesPostageTest extends ActionIntegrationTestCase
         self::assertEqualsWithDelta(20.4, $postage->getAmount(), 0.0001);
     }
 
+    public function testACarrierTaxesItsPostageAndItsSurchargeAtTheRateOfTheStateItDeliversTo(): void
+    {
+        $country = $this->factory->country();
+        $state = (new State())->setCountryId($country->getId())->setIsocode('ZZ')->setVisible(1);
+        $state->save($this->getPropelConnection());
+        $taxRule = $this->taxRule($country, '20', 'Carrier VAT 20');
+        (new TaxRuleCountry())
+            ->setTaxRuleId($taxRule->getId())
+            ->setCountryId($country->getId())
+            ->setStateId($state->getId())
+            ->setTaxId($this->factory->tax(['requirements' => ['percent' => '7'], 'title' => 'State VAT'])->getId())
+            ->setPosition(1)
+            ->save($this->getPropelConnection());
+        $fixtures = $this->cart(
+            [['price' => '30.00', 'weight' => 2.0, 'surcharge' => '10', 'mode' => ShippingSurchargeMode::PerLine]],
+            $this->sessionCartCarrier($taxRule)['module'],
+        );
+
+        self::assertEqualsWithDelta(3.4, $this->priceOnTheCart($fixtures)->getAmountTax(), 0.0001, 'Control: 17.00 at the 20 % of the country.');
+
+        CartAddressQuery::create()->findPk($fixtures['deliveryAddressId'])?->setStateId($state->getId())->save($this->getPropelConnection());
+
+        self::assertEqualsWithDelta(1.19, $this->priceOnTheCart($fixtures)->getAmountTax(), 0.0001, '17.00 at the 7 % of the state.');
+    }
+
     private function offerTheDeliveryFrom(string $threshold, Customer $customer): void
     {
         $terms = (new TradeTerms())->setCode(uniqid('free-delivery-'))->setFreeShippingFrom($threshold);

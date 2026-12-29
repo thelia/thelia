@@ -29,6 +29,7 @@ use Thelia\Domain\Order\Exception\OrderEditRefusedException;
 use Thelia\Domain\Order\Exception\StockShortageException;
 use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Shipping\DTO\PostageTaxLine;
+use Thelia\Domain\Shipping\PostageStateScope;
 use Thelia\Domain\Shipping\Service\PostageTaxBreakdownCalculator;
 use Thelia\Domain\Taxation\Service\ExemptedVatCalculator;
 use Thelia\Domain\Taxation\Service\TaxationCountryResolver;
@@ -498,7 +499,7 @@ final readonly class OrderEditor
             return null;
         }
 
-        $quoted = $module->buildOrderPostage((float) $untaxedPostage, $country, $locale);
+        $quoted = PostageStateScope::within($state, static fn () => $module->buildOrderPostage((float) $untaxedPostage, $country, $locale));
 
         return ['breakdown' => [], 'taxed' => $this->amount($quoted->getAmount()), 'tax' => $this->amount($quoted->getAmountTax()), 'taxRuleTitle' => $quoted->getTaxRuleTitle()];
     }
