@@ -2102,7 +2102,7 @@ SET @statement := IF(@create_table, 'CREATE TABLE `supplier_order`
     `message` TEXT COMMENT \'the message sent with the order\',
     `updates_restock_date` TINYINT DEFAULT 1 NOT NULL COMMENT \'1: its expected dates update the restock date of preorder combinations\',
     `resend_needed` TINYINT DEFAULT 0 NOT NULL COMMENT \'1: changed after it was sent, offer to send it again\',
-    `alert` VARCHAR(32) COMMENT \'what the merchant must look at: send_failed, supplier_inactive, source_order_cancelled; NULL: nothing\',
+    `alert` VARCHAR(32) COMMENT \'what the merchant must look at: send_failed, supplier_inactive, source_order_cancelled, source_order_reduced; NULL: nothing\',
     `created_at` TIMESTAMP NULL,
     `updated_at` TIMESTAMP NULL,
     PRIMARY KEY (`id`),
