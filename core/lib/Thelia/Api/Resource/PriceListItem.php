@@ -71,6 +71,9 @@ class PriceListItem implements PropelResourceInterface
     #[Groups([self::GROUP_ADMIN_READ])]
     public ?int $id = null;
 
+    /** @var array<string, true> the amounts sent as a text that is not a number */
+    private array $unreadableAmounts = [];
+
     #[Relation(targetResource: PriceList::class)]
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_ADMIN_WRITE])]
     #[NotNull(groups: [self::GROUP_ADMIN_WRITE])]
@@ -116,6 +119,17 @@ class PriceListItem implements PropelResourceInterface
     #[Callback(groups: [self::GROUP_ADMIN_WRITE])]
     public function validateOneAmount(ExecutionContextInterface $context): void
     {
+        if ([] !== $this->unreadableAmounts) {
+            foreach (array_keys($this->unreadableAmounts) as $property) {
+                $context->buildViolation('This value should be of type {{ type }}.')
+                    ->setParameter('{{ type }}', 'number')
+                    ->atPath($property)
+                    ->addViolation();
+            }
+
+            return;
+        }
+
         if (null === $this->price && null === $this->discountPercent) {
             $context->buildViolation('A line needs a price or a discount percentage.')
                 ->atPath('price')
@@ -213,7 +227,7 @@ class PriceListItem implements PropelResourceInterface
 
     public function setPrice(float|string|null $price): self
     {
-        $this->price = null === $price ? null : (float) $price;
+        $this->price = $this->readAmount('price', $price);
 
         return $this;
     }
@@ -225,9 +239,26 @@ class PriceListItem implements PropelResourceInterface
 
     public function setDiscountPercent(float|string|null $discountPercent): self
     {
-        $this->discountPercent = null === $discountPercent ? null : (float) $discountPercent;
+        $this->discountPercent = $this->readAmount('discountPercent', $discountPercent);
 
         return $this;
+    }
+
+    /**
+     * A text that is not a number is kept aside for the validation to refuse: cast, "89,90"
+     * would be sold at 89 and "" at 0.
+     */
+    private function readAmount(string $property, float|string|null $amount): ?float
+    {
+        unset($this->unreadableAmounts[$property]);
+
+        if (\is_string($amount) && !is_numeric($amount)) {
+            $this->unreadableAmounts[$property] = true;
+
+            return null;
+        }
+
+        return null === $amount ? null : (float) $amount;
     }
 
     public function getCreatedAt(): ?\DateTime
