@@ -34,6 +34,8 @@ erDiagram
         text gift_wrapping "JSON copy of the wrapping line: price, tax rule, taxes"
         int quote_id "NULL for an ordinary cart"
         int quote_revision "the accepted revision"
+        int sale_unit_id "the sale unit of the cart, NULL for the national shop"
+        bool vat_exempted "whether the taxes and the discount were frozen without VAT"
         datetime expires_at
         datetime reminded_at
         datetime decided_at
@@ -50,6 +52,8 @@ erDiagram
         decimal taxed_price "what the buyer is charged for one unit"
         text taxes "JSON: the tax lines of one unit"
         int quote_item_id "the line of the quote, NULL for an ordinary line"
+        bool is_offered "a line a promotion offers"
+        int offered_by_coupon_id "the promotion that offers it"
     }
     order_approval_request_coupon {
         int coupon_id "NULL once the coupon is deleted"
@@ -84,7 +88,8 @@ core:
 | `AlwaysApproveRule` | `company.approval_always` | every order of the buyer |
 
 Amounts are judged in the default currency, taxes, postage and gift wrapping included. Every rule that triggers is kept
-on the request, with its message.
+on the request, with its message and its figures: `OrderApprovalReasons` tells the rules of the core again in the language
+of the reader, and the rule of a module as it was written.
 
 The limits of #244 are no longer refusals in the tunnel: the step `company.spending_limit` only refuses what no approver
 can lift (a suspended company, a company without a billing address, a role without `order.place`). The placement still
@@ -143,7 +148,8 @@ request of a quote can be decided, and the quote ordered, after that date.
 
 A coupon is not played again when the cart is rebuilt: the discount the approver saw is frozen with the request, and the
 coupons it comes from are kept in `order_approval_request_coupon` with their amounts. The coupons in the session of the
-buyer are let go once the cart is frozen, as after an order, and a coupon typed in later does not apply to the rebuilt cart.
+buyer are let go once the cart is frozen, as after an order, and a coupon typed in later is refused on the rebuilt cart
+(`OrderApprovalCouponRefusedException`) while it holds what was approved: it would send the order back to the approver.
 
 A request pending and not past its delay, or accepted and not ordered yet, holds a usage of each limited coupon it froze,
 as an unpaid order does (`Coupon::getUsagesLeftForANewOrder()`): a single-use coupon serves one request, and another cart
@@ -157,11 +163,14 @@ the coupons of any other order. An accepted request never ordered keeps its usag
 conditional update: two decisions at once give one decision and one refusal.
 
 - `accept()` refuses a line that can no longer be ordered (`OrderApprovalLinesUnavailableException` lists the lines: deleted,
-  hidden, or short of stock when the shop checks its stock).
+  hidden, or short of stock when the shop checks its stock). What the shop can supply is read as for a cart, on the sale
+  unit the cart was frozen on: a bundle by its components, a sale element with its out-of-stock policy.
 - `reject()` needs a reason, stored without markup and shown to the buyer.
 - A pending request past `expires_at` is expired the moment a decision meets it (`OrderApprovalExpiredException`), whether
   or not the command ran.
-- `cancel()` closes a pending request, or an accepted one not ordered yet; the cart rebuilt from it loses its frozen prices.
+- `cancel()` closes a pending request, or an accepted one not ordered yet; the cart rebuilt from it loses its
+  frozen prices, and the discount, the offered lines and the free delivery that were frozen with them, unless it is the
+  cart of a quote. The promotions that still apply give theirs back when the cart is priced.
 - `extend()` gives a pending request a new expiry and reminds the approvers again.
 
 Who decides is checked by `OrderApprovalAccess`: a buyer of the same company whose role grants `order.approve`, never the
@@ -202,7 +211,13 @@ server.
 
 The rebuilt cart stays approved while it holds the frozen lines at the frozen prices, in the frozen currency, shipped by
 the frozen carrier to the frozen delivery address (compared field by field: another address of the book or an address
-edited since both count as a change).
+edited since both count as a change), and while the buyer is under the VAT regime of the request: an exemption obtained or
+lost since changes the taxes and the discount the approver saw, so the approval is asked again.
+
+The cart is rebuilt on the sale unit it was frozen on, and the link opens the domain of that unit when it has one. A unit
+without a domain is only known by the session of the buyer: the page that resumes the cart puts it back there
+(`Session::setSaleUnitId()`), without which the cart would become a national one. A unit turned off since leaves the
+request to the national shop, whose stock the acceptance then reads.
 
 A payment that fails does not cost the approval. The request names the order placed from it (`order_id`), and the cart
 stays approved while that order is its own: paid again, the order is presented again or replaced by another that claims
@@ -233,11 +248,11 @@ Routes the core links to from its e-mails: `checkout.approval.resume` (no path p
 
 | Message | To | Variables |
 |---------|----|-----------|
-| `order_approval_requested` | each approver | `approval_request_id`, `company_name`, `requester_name`, `requester_email`, `approver_name`, `total`, `currency_code`, `triggers`, `trigger_codes`, `buyer_comment`, `created_at`, `expires_at`, `lines` (`title`, `product_ref`, `quantity`, `unit_price`, `total`), `approval_url` |
+| `order_approval_requested` | each approver | `approval_request_id`, `company_name`, `requester_name`, `requester_email`, `approver_name`, `total`, `currency_code`, `postage`, `discount`, `gift_wrapping`, `gift_wrapping_title` (each null when its amount is zero), `triggers`, `trigger_codes`, `buyer_comment`, `created_at`, `expires_at`, `lines` (`title`, `product_ref`, `quantity`, `unit_price`, `total`), `approval_url` |
 | `order_approval_decided` | the buyer | the same common ones, `status` (`accepted`, `rejected`, `expired`, `cancelled`), `reason`, `decided_by_shop`, `decided_by_name`, `resume_url` and `resume_link_lifetime_hours` (accepted only), `approval_url` |
 | `order_approval_reminder` | each approver | as `order_approval_requested` |
 
-Amounts and dates are formatted in the language of the recipient. No e-mail carries a link that decides by a click.
+Amounts, dates and the reasons of the core rules (`triggers`) are written in the language of the recipient. No e-mail carries a link that decides by a click.
 
 ## Settings and command
 
