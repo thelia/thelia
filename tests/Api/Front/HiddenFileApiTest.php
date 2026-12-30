@@ -15,9 +15,11 @@ declare(strict_types=1);
 namespace Thelia\Tests\Api\Front;
 
 use Propel\Runtime\ActiveRecord\ActiveRecordInterface;
+use Symfony\Component\Filesystem\Filesystem;
 use Thelia\Core\File\FileModelInterface;
 use Thelia\Model\CategoryDocument;
 use Thelia\Model\CategoryImage;
+use Thelia\Model\ConfigQuery;
 use Thelia\Model\ContentDocument;
 use Thelia\Model\ContentImage;
 use Thelia\Model\ModuleImage;
@@ -35,30 +37,41 @@ use Thelia\Test\FixtureFactory;
  */
 final class HiddenFileApiTest extends ApiTestCase
 {
-    private const string FILE = 'hidden-file-api-test.txt';
-
-    private const string IMAGE = 'hidden-file-api-test.png';
-
     private FixtureFactory $factory;
 
     private Product $product;
 
+    private string $cacheFromWebRoot;
+
     /** @var list<string> */
     private array $writtenFiles = [];
+
+    /** @var array<string, string> */
+    private array $settings = [];
 
     protected function setUp(): void
     {
         parent::setUp();
 
+        foreach (['image_cache_dir_from_web_root', 'document_cache_dir_from_web_root'] as $name) {
+            $this->settings[$name] = (string) ConfigQuery::read($name);
+        }
+
         $this->factory = $this->createFixtureFactory();
         $this->product = $this->factory->product($this->factory->category(), $this->factory->taxRule(), $this->factory->currency());
+
+        // Reading a file publishes it: in a directory of the test, removed with it.
+        $this->cacheFromWebRoot = 'cache'.\DIRECTORY_SEPARATOR.uniqid('hidden-file-test-');
+        ConfigQuery::write('image_cache_dir_from_web_root', $this->cacheFromWebRoot);
+        ConfigQuery::write('document_cache_dir_from_web_root', $this->cacheFromWebRoot);
     }
 
     protected function tearDown(): void
     {
-        foreach ($this->writtenFiles as $file) {
-            @unlink($file);
-        }
+        (new Filesystem())->remove([...$this->writtenFiles, THELIA_WEB_DIR.$this->cacheFromWebRoot]);
+        // The configuration cache is a file: the next test reads what this one wrote.
+        array_walk($this->settings, static fn (string $value, string $name) => ConfigQuery::write($name, $value));
+        ConfigQuery::resetCache();
 
         parent::tearDown();
     }
@@ -142,10 +155,10 @@ final class HiddenFileApiTest extends ApiTestCase
             'content_images' => (new ContentImage())->setContentId($this->contentId()),
             'content_documents' => (new ContentDocument())->setContentId($this->contentId()),
         };
-        $row->setFile(str_ends_with($endpoint, '_images') ? self::IMAGE : self::FILE)->setVisible($visible);
-        $this->writeAFile($row);
+        $row->setFile(uniqid('hidden-file-test-').(str_ends_with($endpoint, '_images') ? '.png' : '.txt'))->setVisible($visible);
         \assert($row instanceof ActiveRecordInterface);
         $row->save($this->getPropelConnection());
+        $this->writeTheFileOf($row);
 
         return (int) $row->getId();
     }
@@ -155,16 +168,18 @@ final class HiddenFileApiTest extends ApiTestCase
         return (int) $this->factory->content($this->factory->folder())->getId();
     }
 
-    private function writeAFile(FileModelInterface $media): void
+    private function writeTheFileOf(FileModelInterface $media): void
     {
-        $path = $media->getUploadDir().\DIRECTORY_SEPARATOR.$media->getFile();
+        $this->writtenFiles[] = $path = $media->getUploadDir().\DIRECTORY_SEPARATOR.$media->getFile();
+        $content = 'content';
 
-        if (!is_dir(\dirname($path))) {
-            mkdir(\dirname($path), 0o777, true);
+        if (str_ends_with($path, '.png')) {
+            ob_start();
+            imagepng(imagecreatetruecolor(1, 1));
+            $content = (string) ob_get_clean();
         }
 
-        $this->writtenFiles[] = $path;
-        self::IMAGE === $media->getFile() ? imagepng(imagecreatetruecolor(2, 2), $path) : file_put_contents($path, 'content');
+        (new Filesystem())->dumpFile($path, $content);
     }
 
     private function statusOf(string $uri, ?string $token = null): int
