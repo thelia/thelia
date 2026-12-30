@@ -61,7 +61,12 @@ class Archiver extends BaseLoop implements ArraySearchLoopInterface
         $archiverId = $this->getArgValue('archiver');
 
         if (null === $archiverId) {
-            $archivers = $this->archiverManager->getArchivers($availability);
+            $archivers = [];
+
+            // Keyed by id, which is what the order below reads: the list narrowed by `available` is not.
+            foreach ($this->archiverManager->getArchivers($availability) as $archiver) {
+                $archivers[$archiver->getId()] = $archiver;
+            }
         } else {
             $archivers = [];
             $archiver = $this->archiverManager->get($archiverId, $availability);

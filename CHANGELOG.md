@@ -454,6 +454,7 @@ Not released yet.
 - The `attribute` and `feature` loops return no row for a product that has no template or does not exist. They returned every attribute or feature of the shop.
 - The `associated-content` loop leaves out the contents associated with the products of `exclude_product` and the categories of `exclude_category`. The first one compared ids of two different tables and the second one failed (#4639).
 - The order `position-reverse` of the `product-sale-elements` loop sorts by descending position. It was accepted and ignored (#4639).
+- The `archiver` loop follows `order` when `available` is given too, whatever the order in which the formats are registered (#4639).
 
 ## Deprecations
 
