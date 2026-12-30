@@ -1,3 +1,15 @@
+# 3.3.7
+
+Security release of the 3.3 line, every shop should install it. Update the default-twig back office to 1.3.8 and the TwigEngine module to 1.1.9 at the same time, as each of them carries a part of the fixes. The update records the version with `setup/update/sql/3.3.7.sql`.
+
+## After the update
+
+- Run `php Thelia mail:check-messages`. It lists the messages edited in the back office that use something TwigEngine 1.1.9 refuses, because such an e-mail is no longer sent and only the logs of the shop say so. A message that reads a setting marked as protected is refused too, and the command does not see it. The name and the contact details of the shop can still be read.
+
+## Security
+
+- [GHSA-89rj-4h5r-vqr2](https://github.com/thelia/thelia/security/advisories/GHSA-89rj-4h5r-vqr2): the subject and the body of an e-mail edited in the back office use an allow list of Twig tags, filters, functions and objects, and can no longer read the protected settings of the shop. The preview and the test e-mail of a message ask for the rights on the data they show. Fixed in TwigEngine 1.1.9 and default-twig 1.3.8. The core refuses an older TwigEngine module.
+
 # 3.3.6
 
 Security release of the 3.3 line, every shop should install it. Update the default-twig back office to 1.3.7, Flexy to 1.3.4 and the TwigEngine module to 1.1.7 at the same time, as each of them carries a part of the fixes. The update records the version with `setup/update/sql/3.3.6.sql`, then `setup/update/php/3.3.6.php` cleans the administration log. A fresh install of 3.3 works again too, as 3.3.5 asked for versions of API Platform that Composer refuses.
