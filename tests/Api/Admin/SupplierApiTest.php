@@ -127,13 +127,12 @@ final class SupplierApiTest extends ApiTestCase
         $token = $this->authenticateAsAdmin();
         $supplier = '/api/admin/suppliers/'.$this->supplier('Closed')->getId();
 
-        foreach (['2027-02-31', '99999-01-01', '31/12/2027'] as $day) {
-            $response = $this->jsonRequest('POST', '/api/admin/supplier_closures', ['supplier' => $supplier, 'startsOn' => $day, 'endsOn' => '2027-12-31'], $token);
+        // 400 when the serializer refuses the day, as it does for a 30th of February since Symfony 7.4.28.
+        foreach ([['2027-02-31', '2027-12-31'], ['99999-01-01', '2027-12-31'], ['31/12/2027', '2027-12-31'], ['2027-02-01', '2027-02-30']] as [$startsOn, $endsOn]) {
+            $response = $this->jsonRequest('POST', '/api/admin/supplier_closures', ['supplier' => $supplier, 'startsOn' => $startsOn, 'endsOn' => $endsOn], $token);
 
-            self::assertContains($response->getStatusCode(), [400, 422], $day.': '.$response->getContent());
+            self::assertContains($response->getStatusCode(), [400, 422], $startsOn.' to '.$endsOn.': '.$response->getContent());
         }
-
-        self::assertSame(422, $this->jsonRequest('POST', '/api/admin/supplier_closures', ['supplier' => $supplier, 'startsOn' => '2027-02-01', 'endsOn' => '2027-02-30'], $token)->getStatusCode());
 
         $response = $this->jsonRequest('POST', '/api/admin/supplier_closures', ['supplier' => $supplier, 'startsOn' => '2027-08-01', 'endsOn' => '2027-08-15'], $token);
         self::assertJsonResponseSuccessful($response);
