@@ -461,6 +461,7 @@ Not released yet.
 - An attribute or a feature created without "Add to all product templates" no longer joins every product template. The box left unticked, or an event on which nobody called `setAddToAllTemplates()`, now adds it to none.
 - The short form of the title "Miss" is "Miss" in English, where it was displayed as `Miss_short`. The update corrects the shops that still hold that key and keeps a wording they changed.
 - `bin/install`, `thelia:install` and `thelia:dev:reloadDB` go on when the database user lacks the privilege to create the trigger of the schema, as the update script does. They print the statement to give to whoever administers the database.
+- `bin/install` reads the e-mail theme from `ACTIVE_MAIL_TEMPLATE`, the variable that `template:set` and the shop use. `ACTIVE_EMAIL_TEMPLATE` is still read when the first one is not set.
 
 ## Deprecations
 
