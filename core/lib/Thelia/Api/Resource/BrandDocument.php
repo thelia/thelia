@@ -82,14 +82,14 @@ use Thelia\Model\Map\BrandDocumentTableMap;
 #[ApiResource(
     operations: [
         new GetCollection(
-            uriTemplate: '/admin/brand_documents',
+            uriTemplate: '/front/brand_documents',
         ),
         new Get(
-            uriTemplate: '/admin/brand_documents/{id}',
+            uriTemplate: '/front/brand_documents/{id}',
             normalizationContext: ['groups' => [self::GROUP_FRONT_READ, self::GROUP_FRONT_READ_SINGLE]],
         ),
         new Get(
-            uriTemplate: '/admin/brand_documents/{id}/file',
+            uriTemplate: '/front/brand_documents/{id}/file',
             controller: BinaryFileController::class,
             openapi: new Operation(
                 responses: [
@@ -113,7 +113,7 @@ class BrandDocument extends AbstractTranslatableResource implements ItemFileReso
     public const GROUP_FRONT_READ = 'front:brand_document:read';
     public const GROUP_FRONT_READ_SINGLE = 'front:brand_document:read:single';
 
-    #[Groups([self::GROUP_ADMIN_READ])]
+    #[Groups([self::GROUP_ADMIN_READ, self::GROUP_FRONT_READ])]
     public ?int $id = null;
 
     #[Relation(targetResource: Brand::class)]

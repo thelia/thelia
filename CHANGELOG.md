@@ -289,6 +289,7 @@ Not released yet.
 - A resource can declare the filters of the Propel bridge as API Platform query parameters (`#[QueryParameter]`), and the core resources now do, instead of `#[ApiFilter]`, which API Platform 4.4 deprecates (#4451). The query parameters of the API keep their names, and a module that still uses `#[ApiFilter]` needs nothing.
 - `Thelia\Domain\Cart\Service\CartGuard::checkValidDeliveryWithoutPostage()` checks every delivery rule that needs no postage quote (address, carrier active and offered for the cart) and returns the carrier, so a checkout screen can ask it on every change without calling the carrier.
 - The component showcase is registered by the core when the shop installs `openstudio/ux-showcase-bundle` (a `require-dev` package), under `/_showcase`. It is open in debug mode; name `Thelia\Core\Security\Showcase\AdministratorShowcaseAccess` in `ux_showcase.access.service` to open it to back-office administrators too.
+- The images and the documents of a brand have an address on the front API: `/api/front/brand_images` and `/api/front/brand_documents`, with `/{id}` and `/{id}/file`. They answered 404. The files of a brand that is offline, or closed to the customer, are not served. An image now names its brand (`brand`), in the front API and in the admin API, as a document already did (#4635).
 
 ## Behaviour changes
 
