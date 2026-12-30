@@ -111,6 +111,14 @@ A theme that overrides the invoice or the credit note of the CreditNote module h
 - `order_line_totals(order_id)` gives the total without tax of each line, by order line id. They add up to the total of the items in both rounding modes.
 - `credit_note_amounts(credit_note_id)` gives `lines` (by credit note line id: `rate`, `untaxed`, `taxed`), `rates` (`rate`, `base`, `tax`), `rates_before_discount`, `fixed_taxes`, `gross`, `untaxed_discount`, `untaxed`, `tax` and `taxed`, or `null` for an unknown credit note. `rates_before_discount` is true for a credit note issued before CreditNote 5.1.1 on a discounted order: the amounts are the original ones and the rates come before the discount, so print them above it. A `credit-note.html.twig` that computes the taxes from the lines gives them before the discount.
 
+### Loops
+
+The `customer`, `address` and `order` loops return no row when nobody is signed in and the template does not say whose rows it wants. Check the templates rendered without a signed-in customer, such as e-mails, PDF documents and back-office pages.
+
+- `customer` takes `current="false"`.
+- `order` takes `customer="*"` or the id of a customer.
+- `address` takes the id of a customer.
+
 ### Delivery modules
 
 `getAllDeliveryData()` and `clearDeliveryData()` now read the session. What a module stores with `setDeliveryData()` is erased once the order is placed, where it used to stay.

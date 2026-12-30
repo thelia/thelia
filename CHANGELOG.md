@@ -330,6 +330,7 @@ Not released yet.
 - The front API names the customer of a cart, and the relations of its lines, with front IRIs instead of `/api/admin/...`.
 - An order button clicked twice places one order and answers both requests alike (`CheckoutFacade::isPlacementRepeated()`): the confirmation, the payment page or the page of the approval request.
 - The refusals of companies, returns, approvals, payment on account, price rules and supplier links are translated, and worded in French.
+- The `customer`, `address` and `order` loops read the current customer by default. When nobody is signed in, they return no row, as in Thelia 2.6. A template rendered without a signed-in customer (e-mail, PDF, back office) says whose rows it wants. The `customer` loop takes `current="false"`. The `order` loop takes `customer="*"` or the id of a customer. The `address` loop takes the id of a customer.
 
 ## Breaking changes
 

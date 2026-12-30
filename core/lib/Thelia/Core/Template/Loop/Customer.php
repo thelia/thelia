@@ -165,7 +165,8 @@ class Customer extends BaseLoop implements SearchLoopInterface, PropelSearchLoop
             $currentCustomer = $this->securityContext->getCustomerUser();
 
             if (null === $currentCustomer) {
-                return $search;
+                // Nobody is logged in: there is no current customer to read.
+                return $search->where('1 <> 1');
             }
 
             $search->filterById($currentCustomer->getId(), Criteria::EQUAL);
