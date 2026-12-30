@@ -204,9 +204,8 @@ changes for it. A superadministrator (no profile) is never restricted, whatever 
 it carries. A shop with no active sale unit restricts nobody, and asks nothing about
 its administrators.
 
-For now the restriction applies to the admin API only. The back-office screens
-apply it through `AdminSaleUnitScope` (below) in the back-office theme, which
-follows on its own.
+The restriction applies to the admin API and to the screens of the default-twig back
+office, which reads it through `AdminSaleUnitScope` (below).
 
 A national order, placed on no sale unit, belongs to none of the units a restricted
 administrator works on: it is out of its reach, and a restricted administrator
@@ -433,15 +432,13 @@ per-unit stock with atomic decrement, symmetric restock and national fallback, t
 unit stock in the cart, in the front read of a sale element, in the template loops,
 the legacy add-to-cart form and the copy of a cart, the cart tag and its check when
 the visitor changes unit, the order tag, the promotions of a unit with national
-fallback, administrators restricted to some units
-through the admin API, and the configuration of a unit (store settings and module
-settings). Backward compatibility is a condition of every part: with no active sale
+fallback, administrators restricted to some units, and the configuration of a unit
+(store settings and module settings). Backward compatibility is a condition of every part: with no active sale
 unit, nothing changes and no query is added.
 
 Not yet, and deliberately out of this scope: per-unit product visibility, the sales
-channel axis, the back-office selector and the back-office screens of the restriction,
-per-unit emails, the back-office screens of the per-unit promotions. These are the
-next slices.
+channel axis, the back-office selector, per-unit emails and the back-office screens of
+the per-unit promotions. These are the next slices.
 
 The `product` loop (its `QUANTITY` and `min_stock`) and the `quantity` ordering of
 the `product_sale_elements` loop still read the national counter.

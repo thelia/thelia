@@ -149,7 +149,7 @@ A theme that overrides the invoice or the credit note of the CreditNote module h
 
 - **Address reads** by the checkout, the delivery, the cart and the account go through `AddressAccess`: with a customer in context, an address of another customer is not found.
 - **Stored tokens.** Remember-me and administrator password renewal tokens are stored as fingerprints. Code that writes `remember_me_token` or `password_renew_token` itself writes `TokenFingerprint::of($token)`. Administrators who relied on "remember me" sign in once more.
-- **API refresh tokens** issued before the update are refused, so each API client logs in once more. Code that calls `RefreshTokenService::issue()` passes `CredentialMark::of($user)` as fourth argument.
+- **API refresh tokens** issued before 3.4.7, or before 3.3.6 on the 3.3 line, are refused, so an API client that holds one logs in once more. Code that calls `RefreshTokenService::issue()` passes `CredentialMark::of($user)` as fourth argument.
 - **Browser sessions** end when the password changes, except in the browser that changes it. Sessions open during the update are kept: empty them once if you suspect an intruder.
 
 ### Imports and exports
