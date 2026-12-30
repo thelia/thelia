@@ -19,16 +19,19 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
+use Symfony\Component\Routing\RouterInterface;
 use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Core\SharedCache\SharedCacheMode;
 use Thelia\Domain\Checkout\Enum\CheckoutDisplayMode;
+use Thelia\Domain\Sales\Impersonation\EventListener\ImpersonationGuardListener;
 use Thelia\Domain\Sales\Impersonation\ImpersonationPaymentMode;
 use Thelia\Domain\Sales\Impersonation\ImpersonationService;
 use Thelia\Domain\Sales\Service\PortfolioResolver;
 use Thelia\Domain\Sales\Service\SalesRepPortfolioService;
 use Thelia\Model\Admin;
+use Thelia\Model\AdminLogQuery;
 use Thelia\Model\AdminQuery;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Customer;
@@ -62,6 +65,8 @@ final class ImpersonationBannerTest extends WebIntegrationTestCase
     private FixtureFactory $factory;
 
     private Customer $customer;
+
+    private Admin $administrator;
 
     /** @var array<string, string> */
     private array $settingsBefore = [];
@@ -175,6 +180,148 @@ final class ImpersonationBannerTest extends WebIntegrationTestCase
         self::assertStringContainsString('not allowed while acting on behalf of a customer', (string) $response->getContent());
     }
 
+    /**
+     * What a request may write on behalf of the customer: their shopping, and what they ask the shop
+     * for. It is written in the administration log under the name of the administrator.
+     */
+    private const array WRITES_LEFT_TO_THE_ADMINISTRATOR = [
+        'account_address_create',
+        'account_address_default',
+        'account_address_delete',
+        'account_address_update',
+        'account_order_return_create',
+        'account_payment_method_default',
+        'account_payment_method_delete',
+        'account_purchase_list_create',
+        'account_purchase_list_delete',
+        'account_purchase_list_duplicate',
+        'account_purchase_list_from_cart',
+        'account_purchase_list_from_order',
+        'account_purchase_list_rename',
+        'account_quote_accept',
+        'account_quote_cart_leave',
+        'account_quote_create',
+        'account_quote_reject',
+        'checkout_identify_guest',
+        'country_suggestion_accept',
+        'country_suggestion_decline',
+        'customer_informations_create',
+    ];
+
+    /**
+     * A new page that writes is refused by nothing until somebody thinks of it: this test does. Sort
+     * the route it names, either in ImpersonationGuardListener::FORBIDDEN_ROUTES when it decides in
+     * the name of the customer, or above.
+     */
+    public function testEveryRouteOfTheThemeThatWritesIsSorted(): void
+    {
+        $writes = [];
+
+        foreach ($this->getService(RouterInterface::class)->getRouteCollection() as $name => $route) {
+            $controller = $route->getDefault('_controller');
+
+            if (\is_string($controller) && str_starts_with($controller, 'FlexyBundle\\Controller\\')
+                && [] !== array_intersect($route->getMethods(), ['POST', 'PUT', 'PATCH', 'DELETE'])
+                && !\in_array('GET', $route->getMethods(), true)) {
+                $writes[] = $name;
+            }
+        }
+
+        self::assertContains('account_password', $writes, 'The routes of the theme are read.');
+        self::assertSame([], array_values(array_diff($writes, ImpersonationGuardListener::FORBIDDEN_ROUTES, self::WRITES_LEFT_TO_THE_ADMINISTRATOR)));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function decisionsOfTheCustomer(): iterable
+    {
+        yield 'the company' => ['/account/company'];
+        yield 'the role and the limits of a buyer' => ['/account/company/buyers/1'];
+        yield 'the buyers of the company' => ['/account/company/buyers/1/detach'];
+        yield 'an order approved' => ['/account/approvals/1/accept'];
+        yield 'an order refused' => ['/account/approvals/1/reject'];
+        yield 'a comment signed by the customer' => ['/account/approvals/1/comment'];
+        yield 'a subscription cancelled' => ['/account/subscriptions/1/cancel'];
+        yield 'a subscription paused' => ['/account/subscriptions/1/pause'];
+        yield 'a subscription resumed' => ['/account/subscriptions/1/resume'];
+        yield 'the payment method of a subscription' => ['/account/subscriptions/1/payment-method'];
+    }
+
+    #[DataProvider('decisionsOfTheCustomer')]
+    public function testADecisionKeptUnderTheNameOfTheCustomerIsRefused(string $url): void
+    {
+        $this->enterAsTheCustomer();
+
+        $this->client->request('POST', $url);
+
+        $response = $this->client->getResponse();
+        self::assertSame(403, $response->getStatusCode());
+        self::assertStringContainsString('not allowed while acting on behalf of a customer', (string) $response->getContent());
+        self::assertSame(0, $this->logOfTheVisit()->count(), 'Nothing was done.');
+    }
+
+    /**
+     * The API authenticates by its own token: the session of the impersonation opens nothing there.
+     */
+    #[DataProvider('decisionsOnTheApi')]
+    public function testTheFrontApiDoesNotAnswerToTheImpersonation(string $method, string $url): void
+    {
+        $this->enterAsTheCustomer();
+
+        $this->client->request($method, $url, server: ['CONTENT_TYPE' => 'PATCH' === $method ? 'application/merge-patch+json' : 'application/json', 'HTTP_ACCEPT' => 'application/json'], content: '{}');
+
+        self::assertContains($this->client->getResponse()->getStatusCode(), [401, 403]);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function decisionsOnTheApi(): iterable
+    {
+        yield 'a buyer changed' => ['PATCH', '/api/front/account/company/customers/1'];
+        yield 'a buyer detached' => ['DELETE', '/api/front/account/company/customers/1'];
+    }
+
+    /**
+     * The banner says so: what is done on behalf of the customer is logged under the name of the administrator.
+     */
+    public function testWhatIsDoneOnBehalfOfTheCustomerIsLoggedUnderTheNameOfTheAdministrator(): void
+    {
+        $this->enterAsTheCustomer();
+        $this->client->request('GET', '/account');
+        self::assertSame(0, $this->logOfTheVisit()->count(), 'Reading is not logged.');
+
+        $page = $this->client->request('GET', '/account/purchase-lists');
+        $this->client->submit($page->filter('form[action$="/account/purchase-lists"]')->form(['title' => 'Asked by phone']));
+        self::assertTrue($this->client->getResponse()->isRedirection());
+
+        $entry = $this->logOfTheVisit()->findOne();
+        self::assertNotNull($entry);
+        self::assertSame($this->administrator->getLogin(), $entry->getAdminLogin());
+        self::assertSame('On behalf of customer ID '.$this->customer->getId().': account_purchase_list_create', $entry->getMessage());
+        self::assertStringContainsString('POST /account/purchase-lists', (string) $entry->getRequest());
+    }
+
+    /**
+     * The order is placed by following a link: a request that reads, by its method only.
+     */
+    public function testPlacingTheOrderIsLogged(): void
+    {
+        $this->enterAsTheCustomer();
+
+        $this->client->request('GET', '/checkout/pay');
+
+        self::assertSame('On behalf of customer ID '.$this->customer->getId().': checkout_pay', $this->logOfTheVisit()->findOne()?->getMessage());
+    }
+
+    private function logOfTheVisit(): AdminLogQuery
+    {
+        return AdminLogQuery::create()
+            ->filterByResource(AdminResources::CUSTOMER_IMPERSONATION)
+            ->filterByResourceId($this->customer->getId());
+    }
+
     #[DataProvider('tunnels')]
     public function testThePaymentStepSaysThatPayingIsNotAllowed(CheckoutDisplayMode $displayMode, string $url): void
     {
@@ -271,7 +418,8 @@ final class ImpersonationBannerTest extends WebIntegrationTestCase
 
     private function enterAsTheCustomer(): void
     {
-        $this->injector->setAdmin($this->salesRep());
+        $this->administrator = $this->salesRep();
+        $this->injector->setAdmin($this->administrator);
         $customerId = (int) $this->customer->getId();
         $impersonation = $this->getService(ImpersonationService::class);
         $issueTheLink = static function (RequestEvent $event) use ($impersonation, $customerId): void {
