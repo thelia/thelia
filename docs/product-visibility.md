@@ -145,8 +145,8 @@ when the group is not restricted). It is read by:
 ## The data access cache
 
 The cross-request cache of the data access layer keys on the path, the format and the locale, not on the visitor. While
-a module rule is declared, `/api/front/products` and `/api/front/product_sale_elements` step aside from it, as they do
-while a reserved operation runs.
+a module rule is declared, `/api/front/products` and `/api/front/product_sale_elements` step aside from it for everyone.
+While a reserved operation runs, they do so for a signed-in customer only.
 
 The categories a customer group is restricted to do not count as such a rule (`ProductVisibility::hasModuleRules()`):
 while at least one group is restricted to categories, the catalog paths are kept on the cache with the group of the visitor in their key,
