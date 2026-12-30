@@ -46,6 +46,7 @@ use Thelia\Model\OrderQuery;
         new Post(
             uriTemplate: '/admin/orders',
             securityPostDenormalize: 'is_granted("'.SaleUnitScopeVoter::SCOPE.'", object)',
+            processor: OrderProcessor::class,
         ),
         new GetCollection(
             uriTemplate: '/admin/orders',

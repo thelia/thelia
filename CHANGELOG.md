@@ -1,3 +1,9 @@
+# 3.4.8
+
+## Security
+
+- Changing the lines, the taxes, the coupons or the amounts of an order through the admin API asks for the right to edit orders, `admin.order.edit`, as the back office does. The right on the orders, `admin.order`, still covers the status, the references, the tracking number and the addresses.
+
 # 3.4.7
 
 Security release of the 3.4 line, every shop should install it. Update the default-twig back office to 1.4.4, Flexy to 1.5.1 and the TwigEngine module to 1.1.7 at the same time, as each of them carries a part of the fixes. The update records the version with `setup/update/sql/3.4.7.sql`, then `setup/update/php/3.4.7.php` cleans the administration log.
