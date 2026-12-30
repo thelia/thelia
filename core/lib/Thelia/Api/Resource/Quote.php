@@ -164,7 +164,7 @@ use Thelia\Model\QuoteRevisionQuery;
             normalizationContext: ['groups' => [self::GROUP_ADMIN_READ, self::GROUP_ADMIN_READ_SINGLE]],
             openapi: new OpenApiOperation(
                 summary: 'Push the validity of a quote back',
-                description: 'An expired or waiting quote is valid until the day given, which is not in the past; a quote that is still valid is pushed back, so the day is later than its current last day.',
+                description: 'An expired or waiting quote is valid until the day given, which is not in the past; a quote that is still valid is pushed back, so the day is later than its current last day. The buyer of an expired quote is mailed a reminder.',
                 requestBody: new OpenApiRequestBody(content: new \ArrayObject(['application/json' => ['schema' => self::EXTEND_SCHEMA]])),
                 responses: [
                     '404' => new OpenApiResponse(description: 'No such quote.'),
