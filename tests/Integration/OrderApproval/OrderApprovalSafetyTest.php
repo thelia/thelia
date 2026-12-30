@@ -17,6 +17,8 @@ namespace Thelia\Tests\Integration\OrderApproval;
 use Propel\Runtime\ActiveQuery\Criteria;
 use Symfony\Component\HttpFoundation\UriSigner;
 use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Mailer\Event\MessageEvent;
+use Symfony\Component\Mailer\Exception\TransportException;
 use Thelia\Domain\Checkout\Service\GiftWrappingProvider;
 use Thelia\Domain\OrderApproval\DTO\OrderApprovalLineView;
 use Thelia\Domain\OrderApproval\Exception\OrderApprovalAlreadyDecidedException;
@@ -26,6 +28,7 @@ use Thelia\Domain\OrderApproval\Exception\OrderApprovalInProgressException;
 use Thelia\Domain\OrderApproval\Exception\OrderApprovalLinesUnavailableException;
 use Thelia\Domain\OrderApproval\Exception\OrderApprovalNotFoundException;
 use Thelia\Domain\OrderApproval\Exception\OrderApprovalResumeRefusedException;
+use Thelia\Domain\OrderApproval\OrderApprovalEventAction;
 use Thelia\Domain\OrderApproval\OrderApprovalSettings;
 use Thelia\Domain\OrderApproval\OrderApprovalStatus;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalLinks;
@@ -364,6 +367,8 @@ final class OrderApprovalSafetyTest extends OrderApprovalTestCase
 
     public function testTheCommandExpiresAndRemindsOnceWhateverTheNumberOfRuns(): void
     {
+        ConfigQuery::write('url_site', 'https://shop.example.com');
+        ConfigQuery::write('store_email', 'shop@example.com');
         [$buyer] = $this->buyerAndApprover();
         $due = $this->submit($this->readyCart($buyer, '300'), $buyer);
         $soon = $this->submit($this->readyCart($buyer, '300'), $buyer);
@@ -383,6 +388,77 @@ final class OrderApprovalSafetyTest extends OrderApprovalTestCase
         self::assertSame(OrderApprovalStatus::Pending->value, $later->getStatus());
     }
 
+    public function testAReminderThatDidNotLeaveIsTriedAgainForTheApproversItMissedOnly(): void
+    {
+        [$buyer, $first, $company] = $this->buyerAndApprover();
+        $second = $this->buyerOf($company, 'approver');
+        $request = $this->submit($this->readyCart($buyer, '300'), $buyer);
+        $request->setExpiresAt(new \DateTimeImmutable('+2 hours'))->save($this->getPropelConnection());
+        ConfigQuery::write('url_site', 'https://shop.example.com');
+        ConfigQuery::write('store_email', 'shop@example.com');
+        $refused = [$first->getEmail(), $second->getEmail()];
+        $sent = [];
+        $this->listen(MessageEvent::class, static function (MessageEvent $event) use (&$refused, &$sent): void {
+            if ($event->isQueued()) {
+                return;
+            }
+
+            $recipient = $event->getEnvelope()->getRecipients()[0]->getAddress();
+
+            if (\in_array($recipient, $refused, true)) {
+                throw new TransportException('Connection refused.');
+            }
+
+            $sent[] = $recipient;
+        }, -1000);
+        $maintenance = $this->getService(OrderApprovalMaintenance::class);
+
+        self::assertSame(0, $maintenance->remindDue(1), 'Nothing left: the request is still to be reminded.');
+        self::assertNull($this->fresh($request)->getRemindedAt());
+        self::assertSame(0, $this->remindersInTheHistoryOf($request));
+
+        $refused = [$second->getEmail()];
+        self::assertSame(1, $maintenance->remindDue(1));
+        self::assertSame([$first->getEmail()], $sent);
+        self::assertNull($this->fresh($request)->getRemindedAt());
+
+        $refused = [];
+        self::assertSame(1, $maintenance->remindDue(1));
+        self::assertSame([$first->getEmail(), $second->getEmail()], $sent, 'The one already reminded is not written to again.');
+        self::assertNotNull($this->fresh($request)->getRemindedAt());
+        self::assertSame(1, $this->remindersInTheHistoryOf($request));
+        self::assertSame(0, $maintenance->remindDue(1));
+    }
+
+    public function testARunStartedWhileAReminderLeavesDoesNotSendItTwice(): void
+    {
+        [$buyer] = $this->buyerAndApprover();
+        $request = $this->submit($this->readyCart($buyer, '300'), $buyer);
+        $request->setExpiresAt(new \DateTimeImmutable('+2 hours'))->save($this->getPropelConnection());
+        ConfigQuery::write('url_site', 'https://shop.example.com');
+        ConfigQuery::write('store_email', 'shop@example.com');
+        $maintenance = $this->getService(OrderApprovalMaintenance::class);
+        $sent = 0;
+        $remindedByTheOtherRun = null;
+        $this->listen(MessageEvent::class, static function (MessageEvent $event) use ($maintenance, &$sent, &$remindedByTheOtherRun): void {
+            if (!$event->isQueued() && 1 === ++$sent) {
+                $remindedByTheOtherRun = $maintenance->remindDue();
+            }
+        }, -1000);
+
+        self::assertSame(1, $maintenance->remindDue());
+        self::assertSame(0, $remindedByTheOtherRun);
+        self::assertSame(1, $sent);
+    }
+
+    private function remindersInTheHistoryOf(OrderApprovalRequest $request): int
+    {
+        return OrderApprovalRequestEventQuery::create()
+            ->filterByOrderApprovalRequestId($request->getId())
+            ->filterByAction(OrderApprovalEventAction::Reminded->value)
+            ->count($this->getPropelConnection());
+    }
+
     public function testAChangedRebuiltCartLosesItsFrozenPricesAndGoesThroughTheRulesAgain(): void
     {
         [$buyer, $approver] = $this->buyerAndApprover();
@@ -392,6 +468,7 @@ final class OrderApprovalSafetyTest extends OrderApprovalTestCase
 
         $line = CartItemQuery::create()->filterByCartId($cart->getId())->findOne();
         $line?->setQuantity(2)->save($this->getPropelConnection());
+        $this->theCatalogAsks('300', $cart);
 
         $second = $this->submit(CartQuery::create()->findPk($cart->getId()) ?? $cart, $buyer);
 
@@ -447,6 +524,7 @@ final class OrderApprovalSafetyTest extends OrderApprovalTestCase
     {
         $cart = CartQuery::create()->findPk($cart->getId()) ?? $cart;
         self::assertFalse($this->getService(OrderApprovalPlacement::class)->isStillApproved($cart), 'The approver saw another delivery address.');
+        $this->theCatalogAsks('300', $cart);
 
         $second = $this->submit($cart, $buyer);
 
