@@ -19,6 +19,8 @@ test.describe('Back-office — theme translations (BO Twig)', () => {
     (process.env.BO_TEMPLATE ?? 'default-twig') !== 'default-twig',
     'BO Twig only.',
   );
+  // A test of this file takes at least 52 s on the CI server, out of the 60 s of the default.
+  test.describe.configure({ timeout: 180_000 });
 
   let sent: Record<string, string>[] = [];
   let rows: Row[] = [];
@@ -40,6 +42,8 @@ test.describe('Back-office — theme translations (BO Twig)', () => {
   async function openScreen(page: Page): Promise<void> {
     const languageId = await ddevMysql("SELECT id FROM lang WHERE locale = 'cs_CZ'");
     await page.goto(`/admin/configuration/translations?item_to_translate=fo&item_name=flexy&edit_language_id=${languageId}`);
+    // The debug toolbar of the dev shop covers the save button of this long page.
+    await page.addStyleTag({ content: '.sf-toolbar, [id^="sfwdt"], .sf-minitoolbar { display: none !important; }' });
     await expect(allRows(page).first()).toBeVisible();
 
     rows = await allRows(page).evaluateAll((elements) =>
