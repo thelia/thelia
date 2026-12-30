@@ -118,6 +118,32 @@ final class QuoteMailTest extends QuoteDomainTestCase
         self::assertStringContainsString((string) $quote->getRef(), (string) $mails[1]->getHtmlBody());
     }
 
+    public function testTheBuyerIsRemindedOfAnExpiredQuoteTheShopExtends(): void
+    {
+        ['buyer' => $buyer, 'quote' => $quote] = $this->sent();
+        $reread = $this->reread($quote);
+        $reread->setValidUntil('2026-12-16')->save($this->getPropelConnection());
+        $this->clock->modify('2026-12-17 09:00:00');
+
+        $this->quotes->extend($reread, new \DateTimeImmutable('2027-01-23'));
+
+        $mails = $this->mailsTo((string) $buyer->getEmail());
+        self::assertCount(2, $mails);
+        self::assertStringContainsString((string) $quote->getRef(), (string) $mails[1]->getSubject());
+        self::assertStringContainsString('A reminder', (string) $mails[1]->getTextBody());
+        self::assertMatchesRegularExpression('#\b23\b#', (string) $mails[1]->getTextBody(), 'The mail says until when.');
+        self::assertCount(1, $this->mailsTo(self::MANAGER), 'The managers did it themselves.');
+    }
+
+    public function testAQuoteStillValidIsExtendedWithoutAMail(): void
+    {
+        ['buyer' => $buyer, 'quote' => $quote] = $this->sent();
+
+        $this->quotes->extend($this->reread($quote), new \DateTimeImmutable('2027-12-24'));
+
+        self::assertCount(1, $this->mailsTo((string) $buyer->getEmail()));
+    }
+
     public function testACounterProposalIsToldToTheManagersWithWhatTheBuyerAsks(): void
     {
         ['buyer' => $buyer, 'quote' => $quote, 'a' => $a] = $this->sent();
