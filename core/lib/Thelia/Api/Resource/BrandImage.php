@@ -100,14 +100,14 @@ use Thelia\Model\Map\BrandImageTableMap;
 #[ApiResource(
     operations: [
         new GetCollection(
-            uriTemplate: '/admin/brand_images',
+            uriTemplate: '/front/brand_images',
         ),
         new Get(
-            uriTemplate: '/admin/brand_images/{id}',
+            uriTemplate: '/front/brand_images/{id}',
             normalizationContext: ['groups' => [self::GROUP_FRONT_READ, self::GROUP_FRONT_READ_SINGLE]],
         ),
         new Get(
-            uriTemplate: '/admin/brand_images/{id}/file',
+            uriTemplate: '/front/brand_images/{id}/file',
             controller: BinaryFileController::class,
             openapi: new Operation(
                 responses: [
@@ -131,10 +131,10 @@ class BrandImage extends AbstractTranslatableResource implements ItemFileResourc
     public const GROUP_FRONT_READ = 'front:brand_image:read';
     public const GROUP_FRONT_READ_SINGLE = 'front:brand_image:read:single';
 
-    #[Groups([self::GROUP_ADMIN_READ])]
+    #[Groups([self::GROUP_ADMIN_READ, self::GROUP_FRONT_READ])]
     public ?int $id = null;
 
-    #[Relation(targetResource: Brand::class)]
+    #[Relation(targetResource: Brand::class, relationAlias: 'BrandRelatedByBrandId')]
     #[Groups([self::GROUP_ADMIN_WRITE_FILE, self::GROUP_ADMIN_READ, self::GROUP_FRONT_READ])]
     public Brand $brand;
 
