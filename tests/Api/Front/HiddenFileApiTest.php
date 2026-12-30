@@ -46,9 +46,16 @@ final class HiddenFileApiTest extends ApiTestCase
     /** @var list<string> */
     private array $writtenFiles = [];
 
+    /** @var array<string, string> */
+    private array $settings = [];
+
     protected function setUp(): void
     {
         parent::setUp();
+
+        foreach (['image_cache_dir_from_web_root', 'document_cache_dir_from_web_root'] as $name) {
+            $this->settings[$name] = (string) ConfigQuery::read($name);
+        }
 
         $this->factory = $this->createFixtureFactory();
         $this->product = $this->factory->product($this->factory->category(), $this->factory->taxRule(), $this->factory->currency());
@@ -62,6 +69,8 @@ final class HiddenFileApiTest extends ApiTestCase
     protected function tearDown(): void
     {
         (new Filesystem())->remove([...$this->writtenFiles, THELIA_WEB_DIR.$this->cacheFromWebRoot]);
+        // The configuration cache is a file: the next test reads what this one wrote.
+        array_walk($this->settings, static fn (string $value, string $name) => ConfigQuery::write($name, $value));
         ConfigQuery::resetCache();
 
         parent::tearDown();
