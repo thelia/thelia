@@ -2891,11 +2891,13 @@ INSERT IGNORE INTO `message_i18n` (`id`, `locale`, `title`, `subject`) VALUES
 --
 -- A return request the merchant never answers expires by itself after this
 -- many days, counted from its last change, and frees its quantity
--- (order-return:expire-unanswered). 0 leaves every request open.
+-- (order-return:expire-unanswered). 0 leaves every request open, which is
+-- what a shop did until now: it keeps doing so until the merchant sets a
+-- delay. A new shop starts with 30 days.
 -- ---------------------------------------------------------------------
 
 INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`, `updated_at`) VALUES
-    ('order_return_unanswered_request_days', '30', 0, 0, NOW(), NOW());
+    ('order_return_unanswered_request_days', '0', 0, 0, NOW(), NOW());
 
 SET @unanswered_request_days_config_id := (SELECT `id` FROM `config` WHERE `name` = 'order_return_unanswered_request_days');
 
