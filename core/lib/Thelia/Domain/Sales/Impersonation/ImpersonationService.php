@@ -322,6 +322,7 @@ final readonly class ImpersonationService
         // administrator may not see.
         if (null === $customer
             || $customer->isGuest()
+            || null !== $customer->getAnonymizedAt()
             || (ConfigQuery::isCustomerEmailConfirmationEnable() && !$customer->getEnable())
             || !$this->mayImpersonate($admin, $customerId)) {
             throw new ImpersonationRefusedException('You may not act on behalf of this customer.');
