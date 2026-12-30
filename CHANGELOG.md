@@ -1,8 +1,20 @@
 # 3.4.8
 
+Security release of the 3.4 line, every shop should install it. Update the default-twig back office to 1.4.5 and the TwigEngine module to 1.1.9 at the same time, as each of them carries a part of the fixes. The update records the version with `setup/update/sql/3.4.8.sql`.
+
+## After the update
+
+- Run `php Thelia mail:check-messages`. It lists the messages edited in the back office that use something TwigEngine 1.1.9 refuses, because such an e-mail is no longer sent and only the logs of the shop say so. A message that reads a setting marked as protected is refused too, and the command does not see it. The name and the contact details of the shop can still be read.
+- An integration that writes the lines or the amounts of an order through the admin API needs `UPDATE` on `admin.order.edit`, so grant it to its profile. One that only moves the status or the references needs nothing more. When it sends `orderProducts`, it must send every line back by its address, because a line left out is a deletion and now answers 403.
+
 ## Security
 
-- Changing the lines, the taxes, the coupons or the amounts of an order through the admin API asks for the right to edit orders, `admin.order.edit`, as the back office does. The right on the orders, `admin.order`, still covers the status, the references, the tracking number and the addresses.
+- [GHSA-89rj-4h5r-vqr2](https://github.com/thelia/thelia/security/advisories/GHSA-89rj-4h5r-vqr2): the subject and the body of an e-mail edited in the back office use an allow list of Twig tags, filters, functions and objects, and can no longer read the protected settings of the shop. The preview and the test e-mail of a message ask for the rights on the data they show. Fixed in TwigEngine 1.1.9 and default-twig 1.4.5. The core refuses an older TwigEngine module.
+- [GHSA-ff7f-p3wq-cp77](https://github.com/thelia/thelia/security/advisories/GHSA-ff7f-p3wq-cp77): changing the lines, the taxes, the coupons or the amounts of an order through the admin API asks for the right to edit orders, `admin.order.edit`, as the back office does. The right on the orders, `admin.order`, still covers the status, the references, the tracking number and the addresses.
+
+## Fixed
+
+- The order sheet says when a payment was recorded by hand, and by whom. It used to show it like a payment the provider confirmed, with the reference of the transaction, so a merchant could take a declined payment for a collected one. Fixed in default-twig 1.4.5.
 
 # 3.4.7
 
