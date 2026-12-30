@@ -370,6 +370,7 @@ Not released yet.
 - A new password also ends the browser sessions opened under the old one, in the shop and in the back office, at their next request. The browser that makes the change stays signed in. The whole session ends, so a browser signed in both as a customer and as an administrator leaves both, but the lines of the cart come back from the cart cookie. The session of a guest checkout is not concerned, and neither is an administrator acting on behalf of the customer who changes the password. Sessions open during the update are kept and held to the password from their next request, so a shop that suspects an intruder empties its sessions once with the update. `SessionCredentialListener` does the check with one more read by primary key for a signed-in visitor, none for an anonymous one. A module that stores a new hash for an unchanged password outside the sign-in ends the sessions and the refresh tokens of that account.
 - A new password retires every remember-me cookie of the account. A cookie given to another browser after the customer had signed in survived a change made on the account page, because the customer kept in the session knew nothing of it.
 - A new password for an administrator also cancels the reset link mailed before, whatever sets it. The page of the administrators left that link usable.
+- An invokable controller (`__invoke()`) that extends `BaseAdminController` needs a signed-in administrator, like any other method of an admin controller. A route open to visitors sets the default `not-logged` to `'1'`, as before.
 
 ## Fixed
 
