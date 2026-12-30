@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Domain\Customer;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Propel\Runtime\ActiveQuery\Criteria;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\Customer\CustomerAnonymizeEvent;
@@ -28,6 +29,7 @@ use Thelia\Domain\Payment\CustomerPaymentMethodService;
 use Thelia\Domain\Subscription\Enum\ActorType;
 use Thelia\Domain\Subscription\Enum\SubscriptionStatus;
 use Thelia\Domain\Subscription\SubscriptionLifecycle;
+use Thelia\Model\Address;
 use Thelia\Model\AddressQuery;
 use Thelia\Model\AdminLog;
 use Thelia\Model\AdminLogQuery;
@@ -37,6 +39,8 @@ use Thelia\Model\CustomerGroupQuery;
 use Thelia\Model\CustomerPaymentMethodQuery;
 use Thelia\Model\CustomerQuery;
 use Thelia\Model\CustomerVersionQuery;
+use Thelia\Model\Event\CustomerEvent;
+use Thelia\Model\Map\AdminLogTableMap;
 use Thelia\Model\Map\OrderAddressTableMap;
 use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\Module;
@@ -364,6 +368,145 @@ final class CustomerAnonymizerTest extends IntegrationTestCase
         self::assertNotNull($reloadedOtherCustomerLog);
         self::assertSame('Customer Other Person modified', $reloadedOtherCustomerLog->getMessage());
         self::assertSame('other payload', $reloadedOtherCustomerLog->getRequest());
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string, bool}>
+     */
+    public static function entriesOfOtherScreensNamingTheCustomer(): iterable
+    {
+        yield 'created from the sheet of a company' => [AdminResources::COMPANY, 'Customer 5 created and attached to company 3', "POST /admin/companies/3/buyers/create HTTP/1.1\r\n\r\nfirstname=Zo%C3%A9&lastname=O%27Subject&email=zoe.subject%2Bshop%40test.com&role_code=buyer", false];
+        yield 'named by the message' => [AdminResources::ORDER, 'Order 12 of Zoé O\'Subject edited', 'POST /admin/order/12', true];
+        yield 'searched by e-mail address' => [AdminResources::ORDER, 'Orders exported', 'GET /admin/orders?q=Zoe.Subject%2Bshop@test.com HTTP/1.1', false];
+        yield 'written by the admin API' => [AdminResources::ORDER, 'Refused', '{"firstname":"Zo\u00e9","lastname":"O\'Subject"}', false];
+        yield 'an earlier e-mail address' => [AdminResources::COMPANY, 'Buyer attached', 'email=earlier.subject%40test.com', false];
+        yield 'the last name first' => [AdminResources::ORDER, 'Orders exported', 'GET /admin/orders?q=O%27Subject+Zo%C3%A9 HTTP/1.1', false];
+        yield 'the delivery address of an order' => [AdminResources::ORDER, 'Order address edited', 'order_address%5Blastname%5D=O%27Subject&order_address%5Bfirstname%5D=Zo%C3%A9&address1=9+rue+du+Port', false];
+        yield 'far into a very long entry of escaped JSON' => [AdminResources::ORDER, 'Refused', '{"comment":"'.str_repeat('\\u00e9', 60000).'","email":"zoe.subject+shop@test.com"}', false];
+    }
+
+    /**
+     * The trail of the other screens holds the posted form too: whichever one wrote the customer,
+     * nothing may name them once erased.
+     */
+    #[DataProvider('entriesOfOtherScreensNamingTheCustomer')]
+    public function testAnonymizeErasesTheIdentityFromTheEntriesOfTheOtherScreens(string $resource, string $message, string $request, bool $messageErased): void
+    {
+        $customer = $this->customerNamedInTheAdminLog();
+        $entry = $this->adminLog($resource, 3, 'UPDATE', $message, $request);
+
+        $this->anonymize($customer);
+
+        $this->assertErased($entry, $messageErased ? CustomerAnonymizer::ANONYMIZED_ADMIN_LOG_MESSAGE : $message);
+    }
+
+    public function testAnonymizeErasesTheEntriesOfTheAddressBookWhateverTheyHold(): void
+    {
+        $customer = $this->customerNamedInTheAdminLog();
+        $address = $customer->getAddresses()->getFirst();
+        self::assertInstanceOf(Address::class, $address);
+        $entry = $this->adminLog(AdminResources::ADDRESS, (int) $address->getId(), 'UPDATE', 'Address Home modified', 'address1=1+former+street');
+
+        $this->anonymize($customer);
+
+        $this->assertErased($entry, CustomerAnonymizer::ANONYMIZED_ADMIN_LOG_MESSAGE);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function entriesAboutSomebodyElse(): iterable
+    {
+        yield 'an e-mail address that ends the same' => ['email=another.zoe.subject%2Bshop%40test.com'];
+        yield 'an e-mail address that starts the same' => ['email=zoe.subject%2Bshop%40test.com.example'];
+        yield 'the same first name' => ['firstname=Zo%C3%A9&lastname=Else'];
+        yield 'a last name that only starts the same' => ['firstname=Zo%C3%A9&lastname=O%27Subjects'];
+        yield 'a neighbour' => ['firstname=Ann&lastname=Else&address1=7+all%C3%A9e+des+Pins&zipcode=63000'];
+        yield 'two people on one order' => ['delivery%5Bfirstname%5D=Zo%C3%A9&delivery%5Blastname%5D=Else&invoice%5Bfirstname%5D=Luc&invoice%5Blastname%5D=O%27Subject'];
+        yield 'both names in the text of a product' => ['title=The+Zo%C3%A9+shirt&chapo=Drawn+by+the+house+of+O%27Subject'];
+    }
+
+    #[DataProvider('entriesAboutSomebodyElse')]
+    public function testAnonymizeLeavesTheEntriesAboutSomebodyElse(string $request): void
+    {
+        $customer = $this->customerNamedInTheAdminLog();
+        $entry = $this->adminLog(AdminResources::COMPANY, 3, 'UPDATE', 'Company 3 modified', $request);
+
+        $this->anonymize($customer);
+
+        AdminLogTableMap::clearInstancePool();
+        self::assertSame($request, AdminLogQuery::create()->findPk($entry->getId())?->getRequest());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function waysToWriteANameWithoutALatinLetter(): iterable
+    {
+        yield 'a form' => ['firstname=%D0%98%D0%B2%D0%B0%D0%BD&lastname=%D0%9F%D0%B5%D1%82%D1%80%D0%BE%D0%B2'];
+        yield 'escaped JSON' => ['{"firstname":"\u0418\u0432\u0430\u043d","lastname":"\u041f\u0435\u0442\u0440\u043e\u0432"}'];
+        yield 'plain JSON' => ['{"firstname":"Иван","lastname":"Петров"}'];
+    }
+
+    #[DataProvider('waysToWriteANameWithoutALatinLetter')]
+    public function testAnonymizeFindsANameWithoutALatinLetter(string $request): void
+    {
+        $customer = $this->factory->customer($this->factory->customerTitle(), ['firstname' => 'Иван', 'lastname' => 'Петров']);
+        $entry = $this->adminLog(AdminResources::COMPANY, 3, 'UPDATE', 'Company 3 modified', $request);
+
+        $this->anonymize($customer);
+
+        $this->assertErased($entry, 'Company 3 modified');
+    }
+
+    /**
+     * Every anonymized account holds the same values: anonymizing one again is not a search for them.
+     */
+    public function testAnonymizingAgainLeavesTheTrailOfTheOtherAnonymizedAccounts(): void
+    {
+        $customer = $this->createCustomerWithHistory();
+        $this->anonymize($customer);
+        $entry = $this->adminLog(AdminResources::ORDER, 3, 'UPDATE', 'Order 3 modified', 'firstname=anonymous&lastname=anonymous&address1=anonymous&zipcode=anonymous');
+
+        $this->anonymize($customer);
+
+        AdminLogTableMap::clearInstancePool();
+        self::assertNotNull(AdminLogQuery::create()->findPk($entry->getId())?->getRequest());
+    }
+
+    public function testDeletingAnAccountErasesItFromTheAdminLog(): void
+    {
+        $customer = $this->customerNamedInTheAdminLog(withOrder: false);
+        $ofTheCustomer = $this->adminLog(AdminResources::CUSTOMER, (int) $customer->getId(), 'UPDATE', 'Customer Zoé O\'Subject modified', 'lastname=O%27Subject');
+        $ofTheCompany = $this->adminLog(AdminResources::COMPANY, 3, 'CREATE', 'Customer created', 'email=zoe.subject%2Bshop%40test.com');
+
+        $this->getService(EventDispatcherInterface::class)->dispatch(new CustomerEvent($customer), TheliaEvents::CUSTOMER_DELETEACCOUNT);
+
+        $this->assertErased($ofTheCustomer, CustomerAnonymizer::ANONYMIZED_ADMIN_LOG_MESSAGE);
+        $this->assertErased($ofTheCompany, 'Customer created');
+    }
+
+    private function customerNamedInTheAdminLog(bool $withOrder = true): Customer
+    {
+        $customer = $this->factory->customer($this->factory->customerTitle(), ['firstname' => 'Zoé', 'lastname' => "O'Subject", 'email' => 'earlier.subject@test.com']);
+        $customer->setEmail('zoe.subject+shop@test.com')->save($this->getPropelConnection());
+        $this->factory->address($customer)->save($this->getPropelConnection());
+
+        if ($withOrder) {
+            $this->factory->order($customer);
+        }
+
+        return $customer;
+    }
+
+    private function assertErased(AdminLog $entry, string $message): void
+    {
+        AdminLogTableMap::clearInstancePool();
+        $erased = AdminLogQuery::create()->findPk($entry->getId());
+        self::assertNull($erased?->getRequest());
+        self::assertSame($message, $erased->getMessage());
+        self::assertSame('admin-login', $erased->getAdminLogin());
+        self::assertSame('2020-01-02 03:04:05', $erased->getCreatedAt('Y-m-d H:i:s'));
     }
 
     public function testAnonymizeCallsThePersonalDataProviders(): void
