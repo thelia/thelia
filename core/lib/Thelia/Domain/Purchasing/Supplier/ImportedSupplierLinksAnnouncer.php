@@ -51,7 +51,8 @@ final readonly class ImportedSupplierLinksAnnouncer
             return;
         }
 
-        $admin = $import->getAdmin();
+        // Read as ResourceRestrictedImportGuard does: named by the job, else signed in.
+        $admin = $event->getAdmin() ?? $import->getAdmin() ?? $this->securityContext->getAdminUser();
         $import->allowPrices(null === $admin || $this->securityContext->isUserGranted(['ADMIN'], [AdminResources::PURCHASE_PRICE], [], [AccessManager::UPDATE], $admin));
     }
 

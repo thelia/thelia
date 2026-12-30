@@ -23,6 +23,7 @@ use Symfony\Component\Console\Tester\CommandTester;
 use Thelia\Command\Install;
 use Thelia\Core\Install\Database;
 use Thelia\Install\Standalone\ModuleRegistrationStep;
+use Thelia\Tests\Support\Install\UserWithoutTriggerPrivilege;
 
 /**
  * `thelia:install` erases the database it installs into and seeds a shop in English, like
@@ -33,6 +34,7 @@ final class InstallShopDataTest extends TestCase
 {
     private string $database;
     private \PDO $pdo;
+    private ?CommandTester $tester = null;
 
     protected function setUp(): void
     {
@@ -85,6 +87,22 @@ final class InstallShopDataTest extends TestCase
         );
     }
 
+    public function testAUserWithoutTheTriggerPrivilegeInstallsTheWholeSchemaAndIsToldWhatIsMissing(): void
+    {
+        $this->pdo->exec("DELETE FROM `{$this->database}`.`customer`");
+        $user = new UserWithoutTriggerPrivilege($this->pdo, $this->database);
+
+        try {
+            $this->install(['--database_username' => $user->name, '--database_password' => $user->password]);
+        } catch (\LogicException) {
+        } finally {
+            $user->drop();
+        }
+
+        self::assertStringContainsString('The trigger remove_free_text_feature_av could not be created', (string) $this->tester?->getDisplay());
+        self::assertGreaterThan(0, (int) $this->pdo->query("SELECT COUNT(*) FROM `{$this->database}`.`customer_title`")->fetchColumn());
+    }
+
     public function testAnUnknownLanguageStopsTheInstall(): void
     {
         $tester = $this->install(['--default_language' => 'xx']);
@@ -112,7 +130,7 @@ final class InstallShopDataTest extends TestCase
         };
 
         $install->setHelperSet(new HelperSet([new QuestionHelper()]));
-        $tester = new CommandTester($install);
+        $this->tester = $tester = new CommandTester($install);
         $tester->execute($options + [
             '--database_host' => $_SERVER['DATABASE_HOST'],
             '--database_port' => $_SERVER['DATABASE_PORT'] ?? '3306',

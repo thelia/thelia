@@ -282,6 +282,12 @@ class XmlFileLoader extends FileLoader
             $definition->setProperty('assetsResolver', new Reference('thelia.parser.asset.resolver'));
             $definition->setProperty('parserResolver', new Reference('thelia.parser.resolver'));
             $definition->setProperty('dispatcher', new Reference('event_dispatcher'));
+
+            // An autowired hook is given the container, and a module may give its hook another one.
+            if (!\array_key_exists('container', $definition->getProperties())) {
+                $definition->setProperty('container', new Reference('service_container'));
+            }
+
             $definition->setPublic(true);
             $this->container->setDefinition($id, $definition);
         }

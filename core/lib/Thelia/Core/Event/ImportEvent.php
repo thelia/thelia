@@ -19,6 +19,7 @@ use Symfony\Contracts\EventDispatcher\Event;
 use Thelia\Core\Serializer\SerializerInterface;
 use Thelia\Core\Translation\StoredMessage;
 use Thelia\Domain\DataTransfer\Import\AbstractImport;
+use Thelia\Model\Admin;
 
 /**
  * Class ImportEvent.
@@ -35,9 +36,15 @@ class ImportEvent extends Event
      *
      * @param AbstractImport      $import     An import
      * @param SerializerInterface $serializer A serializer interface
+     * @param Admin|null          $admin      The administrator who launched it, null for the console
      */
-    public function __construct(protected AbstractImport $import, protected SerializerInterface $serializer)
+    public function __construct(protected AbstractImport $import, protected SerializerInterface $serializer, private readonly ?Admin $admin = null)
     {
+    }
+
+    public function getAdmin(): ?Admin
+    {
+        return $this->admin;
     }
 
     /**

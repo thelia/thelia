@@ -33,6 +33,6 @@ class TFiltersProvider implements ProviderInterface
             throw new \InvalidArgumentException('The "resource" parameter is required.');
         }
 
-        return $this->filterService->getFilters(context: $context, resource: $resource);
+        return $this->filterService->getFilters(context: ['operation' => $operation] + $context, resource: $resource);
     }
 }

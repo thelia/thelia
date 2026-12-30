@@ -17,6 +17,7 @@ namespace Thelia\Command;
 use Propel\Runtime\Connection\ConnectionWrapper;
 use Propel\Runtime\Propel;
 use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -69,7 +70,12 @@ class ReloadDatabaseCommand extends BaseModuleGenerate
             '',
             '<info>starting reloaded database, please wait</info>',
         ]);
-        $database->insertSql();
+        $database->installSchema();
+
+        foreach ($database->getWarnings() as $warning) {
+            $output->writeln(\sprintf('<comment>%s</comment>', OutputFormatter::escape($warning)));
+        }
+
         $output->writeln([
             '',
             '<info>Database reloaded with success</info>',

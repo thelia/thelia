@@ -14,11 +14,13 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Action;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Thelia\Core\Event\Attribute\AttributeCreateEvent;
 use Thelia\Core\Event\Attribute\AttributeDeleteEvent;
 use Thelia\Core\Event\Attribute\AttributeUpdateEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Model\AttributeQuery;
+use Thelia\Model\AttributeTemplateQuery;
 use Thelia\Test\ActionIntegrationTestCase;
 
 final class AttributeActionTest extends ActionIntegrationTestCase
@@ -34,6 +36,30 @@ final class AttributeActionTest extends ActionIntegrationTestCase
         self::assertNotNull($attribute);
         self::assertSame('Color', $attribute->setLocale('en_US')->getTitle());
         self::assertGreaterThan(0, $attribute->getPosition());
+    }
+
+    /**
+     * @return iterable<string, array{mixed, bool}>
+     */
+    public static function answers(): iterable
+    {
+        yield 'the box left unticked' => [false, false];
+        yield 'nothing said' => [null, false];
+        yield 'the former integer, no' => [0, false];
+        yield 'the box ticked' => [true, true];
+        yield 'the former integer, yes' => [1, true];
+    }
+
+    #[DataProvider('answers')]
+    public function testItJoinsTheProductTemplatesOnlyWhenAsked(mixed $answer, bool $joins): void
+    {
+        $template = $this->factory->template();
+        $event = new AttributeCreateEvent();
+        $event->setTitle('Color')->setLocale('en_US')->setAddToAllTemplates($answer);
+
+        $this->dispatch($event, TheliaEvents::ATTRIBUTE_CREATE);
+
+        self::assertSame($joins ? 1 : 0, AttributeTemplateQuery::create()->filterByAttributeId($event->getAttribute()->getId())->filterByTemplateId($template->getId())->count());
     }
 
     public function testUpdateReplacesTitle(): void

@@ -3,7 +3,8 @@
 This document describes how OpenStudio, acting as the open-source software steward of
 Thelia, handles the notification obligations of the EU Cyber Resilience Act
 ([Regulation (EU) 2024/2847](https://eur-lex.europa.eu/eli/reg/2024/2847/oj), "CRA").
-The reporting obligations apply from **11 September 2026**.
+The reporting obligations of a steward apply from **11 December 2027**. Those of a
+manufacturer have applied since 11 September 2026.
 
 ## Role and obligations
 

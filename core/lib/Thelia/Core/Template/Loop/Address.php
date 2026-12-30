@@ -95,7 +95,8 @@ class Address extends BaseLoop implements PropelSearchLoopInterface
             $currentCustomer = $this->securityContext->getCustomerUser();
 
             if (null === $currentCustomer) {
-                return $search;
+                // Nobody is logged in: there is no current customer to read.
+                return $search->where('1 <> 1');
             }
 
             if (null !== $this->addressAccess) {

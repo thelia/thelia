@@ -434,6 +434,84 @@ JOIN (SELECT DISTINCT `locale` FROM `lang`) AS `lang`
 WHERE NOT EXISTS (SELECT 1 FROM `hook_i18n` WHERE `hook_i18n`.`id` = `hook`.`id` AND `hook_i18n`.`locale` = `lang`.`locale`);
 
 -- ---------------------------------------------------------------------
+-- PDF hooks of the quote, supplier order, return and credit note templates
+--
+-- As for the picking slip above: the templates call these hooks and no seed declared
+-- them, so the listener of a module was dropped. A hook is only added when no PDF hook
+-- has its code, and its titles only for the languages it has none in. The script can
+-- be replayed.
+-- ---------------------------------------------------------------------
+
+INSERT INTO `hook` (`code`, `type`, `by_module`, `block`, `native`, `activate`, `position`, `created_at`, `updated_at`)
+SELECT `missing`.`code`, 3, 0, `missing`.`block`, 1, 1, 1, NOW(), NOW()
+FROM (
+    SELECT 'quote.css' AS `code`, 0 AS `block`
+    UNION ALL SELECT 'quote.header', 0
+    UNION ALL SELECT 'quote.after-information', 0
+    UNION ALL SELECT 'quote.after-products', 0
+    UNION ALL SELECT 'quote.after-summary', 0
+    UNION ALL SELECT 'supplier_order.css', 0
+    UNION ALL SELECT 'supplier_order.header', 0
+    UNION ALL SELECT 'supplier_order.after-information', 0
+    UNION ALL SELECT 'supplier_order.after-products', 0
+    UNION ALL SELECT 'supplier_order.after-summary', 0
+    UNION ALL SELECT 'order-return.css', 0
+    UNION ALL SELECT 'order-return.header', 0
+    UNION ALL SELECT 'order-return.after-information', 0
+    UNION ALL SELECT 'order-return.after-summary', 0
+    UNION ALL SELECT 'credit-note.css', 0
+    UNION ALL SELECT 'credit-note.header', 0
+    UNION ALL SELECT 'credit-note.footer-top', 0
+    UNION ALL SELECT 'credit-note.imprint', 0
+    UNION ALL SELECT 'credit-note.information', 1
+    UNION ALL SELECT 'credit-note.after-information', 0
+    UNION ALL SELECT 'credit-note.after-addresses', 0
+    UNION ALL SELECT 'credit-note.detail', 0
+    UNION ALL SELECT 'credit-note.after-detail', 0
+    UNION ALL SELECT 'credit-note.after-products', 0
+    UNION ALL SELECT 'credit-note.notice', 0
+    UNION ALL SELECT 'credit-note.after-summary', 0
+) AS `missing`
+WHERE NOT EXISTS (SELECT 1 FROM `hook` WHERE `hook`.`code` = `missing`.`code` AND `hook`.`type` = 3);
+
+-- English and French titles, as the fresh install seeds them: the other languages have no wording yet.
+INSERT INTO `hook_i18n` (`id`, `locale`, `title`, `chapo`, `description`)
+SELECT `hook`.`id`, `lang`.`locale`,
+    CASE `lang`.`locale` WHEN 'en_US' THEN `missing`.`title_en` WHEN 'fr_FR' THEN `missing`.`title_fr` ELSE NULL END,
+    NULL, NULL
+FROM (
+    SELECT 'quote.css' AS `code`, 'Quote - CSS' AS `title_en`, 'Devis - CSS' AS `title_fr`
+    UNION ALL SELECT 'quote.header', 'Quote - in the header', 'Devis - dans l\'en-tête'
+    UNION ALL SELECT 'quote.after-information', 'Quote - after the information area', 'Devis - après la zone d\'informations'
+    UNION ALL SELECT 'quote.after-products', 'Quote - after product listing', 'Devis - après la liste des produits'
+    UNION ALL SELECT 'quote.after-summary', 'Quote - after the quote summary', 'Devis - après le résumé du devis'
+    UNION ALL SELECT 'supplier_order.css', 'Supplier order - CSS', 'Commande fournisseur - CSS'
+    UNION ALL SELECT 'supplier_order.header', 'Supplier order - in the header', 'Commande fournisseur - dans l\'en-tête'
+    UNION ALL SELECT 'supplier_order.after-information', 'Supplier order - after the information area', 'Commande fournisseur - après la zone d\'informations'
+    UNION ALL SELECT 'supplier_order.after-products', 'Supplier order - after product listing', 'Commande fournisseur - après la liste des produits'
+    UNION ALL SELECT 'supplier_order.after-summary', 'Supplier order - after the order summary', 'Commande fournisseur - après le résumé de la commande'
+    UNION ALL SELECT 'order-return.css', 'Return slip - CSS', 'Bon de retour - CSS'
+    UNION ALL SELECT 'order-return.header', 'Return slip - in the header', 'Bon de retour - dans l\'en-tête'
+    UNION ALL SELECT 'order-return.after-information', 'Return slip - after the information area', 'Bon de retour - après la zone d\'informations'
+    UNION ALL SELECT 'order-return.after-summary', 'Return slip - after the return summary', 'Bon de retour - après le résumé du retour'
+    UNION ALL SELECT 'credit-note.css', 'Credit note - CSS', 'Avoir - CSS'
+    UNION ALL SELECT 'credit-note.header', 'Credit note - in the header', 'Avoir - dans l\'en-tête'
+    UNION ALL SELECT 'credit-note.footer-top', 'Credit note - at the top of the footer', 'Avoir - en haut du pied de page'
+    UNION ALL SELECT 'credit-note.imprint', 'Credit note - imprint', 'Avoir - mentions légales'
+    UNION ALL SELECT 'credit-note.information', 'Credit note - at the bottom of information area', 'Avoir - en bas de la zone d\'informations'
+    UNION ALL SELECT 'credit-note.after-information', 'Credit note - after the information area', 'Avoir - après la zone d\'informations'
+    UNION ALL SELECT 'credit-note.after-addresses', 'Credit note - after the address area', 'Avoir - après la zone d\'adresses'
+    UNION ALL SELECT 'credit-note.detail', 'Credit note - additional line information', 'Avoir - informations additionnelles pour une ligne'
+    UNION ALL SELECT 'credit-note.after-detail', 'Credit note - after a line', 'Avoir - après une ligne'
+    UNION ALL SELECT 'credit-note.after-products', 'Credit note - after product listing', 'Avoir - après la liste des produits'
+    UNION ALL SELECT 'credit-note.notice', 'Credit note - notice area', 'Avoir - zone de mention'
+    UNION ALL SELECT 'credit-note.after-summary', 'Credit note - after the credit note summary', 'Avoir - après le résumé de l\'avoir'
+) AS `missing`
+JOIN `hook` ON `hook`.`code` = `missing`.`code` AND `hook`.`type` = 3
+JOIN (SELECT DISTINCT `locale` FROM `lang`) AS `lang`
+WHERE NOT EXISTS (SELECT 1 FROM `hook_i18n` WHERE `hook_i18n`.`id` = `hook`.`id` AND `hook_i18n`.`locale` = `lang`.`locale`);
+
+-- ---------------------------------------------------------------------
 -- Name of the picking slip view in the PDF template
 --
 -- `pdf_preparation_file` names the picking slip view of the PDF template, as
@@ -1861,19 +1939,42 @@ INSERT IGNORE INTO `message_i18n` (`id`, `locale`, `title`, `subject`) VALUES
     (@order_approval_reminder_message_id, 'ru_RU', 'Напоминание утверждающим компании перед истечением срока запроса на утверждение заказа', 'Срок запроса на утверждение заказа в {{ config("store_name") }} скоро истекает');
 
 -- ---------------------------------------------------------------------
--- Back-office hook of the Prices and promotions section of the menu
+-- Back-office hooks the theme calls
 -- ---------------------------------------------------------------------
 -- The back-office theme renders `main.top-menu-pricing` in the Prices and
--- promotions section of the menu, so that a module adds a link to it. A module
--- listens to a hook only if the hook has a row: without this one, the link never
--- shows. The hook goes in only when no back-office hook has its code, its English
--- title only for the languages it has none in. The script can be replayed.
+-- promotions section of the menu, so that a module adds a link to it, and the
+-- hooks of the screens of the background jobs, the customer groups, the sale units
+-- and the suppliers. A module listens to a hook only if the hook has a row: without
+-- it, what the module adds never shows. A hook goes in only when no back-office hook
+-- has its code, its title only for the languages it has none in. The script can be
+-- replayed.
 -- ---------------------------------------------------------------------
 
 INSERT INTO `hook` (`code`, `type`, `by_module`, `block`, `native`, `activate`, `position`, `created_at`, `updated_at`)
 SELECT `missing`.`code`, 2, 0, `missing`.`block`, 1, 1, 1, NOW(), NOW()
 FROM (
     SELECT 'main.top-menu-pricing' AS `code`, 1 AS `block`
+    UNION ALL SELECT 'background-jobs.bottom', 0
+    UNION ALL SELECT 'background-jobs.top', 0
+    UNION ALL SELECT 'customer-group-edit.bottom', 0
+    UNION ALL SELECT 'customer-group-edit.top', 0
+    UNION ALL SELECT 'customer-group.bottom', 0
+    UNION ALL SELECT 'customer-group.edit-js', 0
+    UNION ALL SELECT 'customer-group.js', 0
+    UNION ALL SELECT 'customer-group.table-header', 0
+    UNION ALL SELECT 'customer-group.table-row', 0
+    UNION ALL SELECT 'customer-group.top', 0
+    UNION ALL SELECT 'customer-group.update-form', 0
+    UNION ALL SELECT 'sale-unit-edit.bottom', 0
+    UNION ALL SELECT 'sale-unit-edit.top', 0
+    UNION ALL SELECT 'sale-unit.bottom', 0
+    UNION ALL SELECT 'sale-unit.edit-js', 0
+    UNION ALL SELECT 'sale-unit.js', 0
+    UNION ALL SELECT 'sale-unit.table-header', 0
+    UNION ALL SELECT 'sale-unit.table-row', 0
+    UNION ALL SELECT 'sale-unit.top', 0
+    UNION ALL SELECT 'sale-unit.update-form', 0
+    UNION ALL SELECT 'supplier.delete-form', 0
 ) AS `missing`
 WHERE NOT EXISTS (SELECT 1 FROM `hook` WHERE `hook`.`code` = `missing`.`code` AND `hook`.`type` = 2);
 
@@ -1881,6 +1982,27 @@ INSERT INTO `hook_i18n` (`id`, `locale`, `title`, `chapo`, `description`)
 SELECT `hook`.`id`, `lang`.`locale`, IF(`lang`.`locale` = 'en_US', `missing`.`title`, NULL), NULL, NULL
 FROM (
     SELECT 'main.top-menu-pricing' AS `code`, 'Main - top menu pricing' AS `title`
+    UNION ALL SELECT 'background-jobs.bottom', 'Background jobs - bottom'
+    UNION ALL SELECT 'background-jobs.top', 'Background jobs - top'
+    UNION ALL SELECT 'customer-group-edit.bottom', 'Customer group edit - bottom'
+    UNION ALL SELECT 'customer-group-edit.top', 'Customer group edit - top'
+    UNION ALL SELECT 'customer-group.bottom', 'Customer group - bottom'
+    UNION ALL SELECT 'customer-group.edit-js', 'Customer group - edit JavaScript'
+    UNION ALL SELECT 'customer-group.js', 'Customer group - JavaScript'
+    UNION ALL SELECT 'customer-group.table-header', 'Customer group - table header'
+    UNION ALL SELECT 'customer-group.table-row', 'Customer group - table row'
+    UNION ALL SELECT 'customer-group.top', 'Customer group - top'
+    UNION ALL SELECT 'customer-group.update-form', 'Customer group - update form'
+    UNION ALL SELECT 'sale-unit-edit.bottom', 'Sale unit edit - bottom'
+    UNION ALL SELECT 'sale-unit-edit.top', 'Sale unit edit - top'
+    UNION ALL SELECT 'sale-unit.bottom', 'Sale unit - bottom'
+    UNION ALL SELECT 'sale-unit.edit-js', 'Sale unit - edit JavaScript'
+    UNION ALL SELECT 'sale-unit.js', 'Sale unit - JavaScript'
+    UNION ALL SELECT 'sale-unit.table-header', 'Sale unit - table header'
+    UNION ALL SELECT 'sale-unit.table-row', 'Sale unit - table row'
+    UNION ALL SELECT 'sale-unit.top', 'Sale unit - top'
+    UNION ALL SELECT 'sale-unit.update-form', 'Sale unit - update form'
+    UNION ALL SELECT 'supplier.delete-form', 'Supplier - delete form'
 ) AS `missing`
 JOIN `hook` ON `hook`.`code` = `missing`.`code` AND `hook`.`type` = 2
 JOIN (SELECT DISTINCT `locale` FROM `lang`) AS `lang`
@@ -2958,6 +3080,15 @@ INSERT IGNORE INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `descripti
 UPDATE `customer_title_i18n` SET `short` = 'Sig.', `long` = 'Signore' WHERE `id` = 1 AND `locale` = 'it_IT' AND `long` IS NULL AND `short` IS NULL;
 UPDATE `customer_title_i18n` SET `short` = 'Sig.ra', `long` = 'Signora' WHERE `id` = 2 AND `locale` = 'it_IT' AND `long` IS NULL AND `short` IS NULL;
 UPDATE `customer_title_i18n` SET `short` = 'Sig.na', `long` = 'Signorina' WHERE `id` = 3 AND `locale` = 'it_IT' AND `long` IS NULL AND `short` IS NULL;
+
+-- ---------------------------------------------------------------------
+-- Short form of the title "Miss"
+--
+-- Shipped as its translation key. A shop installed in a language without this title holds the
+-- key in that language too. A wording a shop wrote is left alone.
+-- ---------------------------------------------------------------------
+
+UPDATE `customer_title_i18n` SET `short` = 'Miss' WHERE `short` = 'Miss_short';
 
 -- ---------------------------------------------------------------------
 -- What of an order line is back in stock already

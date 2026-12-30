@@ -5,7 +5,6 @@
     "license": "GPL-3.0-or-later",
     "homepage": "http://thelia.net/",
     "support": {
-        "forum": "http://thelia.net/forum",
         "wiki": "http://doc.thelia.net"
     },
     "require": {
@@ -148,7 +147,7 @@
         "symfony/yaml": "<7.4.23",
         "thelia/backoffice-default-twig-template": "<1.2",
         "thelia/flexy": "<1.2",
-        "thelia/twig-engine-module": "<1.1.7",
+        "thelia/twig-engine-module": "<1.1.9",
         "twig/html-extra": "<3.31.1",
         "twig/twig": "<3.32.1"
     },

@@ -225,6 +225,25 @@ final class ImpersonationTest extends ActionIntegrationTestCase
         $this->impersonation->entryUrl((int) $guest->getId());
     }
 
+    public function testAnAnonymisedCustomerIsRefusedLikeAnyOtherWhoCannotBeTargeted(): void
+    {
+        [, $customer] = $this->repAndCustomer();
+        $url = $this->impersonation->entryUrl((int) $customer->getId());
+        $customer->setAnonymizedAt(new \DateTime())->save($this->getPropelConnection());
+
+        // The link asked for before the anonymization opens nothing either.
+        foreach ([fn (): string => $this->impersonation->entryUrl((int) $customer->getId()), fn (): object => $this->enter($url)] as $attempt) {
+            try {
+                $attempt();
+                self::fail('An anonymised customer was impersonated.');
+            } catch (ImpersonationRefusedException $refusal) {
+                self::assertSame('You may not act on behalf of this customer.', $refusal->getMessage());
+            }
+        }
+
+        self::assertNull($this->impersonation->current());
+    }
+
     public function testAnImpersonationInsideAnotherIsRefused(): void
     {
         [$rep, $customer] = $this->repAndCustomer();
@@ -393,6 +412,24 @@ final class ImpersonationTest extends ActionIntegrationTestCase
         self::assertNull($this->impersonation->current());
         self::assertNull($this->securityContext->getCustomerUser());
         self::assertSame('out_of_portfolio', ImpersonationLogQuery::create()->findPk($marker->logId)?->getEndReason());
+    }
+
+    public function testAnonymisingTheCustomerEndsTheImpersonationUnderWay(): void
+    {
+        [, $customer] = $this->repAndCustomer();
+        $marker = $this->enter($this->impersonation->entryUrl((int) $customer->getId()));
+
+        $this->requestEventFor('index');
+        self::assertNotNull($this->impersonation->current(), 'An ordinary customer is still impersonated.');
+
+        // Written elsewhere: the session keeps its copy of the customer.
+        $this->getPropelConnection()->exec('UPDATE `customer` SET `anonymized_at` = NOW() WHERE `id` = '.(int) $customer->getId());
+
+        $this->requestEventFor('index');
+
+        self::assertNull($this->impersonation->current());
+        self::assertNull($this->securityContext->getCustomerUser());
+        self::assertSame(ImpersonationService::REASON_REVOKED, ImpersonationLogQuery::create()->findPk($marker->logId)?->getEndReason());
     }
 
     public function testTheAdministratorLeavingEndsTheImpersonation(): void

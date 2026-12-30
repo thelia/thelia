@@ -20,6 +20,7 @@ use Thelia\Command\Import\Importer\ConfigImporter;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Consent;
 use Thelia\Model\ConsentQuery;
+use Thelia\Model\CountryQuery;
 use Thelia\Model\Map\ConsentTableMap;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\IntegrationTestCase;
@@ -56,6 +57,10 @@ final class ConfigImporterTest extends IntegrationTestCase
         self::assertSame(\sprintf('folder:%d,content:%d', $blog->getId(), $aboutUs->getId()), ConfigQuery::read('header_menu_items', null, true));
         self::assertSame((string) $information->getId(), ConfigQuery::read('information_folder_id', null, true));
         self::assertSame((string) $terms->getId(), ConfigQuery::read('terms_conditions_content_id', null, true));
+
+        // The store screen of the back office asks for both, and refuses to save without them.
+        self::assertSame('63000', ConfigQuery::read('store_zipcode', null, true));
+        self::assertSame((string) CountryQuery::create()->findOneByIsoalpha2('FR')?->getId(), ConfigQuery::read('store_country', null, true));
 
         ConsentTableMap::clearInstancePool();
         self::assertSame($terms->getId(), ConsentQuery::create()->findOneByCode(Consent::CODE_TERMS_AND_CONDITIONS)?->getContentId());

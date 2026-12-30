@@ -136,7 +136,7 @@ class Feature extends BaseI18nLoop implements PropelSearchLoopInterface
             // franck@cqfdev.fr - 05/12/2013 : if the given product has no template
             // or if the product cannot be found, do not return anything.
             if (empty($template)) {
-                return $search;
+                return $search->where('1 <> 1');
             }
         }
 

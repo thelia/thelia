@@ -26,6 +26,7 @@ WHERE `pse`.`promo` = 1 AND `price`.`promo_price` = 0 AND `price`.`price` > 0;
 - **Payment modules.** Update Cheque, WireTransfer, StripePayment, PayPal and PayzenEmbedded to the versions published with 3.5. With Stripe Checkout, add the events `checkout.session.async_payment_succeeded` and `checkout.session.async_payment_failed` to the webhook in the Stripe dashboard: without the first one, a bank debit order stays unpaid. If you follow up unpaid orders, delay the reminders of Stripe orders or exclude the module.
 - **Test e-mails.** With `MAILER_DSN=null://null`, the value shipped in `.env`, the two test sends of the back office are now refused. Set a mail server.
 - **Sales representatives and modules.** AdminOrderCreation 3.1.6, CreditNote 5.1.2, EasyCustomerManager 3.0.2, EasyOrderManager 3.1.1, PayzenEmbedded 3.9.2 and ProductQuestion 1.3.1 keep a sales representative inside their portfolio. With an older version of one of them, a sales representative still reaches every customer through it.
+- **Lines and amounts of an order.** An integration that writes them needs `admin.order.edit` with the update access, so grant it to its profile. One that only moves the status or the references needs nothing more. When it sends `orderProducts`, it sends every line back, because a line left out is a deletion and now answers 403.
 - **Product page.** Flexy no longer promises free delivery, shipping within 24 hours, card or PayPal payment or 30-day returns. It shows the delivery and payment methods of the shop and its return delay. A child theme that overrides the page keeps its own text.
 - **New rights and scheduled tasks.** See the two sections below.
 
@@ -50,11 +51,14 @@ These changes ship in a minor release, which departs from `BC-PROMISE.md`. Each 
 
 ### Back office and installation
 
+- **Messages edited in the back office.** Their subject and their body use an allow list of Twig tags, filters, functions and objects since TwigEngine 1.1.9. Run `php Thelia mail:check-messages` after the update, because a message it refuses is no longer sent and only the logs of the shop say so.
 - **CSRF token in the URL.** The token is read from the `_token` body field or the `X-CSRF-Token` header only. A module that builds `?_token=` links answers 403 or 400: send the token in the body. While you update it, `thelia.token.accept_query_string: true` under `parameters` in `config/services.yaml` accepts it again.
 - **Web installation wizard removed.** `THELIA_SETUP_WIZARD_DIRECTORY` is no longer defined: drop any use of it, and install with `bin/install`.
 - **Translation domain of `default-twig`.** The back-office theme (2.0.0) translates in the `backoffice` domain (`translations/backoffice.<locale>.php`). A project that overrides a back-office text in `translations/messages.<locale>.*` moves it to `translations/backoffice.<locale>.*`, and code that translates such a text outside `/admin` names the domain.
 - **Search log classes of `default-twig` removed.** The search tab of the conversion report gives way to the new search screens. `SearchLogReportBuilder`, the classes of `Service\Report\SearchLog`, `DTO\Report\{SearchLogAvailability,SearchLogReport,SearchTerm}` and `reports/_search_log.html.twig` no longer exist: a project that extends or overrides one of them drops it.
 - **Access on each module.** A profile that manages modules needs the access on each module it works on, on top of `admin.module` (since 3.4.6). Give it in the Modules tab of the profile; until then the back office and the admin API answer 403 for that module.
+- **Attributes and features added to the templates.** A module that creates one with `AttributeCreateEvent` or `FeatureCreateEvent` and wants it in every product template calls `setAddToAllTemplates(true)`: without it, the attribute joined them all until now.
+- **Invokable admin controllers.** A controller with `__invoke()` that extends `BaseAdminController` now needs a signed-in administrator. Set the route default `not-logged` to `'1'` when it has to stay open.
 
 ### New rights
 
@@ -85,6 +89,7 @@ The first two do nothing until you save a schedule or a delay in their settings.
 
 ### Constructors and method signatures
 
+- **Copies of core classes.** A project that replaces a class of the core with its own copy, such as `Thelia\Model\Order` or `OrderAmountSql`, makes the copy again from the 3.5 sources. The core calls methods an older copy does not have, and the back office answers 500 on its first page.
 A class built by the container, and a module that only reads a service from it, needs nothing. A project or a module that extends, decorates or builds one of these classes by hand declares the new arguments and passes them to `parent::__construct()`.
 
 - **Core.** `Action\Customer`, `OrderFactory`, `PdfRender`, `PriceTierPublisher` (second argument), `PriceListLineImport`, `ReservedSalePriceResolver` (second argument, a `TaxCalculatorLoader`), `ReachableOrder`, the admin API processors of company customers, order returns, order shipments and quotes, `EffectivePriceListener`, `ProductSaleElementsAccessService`, and the final services listed under "Breaking changes" in the CHANGELOG.
@@ -108,6 +113,14 @@ A theme that overrides the invoice or the credit note of the CreditNote module h
 - `order_line_totals(order_id)` gives the total without tax of each line, by order line id. They add up to the total of the items in both rounding modes.
 - `credit_note_amounts(credit_note_id)` gives `lines` (by credit note line id: `rate`, `untaxed`, `taxed`), `rates` (`rate`, `base`, `tax`), `rates_before_discount`, `fixed_taxes`, `gross`, `untaxed_discount`, `untaxed`, `tax` and `taxed`, or `null` for an unknown credit note. `rates_before_discount` is true for a credit note issued before CreditNote 5.1.1 on a discounted order: the amounts are the original ones and the rates come before the discount, so print them above it. A `credit-note.html.twig` that computes the taxes from the lines gives them before the discount.
 
+### Loops
+
+The `customer`, `address` and `order` loops return no row when nobody is signed in and the template does not say whose rows it wants. Check the templates rendered without a signed-in customer, such as e-mails, PDF documents and back-office pages.
+
+- `customer` takes `current="false"`.
+- `order` takes `customer="*"` or the id of a customer.
+- `address` takes the id of a customer.
+
 ### Delivery modules
 
 `getAllDeliveryData()` and `clearDeliveryData()` now read the session. What a module stores with `setDeliveryData()` is erased once the order is placed, where it used to stay.
@@ -127,6 +140,7 @@ A theme that overrides the invoice or the credit note of the CreditNote module h
 - **Purchase price.** A client without the right `admin.purchase-price` that sends `purchasePrice` inside a product answers 403: it drops the property.
 - **Another customer's order or address** answers 404 instead of 403 on `/api/front/account/orders/{id}` and `/api/front/account/addresses/{id}`.
 - **Stock refusal.** A status change refused for lack of stock answers 409 on `PATCH /api/admin/orders/{id}` instead of 500.
+- **Offline catalog.** `/api/front` serves the products, the categories and the brands that are online, with what belongs to them. The address of an offline one answers 404. If your application lists the products of an offline category, for a selection on its home page for example, put this category online or read it through the admin API from your server. If it shows past orders, take the title, the reference and the price from the order line, and expect a 404 for a product that is offline and for its images. A theme that uses `resources()` has nothing to change.
 
 ### Prices, stock and orders
 
@@ -146,7 +160,7 @@ A theme that overrides the invoice or the credit note of the CreditNote module h
 
 - **Address reads** by the checkout, the delivery, the cart and the account go through `AddressAccess`: with a customer in context, an address of another customer is not found.
 - **Stored tokens.** Remember-me and administrator password renewal tokens are stored as fingerprints. Code that writes `remember_me_token` or `password_renew_token` itself writes `TokenFingerprint::of($token)`. Administrators who relied on "remember me" sign in once more.
-- **API refresh tokens** issued before the update are refused, so each API client logs in once more. Code that calls `RefreshTokenService::issue()` passes `CredentialMark::of($user)` as fourth argument.
+- **API refresh tokens** issued before 3.4.7, or before 3.3.6 on the 3.3 line, are refused, so an API client that holds one logs in once more. Code that calls `RefreshTokenService::issue()` passes `CredentialMark::of($user)` as fourth argument.
 - **Browser sessions** end when the password changes, except in the browser that changes it. Sessions open during the update are kept: empty them once if you suspect an intruder.
 
 ### Imports and exports

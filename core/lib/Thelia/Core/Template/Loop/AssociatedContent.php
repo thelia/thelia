@@ -96,22 +96,20 @@ class AssociatedContent extends Content
 
         $excludeProduct = $this->getExcludeProduct();
 
-        // If we have to filter by product, find all products assigned to this product, and filter by found IDs
         if (null !== $excludeProduct) {
-            // Exclude all contents related to the given product
-            $search->filterById(
-                ProductAssociatedContentQuery::create()->filterByProductId($excludeProduct)->select('product_id')->find(),
+            // Exclude all contents related to the given products
+            $search->filterByContentId(
+                ProductAssociatedContentQuery::create()->filterByProductId($excludeProduct, Criteria::IN)->select('content_id')->find()->getData(),
                 Criteria::NOT_IN,
             );
         }
 
         $excludeCategory = $this->getExcludeCategory();
 
-        // If we have to filter by category, find all contents assigned to this category, and filter by found IDs
         if (null !== $excludeCategory) {
-            // Exclure tous les attribut qui sont attachés aux templates indiqués
-            $search->filterById(
-                CategoryAssociatedContentQuery::create()->filterByProductId($excludeCategory)->select('category_id')->find(),
+            // Exclude all contents related to the given categories
+            $search->filterByContentId(
+                CategoryAssociatedContentQuery::create()->filterByCategoryId($excludeCategory, Criteria::IN)->select('content_id')->find()->getData(),
                 Criteria::NOT_IN,
             );
         }

@@ -218,7 +218,8 @@ class Order extends BaseLoop implements SearchLoopInterface, PropelSearchLoopInt
             $currentCustomer = $this->securityContext->getCustomerUser();
 
             if (null === $currentCustomer) {
-                return $search;
+                // Nobody is logged in: there is no current customer to read.
+                return $search->where('1 <> 1');
             }
 
             $search->filterByCustomerId($currentCustomer->getId(), Criteria::EQUAL);

@@ -673,7 +673,7 @@ final readonly class QuoteFacade
      */
     public function extend(Quote $quote, \DateTimeImmutable $validUntil): Quote
     {
-        $this->inTransaction(function (ConnectionInterface $connection) use ($quote, $validUntil): void {
+        $wasExpired = $this->inTransaction(function (ConnectionInterface $connection) use ($quote, $validUntil): bool {
             $this->lock($quote, $connection);
             $state = $this->effectiveState($quote, $this->today());
 
@@ -706,9 +706,11 @@ final readonly class QuoteFacade
                 ->filterByState(QuoteRevisionState::Sent->value)
                 ->update(['ValidUntil' => $day], $connection);
             QuoteRevisionTableMap::clearInstancePool();
+
+            return QuoteState::Expired === $state;
         });
 
-        $this->dispatcher->dispatch(new QuoteExtendedEvent($quote, (int) $quote->getCurrentRevision()), TheliaEvents::QUOTE_EXTENDED);
+        $this->dispatcher->dispatch(new QuoteExtendedEvent($quote, (int) $quote->getCurrentRevision(), $wasExpired), TheliaEvents::QUOTE_EXTENDED);
 
         return $quote;
     }

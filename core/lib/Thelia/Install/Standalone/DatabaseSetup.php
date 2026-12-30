@@ -34,6 +34,9 @@ final class DatabaseSetup
     /** @var string[] */
     private array $warnings = [];
 
+    /** @var string[] */
+    private array $schemaWarnings = [];
+
     public function __construct(
         private readonly string $host,
         private readonly string $port,
@@ -110,8 +113,8 @@ final class DatabaseSetup
     public function applyCoreSchemaAndSeed(): void
     {
         $database = new Database($this->pdo);
-        $database->insertSql(null, [THELIA_SETUP_DIRECTORY.'thelia.sql']);
-        $database->insertSql(null, [THELIA_SETUP_DIRECTORY.'insert.sql']);
+        $database->installSchema();
+        $this->schemaWarnings = $database->getWarnings();
         $this->writeTheliaVersion();
     }
 
@@ -263,7 +266,7 @@ final class DatabaseSetup
      *
      * Every descriptor is read before anything is written: a refused declaration stops
      * the registration with the module table untouched, whatever order the disk lists
-     * the modules in. getWarnings() describes the last registration only.
+     * the modules in. getWarnings() describes the last registration, after the core schema.
      *
      * @param string[] $moduleDirectories
      */
@@ -356,10 +359,14 @@ final class DatabaseSetup
         }
     }
 
-    /** @return string[] */
+    /**
+     * What the core schema could not create, then what the last registration has to say.
+     *
+     * @return string[]
+     */
     public function getWarnings(): array
     {
-        return $this->warnings;
+        return [...$this->schemaWarnings, ...$this->warnings];
     }
 
     public function getPdo(): \PDO

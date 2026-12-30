@@ -23,6 +23,7 @@ use Thelia\Domain\Quote\Document\QuoteDocumentContext;
 use Thelia\Domain\Quote\Event\QuoteAcceptedEvent;
 use Thelia\Domain\Quote\Event\QuoteCounteredEvent;
 use Thelia\Domain\Quote\Event\QuoteEvent;
+use Thelia\Domain\Quote\Event\QuoteExtendedEvent;
 use Thelia\Domain\Quote\Event\QuoteRejectedEvent;
 use Thelia\Domain\Quote\Event\QuoteRemindedEvent;
 use Thelia\Domain\Quote\Event\QuoteRequestedEvent;
@@ -39,7 +40,8 @@ use Thelia\Model\QuoteRevisionQuery;
 /**
  * Tells the people concerned when a quote moves, once the move is written.
  *
- * The buyer hears about what the shop sends them (a revision, a reminder), in the language frozen
+ * The buyer hears about what the shop sends them (a revision, a reminder, an expired
+ * quote that is open again), in the language frozen
  * on the quote. The shop managers hear about what the buyer does: a request, a counter-proposal,
  * an acceptance, a refusal. A mail that cannot be built or sent is logged and goes no further: a
  * quote has moved, and a mail is never worth taking that back.
@@ -73,6 +75,7 @@ final readonly class QuoteMailSubscriber implements EventSubscriberInterface
             TheliaEvents::QUOTE_REQUESTED => 'onRequested',
             TheliaEvents::QUOTE_SENT => 'onSent',
             TheliaEvents::QUOTE_REMINDED => 'onReminded',
+            TheliaEvents::QUOTE_EXTENDED => 'onExtended',
             TheliaEvents::QUOTE_COUNTERED => 'onCountered',
             TheliaEvents::QUOTE_ACCEPTED => 'onAccepted',
             TheliaEvents::QUOTE_REJECTED => 'onRejected',
@@ -92,6 +95,17 @@ final readonly class QuoteMailSubscriber implements EventSubscriberInterface
     public function onReminded(QuoteRemindedEvent $event): void
     {
         $this->toTheBuyer($event, true);
+    }
+
+    /**
+     * An expired quote waits for the buyer again, who has no other way to know it. One that was
+     * still valid only gained some days: the shop reminds the buyer if it wants to.
+     */
+    public function onExtended(QuoteExtendedEvent $event): void
+    {
+        if ($event->wasExpired()) {
+            $this->toTheBuyer($event, true);
+        }
     }
 
     public function onCountered(QuoteCounteredEvent $event): void
