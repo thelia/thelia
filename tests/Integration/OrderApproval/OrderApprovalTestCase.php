@@ -31,9 +31,11 @@ use Thelia\Domain\OrderApproval\OrderApprovalActor;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalDecider;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalLinks;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalResumer;
+use Thelia\Domain\Pricing\CustomerPrice\CustomerPriceContext;
 use Thelia\Model\Area;
 use Thelia\Model\AreaDeliveryModule;
 use Thelia\Model\Cart;
+use Thelia\Model\CartItemQuery;
 use Thelia\Model\Company;
 use Thelia\Model\ConsentQuery;
 use Thelia\Model\Country;
@@ -44,6 +46,7 @@ use Thelia\Model\ModuleQuery;
 use Thelia\Model\OrderApprovalRequest;
 use Thelia\Model\OrderApprovalRequestQuery;
 use Thelia\Model\OrderPostage;
+use Thelia\Model\ProductPriceQuery;
 use Thelia\Tests\Integration\Company\OrderCompanyTestCase;
 
 /**
@@ -129,6 +132,21 @@ abstract class OrderApprovalTestCase extends OrderCompanyTestCase
         return $this->getService(CheckoutPlacementService::class)->place(
             new CheckoutPlacementRequest($cart, $customer, $currency ?? $cart->getCurrency() ?? $this->fixtures->currency(), $this->fixtures->lang(), []),
         );
+    }
+
+    /**
+     * What the catalog asks today for every line of the cart, for the next request to read.
+     */
+    protected function theCatalogAsks(string $price, Cart $cart): void
+    {
+        foreach (CartItemQuery::create()->filterByCartId($cart->getId())->find($this->getPropelConnection()) as $line) {
+            foreach (ProductPriceQuery::create()->filterByProductSaleElementsId($line->getProductSaleElementsId())->find($this->getPropelConnection()) as $productPrice) {
+                $productPrice->setPrice($price)->setPromoPrice($price)->save($this->getPropelConnection());
+            }
+        }
+
+        // A request keeps the prices it has read, and the one that follows reads them again.
+        $this->getService(CustomerPriceContext::class)->reset();
     }
 
     /**

@@ -36,6 +36,7 @@ use Thelia\Domain\OrderApproval\Service\OrderApprovalDecider;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalHistory;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalLineInspector;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalPlacement;
+use Thelia\Domain\Pricing\CustomerPrice\CustomerPriceContext;
 use Thelia\Domain\Promotion\Coupon\Type\BuyXGetY;
 use Thelia\Domain\Shipping\ProductRule\CartShippingRules;
 use Thelia\Domain\Shipping\ProductRule\ShippingSurchargeMode;
@@ -106,6 +107,7 @@ final class OrderApprovalPromotionTest extends OrderApprovalTestCase
         $request = $this->submit($this->withCoupon($this->readyCart($buyer, '400'), $buyer, $this->onceOnlyCoupon()), $buyer);
         self::assertSame('150.000000', $request->getDiscount());
         $rebuilt = $this->rebuiltInTheSession($request, $buyer, $approver);
+        $this->theCatalogAsks('400', $rebuilt);
 
         $this->getService(OrderApprovalDecider::class)->cancel((int) $request->getId(), OrderApprovalActor::system(), 'No longer needed');
         $this->raiseTheLimitOf($buyer);
@@ -138,6 +140,10 @@ final class OrderApprovalPromotionTest extends OrderApprovalTestCase
         [$buyer, $approver] = $this->buyerAndApprover();
         $request = $this->submit($this->cartWithAGift($buyer), $buyer);
         $rebuilt = $this->rebuiltInTheSession($request, $buyer, $approver);
+        ProductPriceQuery::create()
+            ->filterByProductSaleElementsId(CartItemQuery::create()->filterByCartId($rebuilt->getId())->filterByIsOffered(0)->findOne()?->getProductSaleElementsId())
+            ->update(['Price' => '300'], $this->getPropelConnection());
+        $this->getService(CustomerPriceContext::class)->reset();
 
         $this->getService(OrderApprovalDecider::class)->cancel((int) $request->getId(), OrderApprovalActor::system(), 'No longer needed');
 
