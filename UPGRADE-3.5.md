@@ -58,6 +58,7 @@ These changes ship in a minor release, which departs from `BC-PROMISE.md`. Each 
 - **Search log classes of `default-twig` removed.** The search tab of the conversion report gives way to the new search screens. `SearchLogReportBuilder`, the classes of `Service\Report\SearchLog`, `DTO\Report\{SearchLogAvailability,SearchLogReport,SearchTerm}` and `reports/_search_log.html.twig` no longer exist: a project that extends or overrides one of them drops it.
 - **Access on each module.** A profile that manages modules needs the access on each module it works on, on top of `admin.module` (since 3.4.6). Give it in the Modules tab of the profile; until then the back office and the admin API answer 403 for that module.
 - **Attributes and features added to the templates.** A module that creates one with `AttributeCreateEvent` or `FeatureCreateEvent` and wants it in every product template calls `setAddToAllTemplates(true)`: without it, the attribute joined them all until now.
+- **Invokable admin controllers.** A controller with `__invoke()` that extends `BaseAdminController` now needs a signed-in administrator. Set the route default `not-logged` to `'1'` when it has to stay open.
 
 ### New rights
 
