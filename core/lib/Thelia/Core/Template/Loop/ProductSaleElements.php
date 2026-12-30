@@ -228,7 +228,7 @@ class ProductSaleElements extends BaseLoop implements PropelSearchLoopInterface,
                 case 'position':
                     $search->orderByPosition();
                     break;
-                case 'position_reverse':
+                case 'position-reverse':
                     $search->orderByPosition(Criteria::DESC);
                     break;
                 case 'random':

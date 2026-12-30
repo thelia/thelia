@@ -453,6 +453,7 @@ Not released yet.
 - The `tax-rule-country` loop works in its two modes. `ask="taxes"` failed on a missing argument: `state` is now an optional argument, and without it the loop gives the taxes of the whole country. `ask="countries"` gave no row: it lists the countries and states that the rule taxes like the one asked, that one included, in `TAX_RULE`, `COUNTRY` and `STATE`. Taxes added to one another and taxes applied one on the other are not the same (#4641).
 - The `attribute` and `feature` loops return no row for a product that has no template or does not exist. They returned every attribute or feature of the shop.
 - The `associated-content` loop leaves out the contents associated with the products of `exclude_product` and the categories of `exclude_category`. The first one compared ids of two different tables and the second one failed (#4639).
+- The order `position-reverse` of the `product-sale-elements` loop sorts by descending position. It was accepted and ignored (#4639).
 
 ## Deprecations
 
