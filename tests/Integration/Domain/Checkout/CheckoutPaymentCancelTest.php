@@ -16,9 +16,12 @@ namespace Thelia\Tests\Integration\Domain\Checkout;
 
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Domain\Checkout\Service\CheckoutPaymentService;
 use Thelia\Domain\Order\Service\GuestOrderAccessService;
+use Thelia\Model\OrderStatusQuery;
 use Thelia\Test\IntegrationTestCase;
 
 /**
@@ -167,6 +170,36 @@ final class CheckoutPaymentCancelTest extends IntegrationTestCase
         } finally {
             $session->clearCustomerUser();
         }
+    }
+
+    /**
+     * The gateway confirms the payment while the buyer lands on the failure page: the order is
+     * paid, and the answer is the one an order paid a moment earlier gets.
+     */
+    public function testAnOrderPaidWhileItIsBeingCancelledStaysPaid(): void
+    {
+        $factory = $this->createFixtureFactory();
+        $customer = $factory->customer($factory->customerTitle());
+        $order = $factory->order($customer);
+        $session = $this->session();
+        $session->setCustomerUser($customer);
+        $paidStatusId = (int) OrderStatusQuery::getPaidStatus()->getId();
+        $confirmation = fn () => $this->getPropelConnection()->exec(\sprintf('UPDATE `order` SET `status_id` = %d WHERE `id` = %d', $paidStatusId, (int) $order->getId()));
+        $dispatcher = $this->getService(EventDispatcherInterface::class);
+        $dispatcher->addListener(TheliaEvents::ORDER_UPDATE_STATUS, $confirmation, 1024);
+
+        try {
+            $this->getService(CheckoutPaymentService::class)->cancel((int) $order->getId());
+            self::fail('A paid order was taken back.');
+        } catch (\InvalidArgumentException $refusal) {
+            self::assertStringContainsString('no longer waiting for its payment', $refusal->getMessage());
+        } finally {
+            $dispatcher->removeListener(TheliaEvents::ORDER_UPDATE_STATUS, $confirmation);
+            $session->clearCustomerUser();
+        }
+
+        $order->reload();
+        self::assertSame($paidStatusId, $order->getStatusId());
     }
 
     public function testCancellingAnOrderOfSomeoneElseIsRefused(): void

@@ -905,6 +905,10 @@ class Order extends BaseOrder
      * its statuses. The dispatcher is asked for the same way isStockManagedOnOrderCreation()
      * asks for it — a model has no service of its own to reach for.
      *
+     * Decided on the status this order was read with: one that changed since in the database, a
+     * payment confirmed meanwhile above all, wins, and the order is not cancelled. A caller that
+     * depends on the outcome reloads the order and reads its status.
+     *
      * @throws PropelException
      */
     public function setCancelled(EventDispatcherInterface $dispatcher): void
@@ -916,7 +920,7 @@ class Order extends BaseOrder
         }
 
         $dispatcher->dispatch(
-            (new OrderEvent($this))->setStatus((int) $cancelled->getId()),
+            (new OrderEvent($this))->setStatus((int) $cancelled->getId())->expectStatus((int) $this->getStatusId()),
             TheliaEvents::ORDER_UPDATE_STATUS,
         );
     }
