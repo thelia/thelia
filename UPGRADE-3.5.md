@@ -26,6 +26,7 @@ WHERE `pse`.`promo` = 1 AND `price`.`promo_price` = 0 AND `price`.`price` > 0;
 - **Payment modules.** Update Cheque, WireTransfer, StripePayment, PayPal and PayzenEmbedded to the versions published with 3.5. With Stripe Checkout, add the events `checkout.session.async_payment_succeeded` and `checkout.session.async_payment_failed` to the webhook in the Stripe dashboard: without the first one, a bank debit order stays unpaid. If you follow up unpaid orders, delay the reminders of Stripe orders or exclude the module.
 - **Test e-mails.** With `MAILER_DSN=null://null`, the value shipped in `.env`, the two test sends of the back office are now refused. Set a mail server.
 - **Sales representatives and modules.** AdminOrderCreation 3.1.6, CreditNote 5.1.2, EasyCustomerManager 3.0.2, EasyOrderManager 3.1.1, PayzenEmbedded 3.9.2 and ProductQuestion 1.3.1 keep a sales representative inside their portfolio. With an older version of one of them, a sales representative still reaches every customer through it.
+- **Lines and amounts of an order.** An integration that writes them needs `admin.order.edit` with the update access, so grant it to its profile. One that only moves the status or the references needs nothing more. When it sends `orderProducts`, it sends every line back, because a line left out is a deletion and now answers 403.
 - **Product page.** Flexy no longer promises free delivery, shipping within 24 hours, card or PayPal payment or 30-day returns. It shows the delivery and payment methods of the shop and its return delay. A child theme that overrides the page keeps its own text.
 - **New rights and scheduled tasks.** See the two sections below.
 
@@ -50,6 +51,7 @@ These changes ship in a minor release, which departs from `BC-PROMISE.md`. Each 
 
 ### Back office and installation
 
+- **Messages edited in the back office.** Their subject and their body use an allow list of Twig tags, filters, functions and objects since TwigEngine 1.1.9. Run `php Thelia mail:check-messages` after the update, because a message it refuses is no longer sent and only the logs of the shop say so.
 - **CSRF token in the URL.** The token is read from the `_token` body field or the `X-CSRF-Token` header only. A module that builds `?_token=` links answers 403 or 400: send the token in the body. While you update it, `thelia.token.accept_query_string: true` under `parameters` in `config/services.yaml` accepts it again.
 - **Web installation wizard removed.** `THELIA_SETUP_WIZARD_DIRECTORY` is no longer defined: drop any use of it, and install with `bin/install`.
 - **Translation domain of `default-twig`.** The back-office theme (2.0.0) translates in the `backoffice` domain (`translations/backoffice.<locale>.php`). A project that overrides a back-office text in `translations/messages.<locale>.*` moves it to `translations/backoffice.<locale>.*`, and code that translates such a text outside `/admin` names the domain.
@@ -85,6 +87,7 @@ The first two do nothing until you save a schedule or a delay in their settings.
 
 ### Constructors and method signatures
 
+- **Copies of core classes.** A project that replaces a class of the core with its own copy, such as `Thelia\Model\Order` or `OrderAmountSql`, makes the copy again from the 3.5 sources. The core calls methods an older copy does not have, and the back office answers 500 on its first page.
 A class built by the container, and a module that only reads a service from it, needs nothing. A project or a module that extends, decorates or builds one of these classes by hand declares the new arguments and passes them to `parent::__construct()`.
 
 - **Core.** `Action\Customer`, `OrderFactory`, `PdfRender`, `PriceTierPublisher` (second argument), `PriceListLineImport`, `ReservedSalePriceResolver` (second argument, a `TaxCalculatorLoader`), `ReachableOrder`, the admin API processors of company customers, order returns, order shipments and quotes, `EffectivePriceListener`, `ProductSaleElementsAccessService`, and the final services listed under "Breaking changes" in the CHANGELOG.

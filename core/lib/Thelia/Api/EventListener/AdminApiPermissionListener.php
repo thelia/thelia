@@ -136,6 +136,12 @@ final readonly class AdminApiPermissionListener
             $this->deny($user, $request, $path, $request->getMethod());
         }
 
+        $edition = AccessManager::VIEW === $access ? null : $this->permissions->resolveEdition($resourceClass);
+
+        if (null !== $edition) {
+            [$resource, $access] = [$edition, AccessManager::UPDATE];
+        }
+
         if (!$this->securityContext->isUserGranted(['ADMIN'], [$resource], [], [$access], $user)) {
             $this->deny($user, $request, $resource, $access);
         }
