@@ -80,6 +80,22 @@ final class BrandMediaApiTest extends ApiTestCase
     }
 
     /**
+     * A file the merchant hid is on the admin API alone.
+     */
+    #[DataProvider('endpoints')]
+    public function testTheHiddenMediaOfABrandAreNotServed(string $endpoint): void
+    {
+        $media = $this->mediaOf($this->createFixtureFactory()->brand(), $endpoint);
+        $media->setVisible(0)->save($this->getPropelConnection());
+        $uri = '/api/front/brand_'.$endpoint;
+
+        self::assertSame(404, $this->statusOf($uri.'/'.$media->getId()));
+        self::assertSame(404, $this->statusOf($uri.'/'.$media->getId().'/file'));
+        self::assertNotContains((int) $media->getId(), $this->idsOf($uri));
+        self::assertSame(200, $this->statusOf('/api/admin/brand_'.$endpoint.'/'.$media->getId().'/file', $this->authenticateAsAdmin()));
+    }
+
+    /**
      * The two families answer alike, down to the row the file belongs to.
      */
     #[DataProvider('endpoints')]
