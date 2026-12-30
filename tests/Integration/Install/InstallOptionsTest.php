@@ -199,6 +199,33 @@ final class InstallOptionsTest extends TestCase
     }
 
     /**
+     * @return iterable<string, array{array<string, string>, string}>
+     */
+    public static function mailThemes(): iterable
+    {
+        yield 'the variable template:set and the shop read' => [['ACTIVE_MAIL_TEMPLATE' => 'mine'], 'mine'];
+        yield 'the former name' => [['ACTIVE_EMAIL_TEMPLATE' => 'former'], 'former'];
+        yield 'both' => [['ACTIVE_MAIL_TEMPLATE' => 'mine', 'ACTIVE_EMAIL_TEMPLATE' => 'former'], 'mine'];
+    }
+
+    /**
+     * @param array<string, string> $variables
+     */
+    #[DataProvider('mailThemes')]
+    public function testTheMailThemeIsReadFromTheEnvironment(array $variables, string $theme): void
+    {
+        $lines = '';
+        foreach ($variables as $name => $value) {
+            $lines .= $name.'='.$value."\n";
+        }
+        (new Filesystem())->dumpFile($this->projectRoot.'/.env', "APP_ENV=dev\n".$lines);
+
+        $this->install();
+
+        self::assertSame($theme, $this->pdo->query("SELECT `value` FROM `{$this->database}`.`config` WHERE `name` = 'active-mail-template'")->fetchColumn());
+    }
+
+    /**
      * @return iterable<string, array{string}>
      */
     public static function frenchSpellings(): iterable
