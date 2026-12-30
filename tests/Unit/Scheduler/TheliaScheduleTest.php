@@ -118,7 +118,7 @@ final class TheliaScheduleTest extends TestCase
 
     private function schedule(string $saleCheck, string $maintenancePurge, string $failedJobsPurge, string $currencyRates, string $contentPublication, string $stockReservationPurge = '', string $reportMails = '', string $subscriptionBilling = '', string $orderUnpaidFollowup = '', string $orderReturnExpiry = '', string $supplierOrderSending = ''): \Symfony\Component\Scheduler\Schedule
     {
-        return (new TheliaSchedule(new ArrayAdapter(), new LockFactory(new InMemoryStore()), $saleCheck, $maintenancePurge, $failedJobsPurge, $currencyRates, $contentPublication, $stockReservationPurge, $reportMails, $subscriptionBilling, $orderUnpaidFollowup, $orderReturnExpiry, $supplierOrderSending))->getSchedule();
+        return (new TheliaSchedule(new ArrayAdapter(), new LockFactory(new InMemoryStore()), $saleCheck, $maintenancePurge, $failedJobsPurge, $currencyRates, $contentPublication, $stockReservationPurge, $reportMails, $subscriptionBilling, $orderUnpaidFollowup, $orderReturnExpiry, supplierOrderSending: $supplierOrderSending))->getSchedule();
     }
 
     /**
