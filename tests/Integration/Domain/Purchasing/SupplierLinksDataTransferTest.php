@@ -273,6 +273,24 @@ final class SupplierLinksDataTransferTest extends IntegrationTestCase
         self::assertCount(1, $event->getErrors());
     }
 
+    public function testThePricesFollowTheSignedInAdministratorWhenTheCallerNamesNobody(): void
+    {
+        [$supplier, $sizes] = $this->tShirt();
+        $before = $this->linkValues($supplier)[$sizes[0]->getRef()]['price'];
+        $security = $this->getService(SecurityContext::class);
+        $security->setAdminUser($this->createFixtureFactory()->restrictedAdmin([AdminResources::SUPPLIER => [AccessManager::VIEW, AccessManager::UPDATE]]));
+
+        try {
+            $import = new SupplierLinksImport();
+            $this->announcer()->onImportBegin($this->event($import));
+            self::assertNull($import->importData(['ref' => $sizes[0]->getRef(), 'supplier_id' => $supplier->getId(), 'price' => '9']));
+        } finally {
+            $security->clearAdminUser();
+        }
+
+        self::assertSame($before, $this->linkValues($supplier)[$sizes[0]->getRef()]['price']);
+    }
+
     /**
      * The line saying the prices were left out is kept as a message with the refused rows,
      * and read in the language of whoever reads the result, not of the run.
