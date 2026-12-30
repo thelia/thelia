@@ -20,6 +20,7 @@ use Thelia\Core\Content\Slot\NativeContentSlotResolver;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Consent;
 use Thelia\Model\ConsentQuery;
+use Thelia\Model\CountryQuery;
 
 final class ConfigImporter extends AbstractDemoImporter
 {
@@ -39,7 +40,9 @@ final class ConfigImporter extends AbstractDemoImporter
         ConfigQuery::write('store_description', 'E-commerce solution based on Symfony');
         ConfigQuery::write('store_email', 'contact@thelia.net');
         ConfigQuery::write('store_address1', '5 rue Rochon');
+        ConfigQuery::write('store_zipcode', '63000');
         ConfigQuery::write('store_city', 'Clermont-Ferrand');
+        ConfigQuery::write('store_country', (string) CountryQuery::create()->findOneByIsoalpha2('FR')?->getId());
         ConfigQuery::write('store_phone', '+(33)444053102');
         ConfigQuery::write('information_folder_id', $context->foldersByTitle['Information']->getId());
 
