@@ -16,6 +16,7 @@ namespace Thelia\Api\Service\API;
 
 use ApiPlatform\Metadata\Operation;
 use Symfony\Component\Serializer\Normalizer\AbstractObjectNormalizer;
+use Thelia\Api\Bridge\Propel\FrontOperation;
 
 readonly class ContextBuilderService
 {
@@ -29,6 +30,7 @@ readonly class ContextBuilderService
         $parameters = $this->convertParameterKeysToArrays($parameters);
 
         return [
+            FrontOperation::IN_PROCESS_READ => true,
             'path_info' => $path,
             'operation' => $operation,
             'uri_variables' => $uriVariables,
