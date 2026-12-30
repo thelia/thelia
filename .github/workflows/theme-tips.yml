@@ -35,7 +35,7 @@ jobs:
           # `1.4` maintenance branch; the other themes are published releases of the 3.4 line.
           # The schedule only runs on the default branch: here, use workflow_dispatch.
           THEMES=(
-            "thelia-templates/flexy:1.4"
+            "thelia-templates/flexy:1.5"
             "thelia-templates/default-twig:1.4"
           )
 
