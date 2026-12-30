@@ -10631,7 +10631,7 @@ INSERT INTO `customer_title_i18n` (`id`, `locale`, `short`, `long`) VALUES
     (3, 'de_DE', 'Fr.', 'Fräulein'),
     (1, 'en_US', 'Mr.', 'Mister'),
     (2, 'en_US', 'Mrs', 'Misses'),
-    (3, 'en_US', 'Miss_short', 'Miss'),
+    (3, 'en_US', 'Miss', 'Miss'),
     (1, 'es_ES', 'Sr.', 'Señor'),
     (2, 'es_ES', 'Sra', 'Señora'),
     (3, 'es_ES', 'Señorita', 'Señorita'),
