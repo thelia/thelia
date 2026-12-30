@@ -32,7 +32,8 @@ use Thelia\Type\TypeCollection;
  * TaxRuleCountry loop.
  *
  * Two functions provided by this loop depending of the attribute `ask` :
- * - `country` : list all country/state having the same taxes configuration (same tax rule, same taxes, same order)
+ * - `countries` : list all country/state having the same taxes configuration (same tax rule, same taxes, added or compounded alike),
+ *   the one asked included
  * - `taxes` : list taxes for this tax rule and country/state
  *
  * Class TaxRuleCountry
@@ -61,6 +62,7 @@ class TaxRuleCountry extends BaseI18nLoop implements PropelSearchLoopInterface
                 'taxes',
             ),
             Argument::createIntTypeArgument('tax_rule', null, true),
+            Argument::createIntTypeArgument('state'),
         );
     }
 
@@ -69,13 +71,16 @@ class TaxRuleCountry extends BaseI18nLoop implements PropelSearchLoopInterface
         $ask = $this->getAsk();
         $search = TaxRuleCountryQuery::create();
 
-        if ('countries' === $ask) {
-            return $search;
-        }
-
         $country = $this->getCountry();
         $state = $this->getState();
         $taxRule = $this->getTaxRule();
+
+        if ('countries' === $ask) {
+            return $search
+                ->filterById($this->onePerPlaceTaxedAs((int) $taxRule, (int) $country, null === $state ? null : (int) $state), Criteria::IN)
+                ->orderByCountryId(Criteria::ASC)
+                ->orderByStateId(Criteria::ASC);
+        }
 
         $search->filterByCountryId($country);
         $search->filterByStateId($state);
@@ -97,6 +102,18 @@ class TaxRuleCountry extends BaseI18nLoop implements PropelSearchLoopInterface
     public function parseResults(LoopResult $loopResult): LoopResult
     {
         if ('countries' === $this->getAsk()) {
+            /** @var TaxRuleCountryModel $taxRuleCountry */
+            foreach ($loopResult->getResultDataCollection() as $taxRuleCountry) {
+                $loopResultRow = new LoopResultRow($taxRuleCountry);
+                $loopResultRow
+                    ->set('TAX_RULE', $taxRuleCountry->getTaxRuleId())
+                    ->set('COUNTRY', $taxRuleCountry->getCountryId())
+                    ->set('STATE', $taxRuleCountry->getStateId());
+
+                $this->addOutputFields($loopResultRow, $taxRuleCountry);
+                $loopResult->addRow($loopResultRow);
+            }
+
             return $loopResult;
         }
 
@@ -120,5 +137,41 @@ class TaxRuleCountry extends BaseI18nLoop implements PropelSearchLoopInterface
         }
 
         return $loopResult;
+    }
+
+    /**
+     * @return list<int> the id of one row of each country/state where the rule applies the taxes it applies in the one asked
+     */
+    private function onePerPlaceTaxedAs(int $taxRuleId, int $countryId, ?int $stateId): array
+    {
+        $rows = TaxRuleCountryQuery::create()
+            ->filterByTaxRuleId($taxRuleId)
+            ->orderByPosition(Criteria::ASC)
+            ->orderById(Criteria::ASC)
+            ->find();
+
+        // Two taxes of one position add up, a tax of the next position applies to the price they give:
+        // the order of the positions counts, neither their number nor the order within one of them.
+        $taxes = [];
+        $rowIds = [];
+
+        /** @var TaxRuleCountryModel $row */
+        foreach ($rows as $row) {
+            $place = $row->getCountryId().'-'.$row->getStateId();
+            $taxes[$place][$row->getPosition()][] = $row->getTaxId();
+            $rowIds[$place] ??= $row->getId();
+        }
+
+        foreach ($taxes as $place => $taxesByPosition) {
+            $taxes[$place] = array_values(array_map(static function (array $taxIds): array {
+                sort($taxIds);
+
+                return $taxIds;
+            }, $taxesByPosition));
+        }
+
+        $askedTaxes = $taxes[$countryId.'-'.$stateId] ?? null;
+
+        return null === $askedTaxes ? [] : array_values(array_intersect_key($rowIds, array_filter($taxes, static fn (array $placeTaxes): bool => $placeTaxes === $askedTaxes)));
     }
 }
