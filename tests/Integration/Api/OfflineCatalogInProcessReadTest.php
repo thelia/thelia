@@ -65,6 +65,14 @@ final class OfflineCatalogInProcessReadTest extends IntegrationTestCase
         self::assertSame([(int) $this->image->getId()], array_column($this->read('/api/front/product_images', ['product.id' => $id, 'visible' => true]), 'id'));
     }
 
+    public function testATemplateStillReadsAHiddenImage(): void
+    {
+        $this->image->setVisible(0)->save($this->getPropelConnection());
+
+        self::assertSame((int) $this->image->getId(), $this->read('/api/front/product_images/'.$this->image->getId())['id']);
+        self::assertSame([(int) $this->image->getId()], array_column($this->read('/api/front/product_images', ['product.id' => (int) $this->product->getId()]), 'id'));
+    }
+
     public function testATemplateThatAsksForTheOnlineProductsGetsThemAlone(): void
     {
         self::assertSame([], $this->read('/api/front/products', ['ref' => [$this->product->getRef()], 'visible' => true]));
