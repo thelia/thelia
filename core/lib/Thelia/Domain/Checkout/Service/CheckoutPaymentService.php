@@ -47,6 +47,9 @@ use Thelia\Domain\Order\OrderFacade;
 use Thelia\Domain\Order\Service\GuestOrderAccessLimiter;
 use Thelia\Domain\Order\Service\GuestOrderAccessService;
 use Thelia\Domain\Order\Service\OrderFingerprint;
+use Thelia\Domain\OrderApproval\Exception\OrderApprovalException;
+use Thelia\Domain\OrderApproval\OrderApprovalActor;
+use Thelia\Domain\OrderApproval\Service\OrderApprovalDecider;
 use Thelia\Domain\OrderApproval\Service\OrderApprovalGate;
 use Thelia\Domain\Payment\DTO\PaymentComposition;
 use Thelia\Domain\Payment\Exception\PaymentCompositionRefusedException;
@@ -59,6 +62,7 @@ use Thelia\Domain\Quote\Cart\QuoteCartGuard;
 use Thelia\Domain\Quote\Cart\QuoteOrderSlot;
 use Thelia\Domain\Subscription\SubscriptionCartGuard;
 use Thelia\Exception\TheliaProcessException;
+use Thelia\Log\Tlog;
 use Thelia\Model\Cart;
 use Thelia\Model\Currency;
 use Thelia\Model\Customer;
@@ -96,6 +100,7 @@ readonly class CheckoutPaymentService
         private ?OrderApprovalGate $approvalGate = null,
         private ?UnpaidOrderCoupons $unpaidOrderCoupons = null,
         private ?RaisedOrderTotalGuard $raisedOrderTotalGuard = null,
+        private ?OrderApprovalDecider $approvalDecider = null,
     ) {
     }
 
@@ -224,7 +229,11 @@ readonly class CheckoutPaymentService
         try {
             $this->approvalGate?->stopIfApprovalIsRequired($cart, null === $unpaidOrder ? null : (int) $unpaidOrder->getId());
         } catch (OrderApprovalRequestedException $requested) {
-            $unpaidOrder?->setCancelled($this->dispatcher);
+            if ($unpaidOrder instanceof Order && $this->wasPaidBeforeItWasTakenBack($unpaidOrder)) {
+                $this->closeTheApprovalRequest($requested);
+
+                return new OrderPaymentOutcome($unpaidOrder, null);
+            }
 
             throw $requested;
         }
@@ -235,7 +244,9 @@ readonly class CheckoutPaymentService
             // Through the status flow, not written to the row: the stock the previous
             // order took is given back and the status listeners run. Done before the new
             // placement, which then finds a cart with no order standing on it.
-            $unpaidOrder->setCancelled($this->dispatcher);
+            if ($this->wasPaidBeforeItWasTakenBack($unpaidOrder)) {
+                return new OrderPaymentOutcome($unpaidOrder, null);
+            }
         }
 
         // The cart of a quote that was ordered before and cancelled since (this very attempt, or a
@@ -288,6 +299,33 @@ readonly class CheckoutPaymentService
             : null;
 
         return new OrderPaymentOutcome($placedOrder, $paymentResponse);
+    }
+
+    /**
+     * Takes the unpaid order back, unless its payment was confirmed since it was read: that order
+     * then stands and is the answer to the buyer, who must neither lose it nor pay the cart twice.
+     *
+     * @throws PropelException
+     */
+    private function wasPaidBeforeItWasTakenBack(Order $unpaidOrder): bool
+    {
+        $unpaidOrder->setCancelled($this->dispatcher);
+        $unpaidOrder->reload();
+
+        return !$unpaidOrder->isCancelled() && (!$unpaidOrder->isNotPaid() || $unpaidOrder->isPaymentSecured());
+    }
+
+    /**
+     * The purchase the request was about is paid: nobody has anything left to approve.
+     */
+    private function closeTheApprovalRequest(OrderApprovalRequestedException $requested): void
+    {
+        try {
+            $this->approvalDecider?->cancel((int) $requested->request->getId(), OrderApprovalActor::system(), Translator::getInstance()->trans('The order was paid.'), notify: false);
+        } catch (OrderApprovalException $exception) {
+            // Decided at the same moment: the order is paid all the same.
+            Tlog::getInstance()->warning(\sprintf('Approval request #%d was left open although its order is paid: %s', (int) $requested->request->getId(), $exception->getMessage()));
+        }
     }
 
     /**
@@ -547,12 +585,23 @@ readonly class CheckoutPaymentService
         // cancelled a paid, or shipped, or already refunded order. An authorized order on
         // hold for capture reads as not paid, yet its payment went through.
         if (!$failedOrder->isNotPaid() || $failedOrder->isPaymentSecured()) {
-            throw new \InvalidArgumentException(Translator::getInstance()->trans('This order is no longer waiting for its payment and cannot be cancelled here.'));
+            throw $this->noLongerWaitingForItsPayment();
         }
 
         $failedOrder->setCancelled($this->dispatcher);
+        $failedOrder->reload();
+
+        if (!$failedOrder->isCancelled()) {
+            // Paid between the check above and the cancellation: the answer is the one above.
+            throw $this->noLongerWaitingForItsPayment();
+        }
 
         return $failedOrder;
+    }
+
+    private function noLongerWaitingForItsPayment(): \InvalidArgumentException
+    {
+        return new \InvalidArgumentException(Translator::getInstance()->trans('This order is no longer waiting for its payment and cannot be cancelled here.'));
     }
 
     private function mayCancel(Order $failedOrder, ?string $guestOrderToken): bool
