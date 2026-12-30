@@ -142,6 +142,7 @@ The `customer`, `address` and `order` loops return no row when nobody is signed 
 - **Stock refusal.** A status change refused for lack of stock answers 409 on `PATCH /api/admin/orders/{id}` instead of 500.
 - **Offline catalog.** `/api/front` serves the products, the categories and the brands that are online, with what belongs to them. The address of an offline one answers 404. If your application lists the products of an offline category, for a selection on its home page for example, put this category online or read it through the admin API from your server. If it shows past orders, take the title, the reference and the price from the order line, and expect a 404 for a product that is offline and for its images. A theme that uses `resources()` has nothing to change.
 - **Hidden images and documents.** `/api/front` no longer serves an image or a document set as not visible. If your application shows one, make it visible or read it through the admin API from your server. A theme that uses `resources()` has nothing to change.
+- **Files of hidden documents.** A document set as not visible is no longer copied to the public document cache, and the update removes the copies already there. A page or an e-mail that links to the file of a hidden document stops working, so make the document visible if your customers need it. If your code hides documents with a bulk query (`->update(['Visible' => 0])`) or in SQL, the copy stays because no model is saved. Save each document instead.
 
 ### Prices, stock and orders
 

@@ -22,11 +22,13 @@ use Thelia\Api\Resource\PropelResourceInterface;
 use Thelia\Core\Event\Document\DocumentEvent;
 use Thelia\Core\Event\Image\ImageEvent;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Core\File\HiddenDocument;
 use Thelia\Core\File\LocalizedFileModelInterface;
 use Thelia\Exception\DocumentException;
 use Thelia\Exception\ImageException;
 use Thelia\Log\Tlog;
 use Thelia\Model\ConfigQuery;
+use Thelia\Tools\URL;
 
 class FileUrlModelToResourceListener implements EventSubscriberInterface
 {
@@ -102,6 +104,13 @@ class FileUrlModelToResourceListener implements EventSubscriberInterface
         } catch (DocumentException $exception) {
             Tlog::getInstance()->addError(\sprintf('Failed to publish a %s %s: %s', $resource::getItemType(), $documentType, $exception->getMessage()));
             $resource->setFileUrl(null);
+
+            return;
+        }
+
+        // A hidden document is not published: its file is read on the admin API.
+        if ('document' === $documentType && \in_array($resource::getItemType(), HiddenDocument::TYPES, true) && 1 !== (int) $model->getVisible()) {
+            $resource->setFileUrl(URL::getInstance()->absoluteUrl(\sprintf('/api/admin/%s_documents/%d/file', $resource::getItemType(), $model->getId())));
 
             return;
         }
