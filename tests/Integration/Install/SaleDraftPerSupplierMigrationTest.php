@@ -105,6 +105,7 @@ final class SaleDraftPerSupplierMigrationTest extends IntegrationTestCase
         $this->connection()->exec('DROP TABLE `supplier_order_line_order`');
         $this->connection()->exec('ALTER TABLE `supplier_order` DROP COLUMN `sale_triggered`');
         $this->connection()->exec('ALTER TABLE `supplier` DROP COLUMN `sending_time`');
+        $this->connection()->exec('ALTER TABLE `supplier_order_line` DROP COLUMN `merchant_quantity`');
         $this->connection()->exec("ALTER TABLE `supplier_order` ADD COLUMN `order_id` INTEGER COMMENT 'the customer order the supplier order was created for (sale-triggered), NULL otherwise' AFTER `state`");
         $this->connection()->exec('ALTER TABLE `supplier_order` ADD INDEX `idx_supplier_order_order_id_supplier_id` (`order_id`, `supplier_id`)');
         $this->connection()->exec('ALTER TABLE `supplier_order` ADD CONSTRAINT `fk_supplier_order_order_id` FOREIGN KEY (`order_id`) REFERENCES `order` (`id`) ON UPDATE RESTRICT ON DELETE SET NULL');
@@ -176,6 +177,7 @@ final class SaleDraftPerSupplierMigrationTest extends IntegrationTestCase
             'supplier_order' => $this->rows($columns('supplier_order')),
             'supplier_order_indexes' => $this->rows($indexes('supplier_order')),
             'supplier_order_foreign_keys' => $this->rows($foreignKeys('supplier_order')),
+            'supplier_order_line' => $this->rows($columns('supplier_order_line')),
             'supplier_order_line_order' => $this->rows($columns('supplier_order_line_order')),
             'supplier_order_line_order_indexes' => $this->rows($indexes('supplier_order_line_order')),
             'supplier_order_line_order_foreign_keys' => $this->rows($foreignKeys('supplier_order_line_order')),

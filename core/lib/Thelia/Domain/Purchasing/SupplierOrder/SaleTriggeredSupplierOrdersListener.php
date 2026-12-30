@@ -53,6 +53,9 @@ final class SaleTriggeredSupplierOrdersListener implements EventSubscriberInterf
     /** @var array<int, true> the customer orders to handle once the caller's transaction is over */
     private array $waiting = [];
 
+    /** @var array<int, list<string>> the paid orders edited, with the refs the edits took off them, to count again once the caller's transaction is over */
+    private array $edited = [];
+
     /** @var array<int, true> the customer orders given up, to take off the drafts once the caller's transaction is over */
     private array $givenUp = [];
 
@@ -97,14 +100,14 @@ final class SaleTriggeredSupplierOrdersListener implements EventSubscriberInterf
         }
     }
 
-    /** A paid order edited is counted again: what its new lines lack is ordered, nothing more. */
+    /** A paid order edited is counted again: what it no longer sells leaves the drafts, what its new lines lack is ordered. */
     public function onEdit(OrderEditEvent $event): void
     {
         $order = $event->getOrder();
 
         try {
             if (0 !== (int) $order->getId() && $order->isPaid(false)) {
-                $this->onPayment($order);
+                $this->onPaidOrderEdited($order, self::refsTakenOff($event));
             }
         } catch (\Throwable $failure) {
             Tlog::getInstance()->error(\sprintf('The supplier orders of order %s were not handled after its edit: %s', (string) $order->getRef(), $failure->getMessage()));
@@ -114,21 +117,29 @@ final class SaleTriggeredSupplierOrdersListener implements EventSubscriberInterf
     /** Handles the orders paid or given up that waited for the transaction of a caller, now that it is over. */
     public function flush(): void
     {
-        if (([] === $this->waiting && [] === $this->givenUp) || $this->callerTransaction->isOpen(Propel::getConnection(SupplierOrderTableMap::DATABASE_NAME))) {
+        if (([] === $this->waiting && [] === $this->edited && [] === $this->givenUp) || $this->callerTransaction->isOpen(Propel::getConnection(SupplierOrderTableMap::DATABASE_NAME))) {
             return;
         }
 
         $waiting = $this->waiting;
+        $edited = $this->edited;
         $givenUp = $this->givenUp;
-        $this->waiting = [];
-        $this->givenUp = [];
+        $this->reset();
 
         foreach (array_keys($givenUp) as $orderId) {
             $order = OrderQuery::create()->findPk($orderId);
 
             // A cancellation rolled back takes nothing off.
             if (null !== $order && self::isGivenUp($order->isCancelled(false), $order->isRefunded(false))) {
-                $this->cancel($order);
+                $this->cancel($order, $edited[$orderId] ?? []);
+            }
+        }
+
+        foreach ($edited as $orderId => $refsTakenOff) {
+            $order = OrderQuery::create()->findPk($orderId);
+
+            if (null !== $order && $order->isPaid(false)) {
+                $this->countAgain($order, $refsTakenOff);
             }
         }
 
@@ -158,6 +169,7 @@ final class SaleTriggeredSupplierOrdersListener implements EventSubscriberInterf
     public function reset(): void
     {
         $this->waiting = [];
+        $this->edited = [];
         $this->givenUp = [];
     }
 
@@ -178,6 +190,41 @@ final class SaleTriggeredSupplierOrdersListener implements EventSubscriberInterf
         $this->create($order);
     }
 
+    /** @param list<string> $refsTakenOff */
+    private function onPaidOrderEdited(Order $order, array $refsTakenOff): void
+    {
+        if ($this->callerTransaction->isOpen(Propel::getConnection(SupplierOrderTableMap::DATABASE_NAME))) {
+            $orderId = (int) $order->getId();
+            $this->edited[$orderId] = [...$this->edited[$orderId] ?? [], ...$refsTakenOff];
+
+            return;
+        }
+
+        $this->countAgain($order, $refsTakenOff);
+    }
+
+    /**
+     * The lines an edit removed are gone from the order: only the event still names them.
+     *
+     * @return list<string>
+     */
+    private static function refsTakenOff(OrderEditEvent $event): array
+    {
+        return array_values(array_map(static fn (array $removed): string => (string) $removed['ref'], $event->getSummary()['removed'] ?? []));
+    }
+
+    /** @param list<string> $refsTakenOff */
+    private function countAgain(Order $order, array $refsTakenOff): void
+    {
+        try {
+            $this->orders->reduceFor($order, $refsTakenOff);
+        } catch (\Throwable $failure) {
+            Tlog::getInstance()->error(\sprintf('What order %s no longer sells was not taken off the supplier orders: %s', (string) $order->getRef(), $failure->getMessage()));
+        }
+
+        $this->create($order);
+    }
+
     private function onGivenUp(Order $order): void
     {
         if ($this->callerTransaction->isOpen(Propel::getConnection(SupplierOrderTableMap::DATABASE_NAME))) {
@@ -189,10 +236,11 @@ final class SaleTriggeredSupplierOrdersListener implements EventSubscriberInterf
         $this->cancel($order);
     }
 
-    private function cancel(Order $order): void
+    /** @param list<string> $refsTakenOff */
+    private function cancel(Order $order, array $refsTakenOff = []): void
     {
         try {
-            $this->orders->cancelFor($order);
+            $this->orders->cancelFor($order, $refsTakenOff);
         } catch (\Throwable $failure) {
             Tlog::getInstance()->error(\sprintf('The supplier orders of order %s were not given up: %s', (string) $order->getRef(), $failure->getMessage()));
         }

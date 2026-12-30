@@ -37,7 +37,7 @@ A combination (`product_sale_elements`) carries its unit cost in `purchase_price
 
 - Ordered covers: a draft never covers an article in "To order", in overstock, or for the order triggered by a sale. The restock date ignores drafts and counts partially received orders.
 - Exception, the proposal: the quantity proposed by the replenishment deducts the drafts as well as the ordered quantity, so an article is not proposed twice.
-- Exception, the sales: an order triggered by a sale deducts what the other sales already asked of the drafts they opened (`ExpectedQuantityReader::askedOfSaleDrafts()`), never a draft the merchant made by hand. The sales of a supplier gather in one draft, each line keeping the customer orders that asked for it.
+- Exception, the sales: an order triggered by a sale deducts what the other sales already asked of the drafts they opened (`ExpectedQuantityReader::askedOfSaleDrafts()`), never a draft the merchant made by hand. The sales of a supplier gather in one draft, each line keeping the customer orders that asked for it. A paid order cancelled or edited down is counted by the same rule on every draft of the sales that holds one of its articles, what the merchant added by hand to a line (`supplier_order_line.merchant_quantity`) staying his.
 - `expectedQuantity` is exposed by `/api/admin/replenishment_lines` and the overstock export; `expectedInDraft` comes next to it.
 
 ## Exports

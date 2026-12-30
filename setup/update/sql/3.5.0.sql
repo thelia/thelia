@@ -1994,6 +1994,7 @@ SET @statement := IF(@create_table, 'CREATE TABLE `supplier_order_line`
     `title` VARCHAR(255) NOT NULL COMMENT \'title frozen when the line is added\',
     `unit_price` DECIMAL(16,6) COMMENT \'unit price excluding taxes in the currency of the order, frozen; NULL: unknown\',
     `quantity` DOUBLE NOT NULL,
+    `merchant_quantity` DOUBLE DEFAULT 0 NOT NULL COMMENT \'what the merchant added by hand to a line of a draft the sales opened, on top of what they ask\',
     `confirmed_quantity` DOUBLE COMMENT \'quantity the supplier confirmed; NULL: not confirmed\',
     `received_quantity` DOUBLE DEFAULT 0 NOT NULL,
     `expected_on` DATE COMMENT \'expected delivery computed when the order is sent\',
@@ -2138,7 +2139,8 @@ INSERT IGNORE INTO `message_i18n` (`id`, `locale`, `title`, `subject`) VALUES
 -- The sales fill one draft per supplier (`supplier_order.sale_triggered`), sent
 -- once a day at the hour of the supplier (`supplier.sending_time`) in the
 -- automatic mode. Each line keeps the customer orders that asked for it and
--- what each asked (`supplier_order_line_order`). A shop that ran a build where
+-- what each asked (`supplier_order_line_order`), and what the merchant added by
+-- hand (`supplier_order_line.merchant_quantity`). A shop that ran a build where
 -- a supplier order kept a single customer order (`supplier_order.order_id`)
 -- gets each line of such an order linked to it for its whole quantity, the
 -- order marked as opened by a sale, then the column dropped.
@@ -2154,6 +2156,12 @@ DEALLOCATE PREPARE sale_draft_statement;
 
 SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'supplier_order' AND `COLUMN_NAME` = 'sale_triggered');
 SET @statement := IF(@add_column, 'ALTER TABLE `supplier_order` ADD COLUMN `sale_triggered` TINYINT DEFAULT 0 NOT NULL COMMENT \'1: opened by the sales, completed by the next ones while a draft; the customer orders are on its lines\' AFTER `state`', 'DO 0');
+PREPARE sale_draft_statement FROM @statement;
+EXECUTE sale_draft_statement;
+DEALLOCATE PREPARE sale_draft_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'supplier_order_line' AND `COLUMN_NAME` = 'merchant_quantity');
+SET @statement := IF(@add_column, 'ALTER TABLE `supplier_order_line` ADD COLUMN `merchant_quantity` DOUBLE DEFAULT 0 NOT NULL COMMENT \'what the merchant added by hand to a line of a draft the sales opened, on top of what they ask\' AFTER `quantity`', 'DO 0');
 PREPARE sale_draft_statement FROM @statement;
 EXECUTE sale_draft_statement;
 DEALLOCATE PREPARE sale_draft_statement;

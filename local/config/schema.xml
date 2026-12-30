@@ -4478,6 +4478,7 @@
     <column description="title frozen when the line is added" name="title" required="true" size="255" type="VARCHAR" />
     <column defaultValue="NULL" description="unit price excluding taxes in the currency of the order, frozen; NULL: unknown" name="unit_price" scale="6" size="16" type="DECIMAL" />
     <column name="quantity" required="true" type="DOUBLE" />
+    <column defaultValue="0" description="what the merchant added by hand to a line of a draft the sales opened, on top of what they ask" name="merchant_quantity" required="true" type="DOUBLE" />
     <column defaultValue="NULL" description="quantity the supplier confirmed; NULL: not confirmed" name="confirmed_quantity" type="DOUBLE" />
     <column defaultValue="0" name="received_quantity" required="true" type="DOUBLE" />
     <column defaultValue="NULL" description="expected delivery computed when the order is sent" name="expected_on" type="DATE" />

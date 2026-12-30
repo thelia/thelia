@@ -155,6 +155,15 @@ One task is new: `order-return:expire-unanswered`, once a day. It expires the re
 
 Before the first run, `php Thelia order-return:expire-unanswered --dry-run` lists the requests it would expire: a shop with old requests nobody answered sends that many e-mails at once.
 
+One task is new: `supplier-order:send-due`, every five minutes. It sends the draft the sales opened at each supplier in the automatic sending mode, once a day, at the sending hour of the supplier (17:00 by default). Without it, nothing is sent to these suppliers: a sale no longer sends its supplier order at once.
+
+- If a worker consumes the Thelia scheduler (`messenger:consume scheduler_thelia`), there is nothing to do: it runs every five minutes (`THELIA_SCHEDULE_SUPPLIER_ORDER_SENDING`).
+- If the shop runs its tasks from a crontab, add one line. Use one mode or the other, never both.
+
+```
+*/5 * * * * php /path/to/shop/Thelia supplier-order:send-due
+```
+
 ### Moving from 3.3.x to 3.4.0
 
 Follow the steps above: `composer update`, `php local/setup/update.php`, then `php Thelia module:refresh`. The sections below cover what an operator has to plan or do; the other changes are in `CHANGELOG.md`, and developers read `UPGRADE-3.4.md` for the breaking changes.

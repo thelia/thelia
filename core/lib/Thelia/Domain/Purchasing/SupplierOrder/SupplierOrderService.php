@@ -101,6 +101,7 @@ final readonly class SupplierOrderService
         return $this->write(function (ConnectionInterface $connection) use ($supplierOrderId, $saleElements, $quantity, $locale): array {
             $order = $this->lockOpenOrder($supplierOrderId, $connection);
             $line = self::putLine($order, $saleElements, $quantity, $locale, $connection);
+            self::keepThePartOfTheMerchant($order, $line, $connection);
             $this->markChangedAfterSending($order, $connection);
 
             return [$line, [(int) $saleElements->getId()], [new SupplierOrderLinesChangedEvent($order)]];
@@ -116,9 +117,9 @@ final readonly class SupplierOrderService
      * same time never open two drafts) and of the draft, read again under its lock: the merchant
      * may have sent or cancelled it between two sales. The closure is given the connection and
      * answers what the sale asks of each product sale element, by id, under the locks it takes.
-     * Each line keeps what each customer order asked of it; its quantity is what they ask together,
-     * raised to the minimum of the supplier and rounded up to its pack, never below what the
-     * merchant set. Nothing is written when the sale asks for nothing.
+     * Each line keeps what each customer order asked of it; its quantity is what they ask together
+     * on top of what the merchant added by hand, raised to the minimum of the supplier and rounded
+     * up to its pack. Nothing is written when the sale asks for nothing.
      *
      * @param \Closure(ConnectionInterface): array<int, float> $askedUnderLock
      * @param string|null                                      $alert          what the merchant must look at
@@ -175,129 +176,169 @@ final readonly class SupplierOrderService
     }
 
     /**
-     * A cancelled customer order taken off a draft the sales opened: what it asked goes, and each
-     * of its lines comes down by what the sales no longer ask: what the other sales still ask,
-     * capped by what the closure says is still short. What the merchant added to a line by hand
-     * stays, a line the merchant cut down is never raised back, and the other orders of a line
-     * never ask more than it holds. A line nobody asks for any more is removed, and a draft left
-     * empty is cancelled. The closure is given the connection and the product sale elements of the
-     * lines, and answers, under the locks it takes, what is still short of each, by id. An order no
-     * longer a draft is given back as it is: the caller tells the merchant.
+     * What a customer order cancelled or edited down no longer asks, taken off a draft the sales
+     * opened. Each line it asked for, and each line of a sale element it gave units back of, is
+     * counted again: this order asks no more than it still sells, the sales together no more than
+     * what is still short, this order giving way first, then the last of the others. The line holds
+     * what they still ask on top of what the merchant added by hand; a line the merchant cut down is
+     * never raised back. A line nobody asks for any more is removed, and a draft left empty is
+     * cancelled. An order no longer a draft is given back as it is: the caller tells the merchant.
      *
-     * @param \Closure(ConnectionInterface, list<int>): array<int, float> $shortUnderLock
+     * The closure is given the connection and the product sale elements of the lines, and answers by
+     * id, under the locks it takes, what is still short for this draft and what this order may still
+     * ask of it. A line whose combination was deleted has no stock to read: only what this order no
+     * longer sells is taken off it, by the ref the line kept.
+     *
+     * @param \Closure(ConnectionInterface, list<int>): array<int, array{short: float, kept: float}> $shortUnderLock
+     * @param list<int>                                                                              $givenBack      the sale elements the order gave units back of
+     * @param array<string, float>                                                                   $keptByRef      what the order still sells, by ref; empty once cancelled
      */
-    public function withdrawSaleFromDraft(int $supplierOrderId, int $customerOrderId, \Closure $shortUnderLock): SupplierOrder
+    public function withdrawSaleFromDraft(int $supplierOrderId, int $customerOrderId, \Closure $shortUnderLock, array $givenBack = [], array $keptByRef = []): SupplierOrder
     {
-        return $this->write(function (ConnectionInterface $connection) use ($supplierOrderId, $customerOrderId, $shortUnderLock): array {
+        return $this->write(function (ConnectionInterface $connection) use ($supplierOrderId, $customerOrderId, $shortUnderLock, $givenBack, $keptByRef): array {
             $order = $this->lockOrder($supplierOrderId, $connection);
 
             if (SupplierOrderState::Draft !== SupplierOrderState::from((string) $order->getState())) {
                 return [$order, [], []];
             }
 
-            $lines = [];
-
-            foreach ($this->linesOf($order, $connection) as $line) {
-                if (null !== $line->getProductSaleElementsId()) {
-                    $lines[(int) $line->getId()] = $line;
-                }
-            }
+            $lines = $this->linesOf($order, $connection);
 
             // What this order and the other sales asked of each line, read under lock: no plain
             // read before the closure locks the stock, whose snapshot would hide what was received.
-            $askedByOrder = [];
-            $askedByOthers = [];
-            $othersOf = [];
-            $withdrawn = [];
+            /** @var array<int, SupplierOrderLineOrder> $own */
+            $own = [];
+            /** @var array<int, list<SupplierOrderLineOrder>> $others */
+            $others = [];
 
             foreach (SupplierOrderLineOrderQuery::create()->filterBySupplierOrderLineId(array_keys($lines), Criteria::IN)->orderById()->lockForUpdate()->find($connection) as $asked) {
-                $lineId = (int) $asked->getSupplierOrderLineId();
-
                 if ((int) $asked->getOrderId() === $customerOrderId) {
-                    $withdrawn[$lineId] = $lines[$lineId];
-                    $askedByOrder[$lineId] = ($askedByOrder[$lineId] ?? 0.0) + (float) $asked->getQuantity();
-
-                    continue;
+                    $own[(int) $asked->getSupplierOrderLineId()] = $asked;
+                } else {
+                    $others[(int) $asked->getSupplierOrderLineId()][] = $asked;
                 }
-
-                $askedByOthers[$lineId] = ($askedByOthers[$lineId] ?? 0.0) + (float) $asked->getQuantity();
-                $othersOf[$lineId][] = $asked;
             }
 
-            if ([] === $withdrawn) {
+            $counted = array_filter($lines, static fn (SupplierOrderLine $line, int $lineId): bool => isset($own[$lineId])
+                || (isset($others[$lineId]) && \in_array((int) $line->getProductSaleElementsId(), $givenBack, true)), \ARRAY_FILTER_USE_BOTH);
+
+            if ([] === $counted) {
                 return [$order, [], []];
             }
 
-            $short = $shortUnderLock($connection, self::saleElementsOf($withdrawn));
-            $stillAsked = [];
+            $saleElementsIds = self::saleElementsOf($counted);
+            $short = [] === $saleElementsIds ? [] : $shortUnderLock($connection, $saleElementsIds);
+            $ownLeft = [];
+            $othersLeft = [];
             $quantities = [];
+            $changed = false;
 
-            foreach ($withdrawn as $lineId => $line) {
-                $saleElementsId = (int) $line->getProductSaleElementsId();
-                $link = self::linkOf($order, $saleElementsId, $connection);
-                $minimum = null !== $link?->getMinimumQuantity() ? (float) $link->getMinimumQuantity() : null;
-                $pack = null !== $link?->getPackQuantity() ? (float) $link->getPackQuantity() : null;
-                $stillAsked[$lineId] = max(0.0, min($askedByOthers[$lineId] ?? 0.0, $short[$saleElementsId] ?? 0.0));
-                $quantities[$lineId] = self::quantityAfterWithdrawal(
-                    (float) $line->getQuantity(),
-                    self::orderedQuantity(($askedByOthers[$lineId] ?? 0.0) + ($askedByOrder[$lineId] ?? 0.0), $minimum, $pack),
-                    $stillAsked[$lineId] <= ExpectedQuantityReader::NOTHING ? 0.0 : self::orderedQuantity($stillAsked[$lineId], $minimum, $pack),
-                );
+            foreach ($counted as $lineId => $line) {
+                $saleElementsId = $line->getProductSaleElementsId();
+                $askedByOrder = isset($own[$lineId]) ? (float) $own[$lineId]->getQuantity() : 0.0;
+                $askedByOthers = self::sumOf($others[$lineId] ?? []);
+                $kept = min($askedByOrder, null === $saleElementsId ? $keptByRef[(string) $line->getProductSaleElementsRef()] ?? 0.0 : $short[(int) $saleElementsId]['kept'] ?? 0.0);
+                $stillShort = null === $saleElementsId ? $kept + $askedByOthers : $short[(int) $saleElementsId]['short'] ?? 0.0;
+
+                $othersLeft[$lineId] = min($askedByOthers, $stillShort);
+                $ownLeft[$lineId] = max(0.0, round(min($kept, $stillShort - $othersLeft[$lineId]), QuantityScale::MAXIMUM_DECIMALS));
+                $quantities[$lineId] = min((float) $line->getQuantity(), self::quantityOfLine(
+                    (float) $line->getMerchantQuantity() + $ownLeft[$lineId] + $othersLeft[$lineId],
+                    null === $saleElementsId ? null : self::linkOf($order, (int) $saleElementsId, $connection),
+                ));
+                $changed = $changed || isset($own[$lineId]) && $ownLeft[$lineId] < $askedByOrder - ExpectedQuantityReader::NOTHING
+                    || $othersLeft[$lineId] < $askedByOthers - ExpectedQuantityReader::NOTHING;
+            }
+
+            if (!$changed) {
+                return [$order, [], []];
             }
 
             // Nothing left to ask on the whole draft: it is cancelled as it was, its lines kept for the record.
-            if ([] === array_filter($quantities, static fn (float $quantity): bool => $quantity > ExpectedQuantityReader::NOTHING) && \count($withdrawn) === \count($lines)) {
+            if ([] === array_filter($quantities, static fn (float $quantity): bool => $quantity > ExpectedQuantityReader::NOTHING) && \count($counted) === \count($lines)) {
                 $event = $this->moveTo($order, SupplierOrderState::Cancelled);
                 $order->save($connection);
 
-                return [$order, self::saleElementsOf($withdrawn), [$event]];
+                return [$order, $saleElementsIds, [$event]];
             }
 
-            foreach ($withdrawn as $lineId => $line) {
-                SupplierOrderLineOrderQuery::create()->filterBySupplierOrderLineId($lineId)->filterByOrderId($customerOrderId)->delete($connection);
-                self::capAsked($othersOf[$lineId] ?? [], $stillAsked[$lineId], $connection);
-
+            foreach ($counted as $lineId => $line) {
                 if ($quantities[$lineId] <= ExpectedQuantityReader::NOTHING) {
                     $line->delete($connection);
 
                     continue;
                 }
 
+                self::capAsked(isset($own[$lineId]) ? [$own[$lineId]] : [], $ownLeft[$lineId], $connection);
+                self::capAsked($others[$lineId] ?? [], $othersLeft[$lineId], $connection);
                 $line->setQuantity($quantities[$lineId])->save($connection);
             }
 
-            $events = [new SupplierOrderLinesChangedEvent($order)];
-
-            return [$order, self::saleElementsOf($withdrawn), $events];
+            return [$order, $saleElementsIds, [new SupplierOrderLinesChangedEvent($order)]];
         });
     }
 
     /**
-     * What a line holds once a sale is taken off it: it comes down by what the sales no longer ask.
-     * A line the merchant raised keeps what he added; a line he cut down is never raised back.
-     *
-     * @param float $quantity what the line holds
-     * @param float $before   what the sales asked of it, after the minimum and the pack
-     * @param float $after    what the other sales still ask of it, after the minimum and the pack
+     * What a line holds for what the merchant and the sales ask of it together: nothing for
+     * nothing, else at least the minimum of the supplier, rounded up to its pack.
      */
-    public static function quantityAfterWithdrawal(float $quantity, float $before, float $after): float
+    private static function quantityOfLine(float $asked, ?ProductSaleElementsSupplier $link): float
     {
-        if ($quantity < $before - ExpectedQuantityReader::NOTHING) {
-            return min($quantity, $after);
+        if ($asked <= ExpectedQuantityReader::NOTHING) {
+            return 0.0;
         }
 
-        return max(0.0, round($quantity - max(0.0, $before - $after), QuantityScale::MAXIMUM_DECIMALS));
+        return self::orderedQuantity(
+            round($asked, QuantityScale::MAXIMUM_DECIMALS),
+            null !== $link?->getMinimumQuantity() ? (float) $link->getMinimumQuantity() : null,
+            null !== $link?->getPackQuantity() ? (float) $link->getPackQuantity() : null,
+        );
     }
 
     /**
-     * The other orders of a line never ask more than what is still short: what the stock got back
+     * The merchant set the quantity of a line on a draft of the sales: what it holds above what the
+     * sales ask is his, and stays when they ask less. A line he left at what they ask, or cut down
+     * below it, holds nothing of his.
+     */
+    private static function keepThePartOfTheMerchant(SupplierOrder $order, SupplierOrderLine $line, ConnectionInterface $connection): void
+    {
+        if (1 !== (int) $order->getSaleTriggered() || SupplierOrderState::Draft->value !== $order->getState()) {
+            return;
+        }
+
+        $asked = self::askedTogether($line, $connection);
+        $quantity = (float) $line->getQuantity();
+        $link = null === $line->getProductSaleElementsId() ? null : self::linkOf($order, (int) $line->getProductSaleElementsId(), $connection);
+        $line
+            ->setMerchantQuantity($quantity > self::quantityOfLine($asked, $link) + ExpectedQuantityReader::NOTHING ? round($quantity - $asked, QuantityScale::MAXIMUM_DECIMALS) : 0.0)
+            ->save($connection);
+    }
+
+    /** What the sales ask of a line together, by a locking read: what was last committed. */
+    private static function askedTogether(SupplierOrderLine $line, ConnectionInterface $connection): float
+    {
+        $statement = $connection->prepare('SELECT `quantity` FROM `supplier_order_line_order` WHERE `supplier_order_line_id` = :lineId FOR UPDATE');
+        $statement->bindValue(':lineId', (int) $line->getId(), \PDO::PARAM_INT);
+        $statement->execute();
+
+        return (float) array_sum(array_map(floatval(...), $statement->fetchAll(\PDO::FETCH_COLUMN)));
+    }
+
+    /** @param list<SupplierOrderLineOrder> $asked */
+    private static function sumOf(array $asked): float
+    {
+        return (float) array_sum(array_map(static fn (SupplierOrderLineOrder $each): float => (float) $each->getQuantity(), $asked));
+    }
+
+    /**
+     * The orders of a line never ask more than what is still short: what the stock got back
      * meanwhile is taken off the last of them first, an order left asking nothing let go.
      *
      * @param list<SupplierOrderLineOrder> $asked in the order they asked
      */
     private static function capAsked(array $asked, float $cap, ConnectionInterface $connection): void
     {
-        $excess = round(array_sum(array_map(static fn (SupplierOrderLineOrder $each): float => (float) $each->getQuantity(), $asked)) - $cap, QuantityScale::MAXIMUM_DECIMALS);
+        $excess = round(self::sumOf($asked) - $cap, QuantityScale::MAXIMUM_DECIMALS);
 
         foreach (array_reverse($asked) as $each) {
             if ($excess <= ExpectedQuantityReader::NOTHING) {
@@ -347,8 +388,8 @@ final readonly class SupplierOrderService
 
     /**
      * What one customer order asks of the line of a sale element on a draft the sales opened: the
-     * line is added or raised to what the sales ask together, after the minimum and the pack of
-     * the supplier, and never lowered below what the merchant set.
+     * line is added or raised to what the sales ask together on top of the part of the merchant,
+     * after the minimum and the pack of the supplier, and never lowered.
      */
     private function askOfLine(SupplierOrder $draft, ProductSaleElements $saleElements, int $customerOrderId, float $quantity, string $locale, ConnectionInterface $connection): void
     {
@@ -367,15 +408,9 @@ final readonly class SupplierOrderService
             ->findOneOrCreate($connection);
         $asked->setQuantity((float) $asked->getQuantity() + $quantity)->save($connection);
 
-        $sum = $connection->prepare('SELECT SUM(`quantity`) FROM `supplier_order_line_order` WHERE `supplier_order_line_id` = :lineId');
-        $sum->bindValue(':lineId', (int) $line->getId(), \PDO::PARAM_INT);
-        $sum->execute();
-        $askedTogether = (float) $sum->fetchColumn();
-        $link = self::linkOf($draft, (int) $saleElements->getId(), $connection);
-        $quantityOfLine = self::orderedQuantity(
-            $askedTogether,
-            null !== $link?->getMinimumQuantity() ? (float) $link->getMinimumQuantity() : null,
-            null !== $link?->getPackQuantity() ? (float) $link->getPackQuantity() : null,
+        $quantityOfLine = self::quantityOfLine(
+            (float) $line->getMerchantQuantity() + self::askedTogether($line, $connection),
+            self::linkOf($draft, (int) $saleElements->getId(), $connection),
         );
 
         if ($quantityOfLine > (float) $line->getQuantity() + ExpectedQuantityReader::NOTHING) {
@@ -525,8 +560,10 @@ final readonly class SupplierOrderService
                 throw SupplierOrderRefusedException::lineReceived($lineId);
             }
 
+            $changed = abs($quantity - (float) $line->getQuantity()) > ExpectedQuantityReader::NOTHING;
+
             // The supplier did not confirm the new quantity: what it confirmed for the old one goes.
-            if (abs($quantity - (float) $line->getQuantity()) > ExpectedQuantityReader::NOTHING) {
+            if ($changed) {
                 $line->setConfirmedQuantity(null)->setConfirmedOn(null);
             }
 
@@ -534,6 +571,10 @@ final readonly class SupplierOrderService
                 ->setQuantity($quantity)
                 ->setUnitPrice(null === $unitPrice ? null : self::decimal($unitPrice))
                 ->save($connection);
+
+            if ($changed) {
+                self::keepThePartOfTheMerchant($order, $line, $connection);
+            }
 
             $this->markChangedAfterSending($order, $connection);
 

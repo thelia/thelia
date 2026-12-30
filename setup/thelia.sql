@@ -7253,6 +7253,7 @@ CREATE TABLE `supplier_order_line`
     `title` VARCHAR(255) NOT NULL COMMENT 'title frozen when the line is added',
     `unit_price` DECIMAL(16,6) COMMENT 'unit price excluding taxes in the currency of the order, frozen; NULL: unknown',
     `quantity` DOUBLE NOT NULL,
+    `merchant_quantity` DOUBLE DEFAULT 0 NOT NULL COMMENT 'what the merchant added by hand to a line of a draft the sales opened, on top of what they ask',
     `confirmed_quantity` DOUBLE COMMENT 'quantity the supplier confirmed; NULL: not confirmed',
     `received_quantity` DOUBLE DEFAULT 0 NOT NULL,
     `expected_on` DATE COMMENT 'expected delivery computed when the order is sent',

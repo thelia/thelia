@@ -88,10 +88,11 @@ final readonly class ExpectedQuantityReader
      * counts for nothing here.
      *
      * @param list<int> $ids
+     * @param int       $exceptSupplierOrderId a draft left out of the count; 0: none
      *
      * @return array<int, array{own: float, others: float}> by product sale element id, zeros when no sale asked for it
      */
-    public function askedOfSaleDrafts(int $orderId, array $ids, ?ConnectionInterface $connection = null): array
+    public function askedOfSaleDrafts(int $orderId, array $ids, ?ConnectionInterface $connection = null, int $exceptSupplierOrderId = 0): array
     {
         $ids = array_values(array_unique(array_map(intval(...), $ids)));
 
@@ -108,11 +109,12 @@ final readonly class ExpectedQuantityReader
             INNER JOIN `supplier_order_line` `line` ON `line`.`id` = `asked`.`supplier_order_line_id`
             INNER JOIN `supplier_order` ON `supplier_order`.`id` = `line`.`supplier_order_id`
             WHERE `supplier_order`.`sale_triggered` = 1 AND `supplier_order`.`state` = \'%2$s\'
-                AND `line`.`product_sale_elements_id` IN (%3$s)
+                AND `line`.`product_sale_elements_id` IN (%3$s) AND `supplier_order`.`id` <> %4$d
             GROUP BY `line`.`product_sale_elements_id`',
             $orderId,
             SupplierOrderState::Draft->value,
             implode(', ', $ids),
+            $exceptSupplierOrderId,
         ));
         $statement->execute();
 

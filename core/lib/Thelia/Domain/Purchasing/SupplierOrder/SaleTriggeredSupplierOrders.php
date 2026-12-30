@@ -32,6 +32,7 @@ use Thelia\Model\Map\OrderProductTableMap;
 use Thelia\Model\Map\SupplierOrderTableMap;
 use Thelia\Model\Order;
 use Thelia\Model\OrderProduct;
+use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Model\ProductSaleElementsSupplierQuery;
 use Thelia\Model\Supplier;
 use Thelia\Model\SupplierOrder;
@@ -244,39 +245,141 @@ final readonly class SaleTriggeredSupplierOrders
     }
 
     /**
-     * A customer order cancelled: what it asked goes from the drafts the sales opened, each of their
-     * lines brought back to what the paid orders still ask and the stock still lacks; a draft left
-     * empty is cancelled. The orders already sent are flagged, for the shop to tell the supplier.
+     * A customer order cancelled: what it asked goes from the drafts the sales opened, and the units
+     * it gives back to the stock cover the other sales. Each line of the articles it sold comes back
+     * to what the paid orders still ask and the stock still lacks; a draft left empty is cancelled.
+     * The orders already sent are flagged, for the shop to tell the supplier.
+     *
+     * @param list<string> $refsGivenBack the refs an edit took off the order before, whose stock came back too
      *
      * @return list<SupplierOrder> the orders changed, cancelled or flagged
      */
-    public function cancelFor(Order $order): array
+    public function cancelFor(Order $order, array $refsGivenBack = []): array
     {
-        $orderId = (int) $order->getId();
-        $touched = [];
+        $touched = $this->withdraw($order, $refsGivenBack, true);
 
-        foreach ($this->supplierOrdersAskedBy($orderId) as $supplierOrder) {
-            try {
-                if (SupplierOrderState::Draft === SupplierOrderState::tryFrom((string) $supplierOrder->getState())) {
-                    $supplierOrderId = (int) $supplierOrder->getId();
-                    $supplierOrder = self::retried(fn (): SupplierOrder => $this->service->withdrawSaleFromDraft(
-                        $supplierOrderId,
-                        $orderId,
-                        fn (ConnectionInterface $connection, array $saleElementsIds): array => $this->shortUnderLock($supplierOrderId, $saleElementsIds, $connection),
-                    ));
-                }
-
-                if (\in_array(SupplierOrderState::tryFrom((string) $supplierOrder->getState()), [SupplierOrderState::Sent, SupplierOrderState::PartiallyReceived, SupplierOrderState::Received], true)) {
-                    $this->flag($supplierOrder, SupplierOrderAlert::SourceOrderCancelled);
-                }
-
+        foreach ($this->supplierOrdersAskedBy((int) $order->getId()) as $supplierOrder) {
+            if (\in_array(SupplierOrderState::tryFrom((string) $supplierOrder->getState()), [SupplierOrderState::Sent, SupplierOrderState::PartiallyReceived, SupplierOrderState::Received], true)) {
+                $this->flag($supplierOrder, SupplierOrderAlert::SourceOrderCancelled);
                 $touched[] = $supplierOrder;
-            } catch (\Throwable $failure) {
-                Tlog::getInstance()->error(\sprintf('Supplier order %s was left as it was when order %s was cancelled: %s', (string) $supplierOrder->getRef(), (string) $order->getRef(), $failure->getMessage()));
             }
         }
 
         return $touched;
+    }
+
+    /**
+     * A paid customer order edited: what it no longer sells goes from the drafts the sales opened,
+     * as for a cancelled one. What it newly lacks is asked by createFor(), called after.
+     *
+     * @param list<string> $refsGivenBack the refs the edit took off the order
+     *
+     * @return list<SupplierOrder> the drafts changed or cancelled
+     */
+    public function reduceFor(Order $order, array $refsGivenBack = []): array
+    {
+        return $this->withdraw($order, $refsGivenBack, false);
+    }
+
+    /**
+     * The drafts are read from the last one opened: when the stock covers a part of what the sales
+     * ask, the last ones to ask give way first, across the drafts as on a line.
+     *
+     * @param list<string> $refsGivenBack
+     *
+     * @return list<SupplierOrder>
+     */
+    private function withdraw(Order $order, array $refsGivenBack, bool $cancelled): array
+    {
+        $orderId = (int) $order->getId();
+        $keptById = [];
+        $keptByRef = [];
+
+        foreach ($this->linesOfOrder($orderId) as [$saleElementsId, $ref, $quantity]) {
+            $keptById[$saleElementsId] = ($keptById[$saleElementsId] ?? 0.0) + $quantity;
+            $keptByRef[$ref] = ($keptByRef[$ref] ?? 0.0) + $quantity;
+        }
+
+        $givenBack = array_keys($keptById);
+
+        if ([] !== $refsGivenBack) {
+            foreach (ProductSaleElementsQuery::create()->filterByRef($refsGivenBack, Criteria::IN)->select(['Id'])->find() as $id) {
+                $givenBack[] = (int) $id;
+            }
+        }
+
+        if ($cancelled) {
+            $keptById = [];
+            $keptByRef = [];
+        }
+
+        $touched = [];
+
+        foreach ($this->saleDraftsOf($orderId, $givenBack) as $draft) {
+            $draftId = (int) $draft->getId();
+
+            try {
+                $touched[] = self::retried(fn (): SupplierOrder => $this->service->withdrawSaleFromDraft(
+                    $draftId,
+                    $orderId,
+                    fn (ConnectionInterface $connection, array $saleElementsIds): array => $this->shortUnderLock($draftId, $orderId, $saleElementsIds, $keptById, $connection),
+                    $givenBack,
+                    $keptByRef,
+                ));
+            } catch (\Throwable $failure) {
+                Tlog::getInstance()->error(\sprintf('Supplier order %s was left as it was when order %s was cancelled or edited: %s', (string) $draft->getRef(), (string) $order->getRef(), $failure->getMessage()));
+            }
+        }
+
+        return $touched;
+    }
+
+    /**
+     * What the order sells now, products and components of packs, whatever the mode of the
+     * combination is today: it may have changed since the sale.
+     *
+     * @return list<array{0: int, 1: string, 2: float}> product sale element id, ref, quantity
+     */
+    private function linesOfOrder(int $orderId): array
+    {
+        $statement = Propel::getConnection(OrderProductTableMap::DATABASE_NAME)->prepare(
+            'SELECT `product_sale_elements_id`, `product_sale_elements_ref`, `quantity` FROM `order_product`'
+            .' WHERE `order_id` = :orderId AND `line_type` IN (:product, :component)',
+        );
+        $statement->bindValue(':orderId', $orderId, \PDO::PARAM_INT);
+        $statement->bindValue(':product', OrderProduct::LINE_TYPE_PRODUCT);
+        $statement->bindValue(':component', OrderProduct::LINE_TYPE_BUNDLE_COMPONENT);
+        $statement->execute();
+
+        return array_map(static fn (array $row): array => [(int) $row[0], (string) $row[1], (float) $row[2]], $statement->fetchAll(\PDO::FETCH_NUM));
+    }
+
+    /**
+     * The drafts of the sales a customer order asked of, or where a sale asks for one of these
+     * sale elements, the last opened first.
+     *
+     * @param list<int> $saleElementsIds
+     *
+     * @return list<SupplierOrder>
+     */
+    private function saleDraftsOf(int $orderId, array $saleElementsIds): array
+    {
+        $statement = Propel::getConnection(SupplierOrderTableMap::DATABASE_NAME)->prepare(\sprintf(
+            'SELECT DISTINCT `supplier_order`.`id` FROM `supplier_order_line_order` `asked`
+            INNER JOIN `supplier_order_line` `line` ON `line`.`id` = `asked`.`supplier_order_line_id`
+            INNER JOIN `supplier_order` ON `supplier_order`.`id` = `line`.`supplier_order_id`
+            WHERE `supplier_order`.`sale_triggered` = 1 AND `supplier_order`.`state` = :draft
+                AND (`asked`.`order_id` = :orderId OR `line`.`product_sale_elements_id` IN (%s))',
+            implode(',', [0, ...array_map(intval(...), $saleElementsIds)]),
+        ));
+        $statement->bindValue(':draft', SupplierOrderState::Draft->value);
+        $statement->bindValue(':orderId', $orderId, \PDO::PARAM_INT);
+        $statement->execute();
+
+        return iterator_to_array(SupplierOrderQuery::create()
+            ->filterById(array_map(intval(...), $statement->fetchAll(\PDO::FETCH_COLUMN)), Criteria::IN)
+            ->orderById(Criteria::DESC)
+            ->find(), false);
     }
 
     /**
@@ -387,25 +490,33 @@ final readonly class SaleTriggeredSupplierOrders
     }
 
     /**
-     * What is still short of each sale element once a cancelled order is taken off a draft: the
-     * stock and what is on order back to zero, less what the sales asked of their other drafts.
+     * What is still short of each sale element for one draft, once an order cancelled or edited down
+     * gives back what it no longer sells: the stock and what is on order back to zero, less what the
+     * sales still ask of their other drafts. What this order asked elsewhere counts only up to what
+     * it still sells, and is not asked twice.
      *
-     * @param list<int> $saleElementsIds
+     * @param list<int>         $saleElementsIds
+     * @param array<int, float> $keptById        what the order still sells; empty once cancelled
      *
-     * @return array<int, float> by product sale element id
+     * @return array<int, array{short: float, kept: float}> by product sale element id
      */
-    private function shortUnderLock(int $supplierOrderId, array $saleElementsIds, ConnectionInterface $connection): array
+    private function shortUnderLock(int $supplierOrderId, int $orderId, array $saleElementsIds, array $keptById, ConnectionInterface $connection): array
     {
         $ids = array_values(array_unique(array_map(intval(...), $saleElementsIds)));
         sort($ids);
 
         $stocks = $this->lockStock($ids, $connection);
         $expected = $this->expected->forSaleElements($ids, $connection);
-        $askedElsewhere = $this->askedOfOtherSaleDrafts($supplierOrderId, $ids, $connection);
+        $elsewhere = $this->expected->askedOfSaleDrafts($orderId, $ids, $connection, $supplierOrderId);
         $short = [];
 
         foreach ($stocks as $id => $stock) {
-            $short[$id] = max(0.0, self::quantityToOrder($stock, $expected[$id]->ordered()) - ($askedElsewhere[$id] ?? 0.0));
+            $kept = $keptById[$id] ?? 0.0;
+            $keptElsewhere = min($kept, $elsewhere[$id]['own']);
+            $short[$id] = [
+                'short' => max(0.0, self::quantityToOrder($stock, $expected[$id]->ordered()) - $elsewhere[$id]['others'] - $keptElsewhere),
+                'kept' => $kept - $keptElsewhere,
+            ];
         }
 
         return $short;
@@ -427,38 +538,6 @@ final readonly class SaleTriggeredSupplierOrders
         }
 
         return $stocks;
-    }
-
-    /**
-     * What the sales asked of the drafts they opened, other than one.
-     *
-     * @param list<int> $ids
-     *
-     * @return array<int, float> by product sale element id
-     */
-    private function askedOfOtherSaleDrafts(int $supplierOrderId, array $ids, ConnectionInterface $connection): array
-    {
-        $statement = $connection->prepare(\sprintf(
-            'SELECT `line`.`product_sale_elements_id`, SUM(`asked`.`quantity`)
-            FROM `supplier_order_line_order` `asked`
-            INNER JOIN `supplier_order_line` `line` ON `line`.`id` = `asked`.`supplier_order_line_id`
-            INNER JOIN `%s` `supplier_order` ON `supplier_order`.`id` = `line`.`supplier_order_id`
-            WHERE `supplier_order`.`sale_triggered` = 1 AND `supplier_order`.`state` = :draft
-                AND `supplier_order`.`id` <> :supplierOrderId AND `line`.`product_sale_elements_id` IN (%s)
-            GROUP BY `line`.`product_sale_elements_id`',
-            SupplierOrderTableMap::TABLE_NAME,
-            implode(',', $ids),
-        ));
-        $statement->bindValue(':draft', SupplierOrderState::Draft->value);
-        $statement->bindValue(':supplierOrderId', $supplierOrderId, \PDO::PARAM_INT);
-        $statement->execute();
-        $asked = [];
-
-        foreach ($statement->fetchAll(\PDO::FETCH_NUM) as [$id, $quantity]) {
-            $asked[(int) $id] = (float) $quantity;
-        }
-
-        return $asked;
     }
 
     /**
