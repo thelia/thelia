@@ -166,7 +166,7 @@ final readonly class OrderApprovalResumer
             return $cart;
         }
 
-        $this->placement->release($cart);
+        $this->placement->releaseAtTodaysPrices($cart);
 
         return null;
     }

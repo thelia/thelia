@@ -35,7 +35,8 @@ use Thelia\Model\Customer;
  * refusal, whatever the way it is read, tells the same story.
  *
  * Only a shop where a customer group prices something is concerned: elsewhere the lines are
- * kept as written, as they always were, and no pricing is run.
+ * kept as written, as they always were, and no pricing is run. A cart that lost the approval its
+ * prices were frozen with is priced again whatever the shop.
  */
 final readonly class CartPriceGuard
 {
@@ -62,8 +63,8 @@ final readonly class CartPriceGuard
      * Prices the lines again, saves the ones that moved and refuses when there is one.
      *
      * @param bool $lostItsApproval the cart no longer stands for the approval request it was rebuilt from,
-     *                              which kept it in its own currency: when the buyer pays in another one,
-     *                              the lines are priced again whatever the shop
+     *                              which froze its prices and kept it in its own currency: the lines are
+     *                              priced again whatever the shop, in the currency the buyer pays in
      *
      * @throws CartPricesChangedException
      */
@@ -71,7 +72,7 @@ final readonly class CartPriceGuard
     {
         $isInAnotherCurrency = $lostItsApproval && (int) $cart->getCurrencyId() !== (int) $currency->getId();
 
-        if (!$isInAnotherCurrency && !$this->concernsThisShop()) {
+        if (!$lostItsApproval && !$this->concernsThisShop()) {
             return;
         }
 

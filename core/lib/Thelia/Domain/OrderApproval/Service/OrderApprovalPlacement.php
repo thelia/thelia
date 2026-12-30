@@ -16,6 +16,7 @@ namespace Thelia\Domain\OrderApproval\Service;
 
 use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Exception\PropelException;
+use Thelia\Domain\Cart\Service\CartLinePricer;
 use Thelia\Domain\Catalog\Stock\StockReservationService;
 use Thelia\Domain\OrderApproval\DTO\ApprovedPlacement;
 use Thelia\Domain\OrderApproval\Exception\OrderApprovalAlreadyDecidedException;
@@ -23,10 +24,12 @@ use Thelia\Domain\OrderApproval\OrderApprovalActor;
 use Thelia\Domain\OrderApproval\OrderApprovalEventAction;
 use Thelia\Domain\OrderApproval\OrderApprovalStatus;
 use Thelia\Domain\Promotion\Coupon\Exception\CouponNoUsageLeftException;
+use Thelia\Domain\SaleUnit\SaleUnitContext;
 use Thelia\Model\Cart;
 use Thelia\Model\CartItem;
 use Thelia\Model\CartItemQuery;
 use Thelia\Model\CartQuery;
+use Thelia\Model\Currency;
 use Thelia\Model\Order;
 use Thelia\Model\OrderApprovalRequest;
 use Thelia\Model\OrderApprovalRequestItem;
@@ -56,6 +59,8 @@ final readonly class OrderApprovalPlacement
         private OrderApprovalHistory $history,
         private OrderApprovalCoupons $coupons,
         private ?StockReservationService $stockReservation = null,
+        private ?CartLinePricer $cartLinePricer = null,
+        private ?SaleUnitContext $saleUnitContext = null,
     ) {
     }
 
@@ -145,15 +150,53 @@ final readonly class OrderApprovalPlacement
     }
 
     /**
-     * {@see release()} for every cart rebuilt from the request.
+     * {@see release()} away from the payment, which would have priced the lines again: the cart goes
+     * back to its buyer as an ordinary one, so its lines leave their frozen prices here, for those of
+     * the sale unit it is bought on.
      *
      * @throws PropelException
      */
-    public function releaseCartsOf(int $requestId, ConnectionInterface $connection): void
+    public function releaseAtTodaysPrices(Cart $cart): void
     {
-        foreach (CartQuery::create()->filterByOrderApprovalRequestId($requestId)->find($connection) as $cart) {
+        $this->release($cart);
+        $this->priceAtTodaysPrices($cart);
+    }
+
+    /**
+     * @throws PropelException
+     */
+    public function priceAtTodaysPrices(Cart $cart): void
+    {
+        $cart->clearCartItems();
+
+        $currentSaleUnit = $this->saleUnitContext?->getSaleUnit();
+        $saleUnit = $cart->getSaleUnit();
+        $this->saleUnitContext?->setSaleUnit(true === $saleUnit?->getActive() ? $saleUnit : null);
+
+        try {
+            $this->cartLinePricer?->reprice($cart, $cart->getCurrency() ?? Currency::getDefaultCurrency(), $cart->getCustomer());
+        } finally {
+            $this->saleUnitContext?->setSaleUnit($currentSaleUnit);
+        }
+    }
+
+    /**
+     * {@see release()} for every cart rebuilt from the request, which the caller prices again once
+     * its transaction is over ({@see priceAtTodaysPrices()}).
+     *
+     * @return list<Cart>
+     *
+     * @throws PropelException
+     */
+    public function releaseCartsOf(int $requestId, ConnectionInterface $connection): array
+    {
+        $carts = [...CartQuery::create()->filterByOrderApprovalRequestId($requestId)->find($connection)];
+
+        foreach ($carts as $cart) {
             $this->release($cart, $connection);
         }
+
+        return $carts;
     }
 
     /**
