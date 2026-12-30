@@ -26,6 +26,7 @@ use Thelia\Api\Bridge\Propel\Service\ApiResourcePropelTransformerService;
 use Thelia\Api\Bridge\Propel\State\PropelPersistProcessor;
 use Thelia\Api\Resource\Order as OrderResource;
 use Thelia\Api\Resource\OrderStatus as OrderStatusResource;
+use Thelia\Api\Security\OrderEditRight;
 use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Order\Exception\OrderStatusChangeConflictException;
@@ -51,12 +52,17 @@ final readonly class OrderProcessor implements ProcessorInterface
         private PropelPersistProcessor $persistProcessor,
         private EventDispatcherInterface $eventDispatcher,
         private ApiResourcePropelTransformerService $transformer,
+        private ?OrderEditRight $editRight = null,
     ) {
     }
 
     public function process(mixed $data, Operation $operation, array $uriVariables = [], array $context = []): mixed
     {
         if (!$data instanceof OrderResource || !isset($uriVariables['id'])) {
+            if ($data instanceof OrderResource) {
+                $this->editRight?->checkCreation($data);
+            }
+
             return $this->persistProcessor->process($data, $operation, $uriVariables, $context);
         }
 
@@ -66,6 +72,8 @@ final readonly class OrderProcessor implements ProcessorInterface
             return $this->persistProcessor->process($data, $operation, $uriVariables, $context);
         }
 
+        // Before the status event, whose listeners may already call a payment module.
+        $this->editRight?->checkChange($data, $order);
         $this->assertPaymentNamesUntouched($order, $data);
 
         $requestedStatusId = $this->requestedStatusId($data, $context['previous_data'] ?? null, $order->getStatusId());
