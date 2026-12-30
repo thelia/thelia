@@ -25,7 +25,9 @@ use Thelia\Model\Order;
 final readonly class StatusStockPlan
 {
     /**
-     * @param list<int> $rows the sale elements whose stock row is locked, in ascending id
+     * @param list<int> $rows                 the sale elements whose stock row is locked, in ascending id
+     * @param bool      $keepsShippedUnitsOut whether a change that puts the stock back leaves out the units shipped and not returned: the
+     *                                        buyer has them
      */
     public function __construct(
         public int $previousStatusId,
@@ -34,6 +36,7 @@ final readonly class StatusStockPlan
         public array $rows,
         public ?int $paymentModuleId = null,
         public ?int $deliveryModuleId = null,
+        public bool $keepsShippedUnitsOut = false,
     ) {
     }
 
