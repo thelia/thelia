@@ -415,6 +415,47 @@ final class UnpaidOrderFollowupTest extends ActionIntegrationTestCase
         self::assertSame([], $this->followupHistoryOf($order));
     }
 
+    /**
+     * The count reads in bulk what the follow-up reads order by order: they have to agree on
+     * every order a run would leave aside.
+     */
+    public function testTheForecastCountsEveryDueOrderAndNoneThatIsSetAside(): void
+    {
+        $this->schedule('[{"delay_hours": 24, "type": "reminder", "message": "order_unpaid_reminder"}, {"delay_hours": 72, "type": "cancel"}]');
+        $before = $this->followup()->forecast(new \DateTimeImmutable());
+        $unpaidBefore = $this->followup()->countUnpaid(new \DateTimeImmutable());
+
+        $this->unpaidOrder(hoursAgo: 25);
+        $this->unpaidOrder(hoursAgo: 80);
+        $this->unpaidOrder(hoursAgo: 25)->setOutstanding(1)->save($this->getPropelConnection());
+        $this->pendingAuthorizationOf($this->unpaidOrder(hoursAgo: 25));
+        $cart = $this->factory->cart();
+        $this->unpaidOrder(hoursAgo: 26, statusCode: OrderStatus::CODE_PAID)->setCartId($cart->getId())->save($this->getPropelConnection());
+        $this->unpaidOrder(hoursAgo: 25)->setCartId($cart->getId())->save($this->getPropelConnection());
+
+        $after = $this->followup()->forecast(new \DateTimeImmutable());
+
+        self::assertSame([1, 1], [$after->reminders - $before->reminders, $after->cancellations - $before->cancellations]);
+        self::assertSame(\count($this->followup()->dueFollowups(new \DateTimeImmutable(), \PHP_INT_MAX)), $after->total());
+        // The young order paid by another one of its cart is not reminded, but would be cancelled.
+        self::assertSame(3, $this->followup()->countUnpaid(new \DateTimeImmutable()) - $unpaidBefore);
+    }
+
+    public function testTheDryRunCountsPastItsLimitAndSaysHowManyRunsAreNeeded(): void
+    {
+        $this->unpaidOrder(hoursAgo: 25);
+        $this->unpaidOrder(hoursAgo: 25);
+        $this->unpaidOrder(hoursAgo: 25);
+        $total = $this->followup()->forecast(new \DateTimeImmutable())->total();
+        $tester = new CommandTester((new Application(self::$kernel))->find('order:unpaid-followup'));
+
+        self::assertSame(Command::SUCCESS, $tester->execute(['--dry-run' => true, '--limit' => '2']));
+
+        self::assertSame(2, substr_count($tester->getDisplay(), '(would be applied)'));
+        self::assertStringContainsString(\sprintf('%d step(s) due: %d reminder(s), 0 cancellation(s).', $total, $total), $tester->getDisplay());
+        self::assertStringContainsString(\sprintf('A run follows up 2 orders at most: %d runs are needed.', (int) ceil($total / 2)), $tester->getDisplay());
+    }
+
     public function testTheCommandDoesNothingWithoutASchedule(): void
     {
         $this->schedule('');
