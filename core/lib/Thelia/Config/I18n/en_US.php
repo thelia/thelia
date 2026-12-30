@@ -662,6 +662,7 @@ return [
     'The only connection this check could use is outside the EU, and the option "EU only" is on.' => 'The only connection this check could use is outside the EU, and the option "EU only" is on.',
     'The order status code' => 'The order status code',
     'The order status name or title' => 'The order status name or title',
+    'The order was paid.' => 'The order was paid.',
     'The parent template "%parent" of template "%name" could not be found' => 'The parent template "%parent" of template "%name" could not be found',
     "The product document id %id doesn't exists" => "The product document id %id doesn't exists",
     "The product image id %id doesn't exists" => "The product image id %id doesn't exists",

@@ -18,7 +18,12 @@ use Propel\Runtime\ActiveQuery\Criteria;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\Customer\CustomerAnonymizeEvent;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Domain\OrderApproval\OrderApprovalStatus;
+use Thelia\Domain\Quote\Enum\QuoteState;
+use Thelia\Domain\Subscription\Enum\SubscriptionStatus;
 use Thelia\Model\CustomerQuery;
+use Thelia\Model\OrderReturnStatus;
+use Thelia\Model\OrderReturnStatusQuery;
 
 /**
  * Applies a retention period to customer accounts: past it, an account that
@@ -30,8 +35,12 @@ use Thelia\Model\CustomerQuery;
  *  - an account that never ordered ages from the day it was created;
  *  - an account that ordered ages from its most recent order.
  *
- * Either way, an account that took part in an order approval within the period, an approver who
- * decides without ever ordering for one, is in use and is kept.
+ * Either way, an account is in use, and kept, when:
+ *
+ *  - it took part in an order approval within the period, an approver who decides without ever
+ *    ordering for one, or had a quote that moved within it;
+ *  - something it asked for is still running, however old: a quote, an order approval, a return
+ *    or a subscription. Belonging to a company is not a use by itself.
  *
  * Accounts already carrying the anonymization marker are skipped, so a job
  * that runs every night does its work once per account. The last administrator
@@ -72,7 +81,7 @@ final readonly class CustomerPurger
 
         $query->useOrderNotExistsQuery()->endUse();
 
-        return $this->withoutRecentApprovalActivity($query, $days);
+        return $this->withNothingRunning($this->withoutRecentActivity($query, $days));
     }
 
     private function accountsAfterLastOrder(int $days): CustomerQuery
@@ -87,17 +96,49 @@ final readonly class CustomerPurger
             ->filterByCreatedAt($this->thresholdDate($days), Criteria::GREATER_EQUAL)
             ->endUse();
 
-        return $this->withoutRecentApprovalActivity($query, $days);
+        return $this->withNothingRunning($this->withoutRecentActivity($query, $days));
     }
 
     /**
      * An approver may not be allowed to order: deciding on the orders of the others is how
-     * the account is used.
+     * the account is used. A buyer who negotiates may not have ordered yet.
      */
-    private function withoutRecentApprovalActivity(CustomerQuery $query, int $days): CustomerQuery
+    private function withoutRecentActivity(CustomerQuery $query, int $days): CustomerQuery
     {
         $query->useOrderApprovalRequestEventNotExistsQuery('recent_approval_activity')
             ->filterByCreatedAt($this->thresholdDate($days), Criteria::GREATER_EQUAL)
+            ->endUse();
+
+        $query->useQuoteNotExistsQuery('recent_quote')
+            ->filterByUpdatedAt($this->thresholdDate($days), Criteria::GREATER_EQUAL)
+            ->endUse();
+
+        return $query;
+    }
+
+    /**
+     * What was accepted and never ordered is over once the period has gone by: nothing closes it.
+     */
+    private function withNothingRunning(CustomerQuery $query): CustomerQuery
+    {
+        $query->useQuoteNotExistsQuery('running_quote')
+            ->filterByState([QuoteState::Accepted->value, QuoteState::Rejected->value, QuoteState::Expired->value, QuoteState::Ordered->value], Criteria::NOT_IN)
+            ->endUse();
+
+        $query->useRequestedOrderApprovalNotExistsQuery('pending_approval')
+            ->filterByStatus(OrderApprovalStatus::Pending->value)
+            ->endUse();
+
+        $query->useOrderReturnNotExistsQuery('running_return')
+            ->filterByStatusId(OrderReturnStatusQuery::create()->findIdsNotStandingFor([
+                OrderReturnStatus::CODE_REFUSED,
+                OrderReturnStatus::CODE_SETTLED,
+                OrderReturnStatus::CODE_EXPIRED,
+            ]), Criteria::IN)
+            ->endUse();
+
+        $query->useSubscriptionNotExistsQuery('running_subscription')
+            ->filterByStatus(SubscriptionStatus::Ended->value, Criteria::NOT_EQUAL)
             ->endUse();
 
         return $query;

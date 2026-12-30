@@ -33,6 +33,8 @@ use Thelia\Domain\OrderApproval\OrderApprovalEventAction;
 use Thelia\Domain\OrderApproval\OrderApprovalSettings;
 use Thelia\Domain\OrderApproval\OrderApprovalStatus;
 use Thelia\Domain\OrderApproval\Rule\OrderApprovalTrigger;
+use Thelia\Domain\Pricing\MoneyRounding;
+use Thelia\Domain\Pricing\OrderLineRounding;
 use Thelia\Domain\Quote\Cart\QuoteCartSwitcher;
 use Thelia\Domain\Taxation\Service\TaxationCountryResolver;
 use Thelia\Model\Address;
@@ -40,6 +42,7 @@ use Thelia\Model\Cart;
 use Thelia\Model\CartAddress;
 use Thelia\Model\CartItem;
 use Thelia\Model\CartItemQuery;
+use Thelia\Model\ConfigQuery;
 use Thelia\Model\Currency;
 use Thelia\Model\Map\OrderApprovalRequestTableMap;
 use Thelia\Model\OrderApprovalRequest;
@@ -93,9 +96,9 @@ final readonly class OrderApprovalSubmitter
         $locale = $customer->getCustomerLang()->getLocale();
         $taxedFor = $this->checkoutTotal->addressTheCartIsTaxedFor($cart);
         $currency = $cart->getCurrency() ?? Currency::getDefaultCurrency();
-        $total = $this->checkoutTotal->of($cart);
         $lines = $this->linesOf($cart, $taxedFor, $cart->getCartAddressRelatedByAddressInvoiceId(), $locale);
         $giftWrapping = null === $taxedFor?->getCountry() ? null : $this->giftWrappingLineFactory->freeze($cart, $taxedFor->getCountry(), $taxedFor->getState(), $locale, $cart->isVatExempted());
+        $total = null === $this->checkoutTotal->of($cart) ? null : $this->chargedTotal($cart, $lines, $giftWrapping);
         // The discount of a quote is the one that was agreed: a code the session still holds was typed
         // for the ordinary cart of the buyer, and stays with it.
         $coupons = null === $cart->getQuoteId() ? $this->coupons->keptForTheCart() : [];
@@ -108,7 +111,7 @@ final readonly class OrderApprovalSubmitter
             ->setTriggerReasons(json_encode(array_map(static fn (OrderApprovalTrigger $trigger): array => $trigger->toArray(), $triggers), \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE))
             ->setCurrencyId((int) $currency->getId())
             ->setTotalAmount(null === $total ? OrderApprovalAmount::ZERO : OrderApprovalAmount::fromFloat($total))
-            ->setTotalAmountDefaultCurrency($this->evaluator->totalInDefaultCurrency($cart) ?? OrderApprovalAmount::ZERO)
+            ->setTotalAmountDefaultCurrency(null === $total ? OrderApprovalAmount::ZERO : $this->evaluator->inDefaultCurrency($cart, $total))
             ->setPostage(OrderApprovalAmount::normalize($cart->getPostage()))
             ->setPostageTax(OrderApprovalAmount::normalize($cart->getPostageTax()))
             ->setPostageTaxRuleTitle($cart->getPostageTaxRuleTitle())
@@ -299,6 +302,48 @@ final readonly class OrderApprovalSubmitter
         }
 
         return $lines;
+    }
+
+    /**
+     * What the order of the request will charge: its frozen lines and gift wrapping under the rounding
+     * of an order, which rounds each tax of a unit on its own where a cart rounds the price with taxes,
+     * less the discount, plus the postage.
+     *
+     * @param list<array<string, int|float|string|null>>                              $lines
+     * @param array{price: string, taxes: list<array{amount: string, ...}>, ...}|null $giftWrapping
+     *
+     * @throws PropelException
+     */
+    private function chargedTotal(Cart $cart, array $lines, ?array $giftWrapping): float
+    {
+        $rounding = OrderLineRounding::inMode(ConfigQuery::getOrderRoundingMode(), false, false);
+        $goods = null === $giftWrapping ? 0.0 : $rounding->lineTotal(1.0, (float) $giftWrapping['price'], self::unitTaxes($giftWrapping['taxes'], false));
+
+        foreach ($lines as $line) {
+            $promo = 1 === $line['promo'];
+            $goods += $rounding->lineTotal(
+                (float) $line['quantity'],
+                (float) $line[$promo ? 'promo_price' : 'price'],
+                self::unitTaxes(json_decode((string) $line['taxes'], true, flags: \JSON_THROW_ON_ERROR), $promo),
+            );
+        }
+
+        $goods = MoneyRounding::toTheCent($goods);
+        $postage = $cart->isVatExempted() ? $cart->getUntaxedPostage() : (float) $cart->getPostage();
+
+        return MoneyRounding::toTheCent(max(0.0, $goods - (float) $cart->getDiscount()) + $postage);
+    }
+
+    /**
+     * The taxes of a frozen line on one unit, as the order will keep them.
+     *
+     * @param list<array{amount: string, promo_amount?: string, ...}> $taxes
+     *
+     * @return list<float>
+     */
+    public static function unitTaxes(array $taxes, bool $promo): array
+    {
+        return array_map(static fn (array $tax): float => round((float) ($promo ? $tax['promo_amount'] ?? $tax['amount'] : $tax['amount']), 6), $taxes);
     }
 
     /**

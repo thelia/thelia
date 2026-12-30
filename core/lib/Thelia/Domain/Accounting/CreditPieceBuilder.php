@@ -295,7 +295,11 @@ final class CreditPieceBuilder extends AbstractPieceBuilder
             }
         }
 
-        return [PieceAmounts::rateOf($chart, $line->unitPrice, $line->unitPriceWithTax - $line->unitPrice), 0.0];
+        // A percentage the chart has no account for is refused by name, as on the invoice.
+        $keptRates = array_filter($line->soldLine['unitTaxRates'] ?? [$line->rate], static fn (?float $rate): bool => null !== $rate);
+        $isMissingFromTheChart = [] !== $keptRates && (null === $line->rate || null === $chart->accountsOf(AccountingChart::rateKey($line->rate)));
+
+        return [PieceAmounts::rateOf($chart, $line->unitPrice, $line->unitPriceWithTax - $line->unitPrice, $isMissingFromTheChart), 0.0];
     }
 
     /**

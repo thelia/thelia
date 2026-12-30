@@ -20,6 +20,7 @@ use Thelia\Domain\OrderApproval\DTO\OrderApprovalCharges;
 use Thelia\Domain\OrderApproval\DTO\OrderApprovalLineView;
 use Thelia\Domain\OrderApproval\OrderApprovalStatus;
 use Thelia\Domain\OrderApproval\Rule\OrderApprovalTrigger;
+use Thelia\Mailer\Exception\EmailNotSentException;
 use Thelia\Mailer\MailerFactory;
 use Thelia\Model\Customer;
 use Thelia\Model\OrderApprovalRequest;
@@ -34,7 +35,7 @@ use Thelia\Model\OrderApprovalRequest;
  *
  * None of them carries a link that decides: the approvers get the address of the screen of the
  * request, behind the sign-in. A mail that cannot leave is logged by the mailer and never
- * breaks the decision that asked for it.
+ * breaks the decision that asked for it; only the reminder is told, so that it can try again.
  */
 final readonly class OrderApprovalNotifier
 {
@@ -68,16 +69,44 @@ final readonly class OrderApprovalNotifier
         $lines = $this->lineInspector->linesOf($request);
 
         foreach ($approvers as $approver) {
-            $locale = $approver->getCustomerLang()->getLocale();
-
-            $this->mailer->sendEmailToCustomer($messageCode, $approver, [
-                ...$this->commonParameters($request, $lines, $locale),
-                'approver_name' => trim($approver->getFirstname().' '.$approver->getLastname()),
-                'approval_url' => $this->links->viewUrl($request),
-            ]);
+            $this->mailer->sendEmailToCustomer($messageCode, $approver, $this->approverParameters($request, $lines, $approver));
         }
 
         return \count($approvers);
+    }
+
+    /**
+     * Reminds the approvers of a request, except the ones already reached, and tells which of the
+     * others the mail left for. With a mail queue, a queued mail has left: the queue retries it.
+     *
+     * @param list<int> $reachedIds
+     *
+     * @return array{reached: list<int>, missed: int}
+     */
+    public function remindApprovers(OrderApprovalRequest $request, array $reachedIds = []): array
+    {
+        $approvers = array_filter(
+            $this->approvers->of($request),
+            static fn (Customer $approver): bool => !\in_array((int) $approver->getId(), $reachedIds, true),
+        );
+        $reached = [];
+        $missed = 0;
+
+        if ([] !== $approvers) {
+            $lines = $this->lineInspector->linesOf($request);
+
+            foreach ($approvers as $approver) {
+                try {
+                    $this->mailer->sendEmailToCustomerOrFail(self::REMINDER, $approver, $this->approverParameters($request, $lines, $approver));
+                    $reached[] = (int) $approver->getId();
+                } catch (EmailNotSentException) {
+                    // Logged where it was raised.
+                    ++$missed;
+                }
+            }
+        }
+
+        return ['reached' => $reached, 'missed' => $missed];
     }
 
     public function decisionToRequester(OrderApprovalRequest $request): void
@@ -102,6 +131,20 @@ final readonly class OrderApprovalNotifier
             'resume_link_lifetime_hours' => $accepted ? OrderApprovalLinks::RESUME_LINK_LIFETIME_HOURS : null,
             'approval_url' => $this->links->viewUrl($request),
         ]);
+    }
+
+    /**
+     * @param list<OrderApprovalLineView> $lines
+     *
+     * @return array<string, mixed>
+     */
+    private function approverParameters(OrderApprovalRequest $request, array $lines, Customer $approver): array
+    {
+        return [
+            ...$this->commonParameters($request, $lines, $approver->getCustomerLang()->getLocale()),
+            'approver_name' => trim($approver->getFirstname().' '.$approver->getLastname()),
+            'approval_url' => $this->links->viewUrl($request),
+        ];
     }
 
     /**

@@ -268,7 +268,7 @@ readonly class StockDecrementer
             $statement->execute();
 
             foreach ($statement->fetchAll(\PDO::FETCH_NUM) as [$id, $quantity]) {
-                $changes[] = new StockLevelChange((int) $id, (float) $quantity - $putBack[(int) $id], (float) $quantity, $ownStock ? $saleUnitId : null);
+                $changes[] = new StockLevelChange((int) $id, round((float) $quantity - $putBack[(int) $id], QuantityScale::MAXIMUM_DECIMALS), (float) $quantity, $ownStock ? $saleUnitId : null);
             }
         }
 

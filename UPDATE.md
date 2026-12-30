@@ -16,7 +16,7 @@ mysqldump -u <user> -p <database> > backup.sql
 
 ## 1. Update the code
 
-Put the shop in maintenance before you run Composer, and lift it once the update script of section 2 has finished. In between, the new code runs on the old database and the shop answers 500.
+Put the shop in maintenance before you run Composer, and lift it once the update script of section 2 has finished. In between, the new code runs on the old database and the shop answers 500. Thelia has no maintenance switch, so close the shop in the web server. With Nginx, `return 503;` in the `server` block is enough.
 
 Thelia 3 is a Composer package, so you update the code with Composer. From the root
 of your project:
@@ -24,6 +24,16 @@ of your project:
 ```bash
 composer update thelia/thelia-skeleton --with-all-dependencies
 ```
+
+This takes the shop to the latest 3.x release. To receive only the fixes of your current
+series, pin the core in the `require` section of your `composer.json`, here on 3.4:
+
+```json
+"thelia/core": "~3.4.0"
+```
+
+The setup scripts and the themes follow the core. Pinning `thelia/thelia-skeleton` is not
+enough, because the skeleton accepts any later 3.x core.
 
 Check the release notes for the version you move to: a module or a template you depend
 on may need its own bump in `composer.json`.
@@ -131,6 +141,16 @@ database error. The tables converted before it stay converted, and the next run 
 rest. `--table=<name>`, repeated, converts only the named tables, which lets you spread the
 largest ones over several windows.
 
+## Going back
+
+No script takes a database back to an earlier release. Keep the dump you took before the update
+together with the `composer.lock` it goes with, and restore both. What the shop recorded since
+the update is lost with the dump, so check the shop before you open it again.
+
+Do not put the previous code back on an updated database. Once `thelia:secrets:encrypt` has run,
+that code can no longer read the secrets, and the administrators who sign in with two factors
+are locked out.
+
 ## Release notes
 
 ### Moving from 3.4.x to 3.5.0
@@ -150,9 +170,9 @@ Five tasks are new.
 20 * * * * php /path/to/shop/Thelia order:unpaid-followup
 ```
 
-Before setting a schedule, list the payment modules paid days later as a matter of course (bank transfer, cheque) in `unpaid_order_followup_excluded_payment_modules`, then run `php Thelia order:unpaid-followup --dry-run`: the old unpaid orders of a shop are due their last step at once, a cancellation included.
+Before setting a schedule, list the payment modules paid days later as a matter of course (bank transfer, cheque) in `unpaid_order_followup_excluded_payment_modules`, then save the schedule and run `php Thelia order:unpaid-followup --dry-run` before the next hour. The old unpaid orders of a shop are due their last step at once, a cancellation included, and the command tells how many they are.
 
-`order-return:expire-unanswered` runs once a day. It expires the return requests the merchant left unanswered longer than the `order_return_unanswered_request_days` setting (30 days by default, counted from the last change of the request; 0 turns the rule off), so their quantity can be returned again. Each expired request sends the status e-mail to the customer.
+`order-return:expire-unanswered` runs once a day. It expires the return requests the merchant left unanswered longer than the `order_return_unanswered_request_days` setting, counted from the last change of the request, so their quantity can be returned again. The setting is 0 on an updated shop, which leaves every request open as before, and 30 on a new one. Each expired request sends the status e-mail to the customer.
 
 - If a worker consumes the Thelia scheduler (`messenger:consume scheduler_thelia`), there is nothing to do: it runs at 3:45 (`THELIA_SCHEDULE_ORDER_RETURN_EXPIRY`).
 - If the shop runs its tasks from a crontab, add one line. Use one mode or the other, never both.
@@ -161,7 +181,7 @@ Before setting a schedule, list the payment modules paid days later as a matter 
 45 3 * * * php /path/to/shop/Thelia order-return:expire-unanswered
 ```
 
-Before the first run, `php Thelia order-return:expire-unanswered --dry-run` lists the requests it would expire: a shop with old requests nobody answered sends that many e-mails at once.
+Once you have set a delay in the return settings screen, `php Thelia order-return:expire-unanswered --dry-run` lists the requests it would expire. A shop with old requests nobody answered sends that many e-mails at once.
 
 `order-approval:process` runs every hour. It expires the approval requests past their delay and reminds the approvers. `quote:expire` runs every day and marks the quotes past their validity date.
 

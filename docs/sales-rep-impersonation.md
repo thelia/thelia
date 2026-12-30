@@ -101,9 +101,17 @@ runs, every action listed in `ImpersonationGuardListener::FORBIDDEN_ROUTES`: cha
 password, the e-mail address or the identity of the account, exporting the personal data,
 the forgotten-password and reset flows, signing in or registering another account, and
 inviting someone to a company or accepting an invitation (the account it creates or attaches
-would outlive the impersonation). Signing the customer out ends the impersonation instead and
+would outlive the impersonation). The decisions kept under the name of the customer are refused
+too: editing the company or its buyers, answering or commenting on an order approval, and
+pausing, resuming or cancelling a subscription or changing its payment method. The company, the
+buyers, the answer to an approval and the life of a subscription have their screen in the back
+office, where the administrator decides under their own name. Signing the customer out ends the impersonation instead and
 redirects like the stop button: the theme's logout never runs, so the account the browser was
 signed in with before stays signed in, with its remember-me cookie.
+
+Any other write goes through and leaves a line in `admin_log` under the name of the administrator,
+with the resource `admin.customer.impersonation` and the id of the customer. This is how a quote
+accepted on behalf of a customer can be told from one the customer accepted.
 
 The front API (`/api/front/...`) is stateless and authenticated by JWT: it never reads
 this session, so no token can be obtained for the customer through an impersonation.

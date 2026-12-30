@@ -16,20 +16,26 @@ namespace Thelia\Domain\OrderApproval\Service;
 
 use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Propel;
+use Psr\Cache\CacheItemPoolInterface;
 use Psr\Clock\ClockInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Thelia\Domain\OrderApproval\Exception\OrderApprovalException;
 use Thelia\Domain\OrderApproval\OrderApprovalActor;
 use Thelia\Domain\OrderApproval\OrderApprovalEventAction;
 use Thelia\Domain\OrderApproval\OrderApprovalSettings;
 use Thelia\Domain\OrderApproval\OrderApprovalStatus;
+use Thelia\Log\Tlog;
 use Thelia\Model\Map\OrderApprovalRequestTableMap;
+use Thelia\Model\OrderApprovalRequest;
 use Thelia\Model\OrderApprovalRequestQuery;
 
 /**
  * What the command of the order approval does each time it runs: write the expiry of the pending
  * requests past their delay, and remind the approvers of the ones about to expire. Both by bounded
  * batches, both safe to run again at any time: an expired request is not expired twice, a reminder
- * is not sent twice (the reminder is claimed on the row before it is sent).
+ * is not sent twice (the reminder is claimed on the row before it is sent). A reminder that did not
+ * leave gives its claim back, and the next run tries the approvers it missed: the ones it reached
+ * are kept in the cache until the request expires.
  *
  * The expiry does not wait on this command to be true: a decision met after the delay is refused
  * anyway. The command writes it down and tells the buyer.
@@ -44,6 +50,8 @@ final readonly class OrderApprovalMaintenance
         private OrderApprovalHistory $history,
         private OrderApprovalSettings $settings,
         private ClockInterface $clock,
+        #[Autowire(service: 'thelia.cache.sent_mails')]
+        private CacheItemPoolInterface $sentMails,
     ) {
     }
 
@@ -88,33 +96,73 @@ final readonly class OrderApprovalMaintenance
 
         $now = $this->clock->now();
         $reminded = 0;
+        // A reminder that failed is due again at once: this run does not come back to it.
+        $tried = [];
 
         do {
-            $requests = OrderApprovalRequestQuery::create()
+            $query = OrderApprovalRequestQuery::create()
                 ->filterByStatus(OrderApprovalStatus::Pending->value)
                 ->filterByRemindedAt(null, Criteria::ISNULL)
                 ->filterByExpiresAt($now, Criteria::GREATER_THAN)
                 ->filterByExpiresAt($now->modify(\sprintf('+%d hours', $hours)), Criteria::LESS_EQUAL)
                 ->orderByExpiresAt()
-                ->limit($batchSize)
-                ->find();
+                ->limit($batchSize);
 
-            $claimed = 0;
-
-            foreach ($requests as $request) {
-                if (!$this->claimTheReminder((int) $request->getId())) {
-                    continue;
-                }
-
-                $this->notifier->requestToApprovers($request, OrderApprovalNotifier::REMINDER);
-                ++$claimed;
+            if ([] !== $tried) {
+                $query->filterById($tried, Criteria::NOT_IN);
             }
 
-            $reminded += $claimed;
-            // A batch where another run claimed everything is not read again: the next run sees what is left.
-        } while ($requests->count() === $batchSize && $claimed > 0);
+            $requests = $query->find();
+
+            foreach ($requests as $request) {
+                $tried[] = (int) $request->getId();
+
+                if ($this->claimTheReminder((int) $request->getId()) && $this->remind($request)) {
+                    ++$reminded;
+                }
+            }
+        } while ($requests->count() === $batchSize);
 
         return $reminded;
+    }
+
+    /**
+     * @return bool whether this run reached the approvers it had to, or some of them
+     */
+    private function remind(OrderApprovalRequest $request): bool
+    {
+        $requestId = (int) $request->getId();
+        // A request whose delay is extended is reminded again, to everyone.
+        $item = $this->sentMails->getItem(\sprintf('order_approval_reminder.%d.%d', $requestId, $request->getExpiresAt()?->getTimestamp()));
+        $reachedBefore = $item->isHit() ? $item->get() : [];
+
+        try {
+            ['reached' => $reached, 'missed' => $missed] = $this->notifier->remindApprovers($request, $reachedBefore);
+        } catch (\Throwable $throwable) {
+            Tlog::getInstance()->error(\sprintf('The approvers of the approval request %d could not be reminded: %s', $requestId, $throwable->getMessage()));
+            $this->giveTheReminderBack($requestId);
+
+            return false;
+        }
+
+        if ([] !== $reached) {
+            $item->set([...$reachedBefore, ...$reached]);
+            $item->expiresAt($request->getExpiresAt());
+            $this->sentMails->save($item);
+        }
+
+        if ($missed > 0) {
+            $this->giveTheReminderBack($requestId);
+        }
+
+        $done = [] !== $reached || 0 === $missed;
+
+        // One line of history per reminder, written the first time it reaches someone.
+        if ($done && [] === $reachedBefore) {
+            $this->history->record($requestId, OrderApprovalEventAction::Reminded, OrderApprovalActor::system(), null, Propel::getWriteConnection(OrderApprovalRequestTableMap::DATABASE_NAME));
+        }
+
+        return $done;
     }
 
     /**
@@ -140,29 +188,21 @@ final readonly class OrderApprovalMaintenance
 
     private function claimTheReminder(int $requestId): bool
     {
-        $connection = Propel::getWriteConnection(OrderApprovalRequestTableMap::DATABASE_NAME);
-        $connection->beginTransaction();
+        $statement = Propel::getWriteConnection(OrderApprovalRequestTableMap::DATABASE_NAME)
+            ->prepare('UPDATE order_approval_request SET reminded_at = :now WHERE id = :id AND reminded_at IS NULL AND status = :pending');
+        $statement->bindValue(':now', $this->clock->now()->format('Y-m-d H:i:s'));
+        $statement->bindValue(':id', $requestId, \PDO::PARAM_INT);
+        $statement->bindValue(':pending', OrderApprovalStatus::Pending->value);
+        $statement->execute();
 
-        try {
-            $statement = $connection->prepare('UPDATE order_approval_request SET reminded_at = :now WHERE id = :id AND reminded_at IS NULL AND status = :pending');
-            $statement->bindValue(':now', $this->clock->now()->format('Y-m-d H:i:s'));
-            $statement->bindValue(':id', $requestId, \PDO::PARAM_INT);
-            $statement->bindValue(':pending', OrderApprovalStatus::Pending->value);
-            $statement->execute();
+        return 1 === $statement->rowCount();
+    }
 
-            $claimed = 1 === $statement->rowCount();
-
-            if ($claimed) {
-                $this->history->record($requestId, OrderApprovalEventAction::Reminded, OrderApprovalActor::system(), null, $connection);
-            }
-
-            $connection->commit();
-        } catch (\Throwable $throwable) {
-            $connection->rollBack();
-
-            throw $throwable;
-        }
-
-        return $claimed;
+    private function giveTheReminderBack(int $requestId): void
+    {
+        $statement = Propel::getWriteConnection(OrderApprovalRequestTableMap::DATABASE_NAME)
+            ->prepare('UPDATE order_approval_request SET reminded_at = NULL WHERE id = :id');
+        $statement->bindValue(':id', $requestId, \PDO::PARAM_INT);
+        $statement->execute();
     }
 }

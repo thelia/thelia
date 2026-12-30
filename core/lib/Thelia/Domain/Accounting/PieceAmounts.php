@@ -26,16 +26,16 @@ final class PieceAmounts
      * The rate the chart files an amount and its tax under (AccountingChart::rateFor()); the
      * rate the two amounts make when the chart has none that fits, for the refusal to name it.
      */
-    public static function rateOf(AccountingChart $chart, float $amount, float $tax): string
+    public static function rateOf(AccountingChart $chart, float $amount, float $tax, bool $isPercentRecorded = false): string
     {
-        return $chart->rateFor($amount, $tax) ?? AccountingChart::rateKey(0.0 !== $amount ? $tax / $amount * 100 : 0.0);
+        return $chart->rateFor($amount, $tax, $isPercentRecorded) ?? AccountingChart::rateKey(0.0 !== $amount ? $tax / $amount * 100 : 0.0);
     }
 
     /**
      * How a frozen line is filed: under the percentage its order kept, and, for an order placed
      * before that was kept, under the rate its amounts make. A tax of a fixed amount beside a
      * percentage (an eco-contribution) is no VAT: it is part of the base the percentage taxed,
-     * or untaxed when it was added after it.
+     * or untaxed when it was added after it. Several percentages on a line make one rate, theirs.
      *
      * @param list<float>  $unitTaxes
      * @param list<?float> $unitTaxRates
@@ -56,11 +56,11 @@ final class PieceAmounts
         $tax = array_sum($ratedTaxes);
         $fixedTax = array_sum($unitTaxes) - $tax;
         $base = $unitPrice + $fixedTax;
-        $percent = 1 === \count($rates) ? reset($rates) : null;
+        $percent = 1 === \count($rates) ? reset($rates) : self::percentOfSeveral($rates, $unitPrice, $base, $tax);
         $fixedTaxIsUntaxed = null !== $percent && abs($tax - $unitPrice * $percent / 100) < abs($tax - $base * $percent / 100);
-        $rate = null !== $percent && null !== $chart->accountsOf(AccountingChart::rateKey($percent))
-            ? AccountingChart::rateKey($percent)
-            : self::rateOf($chart, $fixedTaxIsUntaxed ? $unitPrice : $base, $tax);
+        $rate = null === $percent || 0.0 === (float) $percent
+            ? self::rateOf($chart, $fixedTaxIsUntaxed ? $unitPrice : $base, $tax, true)
+            : $chart->rateForPercent($percent) ?? AccountingChart::rateKey($percent);
 
         return [
             'rate' => $rate,
@@ -68,6 +68,29 @@ final class PieceAmounts
             'ratedTaxes' => $ratedTaxes,
             'fixedTax' => $fixedTax,
         ];
+    }
+
+    /**
+     * What several percentages come to: their sum, or their product when one is charged on top of
+     * the other. The one that gives the tax back is kept rather than the rate the amounts make,
+     * which the six decimals of a low price would move by a hundredth.
+     *
+     * @param array<int, float> $percents
+     */
+    private static function percentOfSeveral(array $percents, float $unitPrice, float $base, float $tax): ?float
+    {
+        $sum = array_sum($percents);
+        $onTopOfEachOther = (array_product(array_map(static fn (float $percent): float => 1 + $percent / 100, $percents)) - 1) * 100;
+
+        foreach ([$sum, $onTopOfEachOther] as $percent) {
+            foreach ([$unitPrice, $base] as $taxed) {
+                if (abs($tax - $taxed * $percent / 100) < 0.0000005 * (\count($percents) + 1)) {
+                    return $percent;
+                }
+            }
+        }
+
+        return $base > 0.0 && $tax > 0.0 ? $tax / $base * 100 : null;
     }
 
     /**

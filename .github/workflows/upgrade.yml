@@ -1,12 +1,15 @@
 name: Upgrade
 
-# Moves a shop from the latest published release to the code of this branch the way the
-# documentation tells a merchant to (composer update, then setup/update.php), and checks that
-# the database it ends up with has the structure of a fresh install of the same code.
+# Moves a shop from the latest published release to the code of this branch and the themes of
+# their main branch, the way the documentation tells a merchant to (composer update, then
+# setup/update.php). It checks that the database it ends up with has the structure of a fresh
+# install of the same code, and that the updated shop serves its home page and the sign-in page
+# of the back office.
 #
 # What it catches: a column, an index or a foreign key that schema.xml and thelia.sql carry and
-# the update script forgot, so that a fresh install works and every existing shop breaks; and
-# an update that crashes on a database of the previous release.
+# the update script forgot, so that a fresh install works and every existing shop breaks; an
+# update that crashes on a database of the previous release; and an updated shop whose pages
+# fail with the themes of the next release.
 #
 # It is a signal, not a required check: the job is not in the branch protection of main.
 on:
@@ -91,7 +94,9 @@ jobs:
         uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.3'
-          ini-values: post_max_size=20M
+          # The built-in server that serves the updated shop runs every request in one process: with
+          # the default opcache sizes the shop's code fills it, and php -S crashes on the restart.
+          ini-values: post_max_size=20M, opcache.memory_consumption=256, opcache.interned_strings_buffer=32, opcache.max_accelerated_files=50000
           coverage: none
           extensions: mbstring, xml, ctype, iconv, intl, pdo_sqlite, mysql, gd, zip
 
@@ -106,11 +111,14 @@ jobs:
         working-directory: ${{ env.SHOP_DIR }}
         run: php bin/install $INSTALL_OPTIONS
 
-      - name: Take the code of this branch
-        # What a merchant's composer update does to the three packages this repository
-        # publishes: the core, the setup scripts and the schema. The path repositories copy
-        # the directories (no symlink), and `versions` gives them the version the packages
-        # will carry once published, so that the skeleton constraints still resolve.
+      - name: Take the code of this branch and the themes of their main branch
+        # What a merchant's composer update does to the core packages this repository publishes
+        # (the core, the setup scripts and the schema) and to the four themes. The path
+        # repositories copy the directories (no symlink), and `versions` gives them the version
+        # the packages will carry once published, so that the skeleton constraints still resolve.
+        #
+        # The skeleton of the next release is not published: the installed one is copied, with
+        # the back-office theme 2.0 allowed. The theme is not published either, hence its alias.
         working-directory: ${{ env.SHOP_DIR }}
         run: |
           version=$(sed -n "s/.*THELIA_VERSION = '\([^']*\)'.*/\1/p" "$GITHUB_WORKSPACE/core/lib/Thelia/Core/TheliaKernel.php")
@@ -120,8 +128,20 @@ jobs:
             name=${package%%:*}; path=${package#*:}
             composer config "repositories.branch-$name" "{\"type\":\"path\",\"url\":\"$GITHUB_WORKSPACE/$path\",\"options\":{\"symlink\":false,\"versions\":{\"thelia/$name\":\"$version\"}}}"
           done
-          composer require "thelia/core:$version" "thelia/setup:$version" "thelia/config:$version" --with-all-dependencies --no-progress
+          installed=$(composer show thelia/thelia-skeleton --format=json | jq -r '.path')
+          mkdir -p "$RUNNER_TEMP/skeleton"
+          jq '.require["thelia/backoffice-default-twig-template"] = "^1.4 || ^2.0"' "$installed/composer.json" > "$RUNNER_TEMP/skeleton/composer.json"
+          composer config repositories.branch-skeleton "{\"type\":\"path\",\"url\":\"$RUNNER_TEMP/skeleton\",\"options\":{\"symlink\":false,\"versions\":{\"thelia/thelia-skeleton\":\"$version\"}}}"
+          composer require "thelia/thelia-skeleton:$version" "thelia/core:$version" "thelia/setup:$version" "thelia/config:$version" \
+            "thelia/backoffice-default-twig-template:dev-main as 2.0.0" \
+            "thelia/flexy:dev-main as 1.99.0" \
+            "thelia/email-default-template:dev-main as 1.99.0" \
+            "thelia/pdf-default-template:dev-main as 1.99.0" \
+            --with-all-dependencies --no-progress --no-scripts
           composer show 'thelia/*'
+
+      - name: Declare the encryption key the next release asks for
+        run: echo "THELIA_ENCRYPTION_KEY=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
 
       - name: Run the update script
         working-directory: ${{ env.SHOP_DIR }}
@@ -135,6 +155,46 @@ jobs:
           mkdir -p "$DIFF_DIR"
           rm -rf var/cache var/propel
           php bin/console thelia:dev:db:diff > "$DIFF_DIR/updated.sql"
+
+      - name: Serve the storefront and the back-office login of the updated shop
+        # The remaining steps of the documented update (modules, cache, assets), then the two
+        # pages every shop needs. A page that answers without an HTML body, or an error written
+        # to the server or application log, fails the job.
+        working-directory: ${{ env.SHOP_DIR }}
+        run: |
+          rm -rf var/cache var/propel var/log/*
+          php Thelia module:refresh
+          php Thelia thelia:secrets:encrypt
+          rm -rf var/cache var/propel
+          php Thelia cache:warmup
+          php Thelia importmap:install
+          php Thelia tailwind:build
+          php Thelia sass:build
+
+          php -S 127.0.0.1:8000 -t public > "$RUNNER_TEMP/server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          for _ in $(seq 1 30); do curl -s -o /dev/null --max-time 120 http://127.0.0.1:8000/ && break; sleep 1; done
+          status=0
+          for path in / /admin/login; do
+            : > "$RUNNER_TEMP/page.html"
+            code=$(curl -s -o "$RUNNER_TEMP/page.html" -w '%{http_code}' --max-time 120 "http://127.0.0.1:8000$path") || true
+            echo "$path -> $code, $(wc -c < "$RUNNER_TEMP/page.html") bytes"
+            if [ "$code" != "200" ] || ! grep -qi '</body>' "$RUNNER_TEMP/page.html"; then
+              echo "::error::GET $path answered $code, or no HTML body, on the updated shop"
+              head -c 2000 "$RUNNER_TEMP/page.html"; echo
+              status=1
+            fi
+          done
+          if grep -E 'PHP (Parse error|Fatal|Warning|Deprecated)' "$RUNNER_TEMP/server.log"; then
+            echo "::error::the server logged PHP errors"
+            status=1
+          fi
+          if grep -rhE '^\[[^]]+\] [A-Za-z0-9_.-]+\.(ERROR|CRITICAL|ALERT|EMERGENCY):' var/log; then
+            echo "::error::the updated shop logged errors"
+            status=1
+          fi
+          exit "$status"
 
       - name: Install the same code on a new database
         working-directory: ${{ env.SHOP_DIR }}
@@ -159,5 +219,7 @@ jobs:
           path: |
             ${{ env.DIFF_DIR }}
             ${{ runner.temp }}/update.log
+            ${{ runner.temp }}/server.log
+            ${{ env.SHOP_DIR }}/var/log
           if-no-files-found: ignore
           retention-days: 7

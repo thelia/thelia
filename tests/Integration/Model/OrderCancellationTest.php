@@ -21,6 +21,7 @@ use Thelia\Core\Event\TheliaEvents;
 use Thelia\Model\Order;
 use Thelia\Model\OrderProduct;
 use Thelia\Model\OrderQuery;
+use Thelia\Model\OrderStatusQuery;
 use Thelia\Model\ProductSaleElements;
 use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Test\FixtureFactory;
@@ -84,6 +85,24 @@ final class OrderCancellationTest extends IntegrationTestCase
         self::assertCount(1, $statusChanges, 'A listener on ORDER_UPDATE_STATUS saw the change.');
         self::assertSame($order->getId(), $statusChanges[0][0]);
         self::assertSame($reread->getStatusId(), $statusChanges[0][1]);
+    }
+
+    /**
+     * The payment is confirmed between the moment the order was read and the one its
+     * cancellation is written: the money was taken, the order stays paid.
+     */
+    public function testAnOrderPaidSinceItWasReadIsNotCancelled(): void
+    {
+        [$order, $productSaleElements] = $this->unpaidOrderThatTookItsStock();
+        $stock = $this->stockOf($productSaleElements);
+        $paidStatusId = (int) OrderStatusQuery::getPaidStatus()->getId();
+        $this->listen(TheliaEvents::ORDER_UPDATE_STATUS, fn () => $this->getPropelConnection()->exec(\sprintf('UPDATE `order` SET `status_id` = %d WHERE `id` = %d', $paidStatusId, (int) $order->getId())), priority: 1024);
+
+        $order->setCancelled($this->dispatcher());
+
+        $order->reload();
+        self::assertSame($paidStatusId, $order->getStatusId());
+        self::assertSame($stock, $this->stockOf($productSaleElements), 'The units sold stay sold.');
     }
 
     /**

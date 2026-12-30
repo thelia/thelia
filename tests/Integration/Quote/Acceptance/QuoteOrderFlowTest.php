@@ -108,6 +108,25 @@ final class QuoteOrderFlowTest extends QuoteAcceptanceTestCase
         self::assertSame([18.0, 9.0, 4.0], array_map(static fn (float $tax): float => round($tax, 6), $taxes), '20 % of the negotiated price');
     }
 
+    #[TestWith([ConfigQuery::ROUNDING_MODE_SUM_OF_ROUNDINGS])]
+    #[TestWith([ConfigQuery::ROUNDING_MODE_ROUNDING_OF_SUMS])]
+    public function testTheOrderChargesTheTotalOfTheQuoteAtAPriceOfMoreThanTwoDecimals(int $roundingMode): void
+    {
+        ConfigQuery::write('order_rounding_mode', (string) $roundingMode);
+        $buyer = $this->buyerWithAnAddress();
+        $quote = $this->quotes->createForCustomer($buyer, null);
+        $this->quotes->saveAndSend($quote, null, new QuoteDraftInput([
+            new QuoteDraftLine(null, $this->saleElementId($this->product('100', 'Screw')), 28.0, '90.272284'),
+            new QuoteDraftLine(null, $this->saleElementId($this->product('10', 'Washer')), 37.0, '3.3333'),
+        ], '13.87', '9.76', $this->deliveryModuleId()));
+        $totals = $this->quotes->totals($this->revisionOf($quote, 1));
+
+        $order = $this->pay($this->quotes->accept($quote, $buyer, 1));
+
+        self::assertEqualsWithDelta((float) $totals->totalTaxed, $order->getTotalAmount(), 0.0001);
+        self::assertEqualsWithDelta((float) $totals->totalUntaxed, $order->getTotalAmountWithoutTaxesWithShipping(), 0.005);
+    }
+
     public function testABuyerExemptedFromVatPaysTheUntaxedTotalOfTheQuoteItsDiscountIncluded(): void
     {
         [$quote, $buyer] = $this->discountedQuoteInvoicedInBelgium(isVatNumberVerified: true);

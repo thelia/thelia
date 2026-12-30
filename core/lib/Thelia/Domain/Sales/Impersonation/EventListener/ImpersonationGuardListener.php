@@ -17,6 +17,7 @@ namespace Thelia\Domain\Sales\Impersonation\EventListener;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
@@ -27,9 +28,11 @@ use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Core\Security\SecurityContext;
+use Thelia\Domain\Sales\Impersonation\ImpersonationMarker;
 use Thelia\Domain\Sales\Impersonation\ImpersonationService;
 use Thelia\Domain\Sales\Service\PortfolioResolver;
 use Thelia\Model\Admin;
+use Thelia\Model\AdminLog;
 use Thelia\Model\Customer;
 
 /**
@@ -41,6 +44,9 @@ use Thelia\Model\Customer;
  * of a customer, by the route that serves them, before any controller runs. The front API needs
  * no guard: it is stateless and never reads this session.
  *
+ * What is left to them is written in the administration log under their name: a quote accepted or
+ * a return asked for carries the customer as its author, and nothing else would tell who did it.
+ *
  * It also keeps the visit of the impersonation apart from the browser's own: the cart cookie is
  * neither read nor written while it runs, so the customer starts on an empty cart and the cart of
  * the browser is found again afterwards.
@@ -49,9 +55,12 @@ final readonly class ImpersonationGuardListener
 {
     /**
      * The routes refused while an impersonation runs: the password, the e-mail address and the
-     * identity of the account, the export of the personal data, anything that would sign another
-     * account in, and the invitations of a company, which create or attach accounts that would
-     * outlive the impersonation. Route names of the default front-office theme.
+     * identity of the account, the export of the personal data, anything that would open or sign
+     * in another account, and the decisions kept under the name of the customer that bind them or
+     * others beyond the visit: the company, its buyers and its invitations, the answer to an order
+     * approval, the life of a subscription. Each of the latter has its screen in the back office,
+     * where the administrator decides under their own name. Route names of the default front-office
+     * theme: a test there asks for every new route that writes to be sorted.
      */
     public const array FORBIDDEN_ROUTES = [
         'account_password',
@@ -61,10 +70,28 @@ final readonly class ImpersonationGuardListener
         'customer_register_create',
         'password_forgotten_send',
         'password_reset_action',
+        'customer_group_register_create',
+        'guest_order_account_create',
+        'account_company_update',
+        'account_company_buyer_update',
+        'account_company_buyer_detach',
         'account_company_invite',
         'account_company_invitation_accept',
         'account_company_invitation_register',
+        'account_approval_accept',
+        'account_approval_reject',
+        'account_approval_comment',
+        'account_subscription_cancel_do',
+        'account_subscription_pause',
+        'account_subscription_resume',
+        'account_subscription_payment_method',
     ];
+
+    /** A step of the checkout, reached by a link: it places the order. */
+    private const string PLACES_THE_ORDER = 'checkout_pay';
+
+    /** The live components are read by POST too: these actions only draw one again. */
+    private const array LIVE_COMPONENT_READS = ['get', 'getSummary', 'getChecked'];
 
     /**
      * Signing the customer out ends the impersonation instead, and answers at once: the logout of
@@ -160,10 +187,37 @@ final readonly class ImpersonationGuardListener
     {
         $request = $event->getRequest();
 
-        if (!$event->isMainRequest() || !$request->hasSession(true) || !$request->getSession()->isStarted() || null === $this->impersonation->current()) {
+        if (!$event->isMainRequest() || !$request->hasSession(true) || !$request->getSession()->isStarted() || null === $marker = $this->impersonation->current()) {
             return;
         }
 
         $request->getSession()->remove('cart_use_cookie');
+        $this->log($request, $event->getResponse(), $marker);
+    }
+
+    /**
+     * Whatever wrote on behalf of the customer, a new page as much as a known one.
+     */
+    private function log(Request $request, Response $response, ImpersonationMarker $marker): void
+    {
+        $route = (string) $request->attributes->get('_route', '');
+        $liveAction = $request->attributes->get('_live_action');
+
+        if (($request->isMethodSafe() && self::PLACES_THE_ORDER !== $route)
+            || $response->getStatusCode() >= Response::HTTP_BAD_REQUEST
+            || \in_array($liveAction, self::LIVE_COMPONENT_READS, true)
+        ) {
+            return;
+        }
+
+        AdminLog::append(
+            AdminResources::CUSTOMER_IMPERSONATION,
+            AccessManager::UPDATE,
+            \sprintf('On behalf of customer ID %d: %s', $marker->customerId, null === $liveAction ? $route : $request->attributes->get('_live_component').' '.$liveAction),
+            $request,
+            $this->securityContext->getAdminUser(),
+            true,
+            $marker->customerId,
+        );
     }
 }
