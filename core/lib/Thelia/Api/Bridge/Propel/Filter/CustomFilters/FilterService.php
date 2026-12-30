@@ -19,6 +19,7 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Thelia\Api\Bridge\Propel\Extension\OfflineCatalogExtension;
 use Thelia\Api\Bridge\Propel\Filter\CustomFilters\Filters\AvailabilityFilter;
 use Thelia\Api\Bridge\Propel\Filter\CustomFilters\Filters\BrandFilter;
 use Thelia\Api\Bridge\Propel\Filter\CustomFilters\Filters\CategoryFilter;
@@ -33,6 +34,7 @@ use Thelia\Api\Bridge\Propel\Filter\CustomFilters\Filters\RatingFilter;
 use Thelia\Api\Bridge\Propel\Filter\CustomFilters\Filters\SelectedValuesTrait;
 use Thelia\Api\Bridge\Propel\Filter\CustomFilters\Filters\Type\CheckboxType;
 use Thelia\Api\Bridge\Propel\Filter\CustomFilters\Filters\Type\DeltaType;
+use Thelia\Api\Bridge\Propel\FrontOperation;
 use Thelia\Api\Resource\Filter;
 use Thelia\Api\Resource\FilterValue;
 use Thelia\Core\Translation\Translator;
@@ -227,6 +229,14 @@ readonly class FilterService
             $scope = $context['filters']['scope'] ?? [];
         }
 
+        // The filter is the caller's, the rule is the shop's: the public facets describe what
+        // is online, whatever the caller asks, as OfflineCatalogExtension does.
+        $isPublicRead = FrontOperation::isPublicRead($context['operation'] ?? null, $context);
+
+        if ($isPublicRead) {
+            $visible = true;
+        }
+
         $scopeIds = $this->scopeIds($scopeIds);
         $browsesCategory = $this->hasFilter(theliaFilterNames: CategoryFilter::getFilterName(), tfilters: $tfilters);
         $browsedBrandId = $this->browsedBrandId(
@@ -245,13 +255,14 @@ readonly class FilterService
         $locale = $context['filters']['locale'] ?? $request->query->get('locale');
         $locale ??= $this->langService->getLocale();
 
-        $resolveIds = function (array $selection) use ($resource, $visible, $categoryDepth, $scopeIds, $browsedBrandId): array {
+        $resolveIds = function (array $selection) use ($resource, $visible, $categoryDepth, $scopeIds, $browsedBrandId, $isPublicRead): array {
             $query = $this->filterWithTFilter(tfilters: $selection, resource: $resource, categoryDepth: $categoryDepth, openToVisitorOnly: true);
             $this->restrictToVisibility($query, $visible);
             $this->restrictToVisitorCatalog($query);
             $this->restrictToFacetScopes($query, $resource);
             $this->restrictToScope($query, $scopeIds);
             $this->restrictToBrowsedBrand($query, $browsedBrandId);
+            $this->restrictToOnlineSelection($query, $selection, $browsedBrandId, $isPublicRead);
 
             return $this->resolveResourceIds($query);
         };
@@ -282,8 +293,12 @@ readonly class FilterService
                 if ($narrowedIds === []) {
                     continue;
                 }
-                $narrowedQuery ??= $this->restrictedQuery($tfilters, $resource, $visible, $categoryDepth, $scopeIds, $browsedBrandId);
+                $narrowedQuery ??= $this->restrictedQuery($tfilters, $resource, $visible, $categoryDepth, $scopeIds, $browsedBrandId, $isPublicRead);
                 $values = $this->getValues(query: $narrowedQuery, filter: $filter, tfilters: $tfilters, locale: $locale);
+            }
+
+            if ($isPublicRead) {
+                $values = $this->onlineValues($filter, $values);
             }
 
             if ($values === []) {
@@ -305,9 +320,36 @@ readonly class FilterService
     }
 
     /**
+     * The brands and the categories a public facet names are the ones that are online.
+     *
+     * @param array<FilterValue> $values
+     *
+     * @return array<FilterValue>
+     */
+    private function onlineValues(TheliaFilterInterface $filter, array $values): array
+    {
+        $query = match (true) {
+            $filter instanceof BrandFilter => BrandQuery::create(),
+            $filter instanceof CategoryFilter => CategoryQuery::create(),
+            default => null,
+        };
+
+        if (null === $query || $values === []) {
+            return $values;
+        }
+
+        // A category is offered under the one being browsed, whose title it carries.
+        $namedIds = static fn (FilterValue $value): array => array_map(intval(...), array_filter([$value->getId(), $value->getMainId()]));
+        $ids = array_values(array_unique(array_merge(...array_map($namedIds, $values))));
+        $onlineIds = array_map(intval(...), $query->filterById($ids, Criteria::IN)->filterByVisible(1)->select(['Id'])->find()->getData());
+
+        return array_values(array_filter($values, static fn (FilterValue $value): bool => [] === array_diff($namedIds($value), $onlineIds)));
+    }
+
+    /**
      * @param array<int>|null $scopeIds
      */
-    private function restrictedQuery(array $tfilters, string $resource, mixed $visible, int $categoryDepth, ?array $scopeIds, ?int $browsedBrandId): ModelCriteria
+    private function restrictedQuery(array $tfilters, string $resource, mixed $visible, int $categoryDepth, ?array $scopeIds, ?int $browsedBrandId, bool $isPublicRead): ModelCriteria
     {
         $query = $this->filterWithTFilter(tfilters: $tfilters, resource: $resource, categoryDepth: $categoryDepth, openToVisitorOnly: true);
         $this->restrictToVisibility($query, $visible);
@@ -315,8 +357,21 @@ readonly class FilterService
         $this->restrictToFacetScopes($query, $resource);
         $this->restrictToScope($query, $scopeIds);
         $this->restrictToBrowsedBrand($query, $browsedBrandId);
+        $this->restrictToOnlineSelection($query, $tfilters, $browsedBrandId, $isPublicRead);
 
         return $query;
+    }
+
+    /**
+     * The public facets describe the products the public list answers for the same selection.
+     */
+    private function restrictToOnlineSelection(ModelCriteria $query, array $tfilters, ?int $browsedBrandId, bool $isPublicRead): void
+    {
+        if (!$isPublicRead || !$query instanceof ProductQuery) {
+            return;
+        }
+
+        OfflineCatalogExtension::scopeTheSelectedFacetsToWhatIsOnline($query, $tfilters + ['brand' => $browsedBrandId]);
     }
 
     /**

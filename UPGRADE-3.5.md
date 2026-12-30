@@ -138,6 +138,7 @@ The `customer`, `address` and `order` loops return no row when nobody is signed 
 - **Purchase price.** A client without the right `admin.purchase-price` that sends `purchasePrice` inside a product answers 403: it drops the property.
 - **Another customer's order or address** answers 404 instead of 403 on `/api/front/account/orders/{id}` and `/api/front/account/addresses/{id}`.
 - **Stock refusal.** A status change refused for lack of stock answers 409 on `PATCH /api/admin/orders/{id}` instead of 500.
+- **Offline catalog.** `/api/front` serves the products, the categories and the brands that are online, with what belongs to them. The address of an offline one answers 404. If your application lists the products of an offline category, for a selection on its home page for example, put this category online or read it through the admin API from your server. If it shows past orders, take the title, the reference and the price from the order line, and expect a 404 for a product that is offline and for its images. A theme that uses `resources()` has nothing to change.
 
 ### Prices, stock and orders
 

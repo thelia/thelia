@@ -54,20 +54,14 @@ final class ProductDepthFilterApiTest extends ApiTestCase
         $factory->product($other, $taxRule, $currency, ['ref' => 'DEPTH-OTHER']);
     }
 
-    public function testADepthListsTheWholeBranch(): void
+    public function testADepthListsTheWholeBranchOfOnlineProducts(): void
     {
-        self::assertSame(
-            ['DEPTH-ROOT', 'DEPTH-SHOES', 'DEPTH-SHOES-HIDDEN', 'DEPTH-SNEAKERS'],
-            $this->references('productCategories.category.id='.$this->rootId.'&depth=10'),
-        );
-    }
-
-    public function testADepthStillListsTheWholeBranchOfVisibleProducts(): void
-    {
-        self::assertSame(
-            ['DEPTH-ROOT', 'DEPTH-SHOES', 'DEPTH-SNEAKERS'],
-            $this->references('productCategories.category.id='.$this->rootId.'&depth=10&visible=true'),
-        );
+        foreach (['', '&visible=true'] as $visible) {
+            self::assertSame(
+                ['DEPTH-ROOT', 'DEPTH-SHOES', 'DEPTH-SNEAKERS'],
+                $this->references('productCategories.category.id='.$this->rootId.'&depth=10'.$visible),
+            );
+        }
     }
 
     public function testAnotherFilterNarrowsTheBranchInsteadOfReplacingIt(): void
