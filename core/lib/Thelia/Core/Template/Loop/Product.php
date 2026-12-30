@@ -496,7 +496,7 @@ class Product extends BaseI18nLoop implements PropelSearchLoopInterface, SearchL
                     ->filterByVisible(true)
                     ->endUse();
 
-                $previousQuery->useProductQuery()
+                $nextQuery->useProductQuery()
                     ->filterByVisible(true)
                     ->endUse();
             }

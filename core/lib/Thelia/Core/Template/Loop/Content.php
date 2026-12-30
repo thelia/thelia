@@ -434,7 +434,7 @@ class Content extends BaseI18nLoop implements PropelSearchLoopInterface, SearchL
                     ->filterByVisible(true)
                     ->endUse();
 
-                $previousQuery->useContentQuery()
+                $nextQuery->useContentQuery()
                     ->filterByVisible(true)
                     ->endUse();
             }
