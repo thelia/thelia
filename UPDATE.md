@@ -170,7 +170,7 @@ Four tasks are new.
 20 * * * * php /path/to/shop/Thelia order:unpaid-followup
 ```
 
-Before setting a schedule, list the payment modules paid days later as a matter of course (bank transfer, cheque) in `unpaid_order_followup_excluded_payment_modules`, then run `php Thelia order:unpaid-followup --dry-run`: the old unpaid orders of a shop are due their last step at once, a cancellation included.
+Before setting a schedule, list the payment modules paid days later as a matter of course (bank transfer, cheque) in `unpaid_order_followup_excluded_payment_modules`, then save the schedule and run `php Thelia order:unpaid-followup --dry-run` before the next hour. The old unpaid orders of a shop are due their last step at once, a cancellation included, and the command tells how many they are.
 
 `order-return:expire-unanswered` runs once a day. It expires the return requests the merchant left unanswered longer than the `order_return_unanswered_request_days` setting, counted from the last change of the request, so their quantity can be returned again. The setting is 0 on an updated shop, which leaves every request open as before, and 30 on a new one. Each expired request sends the status e-mail to the customer.
 
