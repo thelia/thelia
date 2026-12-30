@@ -94,6 +94,8 @@ class Sale extends AbstractTranslatableResource implements CollectionPreloadable
      */
     private ?array $preloadedProductIds = null;
 
+    private bool $onlineProductsOnly = false;
+
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_FRONT_READ])]
     public ?int $id = null;
 
@@ -302,6 +304,12 @@ class Sale extends AbstractTranslatableResource implements CollectionPreloadable
             return $this->preloadedProductIds;
         }
 
+        if ($this->onlineProductsOnly) {
+            self::preloadCollection([$this]);
+
+            return $this->preloadedProductIds ?? [];
+        }
+
         $sale = $this->propelSale();
 
         if (null === $sale) {
@@ -342,6 +350,14 @@ class Sale extends AbstractTranslatableResource implements CollectionPreloadable
     }
 
     /**
+     * Leaves the offline products out of `productIds`, for a public read.
+     */
+    public function keepOnlineProducts(): void
+    {
+        $this->onlineProductsOnly = true;
+    }
+
+    /**
      * Reads the products of every operation of a page in one statement.
      *
      * `productIds` belongs to both read groups, so the serializer asks each member of
@@ -354,10 +370,13 @@ class Sale extends AbstractTranslatableResource implements CollectionPreloadable
     public static function preloadCollection(array $resources): void
     {
         $saleIds = [];
+        // One read serves the whole page, so its members are all public or none is.
+        $onlineProductsOnly = false;
 
         foreach ($resources as $resource) {
             if ($resource instanceof self && null !== $resource->id) {
                 $saleIds[] = $resource->id;
+                $onlineProductsOnly = $onlineProductsOnly || $resource->onlineProductsOnly;
             }
         }
 
@@ -368,8 +387,13 @@ class Sale extends AbstractTranslatableResource implements CollectionPreloadable
         // One row per (operation, product): an operation covering a product through
         // several attribute values holds several rows for it, and the field is a list
         // of products.
-        $rows = SaleProductQuery::create()
-            ->filterBySaleId($saleIds, Criteria::IN)
+        $query = SaleProductQuery::create()->filterBySaleId($saleIds, Criteria::IN);
+
+        if ($onlineProductsOnly) {
+            $query->useProductQuery()->filterByVisible(1)->endUse();
+        }
+
+        $rows = $query
             ->select(['SaleId', 'ProductId'])
             ->distinct()
             ->orderBySaleId()

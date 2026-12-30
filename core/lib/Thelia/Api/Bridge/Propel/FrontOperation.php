@@ -23,10 +23,27 @@ use ApiPlatform\Metadata\Operation;
  */
 final class FrontOperation
 {
+    /**
+     * Context flag of a read a template or a service makes in-process, through
+     * DataAccessService::resources(): the shop asks for itself, not a caller of the API.
+     */
+    public const string IN_PROCESS_READ = 'thelia_in_process_read';
+
     private const string URI_PREFIX = '/front/';
 
     public static function isFront(?Operation $operation): bool
     {
         return $operation instanceof HttpOperation && str_starts_with((string) $operation->getUriTemplate(), self::URI_PREFIX);
+    }
+
+    /**
+     * Whether a front operation answers a caller of the API, anybody then, as opposed to a
+     * read the shop makes in-process to render a page.
+     *
+     * @param array<string, mixed> $context
+     */
+    public static function isPublicRead(?Operation $operation, array $context): bool
+    {
+        return self::isFront($operation) && true !== ($context[self::IN_PROCESS_READ] ?? false);
     }
 }
