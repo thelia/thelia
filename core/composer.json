@@ -112,7 +112,7 @@
         "api-platform/serializer": "<4.4.13",
         "thelia/backoffice-default-twig-template": "<1.2",
         "thelia/flexy": "<1.2",
-        "thelia/twig-engine-module": "<1.1.7"
+        "thelia/twig-engine-module": "<1.1.9"
     },
     "extra": {
         "branch-alias": {
