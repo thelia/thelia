@@ -1,3 +1,20 @@
+# 3.4.9
+
+Patch release of the 3.4 line. The update records the version with `setup/update/sql/3.4.9.sql`, then `setup/update/php/3.4.9.php` removes from the public cache every file that serves no shown document: the copies of the hidden documents, and those of the files replaced since.
+
+## Before and after the update
+
+- Before you update, move any file that you placed yourself in `public/cache/documents/product/`, or in the folder of another type. This directory is a cache, so a file that serves no document is removed from it.
+- Read the warnings of the update. When the public cache and the storage of the documents are the same directory, Thelia removes nothing there and says so, and the hidden documents stay public until the two are separated.
+- Empty the cache of your CDN or reverse proxy if it keeps `/cache/documents/`.
+- A page or an e-mail that links to the file of a hidden document no longer works. Show the document again if it has to be public.
+- An application that reads the images or the documents of the shop on the front API no longer receives the hidden ones. The admin API still gives them.
+
+## Fixed
+
+- The front API returns the images and the documents that the shop shows, and leaves the hidden ones out.
+- The public document cache only holds the files of the documents that are shown. An administrator opens the file of a hidden one at `/admin/document/{type}/{id}/file`.
+
 # 3.4.8
 
 Security release of the 3.4 line, every shop should install it. Update the default-twig back office to 1.4.5 and the TwigEngine module to 1.1.9 at the same time, as each of them carries a part of the fixes. The update records the version with `setup/update/sql/3.4.8.sql`.
