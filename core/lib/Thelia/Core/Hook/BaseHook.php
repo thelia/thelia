@@ -26,6 +26,7 @@ use Thelia\Core\Template\Parser\ParserResolver;
 use Thelia\Core\Template\ParserInterface;
 use Thelia\Core\Template\TemplateDefinition;
 use Thelia\Core\Translation\Translator;
+use Thelia\Log\Tlog;
 use Thelia\Model\Cart;
 use Thelia\Model\Currency;
 use Thelia\Model\Customer;
@@ -186,7 +187,20 @@ abstract class BaseHook implements BaseHookInterface
             }
         }
 
-        return \sprintf('ERR: Unknown template %s for module %s', $templateName, $this->module->getCode());
+        return $this->reportMissingFile(\sprintf('ERR: Unknown template %s for module %s', $templateName, $this->module->getCode()));
+    }
+
+    /**
+     * What a hook returns is printed in a page, an e-mail or an invoice: the message goes to the
+     * log, and is shown in debug mode only.
+     */
+    private function reportMissingFile(string $message): string
+    {
+        Tlog::getInstance()->addError($message);
+
+        return isset($this->container) && $this->container->hasParameter('kernel.debug') && true === $this->container->getParameter('kernel.debug')
+            ? $message
+            : '';
     }
 
     private function resolveTemplateParser(string $templateName): ?ParserInterface
@@ -237,7 +251,7 @@ abstract class BaseHook implements BaseHookInterface
                 $content = '';
             }
         } else {
-            $content = \sprintf('ERR: Unknown file %s for module %s', $fileName, $this->module->getCode());
+            $content = $this->reportMissingFile(\sprintf('ERR: Unknown file %s for module %s', $fileName, $this->module->getCode()));
         }
 
         return $content;
