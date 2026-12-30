@@ -18,7 +18,6 @@ use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Propel;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
-use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Domain\Catalog\Stock\StockReservationService;
 use Thelia\Domain\Company\CompanyFacade;
 use Thelia\Domain\Order\Enum\OrderHistoryActorType;
@@ -27,7 +26,6 @@ use Thelia\Domain\Subscription\Enum\ActorType;
 use Thelia\Domain\Subscription\Enum\SubscriptionStatus;
 use Thelia\Domain\Subscription\SubscriptionStateMachine;
 use Thelia\Model\AddressQuery;
-use Thelia\Model\AdminLogQuery;
 use Thelia\Model\CartAddressQuery;
 use Thelia\Model\CartQuery;
 use Thelia\Model\CompanyCustomerQuery;
@@ -61,7 +59,7 @@ use Thelia\Model\TagElementQuery;
  * payment methods, the address the consents of the checkout were accepted from,
  * the label naming them as the author of an entry in the history of their own
  * orders, and the identity the administrator audit trail recorded about that
- * customer. The account goes back to the default customer group: the group an
+ * customer, whatever the screen. The account goes back to the default customer group: the group an
  * administrator put a person in says something about that person. Each order
  * keeps the group frozen on it, part of its accounting record.
  *
@@ -105,6 +103,8 @@ final readonly class CustomerAnonymizer
     {
         $connection = Propel::getConnection(CustomerTableMap::DATABASE_NAME);
         $previousCustomerGroupId = (int) $customer->getCustomerGroupId();
+        // Read first: what comes next moves, erases and empties the rows that tell who the customer is.
+        $adminLogEraser = CustomerAdminLogEraser::for($customer, $connection);
         // Before the transaction: the company operation is a transaction of its own.
         $this->leaveTheCompany($customer);
         $connection->beginTransaction();
@@ -126,7 +126,7 @@ final readonly class CustomerAnonymizer
             // erasure of personal data does not wait on a third party. See forgetAllOf().
             $tellProvidersToForget = $this->customerPaymentMethodService->forgetAllOf($customer, $connection);
             $this->anonymizeAccount($customer, $connection);
-            $this->anonymizeAdminLogs($customer, $connection);
+            $adminLogEraser->erase($connection);
 
             foreach ($this->personalDataProviders as $provider) {
                 $provider->anonymizePersonalData($customer);
@@ -475,33 +475,5 @@ final readonly class CustomerAnonymizer
         // the account, identity included. Anonymizing the row is pointless
         // while that history is still readable.
         CustomerVersionQuery::create()->filterById($customer->getId())->delete($connection);
-    }
-
-    /**
-     * An ordinary back-office edit of a customer writes their identity twice
-     * in the audit trail: in the message, which is composed from the name, and
-     * in the serialized request, which holds the whole posted form
-     * (AdminLog::append() with $withRequestContent). Neither survives an
-     * erasure.
-     *
-     * What the trail is for does survive: admin_login, action and created_at
-     * are kept, so it still says who did what, to which customer, and when.
-     * Only the rows carrying this customer as their resource are rewritten,
-     * so the trail of every other resource is left untouched. updated_at
-     * records the rewrite itself, rather than letting the row change silently.
-     */
-    private function anonymizeAdminLogs(Customer $customer, ConnectionInterface $connection): void
-    {
-        AdminLogQuery::create()
-            ->filterByResource(AdminResources::CUSTOMER)
-            ->filterByResourceId($customer->getId())
-            ->update(
-                [
-                    'Message' => self::ANONYMIZED_ADMIN_LOG_MESSAGE,
-                    'Request' => null,
-                    'UpdatedAt' => new \DateTime(),
-                ],
-                $connection,
-            );
     }
 }
