@@ -455,6 +455,7 @@ Not released yet.
 - The `associated-content` loop leaves out the contents associated with the products of `exclude_product` and the categories of `exclude_category`. The first one compared ids of two different tables and the second one failed (#4639).
 - The order `position-reverse` of the `product-sale-elements` loop sorts by descending position. It was accepted and ignored (#4639).
 - The `archiver` loop follows `order` when `available` is given too, whatever the order in which the formats are registered (#4639).
+- A module can listen to 47 more hooks that the themes call: those of the background jobs, customer groups and sale units screens, `supplier.delete-form`, and those of the quote, supplier order, return and credit note PDF documents. No setup file declared them, so the listener was dropped with "Hook … is unknown." in the log. The install and the 3.5.0 update now add them (#4638).
 
 ## Deprecations
 
