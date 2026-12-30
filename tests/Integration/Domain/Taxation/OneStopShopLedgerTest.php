@@ -130,6 +130,16 @@ final class OneStopShopLedgerTest extends ActionIntegrationTestCase
         self::assertSame(0, $report->crossBorderCents);
     }
 
+    public function testACheapSaleWithoutTaxIsNotDeclaredAtTheRateOfAnotherOne(): void
+    {
+        $taxed = $this->invoicedOrder('FR');
+        $this->line($taxed, 100.0, 1, '2.1', 'FR');
+        $exempted = $this->invoicedOrder('ES', exempted: true);
+        $this->line($exempted, 0.12, 1000, null, null);
+
+        self::assertContains('intra_community_exempt ES 0.00 taxable 12000 tax 0 invoices 1 credit notes 0 reconstituted 0', $this->described($this->read()));
+    }
+
     public function testAnExemptSaleIsDeclaredInTheCountryOfTheBusinessThatBought(): void
     {
         $order = $this->invoicedOrder('DE', invoice: 'BE', taxCountry: 'FR', exempted: true, postage: 5.0);

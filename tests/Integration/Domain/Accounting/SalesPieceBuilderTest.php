@@ -17,6 +17,7 @@ namespace Thelia\Tests\Integration\Domain\Accounting;
 use Thelia\Domain\Accounting\AccountingChart;
 use Thelia\Domain\Accounting\AccountingEntry;
 use Thelia\Domain\Accounting\AccountingPiece;
+use Thelia\Domain\Accounting\InvoiceTaxBreakdown;
 use Thelia\Domain\Accounting\OrderNotExportableException;
 use Thelia\Domain\Accounting\SalesPieceBuilder;
 use Thelia\Model\ConfigQuery;
@@ -296,6 +297,31 @@ final class SalesPieceBuilderTest extends ActionIntegrationTestCase
 
         self::assertSame(10000, $this->creditsOn($piece, '706220'));
         self::assertSame(2200, $this->creditsOn($piece, '445722'));
+    }
+
+    public function testACheapLineWithoutTaxIsInvoicedAndBookedAtZero(): void
+    {
+        $order = $this->invoicedOrder();
+        $this->line($order, 100.0, 1, [2.1], rates: [2.1]);
+        $this->line($order, 0.12, 1000, []);
+        $chart = AccountingChart::fromValues('VE', 'Ventes', '411000', '708500', '2.1:706021:445721,0:706000');
+
+        $piece = $this->builder->build($order, $chart, $this->defaultCurrency());
+
+        self::assertSame([['411000', 22210, 0], ['706021', 0, 10000], ['706000', 0, 12000], ['445721', 0, 210]], $this->summary($piece));
+        self::assertEquals([
+            ['rate' => 2.1, 'base' => 100.0, 'tax' => 2.1],
+            ['rate' => 0.0, 'base' => 120.0, 'tax' => 0.0],
+        ], (new InvoiceTaxBreakdown($this->builder))->ofOrder($order));
+    }
+
+    public function testACheapLineTaxedTwiceIsInvoicedAtTheSumOfItsRates(): void
+    {
+        $order = $this->invoicedOrder();
+        $this->line($order, 0.45, 100, [0.0225, 0.0315], rates: [5.0, 7.0]);
+        $this->line($order, 10.0, 1, [1.0], rates: [10.0]);
+
+        self::assertSame([12.0, 10.0], array_column((new InvoiceTaxBreakdown($this->builder))->ofOrder($order), 'rate'));
     }
 
     public function testUntaxedShippingNeedsNoRateOfItsOwn(): void
