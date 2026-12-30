@@ -40,6 +40,7 @@ final class QuoteQueryCountTest extends QuoteDomainTestCase
 
     public function testTheTotalsOfADraftCostTheSameStatementsForOneLineAndForTwenty(): void
     {
+        $this->readThroughTheInstancePool();
         $this->quotes->totals($this->draftOf(1, 'warm-up'));
         $counts = [];
 
@@ -56,6 +57,7 @@ final class QuoteQueryCountTest extends QuoteDomainTestCase
     {
         ConfigQuery::write('postage_tax_strategy', 'pro_rata');
         ConfigQuery::resetCache();
+        $this->readThroughTheInstancePool();
         $this->quotes->totals($this->draftOf(1, 'warm-up', '15'));
         $counts = [];
 

@@ -22,6 +22,7 @@ use Thelia\Domain\Shipping\Enum\PostageTaxStrategy;
 use Thelia\Domain\Shipping\PostageStateScope;
 use Thelia\Domain\Shipping\Service\PostageTaxBreakdownCalculator;
 use Thelia\Domain\Taxation\TaxEngine\Calculator;
+use Thelia\Domain\Taxation\TaxEngine\OrderProductTaxCollection;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorFactoryInterface;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorInterface;
 use Thelia\Model\Cart;
@@ -42,12 +43,12 @@ use Thelia\Model\TaxRule;
 use Thelia\Model\TaxRuleQuery;
 
 /**
- * What a revision of a quote comes to, worked out the way a cart and an order work it out.
+ * What a revision of a quote comes to, worked out the way the order placed from it works it out.
  *
  * - The taxes of a line follow the tax rule of its product (the rule written on the line when the
  *   product is gone), for the country of the delivery address of the quote, or the default
  *   country of the shop when the quote has no address; the tax engine of the shop does the sums.
- * - A line is totalled as the cart totals it, by the rounding mode of the shop.
+ * - A line is totalled as the order totals it, by the rounding mode of the shop.
  * - The discount is an amount with taxes, taken off the total of the lines with taxes, and never
  *   below nothing; the postage comes after it.
  * - The postage is the untaxed amount the shop negotiated. It is taxed as an order edited by the
@@ -80,8 +81,11 @@ final readonly class QuoteTotalsCalculator
 
         foreach ($items as $item) {
             $unitPrice = (float) $item->getPrice();
-            $unitTaxed = $this->calculatorFor($item, $country, $state, $products, $taxRules, $quote->getCurrency())?->getTaxedPrice($unitPrice) ?? $unitPrice;
-            $lines[] = new QuoteSumLine($unitPrice, (float) $unitTaxed, (float) $item->getQuantity());
+            $lines[] = new QuoteSumLine(
+                $unitPrice,
+                $this->unitTaxesOf($unitPrice, $this->calculatorFor($item, $country, $state, $products, $taxRules, $quote->getCurrency())),
+                (float) $item->getQuantity(),
+            );
         }
 
         return $this->sums->totals(
@@ -91,6 +95,24 @@ final readonly class QuoteTotalsCalculator
             (float) $revision->getPostage(),
             fn (float $postageUntaxed): float => $this->postageTax($revision->getDeliveryModuleId(), $postageUntaxed, $items, $products, $country, $state, $locale, $quote->getCurrency()),
         );
+    }
+
+    /**
+     * The amount of each tax on one unit, on the six decimals an order keeps them on.
+     *
+     * @return list<float>
+     */
+    private function unitTaxesOf(float $unitPrice, ?TaxCalculatorInterface $calculator): array
+    {
+        $taxes = new OrderProductTaxCollection();
+        $calculator?->getTaxedPrice($unitPrice, $taxes);
+        $amounts = [];
+
+        foreach ($taxes as $tax) {
+            $amounts[] = round((float) $tax->getAmount(), 6);
+        }
+
+        return $amounts;
     }
 
     /**
