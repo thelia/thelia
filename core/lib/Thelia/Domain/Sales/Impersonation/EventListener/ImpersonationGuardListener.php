@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Sales\Impersonation\EventListener;
 
+use Propel\Runtime\ActiveQuery\Criteria;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -34,6 +35,7 @@ use Thelia\Domain\Sales\Service\PortfolioResolver;
 use Thelia\Model\Admin;
 use Thelia\Model\AdminLog;
 use Thelia\Model\Customer;
+use Thelia\Model\CustomerQuery;
 
 /**
  * The one place that holds an impersonation to its limits, whatever page or button asked.
@@ -121,6 +123,8 @@ final readonly class ImpersonationGuardListener
             !$admin instanceof Admin || (int) $admin->getId() !== $marker->adminId => ImpersonationService::REASON_ADMIN_LOGOUT,
             !$customer instanceof Customer || (int) $customer->getId() !== $marker->customerId,
             !$this->securityContext->isUserGranted(['ADMIN'], [AdminResources::CUSTOMER_IMPERSONATION], [], [AccessManager::VIEW], $admin) => ImpersonationService::REASON_REVOKED,
+            // Read again: the session holds the customer as they were when it started.
+            CustomerQuery::create()->filterById($marker->customerId)->filterByAnonymizedAt(null, Criteria::ISNOTNULL)->exists() => ImpersonationService::REASON_REVOKED,
             !$this->portfolioResolver->reaches($marker->customerId, $admin) => ImpersonationService::REASON_OUT_OF_PORTFOLIO,
             default => null,
         };
