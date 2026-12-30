@@ -460,6 +460,7 @@ Not released yet.
 - A hook whose template or file cannot be found prints nothing on a live shop and writes an error in the log. The message "ERR: Unknown template …" could reach a page, an e-mail or an invoice. It is still shown in debug mode.
 - An attribute or a feature created without "Add to all product templates" no longer joins every product template. The box left unticked, or an event on which nobody called `setAddToAllTemplates()`, now adds it to none.
 - The short form of the title "Miss" is "Miss" in English, where it was displayed as `Miss_short`. The update corrects the shops that still hold that key and keeps a wording they changed.
+- `bin/install`, `thelia:install` and `thelia:dev:reloadDB` go on when the database user lacks the privilege to create the trigger of the schema, as the update script does. They print the statement to give to whoever administers the database.
 
 ## Deprecations
 

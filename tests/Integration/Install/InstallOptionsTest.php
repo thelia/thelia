@@ -18,7 +18,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Process\Process;
+use Thelia\Core\Install\Database;
 use Thelia\Install\Standalone\DatabaseSetup;
+use Thelia\Tests\Support\Install\UserWithoutTriggerPrivilege;
 
 /**
  * `bin/install` erases the database it installs into, and seeds a shop in English. It
@@ -35,9 +37,13 @@ final class InstallOptionsTest extends TestCase
     private string $database;
     private \PDO $pdo;
 
+    /** @var array{string, string} */
+    private array $credentials;
+
     protected function setUp(): void
     {
         $suffix = bin2hex(random_bytes(4));
+        $this->credentials = [(string) $_SERVER['DATABASE_USER'], (string) $_SERVER['DATABASE_PASSWORD']];
         $this->projectRoot = sys_get_temp_dir().'/thelia-install-options-'.$suffix;
         $this->database = 'thelia_install_'.$suffix;
 
@@ -112,6 +118,84 @@ final class InstallOptionsTest extends TestCase
 
         self::assertStringNotContainsString(self::REFUSAL, $process->getErrorOutput());
         self::assertStringContainsString('Applying core schema', $process->getOutput(), $process->getErrorOutput());
+    }
+
+    public function testAUserWithoutTheTriggerPrivilegeInstallsTheWholeSchemaAndIsToldWhatIsMissing(): void
+    {
+        $user = new UserWithoutTriggerPrivilege($this->pdo, $this->database);
+        $this->credentials = [$user->name, $user->password];
+
+        try {
+            $process = $this->install();
+        } finally {
+            $user->drop();
+        }
+
+        self::assertStringNotContainsString('Database operation failed', $process->getErrorOutput());
+        self::assertStringContainsString('WARN The trigger remove_free_text_feature_av could not be created', $process->getErrorOutput());
+        self::assertStringContainsString('Without it, a free text taken off a product stays', $process->getErrorOutput());
+        self::assertGreaterThan(0, (int) $this->pdo->query("SELECT COUNT(*) FROM `{$this->database}`.`customer_title`")->fetchColumn());
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function missingPrivileges(): iterable
+    {
+        yield 'no TRIGGER on the table' => [1142];
+        yield 'another privilege' => [1227];
+        yield 'no SUPER while the binary log is on' => [1419];
+    }
+
+    #[DataProvider('missingPrivileges')]
+    public function testTheSchemaGoesPastATriggerRefusedForAMissingPrivilege(int $code): void
+    {
+        $this->pdo->exec("CREATE DATABASE `{$this->database}`");
+        $connection = new class(\sprintf('mysql:host=%s;port=%s;charset=utf8mb4', $_SERVER['DATABASE_HOST'], $_SERVER['DATABASE_PORT'] ?? '3306'), ...$this->credentials) extends \PDO {
+            public int $code = 0;
+
+            public function prepare(string $query, array $options = []): \PDOStatement|false
+            {
+                if (str_contains($query, 'CREATE TRIGGER')) {
+                    $refusal = new \PDOException('The server refuses the trigger.');
+                    $refusal->errorInfo = ['HY000', $this->code, 'The server refuses the trigger.'];
+
+                    throw $refusal;
+                }
+
+                return parent::prepare($query, $options);
+            }
+        };
+        $connection->code = $code;
+
+        $database = new Database($connection);
+        $database->installSchema($this->database);
+
+        self::assertCount(1, $database->getWarnings());
+        self::assertGreaterThan(0, (int) $this->pdo->query("SELECT COUNT(*) FROM `{$this->database}`.`customer_title`")->fetchColumn());
+    }
+
+    public function testASchemaThatIsWrongStillStopsTheInstall(): void
+    {
+        $schema = $this->projectRoot.'/setup/thelia.sql';
+        $sql = (string) file_get_contents($schema);
+        $wrong = str_replace('AFTER DELETE ON `feature_product`', 'AFTER DELETE ON `a_table_that_does_not_exist`', $sql);
+        self::assertNotSame($sql, $wrong);
+        (new Filesystem())->dumpFile($schema, $wrong);
+
+        $process = $this->install();
+
+        self::assertSame(1, $process->getExitCode());
+        self::assertStringContainsString('Database operation failed', $process->getErrorOutput());
+    }
+
+    public function testInstallingAgainKeepsTheTriggerOfTheSchema(): void
+    {
+        $this->install();
+        $process = $this->install();
+
+        self::assertStringNotContainsString('WARN The trigger', $process->getErrorOutput());
+        self::assertSame(1, (int) $this->pdo->query("SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = '{$this->database}'")->fetchColumn());
     }
 
     /**
@@ -206,8 +290,8 @@ final class InstallOptionsTest extends TestCase
                 $this->projectRoot.'/bin/install',
                 '--database_host='.$_SERVER['DATABASE_HOST'],
                 '--database_port='.($_SERVER['DATABASE_PORT'] ?? '3306'),
-                '--database_user='.$_SERVER['DATABASE_USER'],
-                '--database_password='.$_SERVER['DATABASE_PASSWORD'],
+                '--database_user='.$this->credentials[0],
+                '--database_password='.$this->credentials[1],
                 '--database_name='.$this->database,
                 ...$arguments,
             ],
