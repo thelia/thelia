@@ -13,12 +13,14 @@ declare(strict_types=1);
  */
 
 use Symfony\Component\Routing\Loader\Configurator\RoutingConfigurator;
+use Thelia\Controller\Admin\DocumentFileController;
 use Thelia\Controller\Api\RefreshTokenController;
 use Thelia\Controller\Front\ContactController;
 use Thelia\Controller\Front\DefaultController;
 use Thelia\Controller\Front\ExpressCheckoutController;
 use Thelia\Controller\Front\PublicationPreviewController;
 use Thelia\Controller\Front\ReportDownloadController;
+use Thelia\Core\File\HiddenDocument;
 use Thelia\Domain\CMS\Publication\Preview\PublicationPreview;
 use Thelia\Domain\Reporting\Mailing\ReportDownloadLinkGenerator;
 use Thelia\Domain\Reporting\Mailing\ReportMailStorage;
@@ -61,6 +63,13 @@ return static function (RoutingConfigurator $routes): void {
     $routes->add(PublicationPreview::ROUTE, '/preview/{type}/{id}')
         ->controller(PublicationPreviewController::class)
         ->requirements(['type' => 'content|folder', 'id' => '\d+'])
+        ->methods(['GET']);
+
+    // The file of a document for an administrator. Owned by the core, which hands the address
+    // out for a hidden document whatever the back-office theme is.
+    $routes->add(HiddenDocument::ADMIN_ROUTE, '/admin/document/{type}/{id}/file')
+        ->controller(DocumentFileController::class)
+        ->requirements(['type' => implode('|', HiddenDocument::TYPES), 'id' => '\d+'])
         ->methods(['GET']);
 
     // The file of a report e-mailed as a link, for whoever holds the signed link of the
