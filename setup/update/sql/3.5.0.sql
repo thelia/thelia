@@ -3082,6 +3082,15 @@ UPDATE `customer_title_i18n` SET `short` = 'Sig.ra', `long` = 'Signora' WHERE `i
 UPDATE `customer_title_i18n` SET `short` = 'Sig.na', `long` = 'Signorina' WHERE `id` = 3 AND `locale` = 'it_IT' AND `long` IS NULL AND `short` IS NULL;
 
 -- ---------------------------------------------------------------------
+-- Short form of the title "Miss"
+--
+-- Shipped as its translation key. A shop installed in a language without this title holds the
+-- key in that language too. A wording a shop wrote is left alone.
+-- ---------------------------------------------------------------------
+
+UPDATE `customer_title_i18n` SET `short` = 'Miss' WHERE `short` = 'Miss_short';
+
+-- ---------------------------------------------------------------------
 -- What of an order line is back in stock already
 --
 -- `quantity_restocked` is what the returns received on a line put back, `quantity_released`

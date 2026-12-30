@@ -1020,7 +1020,7 @@ return [
     'Minnesota' => 'Minnesota',
     'Misiones' => 'Misiones',
     'Miss' => 'Miss',
-    'Miss_short' => 'Miss_short',
+    'Miss_short' => 'Miss',
     'Misses' => 'Misses',
     'Mississippi' => 'Mississippi',
     'Missouri' => 'Missouri',
