@@ -241,6 +241,16 @@ final readonly class AdminApiResourcePermissions
         WebhookSubscription::class => AdminResources::WEBHOOK,
     ];
 
+    /**
+     * What an order sold and what it costs: read with the order, changed with the right the edition
+     * screen asks for, whether a row is added, changed or removed.
+     */
+    private const array EDITED_WITH = [
+        OrderCoupon::class => AdminResources::ORDER_EDIT,
+        OrderProduct::class => AdminResources::ORDER_EDIT,
+        OrderProductTax::class => AdminResources::ORDER_EDIT,
+    ];
+
     /** @var array<class-string, string> */
     private array $resources;
 
@@ -261,5 +271,17 @@ final readonly class AdminApiResourcePermissions
         }
 
         return $this->resources[$resourceClass] ?? null;
+    }
+
+    /**
+     * The right a write asks for in place of the one that opens the resource, or null when it is the
+     * same. It is always asked for in UPDATE.
+     */
+    public function resolveEdition(string $resourceClass): ?string
+    {
+        // A module that declared the resource itself keeps its own choice.
+        return $this->resources[$resourceClass] === (self::CORE_RESOURCES[$resourceClass] ?? null)
+            ? self::EDITED_WITH[$resourceClass] ?? null
+            : null;
     }
 }
