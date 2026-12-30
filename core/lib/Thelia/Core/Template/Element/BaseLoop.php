@@ -407,18 +407,22 @@ abstract class BaseLoop implements LoopInterface
         if (null !== $this->getArgValue('page')) {
             $pageNum = (int) $this->getArgValue('page');
 
+            if (0 === $limit) {
+                return [];
+            }
+
+            // As the pager of the loops built on a query, which reads a negative limit as one row a page.
+            $limit = max(1, $limit);
             $totalPageCount = ceil(\count($search) / $limit);
 
             if ($pageNum > $totalPageCount || $pageNum <= 0) {
                 return [];
             }
 
-            $firstItem = ($pageNum - 1) * $limit + 1;
-
-            return \array_slice($search, $firstItem, $firstItem + $limit, false);
+            return \array_slice($search, ($pageNum - 1) * $limit, $limit, false);
         }
 
-        return \array_slice($search, $offset, $limit, false);
+        return \array_slice($search, $offset, $limit < 0 ? null : $limit, false);
     }
 
     protected function searchWithOffset(ModelCriteria $search): ObjectCollection
