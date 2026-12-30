@@ -14,8 +14,10 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Core\DependencyInjection;
 
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Definition;
+use Symfony\Component\Filesystem\Filesystem;
 use Thelia\Core\DependencyInjection\Compiler\RegisterHookListenersPass;
 use Thelia\Core\Hook\DefaultHook;
 use Thelia\Core\Hook\ModuleHookConfigurationStore;
@@ -26,6 +28,7 @@ use Thelia\Model\ModuleHook;
 use Thelia\Model\ModuleHookQuery;
 use Thelia\Model\ModuleQuery;
 use Thelia\Test\IntegrationTestCase;
+use Thelia\Test\TestToken;
 
 /**
  * The order in which the listeners of a hook are rendered is frozen at container build time, from the
@@ -122,6 +125,81 @@ final class RegisterHookListenersPassTest extends IntegrationTestCase
         self::assertGreaterThan($listeners[self::FIRST_SERVICE_ID], $listeners[self::SECOND_SERVICE_ID]);
     }
 
+    /**
+     * A module that renames its template declares the new name: the row written before still asks
+     * for a file that is gone. Only the template follows the module, the rest belongs to the shop.
+     */
+    public function testARowWhoseTemplateIsGoneTakesTheDeclaredOne(): void
+    {
+        $hook = $this->createHook('test.hook.templates.renamed', TemplateDefinition::PDF);
+        $module = $this->getModule('VirtualProductDelivery');
+        $this->rowOf($module, $hook, 'render:gone.html')->setPosition(9)->setActive(false)->save();
+
+        $this->registerHook($module, self::FIRST_SERVICE_ID, $hook, position: 3, type: 'pdf', templates: 'render:delivery-address.html.twig');
+
+        $moduleHook = ModuleHookQuery::create()->filterByHookId($hook->getId())->findOne();
+        self::assertSame('render:delivery-address.html.twig', $moduleHook?->getTemplates());
+        self::assertSame(9, $moduleHook->getPosition());
+        self::assertFalse((bool) $moduleHook->getActive());
+        self::assertSame(self::FIRST_SERVICE_ID, $moduleHook->getClassname());
+    }
+
+    /**
+     * The back office lets a merchant write the templates of a row: what can be rendered stays.
+     */
+    #[TestWith(['render:delivery-address.html.twig'])]
+    #[TestWith(['delivery-address.html.twig'])]
+    #[TestWith(['someMethod:gone.html'])]
+    #[TestWith([''])]
+    public function testARowThatAsksForNoMissingFileKeepsItsTemplates(string $stored): void
+    {
+        $hook = $this->createHook('test.hook.templates.kept', TemplateDefinition::PDF);
+        $module = $this->getModule('VirtualProductDelivery');
+        $this->rowOf($module, $hook, $stored);
+
+        $this->registerHook($module, self::FIRST_SERVICE_ID, $hook, type: 'pdf', templates: 'render:declared.html.twig');
+
+        self::assertSame($stored, (string) ModuleHookQuery::create()->filterByHookId($hook->getId())->findOne()?->getTemplates());
+    }
+
+    /**
+     * A file the active theme or another one provides for the module is a file of the row too.
+     */
+    public function testATemplateAThemeProvidesForTheModuleIsKept(): void
+    {
+        $directory = THELIA_TEMPLATE_DIR.'pdf/hook-probe'.TestToken::suffix().'/modules/VirtualProductDelivery';
+        (new Filesystem())->dumpFile($directory.'/of-the-theme.html.twig', '');
+
+        try {
+            $hook = $this->createHook('test.hook.templates.theme', TemplateDefinition::PDF);
+            $module = $this->getModule('VirtualProductDelivery');
+            $this->rowOf($module, $hook, 'render:of-the-theme.html.twig');
+
+            $this->registerHook($module, self::FIRST_SERVICE_ID, $hook, type: 'pdf', templates: 'render:delivery-address.html.twig');
+
+            self::assertSame('render:of-the-theme.html.twig', ModuleHookQuery::create()->filterByHookId($hook->getId())->findOne()?->getTemplates());
+        } finally {
+            (new Filesystem())->remove(\dirname($directory, 2));
+        }
+    }
+
+    private function rowOf(Module $module, Hook $hook, string $templates): ModuleHook
+    {
+        $moduleHook = (new ModuleHook())
+            ->setHookId($hook->getId())
+            ->setModuleId($module->getId())
+            ->setClassname(self::SECOND_SERVICE_ID)
+            ->setMethod(self::HOOK_METHOD)
+            ->setActive(true)
+            ->setHookActive(true)
+            ->setModuleActive(true)
+            ->setPosition(1)
+            ->setTemplates($templates);
+        $moduleHook->save();
+
+        return $moduleHook;
+    }
+
     private function getModule(string $code): Module
     {
         $module = ModuleQuery::create()->findOneByCode($code);
@@ -130,12 +208,12 @@ final class RegisterHookListenersPassTest extends IntegrationTestCase
         return $module;
     }
 
-    private function createHook(string $code): Hook
+    private function createHook(string $code, int $type = TemplateDefinition::FRONT_OFFICE): Hook
     {
         $hook = new Hook();
         $hook
             ->setCode($code)
-            ->setType(TemplateDefinition::FRONT_OFFICE)
+            ->setType($type)
             ->setNative(false)
             ->setActivate(true)
             ->setBlock(false)
@@ -148,7 +226,7 @@ final class RegisterHookListenersPassTest extends IntegrationTestCase
         return $hook;
     }
 
-    private function registerHook(Module $module, string $serviceId, Hook $hook, ?int $position = null, ?string $type = 'front'): void
+    private function registerHook(Module $module, string $serviceId, Hook $hook, ?int $position = null, ?string $type = 'front', ?string $templates = null): void
     {
         $attributes = ['event' => $hook->getCode(), 'method' => self::HOOK_METHOD];
 
@@ -158,6 +236,10 @@ final class RegisterHookListenersPassTest extends IntegrationTestCase
 
         if (null !== $position) {
             $attributes['position'] = $position;
+        }
+
+        if (null !== $templates) {
+            $attributes['templates'] = $templates;
         }
 
         (new \ReflectionMethod(RegisterHookListenersPass::class, 'registerHook'))->invoke(
