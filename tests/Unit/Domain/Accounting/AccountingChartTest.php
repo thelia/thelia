@@ -150,4 +150,49 @@ final class AccountingChartTest extends TestCase
         self::assertNotNull($chart->accountsOf('22.00'), 'Yet it books it.');
         self::assertNull(AccountingChart::fromValues('VE', 'Ventes', '411000', '708500', '20:706200:445720')->accountsOf('22.00'));
     }
+
+    /**
+     * @return iterable<string, array{float}>
+     */
+    public static function lowPrices(): iterable
+    {
+        yield 'a tenth of a cent' => [0.001];
+        yield 'twelve cents' => [0.12];
+        yield 'under the cent of tolerance of 2.1%' => [0.7];
+        yield 'above it' => [0.72];
+    }
+
+    #[DataProvider('lowPrices')]
+    public function testAnAmountWithoutTaxIsFiledAtZeroWhateverItsPrice(float $price): void
+    {
+        self::assertSame('0.00', AccountingChart::forTaxReturn(['20', '2.1'])->rateFor($price, 0.0));
+        self::assertSame('0.00', AccountingChart::fromValues('VE', 'Ventes', '411000', '708500', '20:706200:445720,2.1:706021:445721,0:706000')->rateFor($price, 0.0));
+    }
+
+    public function testACheapAmountWithoutTaxIsStillBookedByAChartWithoutAccountForZero(): void
+    {
+        $chart = AccountingChart::fromValues('VE', 'Ventes', '411000', '708500', '20:706200:445720,2.1:706021:445721');
+
+        self::assertSame('2.10', $chart->rateFor(0.12, 0.0));
+        self::assertNull($chart->rateFor(1.20, 0.0));
+    }
+
+    public function testATaxKeptOnSixDecimalsIsNotFiledUnderANeighbouringRate(): void
+    {
+        $chart = AccountingChart::forTaxReturn(['5', '7', '10']);
+
+        self::assertNull($chart->rateFor(0.45, 0.054, isPercentRecorded: true), '12%, which no rate of the chart is.');
+        self::assertSame('10.00', $chart->rateFor(0.45, 0.054), 'An order that kept no percentage may hold a fixed tax: it is booked as it always was.');
+        self::assertSame('10.00', $chart->rateFor(0.45, 0.045));
+        self::assertSame('10.00', $chart->rateFor(0.333, 0.037), 'A price with tax of 0.37: 0.0333 was rounded with it.');
+    }
+
+    public function testAKnownPercentageIsFiledUnderItsOwnRateOrNone(): void
+    {
+        $chart = AccountingChart::fromValues('VE', 'Ventes', '411000', '708500', '10:706100:445710,20:706200:445720');
+
+        self::assertSame('20.00', $chart->rateForPercent(20.0));
+        self::assertSame('20.00', $chart->rateForPercent(19.95));
+        self::assertNull($chart->rateForPercent(12.0));
+    }
 }

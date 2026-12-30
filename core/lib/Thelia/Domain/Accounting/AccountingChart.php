@@ -55,6 +55,11 @@ final readonly class AccountingChart
     public const float RATE_TOLERANCE = 0.1;
 
     /**
+     * Amounts are stored on six decimals, each tax of a line on its own.
+     */
+    private const float STORED_PRECISION = 0.000005;
+
+    /**
      * @param array<string, array{product: string, tax: ?string}> $rates by rate key
      */
     private function __construct(
@@ -225,12 +230,35 @@ final readonly class AccountingChart
     }
 
     /**
-     * The rate of the chart an amount and its frozen tax are filed under: a rate whose tax on
-     * that amount, rounded to the cent, is within a cent of the frozen tax (the tax of 0.99
-     * at 20% was rounded to 0.20, which makes 20.20%), or else a rate within RATE_TOLERANCE
-     * of the one the two amounts make. The closest wins; null when none fits.
+     * The rate of the chart an amount and its frozen tax are filed under: the closest one within
+     * RATE_TOLERANCE of the rate the two amounts make, or whose tax is within a cent of the frozen
+     * tax when the amounts were rounded to the cent (the tax of 0.99 at 20% was rounded to 0.20,
+     * which makes 20.20%). Null when none fits.
+     *
+     * No tax is the rate 0, however low the amount. A chart without an account for it keeps the
+     * cent of tolerance, or the orders it books today would be refused.
+     *
+     * When none fits, the cent of tolerance is given to amounts of six decimals too: a small tax of a
+     * fixed amount may hide in the tax of an order that kept no percentage.
+     *
+     * @param bool $isPercentRecorded the percentage is known and simply missing from the chart: no neighbour stands in for it
      */
-    public function rateFor(float $amount, float $tax): ?string
+    public function rateFor(float $amount, float $tax, bool $isPercentRecorded = false): ?string
+    {
+        $untaxedRate = self::rateKey(0.0);
+        $isUntaxed = abs($tax) < self::STORED_PRECISION;
+
+        if ($isUntaxed && null !== $this->accountsOf($untaxedRate)) {
+            return $untaxedRate;
+        }
+
+        $wasRoundedToTheCent = $isUntaxed || self::isWholeCents($tax) || self::isWholeCents($amount + $tax);
+
+        return $this->closestRate($amount, $tax, $wasRoundedToTheCent)
+            ?? ($isPercentRecorded ? null : $this->closestRate($amount, $tax, true));
+    }
+
+    private function closestRate(float $amount, float $tax, bool $toTheCent): ?string
     {
         $computed = 0.0 !== $amount ? $tax / $amount * 100 : 0.0;
         $best = null;
@@ -238,10 +266,13 @@ final readonly class AccountingChart
 
         foreach (array_keys($this->rates) as $chartRate) {
             $chartRate = (string) $chartRate;
-            $taxGap = abs($tax - MoneyRounding::toTheCent($amount * (float) $chartRate / 100));
+            $exactTax = $amount * (float) $chartRate / 100;
+            $taxFits = $toTheCent
+                ? abs($tax - MoneyRounding::toTheCent($exactTax)) <= 0.0101
+                : abs($tax - $exactTax) <= self::STORED_PRECISION;
             $rateGap = abs((float) $chartRate - $computed);
 
-            if ($taxGap > 0.0101 && $rateGap > self::RATE_TOLERANCE + 0.0001) {
+            if (!$taxFits && $rateGap > self::RATE_TOLERANCE + 0.0001) {
                 continue;
             }
 
@@ -253,6 +284,32 @@ final readonly class AccountingChart
         }
 
         return $best;
+    }
+
+    /**
+     * The rate of the chart a known percentage is filed under, whatever the amount it taxed.
+     */
+    public function rateForPercent(float $percent): ?string
+    {
+        if (null !== $this->accountsOf(self::rateKey($percent))) {
+            return self::rateKey($percent);
+        }
+
+        $gaps = [];
+
+        foreach (array_keys($this->rates) as $chartRate) {
+            $gaps[(string) $chartRate] = abs((float) $chartRate - $percent);
+        }
+
+        asort($gaps);
+        $closest = array_key_first($gaps);
+
+        return null !== $closest && $gaps[$closest] <= self::RATE_TOLERANCE + 0.0001 ? (string) $closest : null;
+    }
+
+    private static function isWholeCents(float $amount): bool
+    {
+        return abs($amount - round($amount, 2)) < self::STORED_PRECISION;
     }
 
     public function rateAccountsSetting(): string
