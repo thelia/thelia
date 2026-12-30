@@ -44,6 +44,9 @@ use Thelia\Model\OrderApprovalRequestQuery;
  * the first still waits for its payment, the cart says what it said, no consent was answered
  * since, and it comes within a minute: later, the buyer is back from the payment page and pays again.
  * A page the module answered itself, rather than a redirection, is given again for a few seconds only.
+ *
+ * The cart of a quote paid on the spot leaves the session to the cart set aside for it: the second
+ * request then comes with that other cart, and is answered for a few seconds too.
  */
 final readonly class RepeatedPlacement
 {
@@ -58,6 +61,12 @@ final readonly class RepeatedPlacement
      * request that was already on its way, and the module is asked again after that.
      */
     private const int PAGE_LIFETIME_SECONDS = 5;
+
+    /**
+     * A buyer who really orders the cart that was set aside has read the confirmation of the first
+     * order and gone through the checkout again: only a request already on its way comes this soon.
+     */
+    private const int SET_ASIDE_LIFETIME_SECONDS = 5;
 
     public function __construct(
         private RequestStack $requestStack,
@@ -87,6 +96,7 @@ final readonly class RepeatedPlacement
         $this->session()?->set(self::SESSION_KEY, [
             'cart' => $this->stateOf($cart),
             'order_id' => (int) $outcome->placedOrder->getId(),
+            'set_aside_cart_id' => $this->setAsideCartIdOf($cart),
             'at' => $this->clock->now()->getTimestamp(),
             'response' => null === $response ? null : [
                 'status' => $response->getStatusCode(),
@@ -208,13 +218,17 @@ final readonly class RepeatedPlacement
     }
 
     /**
-     * @return array{cart: string, order_id: int, at: int, response: array{status: int, location: string|null, content_type: string|null, content: string}|null}|null
+     * @return array{cart: string, order_id: int, set_aside_cart_id: int|null, at: int, response: array{status: int, location: string|null, content_type: string|null, content: string}|null}|null
      *
      * @throws PropelException
      */
     private function placementOf(Cart $cart): ?array
     {
         $placement = $this->session()?->get(self::SESSION_KEY);
+
+        if (\is_array($placement) && $this->comesFromTheCartSetAside($cart, $placement)) {
+            return $placement;
+        }
 
         if (!\is_array($placement)
             || $this->clock->now()->getTimestamp() - $placement['at'] > (null === $placement['response'] || null !== $placement['response']['location'] ? self::LIFETIME_SECONDS : self::PAGE_LIFETIME_SECONDS)
@@ -226,6 +240,36 @@ final readonly class RepeatedPlacement
         }
 
         return $placement;
+    }
+
+    /**
+     * @param array{set_aside_cart_id: int|null, at: int, ...} $placement
+     */
+    private function comesFromTheCartSetAside(Cart $cart, array $placement): bool
+    {
+        return null !== $placement['set_aside_cart_id']
+            && $placement['set_aside_cart_id'] === (int) $cart->getId()
+            && $this->clock->now()->getTimestamp() - $placement['at'] <= self::SET_ASIDE_LIFETIME_SECONDS
+            && [] === $this->consentAnswers->answers();
+    }
+
+    /**
+     * The cart the session goes back to once the ordered one is paid: still named by the ordered cart,
+     * or already in the session when the payment had it read.
+     *
+     * @throws PropelException
+     */
+    private function setAsideCartIdOf(Cart $orderedCart): ?int
+    {
+        $sessionCartId = $this->session()?->get(Session::SESSION_CART_ID_NAME);
+
+        if (null !== $sessionCartId && (int) $sessionCartId !== (int) $orderedCart->getId()) {
+            return (int) $sessionCartId;
+        }
+
+        $setAsideCartId = CartQuery::create()->filterById($orderedCart->getId())->select(['SetAsideCartId'])->findOne();
+
+        return null === $setAsideCartId ? null : (int) $setAsideCartId;
     }
 
     /**
