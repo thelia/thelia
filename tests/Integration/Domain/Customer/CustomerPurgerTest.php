@@ -14,11 +14,23 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Domain\Customer;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Thelia\Domain\Customer\Service\CustomerAnonymizer;
 use Thelia\Domain\Customer\Service\CustomerPurger;
+use Thelia\Domain\OrderApproval\OrderApprovalStatus;
+use Thelia\Domain\Quote\Enum\QuoteState;
+use Thelia\Domain\Subscription\Enum\SubscriptionStatus;
+use Thelia\Model\Company;
 use Thelia\Model\Customer;
 use Thelia\Model\CustomerQuery;
+use Thelia\Model\ModuleQuery;
 use Thelia\Model\Order;
+use Thelia\Model\OrderApprovalRequest;
+use Thelia\Model\OrderReturn;
+use Thelia\Model\OrderReturnStatus;
+use Thelia\Model\OrderReturnStatusQuery;
+use Thelia\Model\Quote;
+use Thelia\Model\Subscription;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\IntegrationTestCase;
 
@@ -132,6 +144,152 @@ final class CustomerPurgerTest extends IntegrationTestCase
         self::assertSame(1, $this->purger->anonymizeAccountsAfterLastOrder(365));
 
         self::assertTrue($this->isAnonymized($guest));
+    }
+
+    /**
+     * @return iterable<string, array{QuoteState, int, bool}>
+     */
+    public static function quotes(): iterable
+    {
+        foreach ([QuoteState::Draft, QuoteState::Requested, QuoteState::Quoted, QuoteState::Countered] as $state) {
+            yield $state->value.', old' => [$state, 390, true];
+        }
+
+        // An accepted quote nobody orders never leaves that state.
+        foreach ([QuoteState::Accepted, QuoteState::Rejected, QuoteState::Expired, QuoteState::Ordered] as $state) {
+            yield $state->value.', old' => [$state, 390, false];
+            yield $state->value.', recent' => [$state, 5, true];
+        }
+    }
+
+    #[DataProvider('quotes')]
+    public function testAQuoteKeepsTheAccountWhileItRunsOrWhenItMovedWithinThePeriod(QuoteState $state, int $daysAgo, bool $kept): void
+    {
+        $withoutOrder = $this->customerCreatedDaysAgo(400);
+        $afterLastOrder = $this->customerCreatedDaysAgo(2000);
+        $this->orderCreatedDaysAgo($afterLastOrder, 1500);
+
+        foreach ([$withoutOrder, $afterLastOrder] as $customer) {
+            (new Quote())
+                ->setRef('PURGE-'.$customer->getId())
+                ->setCustomerId($customer->getId())
+                ->setState($state->value)
+                ->setCurrencyId($this->factory->currency()->getId())
+                ->setCreatedAt(new \DateTime(\sprintf('-%d days', $daysAgo)))
+                ->setUpdatedAt(new \DateTime(\sprintf('-%d days', $daysAgo)))
+                ->save($this->getPropelConnection());
+        }
+
+        $this->assertPurged($kept, $withoutOrder, $afterLastOrder);
+    }
+
+    /**
+     * @return iterable<string, array{OrderApprovalStatus, bool, bool}>
+     */
+    public static function approvals(): iterable
+    {
+        yield 'pending' => [OrderApprovalStatus::Pending, false, true];
+        yield 'accepted, never ordered' => [OrderApprovalStatus::Accepted, false, false];
+        yield 'accepted and ordered' => [OrderApprovalStatus::Accepted, true, false];
+        yield 'rejected' => [OrderApprovalStatus::Rejected, false, false];
+    }
+
+    #[DataProvider('approvals')]
+    public function testAnApprovalRequestKeepsTheAccountOfTheBuyerWhileItRuns(OrderApprovalStatus $status, bool $ordered, bool $kept): void
+    {
+        $company = (new Company())->setName('Purge');
+        $company->save($this->getPropelConnection());
+        $customer = $this->customerCreatedDaysAgo(2000);
+        $order = $this->orderCreatedDaysAgo($customer, 1500);
+        (new OrderApprovalRequest())
+            ->setCompanyId($company->getId())
+            ->setCustomerId($customer->getId())
+            ->setStatus($status->value)
+            ->setTriggerReasons('[]')
+            ->setCurrencyId($this->factory->currency()->getId())
+            ->setTotalAmount('10')
+            ->setTotalAmountDefaultCurrency('10')
+            ->setExpiresAt(new \DateTime('+1 day'))
+            ->setOrderId($ordered ? $order->getId() : null)
+            ->save($this->getPropelConnection());
+
+        self::assertSame($kept ? 0 : 1, $this->purger->anonymizeAccountsAfterLastOrder(365));
+        self::assertSame(!$kept, $this->isAnonymized($customer));
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function returns(): iterable
+    {
+        yield 'requested' => [OrderReturnStatus::CODE_REQUESTED, true];
+        yield 'information awaited' => [OrderReturnStatus::CODE_INFO_AWAITED, true];
+        yield 'accepted' => [OrderReturnStatus::CODE_ACCEPTED, true];
+        yield 'received' => [OrderReturnStatus::CODE_RECEIVED, true];
+        yield 'refused' => [OrderReturnStatus::CODE_REFUSED, false];
+        yield 'settled' => [OrderReturnStatus::CODE_SETTLED, false];
+        yield 'expired' => [OrderReturnStatus::CODE_EXPIRED, false];
+    }
+
+    #[DataProvider('returns')]
+    public function testAReturnKeepsTheAccountWhileItRuns(string $statusCode, bool $kept): void
+    {
+        $customer = $this->customerCreatedDaysAgo(2000);
+        $order = $this->orderCreatedDaysAgo($customer, 1500);
+        (new OrderReturn())
+            ->setOrderId($order->getId())
+            ->setCustomerId($customer->getId())
+            ->setStatusId(OrderReturnStatusQuery::create()->findIdByCode($statusCode))
+            ->setExpectedResolution(OrderReturn::RESOLUTION_REFUND)
+            ->save($this->getPropelConnection());
+
+        self::assertSame($kept ? 0 : 1, $this->purger->anonymizeAccountsAfterLastOrder(365));
+        self::assertSame(!$kept, $this->isAnonymized($customer));
+    }
+
+    /**
+     * @return iterable<string, array{SubscriptionStatus}>
+     */
+    public static function subscriptionStatuses(): iterable
+    {
+        foreach (SubscriptionStatus::cases() as $status) {
+            yield $status->value => [$status];
+        }
+    }
+
+    #[DataProvider('subscriptionStatuses')]
+    public function testASubscriptionKeepsTheAccountUntilItEnds(SubscriptionStatus $status): void
+    {
+        $withoutOrder = $this->customerCreatedDaysAgo(400);
+        $afterLastOrder = $this->customerCreatedDaysAgo(2000);
+        $this->orderCreatedDaysAgo($afterLastOrder, 1500);
+
+        foreach ([$withoutOrder, $afterLastOrder] as $customer) {
+            (new Subscription())
+                ->setRef('PURGE-'.$customer->getId())
+                ->setCustomerId($customer->getId())
+                ->setCurrencyId($this->factory->currency()->getId())
+                ->setLangId($this->factory->lang()->getId())
+                ->setDeliveryModuleId(ModuleQuery::create()->findOneByCode('CustomDelivery')?->getId())
+                ->setPaymentModuleId(ModuleQuery::create()->findOneByCode('Cheque')?->getId())
+                ->setPeriodUnit('month')
+                ->setUnitPrice('10')
+                ->setBillingAnchorDay(1)
+                ->setCurrentPeriodStart(new \DateTime('-400 days'))
+                ->setCurrentPeriodEnd(new \DateTime('-370 days'))
+                ->setStatus($status->value)
+                ->save($this->getPropelConnection());
+        }
+
+        $this->assertPurged(SubscriptionStatus::Ended !== $status, $withoutOrder, $afterLastOrder);
+    }
+
+    private function assertPurged(bool $kept, Customer $withoutOrder, Customer $afterLastOrder): void
+    {
+        self::assertSame($kept ? 0 : 1, $this->purger->anonymizeAccountsWithoutOrder(365));
+        self::assertSame($kept ? 0 : 1, $this->purger->anonymizeAccountsAfterLastOrder(365));
+        self::assertSame(!$kept, $this->isAnonymized($withoutOrder));
+        self::assertSame(!$kept, $this->isAnonymized($afterLastOrder));
     }
 
     private function customerCreatedDaysAgo(int $days): Customer
