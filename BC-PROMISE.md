@@ -34,6 +34,10 @@ period in the preceding minor releases.
   extension point.
 - Error messages, log messages and the order of listeners at equal priority.
 - Behaviour that contradicts the documentation: fixing a bug is not a break.
+- The PHP classes of the `Purchasing`, `OrderApproval`, `Quote`, `Credit` and
+  `Company` domains, under `core/lib/Thelia/Domain`. They are new in 3.5 and
+  their signatures can still change in 3.6. The tables, events, routes and API
+  resources of these features are covered.
 
 ## Deprecating something
 
