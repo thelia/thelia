@@ -22,8 +22,10 @@ use Thelia\Api\Resource\PropelResourceInterface;
 use Thelia\Core\Event\Document\DocumentEvent;
 use Thelia\Core\Event\Image\ImageEvent;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Core\File\HiddenDocument;
 use Thelia\Core\File\LocalizedFileModelInterface;
 use Thelia\Model\ConfigQuery;
+use Thelia\Tools\URL;
 
 class FileUrlModelToResourceListener implements EventSubscriberInterface
 {
@@ -87,6 +89,13 @@ class FileUrlModelToResourceListener implements EventSubscriberInterface
         $event->setCacheSubdirectory($resource::getItemType());
 
         $this->eventDispatcher->dispatch($event, $eventName);
+
+        // A hidden document is not published: its file is read on the admin API.
+        if ('document' === $documentType && \in_array($resource::getItemType(), HiddenDocument::TYPES, true) && 1 !== (int) $model->getVisible()) {
+            $resource->setFileUrl(URL::getInstance()->absoluteUrl(\sprintf('/api/admin/%s_documents/%d/file', $resource::getItemType(), $model->getId())));
+
+            return;
+        }
 
         $urlGetter = 'image' === $documentType ? 'getFileUrl' : 'getDocumentUrl';
         $resource->setFileUrl($event->{$urlGetter}());

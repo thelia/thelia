@@ -13,10 +13,12 @@ declare(strict_types=1);
  */
 
 use Symfony\Component\Routing\Loader\Configurator\RoutingConfigurator;
+use Thelia\Controller\Admin\DocumentFileController;
 use Thelia\Controller\Api\RefreshTokenController;
 use Thelia\Controller\Front\ContactController;
 use Thelia\Controller\Front\DefaultController;
 use Thelia\Controller\Front\PublicationPreviewController;
+use Thelia\Core\File\HiddenDocument;
 use Thelia\Domain\CMS\Publication\Preview\PublicationPreview;
 
 return static function (RoutingConfigurator $routes): void {
@@ -57,6 +59,13 @@ return static function (RoutingConfigurator $routes): void {
     $routes->add(PublicationPreview::ROUTE, '/preview/{type}/{id}')
         ->controller(PublicationPreviewController::class)
         ->requirements(['type' => 'content|folder', 'id' => '\d+'])
+        ->methods(['GET']);
+
+    // The file of a document for an administrator. Owned by the core, which hands the address
+    // out for a hidden document whatever the back-office theme is.
+    $routes->add(HiddenDocument::ADMIN_ROUTE, '/admin/document/{type}/{id}/file')
+        ->controller(DocumentFileController::class)
+        ->requirements(['type' => implode('|', HiddenDocument::TYPES), 'id' => '\d+'])
         ->methods(['GET']);
 
     $routes->import('.', 'module_attribute');

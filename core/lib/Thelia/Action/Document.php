@@ -18,6 +18,7 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Thelia\Core\Event\Document\DocumentEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\File\DocumentCacheProtection;
+use Thelia\Core\File\HiddenDocument;
 use Thelia\Exception\DocumentException;
 use Thelia\Model\ConfigQuery;
 use Thelia\Tools\URL;
@@ -59,6 +60,8 @@ class Document extends BaseCachedFile implements EventSubscriberInterface
      * When the original document is required, create either a symbolic link with the
      * original document in the cache dir, or copy it in the cache dir if it's not already done.
      *
+     * A document the merchant hid is not published: its address is the one of the back office.
+     *
      * This method updates the cache_file_path and file_url attributes of the event
      *
      * @param DocumentEvent $event Event
@@ -82,6 +85,15 @@ class Document extends BaseCachedFile implements EventSubscriberInterface
         if (!file_exists($originalDocumentPathInCache)) {
             if (!file_exists($sourceFile)) {
                 throw new DocumentException(\sprintf('Source document file %s does not exists.', $sourceFile));
+            }
+
+            if (null !== $hidden = HiddenDocument::storing($sourceFile)) {
+                $adminUrl = URL::getInstance()->absoluteUrl(\sprintf('/admin/document/%s/%d/file', $hidden['type'], $hidden['id']));
+
+                $event->setDocumentPath($adminUrl);
+                $event->setDocumentUrl($adminUrl);
+
+                return;
             }
 
             $mode = ConfigQuery::read(self::CONFIG_DELIVERY_MODE, 'symlink');
