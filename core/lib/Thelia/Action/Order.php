@@ -744,7 +744,15 @@ class Order extends BaseAction implements EventSubscriberInterface
         bool $checkAvailableStock,
         float $reservedByOtherCarts,
     ): ?StockMovement {
-        $productSaleElements = ProductSaleElementsQuery::create()->findPk($orderProduct->getProductSaleElementsId());
+        $connection = Propel::getConnection(ProductSaleElementsTableMap::DATABASE_NAME);
+
+        // Read through a lock held until the commit, never from the instance pool: a movement another
+        // request makes on the same stock comes before or after this one, and neither is lost.
+        ProductSaleElementsTableMap::removeInstanceFromPool((string) $orderProduct->getProductSaleElementsId());
+        $productSaleElements = ProductSaleElementsQuery::create()
+            ->filterById((int) $orderProduct->getProductSaleElementsId())
+            ->lockForUpdate()
+            ->findOne($connection);
 
         if (null === $productSaleElements) {
             return null;
@@ -775,7 +783,7 @@ class Order extends BaseAction implements EventSubscriberInterface
 
         $productSaleElements
             ->setQuantity($after)
-            ->save();
+            ->save($connection);
 
         if (0.0 === $offset) {
             return null;
