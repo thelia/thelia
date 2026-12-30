@@ -146,7 +146,8 @@ final class SupplierApiTest extends ApiTestCase
             self::assertContains($response->getStatusCode(), [400, 422], $day.': '.$response->getContent());
         }
 
-        self::assertSame(422, $this->jsonRequest('POST', '/api/admin/supplier_closures', ['supplier' => $supplier, 'startsOn' => '2027-02-01', 'endsOn' => '2027-02-30'], $token)->getStatusCode());
+        // Refused by the closure, or before it by a serializer that knows the day does not exist (Symfony 7.4.28).
+        self::assertContains($this->jsonRequest('POST', '/api/admin/supplier_closures', ['supplier' => $supplier, 'startsOn' => '2027-02-01', 'endsOn' => '2027-02-30'], $token)->getStatusCode(), [400, 422]);
 
         $response = $this->jsonRequest('POST', '/api/admin/supplier_closures', ['supplier' => $supplier, 'startsOn' => '2027-08-01', 'endsOn' => '2027-08-15'], $token);
         self::assertJsonResponseSuccessful($response);
