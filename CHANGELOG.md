@@ -462,6 +462,7 @@ Not released yet.
 - The short form of the title "Miss" is "Miss" in English, where it was displayed as `Miss_short`. The update corrects the shops that still hold that key and keeps a wording they changed.
 - `bin/install`, `thelia:install` and `thelia:dev:reloadDB` go on when the database user lacks the privilege to create the trigger of the schema, as the update script does. They print the statement to give to whoever administers the database.
 - `bin/install` reads the e-mail theme from `ACTIVE_MAIL_TEMPLATE`, the variable that `template:set` and the shop use. `ACTIVE_EMAIL_TEMPLATE` is still read when the first one is not set.
+- The demo shop has a postal code and a country, so its store configuration can be saved as it is.
 
 ## Deprecations
 
