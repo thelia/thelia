@@ -449,6 +449,7 @@ Not released yet.
 - The sales journal no longer gives a share of the discount to untaxed fees kept on the credit note of a discounted order. For 100 without tax at 20 %, a discount of 12 and fees of 10, it books 90.00 + 18.00 and -10.00 instead of 90.77 + 18.15 and -10.92.
 - The sales journal books the credit note of a line whose fixed tax is added after the VAT at the rate of its invoice. It was left out when the chart had no account for the apparent rate (28 % for 20 % of VAT and 8 of fixed tax). A new export of a period can therefore differ from the one already sent to the accountant.
 - The `product` and `content` loops, called with `with_prev_next_info`, give the next online row on the shop. `NEXT` and `HAS_NEXT` follow the visibility, as `PREVIOUS` and `HAS_PREVIOUS` do. The back office gets the next row whatever its state.
+- A loop built on an array (`category-tree`, `feed`, a module loop that implements `ArraySearchLoopInterface`) gives the right rows with `page`. The first row was never returned, two pages could hold the same row, and `page` failed without `limit` or with `limit="0"`. A negative `limit` is read as in the other loops: without `page`, it gives every row (#4634).
 
 ## Deprecations
 
