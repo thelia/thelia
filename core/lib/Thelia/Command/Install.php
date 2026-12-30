@@ -16,6 +16,7 @@ namespace Thelia\Command;
 
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Helper\QuestionHelper;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -217,7 +218,11 @@ class Install extends ContainerAwareCommand
             '<info>Creating Thelia database, please wait</info>',
             '',
         ]);
-        $database->insertSql($connectionInfo['dbName']);
+        $database->installSchema($connectionInfo['dbName']);
+
+        foreach ($database->getWarnings() as $warning) {
+            $output->writeln(\sprintf('<comment>%s</comment>', OutputFormatter::escape($warning)));
+        }
 
         if (null !== $defaultLocale) {
             DatabaseSetup::setDefaultLanguageIn($connection, $defaultLocale);
