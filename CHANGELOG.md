@@ -451,6 +451,7 @@ Not released yet.
 - The `product` and `content` loops, called with `with_prev_next_info`, give the next online row on the shop. `NEXT` and `HAS_NEXT` follow the visibility, as `PREVIOUS` and `HAS_PREVIOUS` do. The back office gets the next row whatever its state.
 - A loop built on an array (`category-tree`, `feed`, a module loop that implements `ArraySearchLoopInterface`) gives the right rows with `page`. The first row was never returned, two pages could hold the same row, and `page` failed without `limit` or with `limit="0"`. A negative `limit` is read as in the other loops: without `page`, it gives every row (#4634).
 - The `tax-rule-country` loop works in its two modes. `ask="taxes"` failed on a missing argument: `state` is now an optional argument, and without it the loop gives the taxes of the whole country. `ask="countries"` gave no row: it lists the countries and states that the rule taxes like the one asked, that one included, in `TAX_RULE`, `COUNTRY` and `STATE`. Taxes added to one another and taxes applied one on the other are not the same (#4641).
+- The `attribute` and `feature` loops return no row for a product that has no template or does not exist. They returned every attribute or feature of the shop.
 
 ## Deprecations
 
