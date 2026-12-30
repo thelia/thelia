@@ -37,6 +37,7 @@ use Thelia\Domain\Company\CompanyFacade;
 use Thelia\Domain\Customer\Exception\CustomerException;
 use Thelia\Domain\Customer\Exception\InvalidCustomerDiscountException;
 use Thelia\Domain\Customer\Exception\InvalidPasswordResetTokenException;
+use Thelia\Domain\Customer\Service\CustomerAdminLogEraser;
 use Thelia\Domain\Customer\Service\CustomerAnonymizer;
 use Thelia\Domain\Customer\Service\CustomerCodeManager;
 use Thelia\Domain\Customer\Service\CustomerGroupAssignment;
@@ -372,6 +373,7 @@ class Customer extends BaseAction implements EventSubscriberInterface
         }
 
         $connection = Propel::getWriteConnection(CustomerTableMap::DATABASE_NAME);
+        $adminLogEraser = CustomerAdminLogEraser::for($customer, $connection);
         $connection->beginTransaction();
 
         try {
@@ -392,6 +394,9 @@ class Customer extends BaseAction implements EventSubscriberInterface
 
             // The foreign key drops the carts, not the addresses copied on them at the checkout.
             $this->customerAnonymizer?->deleteCarts($customer, $connection);
+
+            // The administration log has no foreign key: it would name the customer for ever.
+            $adminLogEraser->erase($connection);
 
             $customer->delete($connection);
             $connection->commit();

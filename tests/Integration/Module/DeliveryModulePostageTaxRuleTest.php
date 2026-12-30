@@ -14,6 +14,10 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Module;
 
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Thelia\Core\Event\Delivery\DeliveryPostageEvent;
+use Thelia\Core\Event\TheliaEvents;
+use Thelia\Domain\Taxation\TaxEngine\TaxType\FixAmountTaxType;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Country;
 use Thelia\Model\Module;
@@ -104,6 +108,30 @@ final class DeliveryModulePostageTaxRuleTest extends IntegrationTestCase
         self::assertEqualsWithDelta(0.0, $postage->getAmountTax(), 0.0001);
     }
 
+    public function testATaxOfAFixedAmountIsConvertedIntoTheCurrencyOfTheCart(): void
+    {
+        $factory = $this->createFixtureFactory();
+        $country = $factory->country();
+        $fixed = $this->createTaxRule($country, '20', 'Handling tax');
+        $fixed->getTaxRuleCountries()->getFirst()->getTax()
+            ->setType(FixAmountTaxType::class)
+            ->setRequirements(['amount' => '3'])
+            ->save($this->getPropelConnection());
+        ConfigQuery::write('taxrule_id_delivery_module', (string) $fixed->getId());
+        $cart = $factory->cart();
+        $taxes = [];
+
+        foreach ([$factory->currency(), $factory->currency(['code' => 'ZZD', 'symbol' => 'Z', 'rate' => 2.0])] as $currency) {
+            $cart->setCurrency($currency)->save($this->getPropelConnection());
+            $event = new DeliveryPostageEvent($this->createDeliveryModule(), $cart, null, $country);
+            $this->getService(EventDispatcherInterface::class)->dispatch($event, TheliaEvents::MODULE_DELIVERY_GET_POSTAGE);
+            $taxes[] = $event->getPostage()?->getAmountTax();
+        }
+
+        self::assertSame([3.0, 6.0], $taxes);
+        self::assertSame(3.0, $this->buildPostage($country)->getAmountTax(), 'Outside a quote, the default currency.');
+    }
+
     private function buildPostage(Country $country, ?int $taxRuleId = null): OrderPostage
     {
         return $this->createDeliveryModule()->buildOrderPostage(10.0, $country, 'en_US', $taxRuleId);
@@ -126,9 +154,9 @@ final class DeliveryModulePostageTaxRuleTest extends IntegrationTestCase
                 return true;
             }
 
-            public function getPostage(Country $country, ?State $state = null): float
+            public function getPostage(Country $country, ?State $state = null): OrderPostage
             {
-                return 10.0;
+                return $this->buildOrderPostage(10.0, $country, 'en_US');
             }
         };
     }

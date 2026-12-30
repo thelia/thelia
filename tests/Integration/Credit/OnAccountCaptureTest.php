@@ -182,6 +182,18 @@ final class OnAccountCaptureTest extends CreditTestCase
         self::assertSame('200.000000', $this->refundableOf($order));
     }
 
+    public function testASettlementLoweredThenCancelledIsNoLongerRefundable(): void
+    {
+        $order = $this->shippedAndSettled();
+        $replacement = $this->replace(OrderSettlementQuery::create()->findOneByOrderId($order->getId()), '80');
+        self::assertSame('80.000000', $this->refundableOf($order));
+
+        $this->getService(SettlementService::class)->cancel($replacement, 'the transfer never came', $this->fixtures->admin());
+
+        self::assertSame(['void 80.000000', 'void 720.000000', 'capture 800.000000'], $this->journalOf($order));
+        self::assertSame('0.000000', $this->refundableOf($order));
+    }
+
     public function testASettlementCancelledAfterItWasGivenBackTakesNothingMoreOff(): void
     {
         $order = $this->shippedAndSettled();

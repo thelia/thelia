@@ -34,6 +34,7 @@ use Thelia\Model\ModuleQuery;
 use Thelia\Model\Order;
 use Thelia\Model\OrderProductQuery;
 use Thelia\Model\OrderQuery;
+use Thelia\Model\OrderStatusQuery;
 use Thelia\Model\Product;
 use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Module\BaseModule;
@@ -189,6 +190,46 @@ final class PaymentRetryTest extends IntegrationTestCase
 
         $this->assertThePreviousOrderWasReplaced($cart, $first, $second);
         self::assertSame(2, $this->beforePaymentDispatches, 'A new order is a new placement, confirmation e-mail included.');
+    }
+
+    /**
+     * The payment of the first order is confirmed while the buyer pays again: they get the order
+     * they paid, and nothing else is ordered nor charged.
+     */
+    #[DataProvider('statusesAPaymentLeads')]
+    public function testAnOrderPaidWhileItIsBeingReplacedIsTheAnswer(string $statusCode): void
+    {
+        [$cart, $product] = $this->cartReadyToPay('Cheque');
+        $first = $this->pay($cart);
+        $stock = $this->stockOf($product);
+        $this->moveInTheDatabaseBeforeTheCancellationOf($first, $statusCode);
+
+        $second = $this->pay($cart);
+
+        self::assertSame($first->getId(), $second->getId());
+        self::assertSame($statusCode, $second->getOrderStatus()->getCode());
+        self::assertCount(1, $this->ordersOf($cart));
+        self::assertSame(1, $this->modulePayDispatches, 'Nothing is charged a second time.');
+        self::assertSame($stock, $this->stockOf($product));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function statusesAPaymentLeads(): iterable
+    {
+        yield 'paid' => ['paid'];
+        yield 'authorized, on hold for capture' => ['awaiting_capture'];
+    }
+
+    public function testAnOrderCancelledByAnotherRequestIsReplacedAllTheSame(): void
+    {
+        [$cart] = $this->cartReadyToPay('Cheque');
+        $first = $this->pay($cart);
+        $this->moveInTheDatabaseBeforeTheCancellationOf($first, 'canceled');
+
+        self::assertNotSame($first->getId(), $this->pay($cart)->getId());
+        self::assertCount(2, $this->ordersOf($cart));
     }
 
     /**
@@ -372,6 +413,17 @@ final class PaymentRetryTest extends IntegrationTestCase
         $this->listen(TheliaEvents::ORDER_PAY_GET_TOTAL, static fn (OrderPayTotalEvent $event) => $event->setTotal($event->getTotal() - ($raised - 1.0)), priority: 60);
 
         self::assertStringContainsString($this->formatted(1.0), $this->refusalOfTheNextPayment($cart)->getMessage());
+    }
+
+    /** What another request writes once the order was read, and before its cancellation is. */
+    private function moveInTheDatabaseBeforeTheCancellationOf(Order $order, string $statusCode): void
+    {
+        $statusId = (int) OrderStatusQuery::create()->findOneByCode($statusCode)?->getId();
+        $this->listen(TheliaEvents::ORDER_UPDATE_STATUS, function (OrderEvent $event) use ($order, $statusId): void {
+            if ((int) $event->getOrder()->getId() === (int) $order->getId()) {
+                $this->getPropelConnection()->exec(\sprintf('UPDATE `order` SET `status_id` = %d WHERE `id` = %d', $statusId, (int) $order->getId()));
+            }
+        }, priority: 1024);
     }
 
     private function letTheBuyerRead(): void

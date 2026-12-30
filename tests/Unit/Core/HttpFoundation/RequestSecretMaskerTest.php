@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Tests\Unit\Core\HttpFoundation;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Thelia\Core\HttpFoundation\Request;
 use Thelia\Core\HttpFoundation\RequestSecretMasker;
@@ -50,6 +51,14 @@ final class RequestSecretMaskerTest extends TestCase
         yield 'JSON cut short' => ['application/json', '{"password":"a', '[body not kept]'];
         yield 'several parts' => ['multipart/form-data; boundary=x', "--x\r\nContent-Disposition: form-data; name=\"password\"\r\n\r\na\r\n--x--", '[body not kept]'];
         yield 'text' => ['text/plain', 'nothing to hide', 'nothing to hide'];
+    }
+
+    #[TestWith(['/api/admin/configs/12', 'application/merge-patch+json', '{"value":"sk_live"}', '{"value":"***"}'], 'a setting changed through the API')]
+    #[TestWith(['/admin/configuration/variables/update-values', self::FORM, 'variable%5B12%5D=sk_live&variable%5B13%5D=&page=2', 'variable%5B12%5D=***&variable%5B13%5D=&page=2'], 'the settings of the list')]
+    #[TestWith(['/api/admin/products/12', 'application/merge-patch+json', '{"value":"red"}', '{"value":"red"}'], 'a value that is no setting')]
+    public function testTheValueOfASettingKnownByItsIdOnlyIsMasked(string $address, string $contentType, string $body, string $expected): void
+    {
+        self::assertSame($expected, explode("\r\n\r\n", RequestSecretMasker::mask($this->written($address, $contentType, $body)), 2)[1]);
     }
 
     public function testTheSecretsOfTheAddressAndOfTheHeadersAreMasked(): void

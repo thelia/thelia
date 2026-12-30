@@ -21,6 +21,7 @@ use Thelia\Domain\Cart\Service\CartLinePricer;
 use Thelia\Domain\Catalog\Bundle\BundleComposition;
 use Thelia\Domain\Catalog\Stock\SellableStock;
 use Thelia\Domain\OrderApproval\DTO\OrderApprovalLineView;
+use Thelia\Domain\Pricing\OrderLineRounding;
 use Thelia\Domain\SaleUnit\SaleUnitContext;
 use Thelia\Model\CartItem;
 use Thelia\Model\ConfigQuery;
@@ -108,6 +109,12 @@ final readonly class OrderApprovalLineInspector
         $frozen = $this->frozenUnitPriceOf($item);
         $taxed = OrderApprovalAmount::normalize($item->getTaxedPrice());
         $quantity = (float) $item->getQuantity();
+        // The total the order will charge for the line, so that the lines add up to the total of the request.
+        $total = OrderLineRounding::inMode(ConfigQuery::getOrderRoundingMode(), false, false)->lineTotal(
+            $quantity,
+            (float) $frozen,
+            OrderApprovalSubmitter::unitTaxes(json_decode((string) $item->getTaxes(), true) ?: [], 1 === (int) $item->getPromo()),
+        );
 
         $availability = match (true) {
             null === $item->getProductSaleElementsId() || null === $saleElements => OrderApprovalLineView::DELETED,
@@ -127,7 +134,7 @@ final readonly class OrderApprovalLineInspector
             $quantity,
             $frozen,
             $taxed,
-            OrderApprovalAmount::multiply($taxed, $quantity),
+            OrderApprovalAmount::fromFloat($total),
             $current,
             null === $current ? null : OrderApprovalAmount::subtract($current, $frozen),
             $availability,

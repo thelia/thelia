@@ -15,36 +15,52 @@ declare(strict_types=1);
 namespace Thelia\Domain\Shipping;
 
 use Thelia\Model\Country;
+use Thelia\Model\Currency;
 use Thelia\Model\State;
 
 /**
- * The state a postage is quoted for, while it is quoted.
+ * The state a postage is quoted for, and the currency it is quoted in, while it is quoted.
  *
  * A delivery module builds its quote with buildOrderPostage(), which only knows the country:
  * the state that goes with it is read here, so that a carrier taxes its postage at the rate
- * of the state without a change to the modules that call or override that method.
+ * of the state without a change to the modules that call or override that method. So is the
+ * currency, which a tax of a fixed amount is converted into.
  */
 final class PostageStateScope
 {
     private static ?State $state = null;
 
+    private static ?Currency $currency = null;
+
     /**
      * @template T
      *
      * @param callable(): T $call
+     * @param ?Currency     $currency the one of the postage, the default one when null
      *
      * @return T
      */
-    public static function within(?State $state, callable $call): mixed
+    public static function within(?State $state, callable $call, ?Currency $currency = null): mixed
     {
         $previousState = self::$state;
+        $previousCurrency = self::$currency;
         self::$state = $state;
+        self::$currency = $currency;
 
         try {
             return $call();
         } finally {
             self::$state = $previousState;
+            self::$currency = $previousCurrency;
         }
+    }
+
+    /**
+     * Null outside a quote, for the default currency.
+     */
+    public static function currency(): ?Currency
+    {
+        return self::$currency;
     }
 
     /**

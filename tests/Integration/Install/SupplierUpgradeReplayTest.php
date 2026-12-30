@@ -17,6 +17,8 @@ namespace Thelia\Tests\Integration\Install;
 use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Propel;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
+use Thelia\Model\OrderProduct;
+use Thelia\Model\OrderStatus;
 use Thelia\Test\IntegrationTestCase;
 
 /**
@@ -26,12 +28,15 @@ use Thelia\Test\IntegrationTestCase;
 final class SupplierUpgradeReplayTest extends IntegrationTestCase
 {
     private const SCRIPT = '3.5.0.sql';
+    private const RETURNED_STOCK_BLOCK = '-- What of an order line is back in stock already';
 
     protected bool $useTransaction = false;
 
     private ?int $productId = null;
     private ?int $saleElementId = null;
     private ?int $profileId = null;
+    private ?int $orderId = null;
+    private ?int $customerId = null;
 
     protected function tearDown(): void
     {
@@ -45,6 +50,14 @@ final class SupplierUpgradeReplayTest extends IntegrationTestCase
 
         if (null !== $this->profileId) {
             $this->connection()->exec('DELETE FROM `profile` WHERE `id` = '.$this->profileId);
+        }
+
+        if (null !== $this->orderId) {
+            $this->connection()->exec('DELETE FROM `order` WHERE `id` = '.$this->orderId);
+        }
+
+        if (null !== $this->customerId) {
+            $this->connection()->exec('DELETE FROM `customer` WHERE `id` = '.$this->customerId);
         }
 
         parent::tearDown();
@@ -92,6 +105,61 @@ final class SupplierUpgradeReplayTest extends IntegrationTestCase
         $this->runAll($block);
 
         self::assertSame(2, $this->grantedSupplierResources());
+    }
+
+    public function testARunCutAfterTheNewReturnedQuantityColumnStillCountsWhatIsBackInStock(): void
+    {
+        $lineId = $this->aLineOfARefundedOrder(3.0);
+        $this->connection()->exec('ALTER TABLE `order_product` DROP COLUMN `quantity_restocked`, DROP COLUMN `quantity_released`, DROP COLUMN `quantity_written_off`');
+        $block = $this->statements(self::RETURNED_STOCK_BLOCK);
+
+        $this->runUntil($block, 'ADD `quantity_restocked`', 'EXECUTE add_column_statement');
+        $this->runAll($block);
+
+        self::assertSame(3.0, $this->releasedQuantityOf($lineId));
+        self::assertSame(
+            'how much of the line the returns received on the order put back in stock',
+            $this->connection()->query("SELECT `COLUMN_COMMENT` FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_product' AND `COLUMN_NAME` = 'quantity_restocked'")->fetchColumn(),
+        );
+    }
+
+    public function testAReplayOfAFinishedRunLeavesWhatIsBackInStockAsItIs(): void
+    {
+        $lineId = $this->aLineOfARefundedOrder(3.0);
+        $this->connection()->exec('UPDATE `order_product` SET `quantity_released` = 1 WHERE `id` = '.$lineId);
+
+        $this->runAll($this->statements(self::RETURNED_STOCK_BLOCK));
+
+        self::assertSame(1.0, $this->releasedQuantityOf($lineId));
+    }
+
+    private function aLineOfARefundedOrder(float $quantity): int
+    {
+        $factory = $this->createFixtureFactory();
+        $customer = $factory->customer($factory->customerTitle());
+        $this->customerId = $customer->getId();
+        $order = $factory->order($customer, ['statusCode' => OrderStatus::CODE_REFUNDED]);
+        $this->orderId = $order->getId();
+        $line = (new OrderProduct())
+            ->setOrderId($order->getId())
+            ->setProductRef('replay-returned')
+            ->setProductSaleElementsRef('replay-returned')
+            ->setProductSaleElementsId(1)
+            ->setTitle('A returned product')
+            ->setQuantity($quantity)
+            ->setPrice('10.000000')
+            ->setPromoPrice('10.000000')
+            ->setWasNew(0)
+            ->setWasInPromo(0)
+            ->setVirtual(0);
+        $line->save();
+
+        return $line->getId();
+    }
+
+    private function releasedQuantityOf(int $orderProductId): float
+    {
+        return (float) $this->connection()->query('SELECT `quantity_released` FROM `order_product` WHERE `id` = '.$orderProductId)->fetchColumn();
     }
 
     private function aSaleElementExpectedOn(string $date): void

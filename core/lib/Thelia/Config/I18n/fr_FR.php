@@ -619,6 +619,7 @@ return [
     'The monthly budget of this usage is used up.' => 'Le budget mensuel de cet usage est épuisé.',
     'The monthly cap of the whole AI layer is reached.' => 'Le plafond mensuel de toute la couche IA est atteint.',
     'The only connection this check could use is outside the EU, and the option "EU only" is on.' => 'La seule connexion que cette vérification pourrait utiliser est hors UE, et l\'option « UE uniquement » est activée.',
+    'The order was paid.' => 'La commande a été payée.',
     'The product relation type "%code" is required by the shop and cannot be deleted. It can still be hidden.' => 'Le type de relation « %code » est requis par la boutique et ne peut pas être supprimé. Il reste possible de le masquer.',
     'The product relation type "%code" still holds %count relations and cannot be deleted. Remove them first, or hide the type.' => "Le type de relation « %code » porte encore %count relations et ne peut pas être supprimé. Retirez-les d'abord, ou masquez le type.",
     'A product relation type with the code "%code" already exists.' => 'Un type de relation portant le code « %code » existe déjà.',

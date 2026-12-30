@@ -52,6 +52,30 @@ final class OrderShippedTemplateTest extends IntegrationTestCase
         self::assertStringContainsString('https://www.laposte.fr/outils/suivre-vos-envois?code=6A12345678901', (string) $email->getTextBody());
     }
 
+    public function testTheMailOfAnOrderSentInSeveralParcelsNamesEachOne(): void
+    {
+        $this->skipUnlessTheInstalledThemeCarriesTheTemplate();
+
+        $email = $this->render([
+            'order_ref' => 'ORD000123',
+            'carrier' => 'Colissimo',
+            'delivery_ref' => 'FIRST-1',
+            'tracking_url' => 'https://carrier.example/FIRST-1',
+            'parcels' => [
+                ['carrier' => 'Colissimo', 'delivery_ref' => 'FIRST-1', 'tracking_url' => 'https://carrier.example/FIRST-1'],
+                ['carrier' => 'Chronopost', 'delivery_ref' => 'SECOND-2', 'tracking_url' => 'https://carrier.example/SECOND-2'],
+            ],
+        ], 'en_US');
+
+        foreach ([(string) $email->getHtmlBody(), (string) $email->getTextBody()] as $body) {
+            self::assertStringContainsString('Chronopost', $body);
+            self::assertStringContainsString('SECOND-2', $body);
+            self::assertStringContainsString('https://carrier.example/SECOND-2', $body);
+            self::assertStringContainsString('https://carrier.example/FIRST-1', $body);
+            self::assertSame(1, substr_count($body, 'Tracking number: FIRST-1'), 'Each parcel is named once.');
+        }
+    }
+
     public function testWithoutTrackingNumberTheMailAnnouncesTheShipmentWithoutLink(): void
     {
         $this->skipUnlessTheInstalledThemeCarriesTheTemplate();

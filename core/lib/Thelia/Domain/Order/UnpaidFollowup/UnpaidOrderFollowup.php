@@ -20,12 +20,14 @@ use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Order\Enum\OrderHistoryEventType;
 use Thelia\Domain\Order\Service\OrderHistoryRecorder;
+use Thelia\Domain\Payment\Enum\PaymentTransactionState;
 use Thelia\Log\Tlog;
 use Thelia\Mailer\Exception\EmailNotSentException;
 use Thelia\Mailer\MailerFactory;
 use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\Order;
 use Thelia\Model\OrderHistoryQuery;
+use Thelia\Model\OrderPaymentTransactionQuery;
 use Thelia\Model\OrderQuery;
 use Thelia\Model\OrderSettlementQuery;
 use Thelia\Model\OrderStatus;
@@ -50,6 +52,9 @@ use Thelia\Model\SubscriptionOrderQuery;
  */
 final readonly class UnpaidOrderFollowup
 {
+    /** The most orders one run follows up, unless it is told otherwise. */
+    public const int ORDERS_PER_RUN = 100;
+
     private const int CANDIDATES_PER_READ = 500;
 
     public function __construct(
@@ -107,6 +112,57 @@ final readonly class UnpaidOrderFollowup
     }
 
     /**
+     * Counts every order that is due a step now, with no limit: what the runs to come will do.
+     */
+    public function forecast(\DateTimeImmutable $now): UnpaidFollowupForecast
+    {
+        $schedule = $this->settings->schedule();
+        $firstDelay = $schedule->firstDelayHours();
+        $reminders = 0;
+        $cancellations = 0;
+
+        if (null === $firstDelay) {
+            return new UnpaidFollowupForecast();
+        }
+
+        foreach ($this->candidateSlices($now->modify(\sprintf('-%d hours', $firstDelay))) as $candidates) {
+            $lastApplied = $this->lastAppliedDelays(array_keys($candidates));
+            $steps = [];
+
+            foreach ($candidates as $orderId => $createdAt) {
+                $step = $schedule->stepDue($this->ageInHours($createdAt, $now), $lastApplied[$orderId] ?? null);
+
+                if (null !== $step) {
+                    $steps[$orderId] = $step;
+                }
+            }
+
+            foreach ($this->stillToFollowUp($steps) as $step) {
+                $step->isCancellation() ? ++$cancellations : ++$reminders;
+            }
+        }
+
+        return new UnpaidFollowupForecast($reminders, $cancellations);
+    }
+
+    /**
+     * Counts the unpaid orders a schedule would follow, whatever their age: what a shop is told
+     * before it has a schedule.
+     */
+    public function countUnpaid(\DateTimeImmutable $now): int
+    {
+        // A cancellation concerns every unpaid order, one paid by another order of its cart included.
+        $anyStep = new UnpaidFollowupStep(0, UnpaidFollowupStepKind::CANCEL);
+        $count = 0;
+
+        foreach ($this->candidateSlices($now) as $candidates) {
+            $count += \count($this->stillToFollowUp(array_fill_keys(array_keys($candidates), $anyStep)));
+        }
+
+        return $count;
+    }
+
+    /**
      * Applies one step to one order, read again first: an order paid or cancelled since it
      * was found due is left alone.
      */
@@ -121,6 +177,98 @@ final readonly class UnpaidOrderFollowup
         return $followup->step->isCancellation()
             ? $this->cancel($order, $followup->step)
             : $this->remind($order, $followup->step);
+    }
+
+    /**
+     * The candidates, a slice at a time.
+     *
+     * @return iterable<array<int, string>> creation date by order id
+     */
+    private function candidateSlices(\DateTimeImmutable $createdBefore): iterable
+    {
+        $notPaidStatusIds = $this->notPaidStatusIds();
+
+        if ([] === $notPaidStatusIds) {
+            return;
+        }
+
+        $excludedModuleIds = $this->settings->excludedPaymentModuleIds();
+        $afterId = 0;
+
+        do {
+            $candidates = $this->candidates($createdBefore, $notPaidStatusIds, $excludedModuleIds, $afterId);
+            $afterId = array_key_last($candidates) ?? 0;
+
+            yield $candidates;
+        } while (\count($candidates) === self::CANDIDATES_PER_READ);
+    }
+
+    /**
+     * The same answer as {@see self::orderToFollowUp()} for each of these candidates, reading
+     * one by one only the orders that have something that could set them aside.
+     *
+     * @param array<int, UnpaidFollowupStep> $steps by order id
+     *
+     * @return array<int, UnpaidFollowupStep>
+     */
+    private function stillToFollowUp(array $steps): array
+    {
+        foreach ($this->ordersToLookAt(array_keys($steps)) as $orderId) {
+            if (null === $this->orderToFollowUp($orderId, $steps[$orderId])) {
+                unset($steps[$orderId]);
+            }
+        }
+
+        return $steps;
+    }
+
+    /**
+     * The orders with a settlement, a subscription, a payment that went or may still go
+     * through, or a cart another order was placed from.
+     *
+     * @param list<int> $orderIds
+     *
+     * @return list<int>
+     */
+    private function ordersToLookAt(array $orderIds): array
+    {
+        if ([] === $orderIds) {
+            return [];
+        }
+
+        $found = [
+            ...OrderSettlementQuery::create()->filterByOrderId($orderIds, Criteria::IN)->filterByCancelledAt(null, Criteria::ISNULL)->select(['OrderId'])->find()->getData(),
+            ...SubscriptionOrderQuery::create()->filterByOrderId($orderIds, Criteria::IN)->select(['OrderId'])->find()->getData(),
+            ...OrderPaymentTransactionQuery::create()
+                ->filterByOrderId($orderIds, Criteria::IN)
+                ->filterByState(PaymentTransactionState::FAILED->value, Criteria::NOT_EQUAL)
+                ->select(['OrderId'])
+                ->find()
+                ->getData(),
+        ];
+
+        /** @var list<array{Id: int|string, CartId: int|string}> $orders */
+        $orders = OrderQuery::create()
+            ->filterById($orderIds, Criteria::IN)
+            ->filterByCartId(null, Criteria::ISNOTNULL)
+            ->select(['Id', 'CartId'])
+            ->find()
+            ->getData();
+
+        if ([] !== $orders) {
+            $ordersPerCart = array_count_values(array_map(
+                intval(...),
+                OrderQuery::create()->filterByCartId(array_column($orders, 'CartId'), Criteria::IN)->select(['CartId'])->find()->getData(),
+            ));
+
+            foreach ($orders as $order) {
+                if (($ordersPerCart[(int) $order['CartId']] ?? 0) > 1) {
+                    $found[] = $order['Id'];
+                }
+            }
+        }
+
+        return array_values(array_unique(array_map(intval(...), $found)));
     }
 
     private function remind(Order $order, UnpaidFollowupStep $step): UnpaidFollowupOutcome

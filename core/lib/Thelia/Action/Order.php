@@ -47,6 +47,7 @@ use Thelia\Domain\Order\Service\GuestOrderAccessService;
 use Thelia\Domain\Order\Service\OrderStatusTransitionGuard;
 use Thelia\Domain\Order\Service\PackPreorder;
 use Thelia\Domain\Order\Service\PaymentStockLock;
+use Thelia\Domain\Order\Service\ShippedUnits;
 use Thelia\Domain\Order\Service\StockDecrementer;
 use Thelia\Domain\Order\Service\StockMovement;
 use Thelia\Domain\Order\Service\VirtualProductHandler;
@@ -101,6 +102,7 @@ class Order extends BaseAction implements EventSubscriberInterface
         protected ?StockLevelAnnouncer $stockLevelAnnouncer = null,
         protected ?PaymentStockLock $paymentStockLock = null,
         protected ?VirtualProductHandler $virtualProductHandler = null,
+        protected ?ShippedUnits $shippedUnits = null,
     ) {
     }
 
@@ -512,7 +514,7 @@ class Order extends BaseAction implements EventSubscriberInterface
                 ? null
                 : $stockPlan->operationFor($currentStatusId, $statusIdAsRead, $newStatus, $order);
 
-            $stockChanges = $this->updateQuantity($order, $newStatus, $dispatcher, $operation);
+            $stockChanges = $this->updateQuantity($order, $newStatus, $dispatcher, $operation, $stockPlan?->keepsShippedUnitsOut ?? false);
 
             // A stock left for the payment was held by the cart of the order until now: it is sold,
             // or the order is given up.
@@ -615,15 +617,16 @@ class Order extends BaseAction implements EventSubscriberInterface
     /**
      * Update order products stock after an order status change.
      *
-     * @param int                                                  $newStatus the new status ID
-     * @param GetStockUpdateOperationOnOrderStatusChangeEvent|null $operation what the listeners answered already for this very change, asked again when null
+     * @param int                                                  $newStatus            the new status ID
+     * @param GetStockUpdateOperationOnOrderStatusChangeEvent|null $operation            what the listeners answered already for this very change, asked again when null
+     * @param bool                                                 $keepsShippedUnitsOut whether the units shipped and not returned are left out of what is put back, when no stock action decides
      *
      * @return list<StockLevelChange> what the change did to the stock of each sale element, for the event sent once it is committed
      *
      * @throws \Exception
      * @throws PropelException
      */
-    protected function updateQuantity(ModelOrder $order, int $newStatus, EventDispatcherInterface $dispatcher, ?GetStockUpdateOperationOnOrderStatusChangeEvent $operation = null): array
+    protected function updateQuantity(ModelOrder $order, int $newStatus, EventDispatcherInterface $dispatcher, ?GetStockUpdateOperationOnOrderStatusChangeEvent $operation = null, bool $keepsShippedUnitsOut = false): array
     {
         if ($newStatus === $order->getStatusId() || null === $newStatusModel = OrderStatusQuery::create()->findPk($newStatus)) {
             return [];
@@ -662,6 +665,15 @@ class Order extends BaseAction implements EventSubscriberInterface
             )
             : [];
 
+        // Neither put back by a refund, the buyer has them, nor taken again once the order is paid anew.
+        // A stock action of the merchant that puts the stock back puts everything back.
+        $shippedUnits = $this->shippedUnits ?? new ShippedUnits();
+        $unitsLeftOut = match (true) {
+            $decreasing => $shippedUnits->leftOutByARefund($order),
+            $keepsShippedUnitsOut && null === $operationEvent->getDecidingActionId() => $shippedUnits->withTheBuyer($order),
+            default => [],
+        };
+
         /** @var list<StockMovement|null> $movements */
         $movements = [];
         /** @var array<int, list<StockMovement|null>> $componentMovementsByPack what the take of each component did, by the line of its pack */
@@ -679,7 +691,7 @@ class Order extends BaseAction implements EventSubscriberInterface
             }
 
             // What the returns of the line brought back, fit for sale or not, is neither given back nor taken again.
-            $quantity = $orderProduct->getQuantityNotReturned();
+            $quantity = round($orderProduct->getQuantityNotReturned() - ($unitsLeftOut[(int) $orderProduct->getId()] ?? 0.0), QuantityScale::MAXIMUM_DECIMALS);
 
             if ($quantity <= 0.0) {
                 continue;
@@ -744,7 +756,15 @@ class Order extends BaseAction implements EventSubscriberInterface
         bool $checkAvailableStock,
         float $reservedByOtherCarts,
     ): ?StockMovement {
-        $productSaleElements = ProductSaleElementsQuery::create()->findPk($orderProduct->getProductSaleElementsId());
+        $connection = Propel::getConnection(ProductSaleElementsTableMap::DATABASE_NAME);
+
+        // Read through a lock held until the commit, never from the instance pool: a movement another
+        // request makes on the same stock comes before or after this one, and neither is lost.
+        ProductSaleElementsTableMap::removeInstanceFromPool((string) $orderProduct->getProductSaleElementsId());
+        $productSaleElements = ProductSaleElementsQuery::create()
+            ->filterById((int) $orderProduct->getProductSaleElementsId())
+            ->lockForUpdate()
+            ->findOne($connection);
 
         if (null === $productSaleElements) {
             return null;
@@ -775,7 +795,7 @@ class Order extends BaseAction implements EventSubscriberInterface
 
         $productSaleElements
             ->setQuantity($after)
-            ->save();
+            ->save($connection);
 
         if (0.0 === $offset) {
             return null;

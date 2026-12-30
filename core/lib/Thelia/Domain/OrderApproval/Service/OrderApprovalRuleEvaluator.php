@@ -100,10 +100,14 @@ final readonly class OrderApprovalRuleEvaluator
     {
         $total = $this->checkoutTotal->of($cart);
 
-        if (null === $total) {
-            return null;
-        }
+        return null === $total ? null : $this->inDefaultCurrency($cart, $total);
+    }
 
+    /**
+     * An amount in the currency of the cart, in the default one.
+     */
+    public function inDefaultCurrency(Cart $cart, float $total): string
+    {
         $rate = $cart->getCurrency()?->getRate() ?? 1.0;
 
         return SpendingAmount::fromFloat($total / ($rate > 0 ? $rate : 1.0));

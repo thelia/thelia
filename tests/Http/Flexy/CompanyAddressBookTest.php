@@ -14,10 +14,19 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Http\Flexy;
 
+use FlexyBundle\Event\CheckoutEvents;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\UX\TwigComponent\Test\InteractsWithTwigComponents;
+use Thelia\Core\HttpFoundation\Request;
+use Thelia\Core\HttpFoundation\Session\Session;
+use Thelia\Core\Translation\Translator;
 use Thelia\Domain\Company\CompanyRoleCode;
+use Thelia\Domain\Company\Exception\CompanyBillingAddressProtectedException;
 use Thelia\Model\AddressQuery;
+use Thelia\Model\CompanyQuery;
 use Thelia\Model\CountryQuery;
+use Thelia\Model\Map\AddressTableMap;
 
 /**
  * The address book of a buyer: the addresses of the company are a group of their own, changed
@@ -26,6 +35,8 @@ use Thelia\Model\CountryQuery;
  */
 final class CompanyAddressBookTest extends CompanyAccountTestCase
 {
+    use InteractsWithTwigComponents;
+
     public function testAColleagueSeesTheSharedAddressInTheCompanyGroupAndNeverThePersonalOnes(): void
     {
         $company = $this->company();
@@ -91,6 +102,159 @@ final class CompanyAddressBookTest extends CompanyAccountTestCase
         $this->client->request('POST', '/account/address/delete/'.$warehouse->getId(), ['_token' => $token]);
         self::assertResponseRedirects('/account/addresses?delete_success=1');
         self::assertNull(AddressQuery::create()->findPk($warehouse->getId()));
+    }
+
+    public function testTheAdministratorIsNotOfferedToDeleteTheDefaultAddressOfItsCreator(): void
+    {
+        $company = $this->company();
+        $creator = $this->buyer($company);
+        $warehouse = $this->sharedAddress($creator, $company, 'Warehouse');
+        $warehouse->setIsDefault(1)->save($this->getPropelConnection());
+        $this->signInAs($this->buyer($company, CompanyRoleCode::ADMINISTRATOR));
+
+        $page = $this->get('/account/addresses');
+
+        self::assertCount(0, $page->filter('[data-confirm="/account/address/delete/'.$warehouse->getId().'"]'));
+        $this->client->request('POST', '/account/address/delete/'.$warehouse->getId(), ['_token' => $this->tokenOf($page)]);
+        self::assertResponseRedirects('/account/addresses?error=1');
+        self::assertNotNull(AddressQuery::create()->findPk($warehouse->getId()));
+    }
+
+    public function testTheBillingAddressOfTheCompanyIsNotOfferedToDeletionAndStaysWhenAsked(): void
+    {
+        $company = $this->company();
+        $creator = $this->buyer($company);
+        $billing = $this->sharedAddress($creator, $company, 'Headquarters');
+        $warehouse = $this->sharedAddress($creator, $company, 'Warehouse');
+        CompanyQuery::create()->filterById($company->getId())->update(['BillingAddressId' => $billing->getId()]);
+        $this->signInAs($creator);
+
+        $page = $this->get('/account/addresses');
+
+        self::assertCount(1, $page->filter('[data-confirm="/account/address/delete/'.$warehouse->getId().'"]'));
+        self::assertCount(0, $page->filter('[data-confirm="/account/address/delete/'.$billing->getId().'"]'), 'The company is invoiced there.');
+        self::assertCount(1, $page->filter('a[href="/account/address/'.$billing->getId().'"]'), 'Its creator still modifies it.');
+
+        $this->client->request('POST', '/account/address/delete/'.$billing->getId(), ['_token' => $this->tokenOf($page)]);
+        self::assertResponseRedirects('/account/addresses?error=1');
+        self::assertNotNull(AddressQuery::create()->findPk($billing->getId()));
+    }
+
+    public function testTheBillingAddressIsMovedFromTheAccountAndKeepsTheIdentityOfTheCompany(): void
+    {
+        $company = $this->company();
+        $creator = $this->buyer($company);
+        $billing = $this->sharedAddress($creator, $company, 'Headquarters');
+        $billing->setCompany('Acme')->setSiret('73282932000074')->setVatNumber('FR44732829320')->save();
+        $company->setSiret('73282932000074')->setVatNumber('FR44732829320')->setBillingAddressId($billing->getId())->save();
+        $this->signInAs($creator);
+
+        $page = $this->get('/account/address/'.$billing->getId());
+        $name = $page->filter('input[name="flexybundle_address_edit_form[company]"]');
+        self::assertSame('Acme', $name->attr('value'));
+        self::assertNotNull($name->attr('disabled'), 'The company is renamed on its own page.');
+        $this->submitAddress($page, 'Headquarters', true);
+
+        $stored = AddressQuery::create()->findPk($billing->getId());
+        self::assertSame('1 rue du Quai', $stored?->getAddress1());
+        self::assertSame(['Acme', '73282932000074', 'FR44732829320'], [$stored->getCompany(), $stored->getSiret(), $stored->getVatNumber()]);
+    }
+
+    public function testTheIdentityOfTheCompanyIsStillShownWhenTheFormComesBackRefused(): void
+    {
+        $company = $this->company();
+        $creator = $this->buyer($company);
+        $billing = $this->sharedAddress($creator, $company, 'Headquarters');
+        $billing->setCompany('Acme')->save();
+        $company->setBillingAddressId($billing->getId())->save();
+        $this->signInAs($creator);
+
+        $form = $this->get('/account/address/'.$billing->getId())->filter('form[action*="/account/address/"]')->form();
+        $form['flexybundle_address_edit_form[city]'] = '';
+        $this->client->submit($form);
+        $page = $this->client->followRedirect();
+
+        self::assertSame('', (string) $page->filter('input[name="flexybundle_address_edit_form[city]"]')->attr('value'), 'The form comes back as it was sent.');
+        self::assertSame('Acme', $page->filter('input[name="flexybundle_address_edit_form[company]"]')->attr('value'));
+    }
+
+    public function testTheRefusedFormOfACustomerWithoutCompanyComesBack(): void
+    {
+        $customer = $this->customer();
+        $address = $this->factory->address($customer);
+        $address->setIsDefault(1)->save();
+        $this->signInAs($customer);
+
+        foreach (['/account/address/'.$address->getId(), '/account/address/new'] as $path) {
+            $form = $this->get($path)->filter('form[action*="/account/address/"]')->form();
+            $form['flexybundle_address_edit_form[city]'] = '';
+            $this->client->submit($form);
+            $page = $this->client->followRedirect();
+
+            self::assertSame(200, $this->statusCode(), $path);
+            self::assertCount(1, $page->filter('input[name="flexybundle_address_edit_form[city]"]'), $path);
+            self::assertCount(0, $page->filter('input[name="flexybundle_address_edit_form[share_with_company]"]'), $path);
+        }
+    }
+
+    public function testTheBillingFormOfTheCheckoutSaysWhyTheCompanyIsNotRenamed(): void
+    {
+        $company = $this->company();
+        $creator = $this->buyer($company);
+        $billing = $this->sharedAddress($creator, $company, 'Headquarters');
+        $billing->setCompany('Acme')->setSiret('73282932000074')->setVatNumber('FR44732829320')->setCountryId((int) CountryQuery::create()->findOneByIsoalpha2('FR')?->getId())->save();
+        $company->setSiret('73282932000074')->setVatNumber('FR44732829320')->setBillingAddressId($billing->getId())->save();
+        $this->signInAs($creator);
+
+        $request = Request::create('/checkout/payment');
+        $request->headers->set('Sec-Fetch-Site', 'same-origin');
+        $request->setSession($this->getService(Session::class));
+        $this->getService(RequestStack::class)->push($request);
+
+        $form = $this->mountTwigComponent('Forms:Address:Base', ['addressId' => $billing->getId(), 'withCompany' => true]);
+        $form->formValues['company'] = 'Other SARL';
+        $form->save();
+
+        $messages = [];
+
+        foreach ($form->getFormView()['company']->vars['errors'] as $error) {
+            $messages[] = $error->getMessage();
+        }
+
+        self::assertSame([Translator::getInstance()->trans(CompanyBillingAddressProtectedException::onIdentityChange()->getMessage())], $messages);
+        AddressTableMap::clearInstancePool();
+        self::assertSame('Acme', AddressQuery::create()->findPk($billing->getId())?->getCompany());
+    }
+
+    public function testTheCheckoutDoesNotDeleteTheBillingAddressOfTheCompany(): void
+    {
+        $company = $this->company();
+        $creator = $this->buyer($company);
+        $billing = $this->sharedAddress($creator, $company, 'Headquarters');
+        $warehouse = $this->sharedAddress($creator, $company, 'Warehouse');
+        $company->setBillingAddressId($billing->getId())->save();
+        $cart = $this->factory->cart($creator);
+        $this->factory->cartItem($cart, $this->factory->product($this->factory->category(), $this->factory->taxRule(['isDefault' => false]), $this->factory->currency(), ['baseQuantity' => 10]));
+        $this->signInWithCart($creator, $cart);
+
+        $page = $this->get('/checkout/delivery');
+        self::assertSame(200, $this->statusCode());
+
+        $deletion = 'button[data-live-event-param="'.CheckoutEvents::DELETE_DELIVERY_ADDRESS.'"][data-live-address-id-param="%d"]';
+        $offered = $page->filter(\sprintf($deletion, $billing->getId()));
+        $button = $page->filter(\sprintf($deletion, $warehouse->getId()));
+        self::assertCount(1, $button);
+
+        $component = $button->ancestors()->filter('[data-live-url-value]')->first();
+        $this->client->request('POST', $component->attr('data-live-url-value').'/deleteAddress', ['data' => json_encode([
+            'props' => json_decode((string) $component->attr('data-live-props-value'), true, 512, \JSON_THROW_ON_ERROR),
+            'updated' => new \stdClass(),
+            'args' => ['addressId' => $billing->getId()],
+        ], \JSON_THROW_ON_ERROR)], [], ['HTTP_ACCEPT' => 'application/vnd.live-component+html', 'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest']);
+
+        self::assertSame(200, $this->statusCode(), 'The refusal does not break the step.');
+        self::assertNotNull(AddressQuery::create()->findPk($billing->getId()));
+        self::assertCount(0, $offered, 'The company is invoiced there.');
     }
 
     public function testAnAddressOfAnotherCompanyIsNeverInTheBook(): void

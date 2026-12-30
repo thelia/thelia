@@ -202,6 +202,29 @@ final class OrderApprovalPaymentRetryTest extends OrderApprovalTestCase
     }
 
     /**
+     * The payment of the first order is confirmed while the next one is sent to the approvers: the
+     * purchase is paid, there is nothing left to approve.
+     */
+    public function testAnOrderPaidWhileTheNextOneIsSentToTheApproversClosesTheirRequest(): void
+    {
+        $company = $this->company();
+        $buyer = $this->buyerOf($company, periodLimit: '500.000000', period: 'month');
+        $cart = $this->readyCart($buyer, '300');
+        $unpaid = $this->pay($cart, $buyer);
+        $this->orderInTheBooks($buyer, $company, '250');
+        $paidStatusId = (int) OrderStatusQuery::getPaidStatus()?->getId();
+        $this->listen(TheliaEvents::ORDER_UPDATE_STATUS, fn () => $this->getPropelConnection()->exec(\sprintf('UPDATE `order` SET `status_id` = %d WHERE `id` = %d', $paidStatusId, (int) $unpaid->getId())), 1024);
+
+        $order = $this->pay($cart, $buyer, $this->anotherPaymentModuleId());
+
+        self::assertSame($unpaid->getId(), $order->getId(), 'The buyer gets the order they paid.');
+        self::assertSame($paidStatusId, $order->getStatusId());
+        $requests = OrderApprovalRequestQuery::create()->filterByCustomerId($buyer->getId())->find();
+        self::assertCount(1, $requests);
+        self::assertSame(OrderApprovalStatus::Cancelled->value, $requests->getFirst()->getStatus());
+    }
+
+    /**
      * The payment of the themes, which a buyer whose payment failed goes through again with the same cart.
      */
     private function pay(Cart $cart, Customer $buyer, ?int $paymentModuleId = null): Order

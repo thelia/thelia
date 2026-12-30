@@ -31,6 +31,8 @@ use Thelia\Domain\OrderApproval\Exception\OrderApprovalReasonRequiredException;
 use Thelia\Domain\OrderApproval\OrderApprovalActor;
 use Thelia\Domain\OrderApproval\OrderApprovalEventAction;
 use Thelia\Domain\OrderApproval\OrderApprovalStatus;
+use Thelia\Log\Tlog;
+use Thelia\Model\Cart;
 use Thelia\Model\Map\OrderApprovalRequestTableMap;
 use Thelia\Model\OrderApprovalRequest;
 use Thelia\Model\OrderApprovalRequestQuery;
@@ -238,6 +240,7 @@ final readonly class OrderApprovalDecider
         $connection = $this->connection();
         $now = $this->clock->now()->format('Y-m-d H:i:s');
         $requestId = (int) $request->getId();
+        $releasedCarts = [];
         $placeholders = [];
         $parameters = [];
 
@@ -276,7 +279,7 @@ final readonly class OrderApprovalDecider
 
             if (!$pendingOnly) {
                 // A cart rebuilt from an accepted request no longer stands for it.
-                $this->placement->releaseCartsOf($requestId, $connection);
+                $releasedCarts = $this->placement->releaseCartsOf($requestId, $connection);
             }
 
             $this->history->record($requestId, self::actionOf($to), $actor, $reason, $connection);
@@ -290,11 +293,28 @@ final readonly class OrderApprovalDecider
         }
 
         $request->reload();
+        $this->priceAtTodaysPrices($releasedCarts, $requestId);
 
         $this->dispatcher->dispatch(
             new OrderApprovalRequestEvent($request, self::actionOf($to), $actor),
             \in_array($to, [OrderApprovalStatus::Accepted, OrderApprovalStatus::Rejected], true) ? TheliaEvents::ORDER_APPROVAL_DECIDE : TheliaEvents::ORDER_APPROVAL_CLOSE,
         );
+    }
+
+    /**
+     * Once the request is closed for good: a price that cannot be worked out does not keep it open.
+     *
+     * @param list<Cart> $carts
+     */
+    private function priceAtTodaysPrices(array $carts, int $requestId): void
+    {
+        foreach ($carts as $cart) {
+            try {
+                $this->placement->priceAtTodaysPrices($cart);
+            } catch (\Throwable $throwable) {
+                Tlog::getInstance()->error(\sprintf('The cart %d of the closed approval request %d could not be priced again: %s', (int) $cart->getId(), $requestId, $throwable->getMessage()));
+            }
+        }
     }
 
     /**

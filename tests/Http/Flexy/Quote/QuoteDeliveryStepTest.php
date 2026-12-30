@@ -14,11 +14,14 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Http\Flexy\Quote;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\DomCrawler\Crawler;
 use Thelia\Api\Bridge\Propel\Event\DeliveryModuleOptionEvent;
 use Thelia\Api\Resource\DeliveryModuleOption;
+use Thelia\Core\Event\Delivery\DeliveryPostageEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Checkout\Enum\CheckoutDisplayMode;
+use Thelia\Domain\Checkout\Enum\DeliveryMode;
 use Thelia\Model\AreaDeliveryModule;
 use Thelia\Model\AreaQuery;
 use Thelia\Model\Cart;
@@ -28,10 +31,14 @@ use Thelia\Model\ConsentQuery;
 use Thelia\Model\CountryQuery;
 use Thelia\Model\Customer;
 use Thelia\Model\Map\ConsentTableMap;
+use Thelia\Model\Module;
+use Thelia\Model\ModuleQuery;
 use Thelia\Model\OrderQuery;
 use Thelia\Model\Quote;
 use Thelia\Model\QuoteItemQuery;
 use Thelia\Model\QuoteRevisionQuery;
+use Thelia\Tests\Support\Delivery\DeliveryDateTestCarrier;
+use Thelia\Tests\Support\Delivery\RegistersDeliveryDateTestCarrier;
 
 /**
  * The delivery step of the cart of an accepted quote: the carrier and the address the quote names are shown as
@@ -41,6 +48,8 @@ use Thelia\Model\QuoteRevisionQuery;
  */
 final class QuoteDeliveryStepTest extends QuoteFlexyTestCase
 {
+    use RegistersDeliveryDateTestCarrier;
+
     private const STEP = '[data-live-name-value="Organisms:Delivery:Base"]';
 
     public function testTheCarrierAndTheAddressOfTheQuoteAreShownAsAgreedAndOfferedNoChoice(): void
@@ -255,6 +264,64 @@ final class QuoteDeliveryStepTest extends QuoteFlexyTestCase
         self::assertSame(200, $this->statusCode());
         self::assertStringContainsString('Some lines of this quote are no longer sold, so it cannot be accepted.', $page->filter('[data-testid="quote-answer-error"]')->text());
         self::assertSame(0, OrderQuery::create()->filterByCartId($cart->getId())->count(), 'No order was written.');
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function whenTheCarrierIsSwitchedOff(): iterable
+    {
+        yield 'before the acceptance' => [true];
+        yield 'once the cart holds it' => [false];
+    }
+
+    #[DataProvider('whenTheCarrierIsSwitchedOff')]
+    public function testAQuoteWhoseCarrierWasSwitchedOffOffersTheOtherCarriers(bool $beforeTheAcceptance): void
+    {
+        $scenario = $this->quotedQuoteReadyToPay();
+        $other = $this->aHomeCarrierServes();
+        $switchOff = fn () => ModuleQuery::create()->findPk($this->moduleId('CustomDelivery'))->setActivate(0)->save($this->getPropelConnection());
+
+        if ($beforeTheAcceptance) {
+            $switchOff();
+        }
+
+        $this->accept($scenario);
+
+        if (!$beforeTheAcceptance) {
+            $switchOff();
+        }
+
+        $page = $this->get('/checkout/delivery');
+
+        self::assertCount(0, $page->filter('[data-testid="quote-delivery-carrier-unavailable"]'), 'A carrier switched off is no carrier.');
+        self::assertCount(1, $page->filter('.DeliveryMode'), 'The other carrier is offered.');
+
+        $this->callLiveAction($page->filter(self::STEP)->children()->first(), 'selectDeliveryModuleOption', ['optionCode' => $other->getCode(), 'moduleId' => (int) $other->getId()]);
+        self::assertSame((int) $other->getId(), $this->theCartOf($scenario['quote'])->getDeliveryModuleId());
+        $this->get('/checkout/payment');
+        self::assertSame(200, $this->statusCode(), 'And the quote can be paid.');
+    }
+
+    private function aHomeCarrierServes(): Module
+    {
+        $module = $this->registerDeliveryDateTestCarrier($this->client->getContainer(), $this->getPropelConnection());
+        DeliveryDateTestCarrier::$acceptedModes = [];
+        $this->serveCountryWithCarrier($module, CountryQuery::create()->findOneByIsoalpha2('FR'), $this->getPropelConnection());
+        $code = $module->getCode();
+        // Ahead of the listener of the test case, which answers no delivery mode: the step draws none of those.
+        $this->listen(TheliaEvents::MODULE_DELIVERY_GET_POSTAGE, static fn (DeliveryPostageEvent $event) => $event->setDeliveryMode(DeliveryMode::DELIVERY), 600);
+        $this->listen(TheliaEvents::MODULE_DELIVERY_GET_OPTIONS, static function (DeliveryModuleOptionEvent $event) use ($code): void {
+            if ($code !== $event->getModule()->getCode() || [] !== $event->getDeliveryModuleOptions()) {
+                return;
+            }
+
+            $event->appendDeliveryModuleOptions(
+                (new DeliveryModuleOption())->setCode($code)->setValid(true)->setTitle('Home carrier')->setImage('')->setPostage(5.0)->setPostageTax(1.0)->setPostageUntaxed(4.0),
+            );
+        });
+
+        return $module;
     }
 
     /**

@@ -20,6 +20,7 @@ use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\Order\OrderPaymentTransactionEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Order\Service\OrderStatusTransitionGuard;
+use Thelia\Domain\Order\Service\StatusStockPlan;
 use Thelia\Domain\Payment\DTO\PaymentTransactionTotals;
 use Thelia\Domain\Payment\Enum\PaymentTransactionType;
 use Thelia\Domain\Payment\Service\CurrencyMinorUnit;
@@ -174,6 +175,9 @@ final readonly class MoveOrderOnPaymentTransactionListener
      * answer, a paid order is refunded. A partial refund leaves it as it is, and so does the
      * refund of all the provider took while a gift card or a credit note still pays the rest:
      * the journal does not hold that share.
+     *
+     * The money says nothing of the goods: what was shipped is still with the buyer, and goes back
+     * in stock with its return.
      */
     private function refundOnceNothingIsKept(OrderPaymentTransactionEvent $event): void
     {
@@ -192,7 +196,7 @@ final readonly class MoveOrderOnPaymentTransactionListener
             return;
         }
 
-        $this->move($order, (int) OrderStatusQuery::getRefundedStatus()->getId(), $event);
+        $this->move($order, (int) OrderStatusQuery::getRefundedStatus()->getId(), $event, keepsShippedUnitsOut: true);
     }
 
     private function nothingIsHeld(PaymentTransactionTotals $totals, Order $order): bool
@@ -202,7 +206,7 @@ final readonly class MoveOrderOnPaymentTransactionListener
             && CurrencyMinorUnit::isBelowSmallestCoin($totals->remainingToCapture, $order->getCurrency()->getCode());
     }
 
-    private function move(Order $order, int $statusId, OrderPaymentTransactionEvent $event): void
+    private function move(Order $order, int $statusId, OrderPaymentTransactionEvent $event, bool $keepsShippedUnitsOut = false): void
     {
         if (!$this->transitionGuard->isAllowed((int) $order->getStatusId(), $statusId)) {
             Tlog::getInstance()->warning(\sprintf(
@@ -220,6 +224,11 @@ final readonly class MoveOrderOnPaymentTransactionListener
             ->setStatus($statusId)
             ->expectStatus((int) $order->getStatusId())
             ->setSourceModuleCode($event->getSourceModuleCode());
+
+        if ($keepsShippedUnitsOut) {
+            // A refund takes nothing from the stock: there is no row to lock beforehand.
+            $statusEvent->setStockPlan(new StatusStockPlan((int) $order->getStatusId(), $statusId, null, [], keepsShippedUnitsOut: true));
+        }
 
         try {
             $this->eventDispatcher->dispatch($statusEvent, TheliaEvents::ORDER_UPDATE_STATUS);

@@ -14,7 +14,10 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Api\Admin;
 
+use Thelia\Core\Security\AccessManager;
+use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Model\ConfigQuery;
+use Thelia\Model\Newsletter;
 use Thelia\Model\NewsletterQuery;
 use Thelia\Test\ApiTestCase;
 
@@ -24,6 +27,8 @@ use Thelia\Test\ApiTestCase;
  */
 final class NewsLetterApiTest extends ApiTestCase
 {
+    private const array ALL_ACCESSES = [AccessManager::VIEW, AccessManager::CREATE, AccessManager::UPDATE, AccessManager::DELETE];
+
     protected function tearDown(): void
     {
         ConfigQuery::resetCache();
@@ -48,5 +53,57 @@ final class NewsLetterApiTest extends ApiTestCase
         $subscriber = NewsletterQuery::create()->findOneByEmail('api-off+nltest@example.com');
         self::assertNotNull($subscriber);
         self::assertSame(0, (int) $subscriber->getUnsubscribed());
+    }
+
+    /**
+     * The right of the screen, not the one on the customers: a sales representative who reads the
+     * customers of their portfolio does not reach every subscriber of the shop through the API.
+     */
+    public function testTheRightOnTheCustomersOpensNoSubscriber(): void
+    {
+        $subscriber = $this->subscriber();
+        $token = $this->authenticateAsAdmin($this->createFixtureFactory()->restrictedAdmin([AdminResources::CUSTOMER => self::ALL_ACCESSES]));
+
+        self::assertSame(200, $this->jsonRequest('GET', '/api/admin/customers', token: $token)->getStatusCode());
+
+        foreach ($this->requestsOn($subscriber) as [$method, $url, $payload, $format]) {
+            self::assertSame(403, $this->jsonRequest($method, $url, $payload, $token, $format)->getStatusCode(), $method.' '.$url);
+        }
+
+        self::assertSame(1, NewsletterQuery::create()->filterById($subscriber->getId())->filterByFirstname('Subscriber')->count());
+    }
+
+    public function testTheRightOnTheNewsletterOpensTheSubscribers(): void
+    {
+        $subscriber = $this->subscriber();
+        $token = $this->authenticateAsAdmin($this->createFixtureFactory()->restrictedAdmin(['admin.newsletter' => self::ALL_ACCESSES]));
+
+        foreach ($this->requestsOn($subscriber) as [$method, $url, $payload, $format]) {
+            self::assertTrue($this->jsonRequest($method, $url, $payload, $token, $format)->isSuccessful(), $method.' '.$url);
+        }
+    }
+
+    private function subscriber(): Newsletter
+    {
+        $subscriber = (new Newsletter())->setEmail('subscriber+nltest@example.com')->setFirstname('Subscriber')->setLocale('en_US');
+        $subscriber->save($this->getPropelConnection());
+
+        return $subscriber;
+    }
+
+    /**
+     * @return list<array{string, string, array<string, mixed>, string}>
+     */
+    private function requestsOn(Newsletter $subscriber): array
+    {
+        $item = '/api/admin/news_letters/'.$subscriber->getId();
+
+        return [
+            ['GET', '/api/admin/news_letters', [], 'jsonld'],
+            ['GET', $item, [], 'jsonld'],
+            ['POST', '/api/admin/news_letters', ['email' => 'other+nltest@example.com', 'locale' => 'en_US', 'unsubscribed' => false], 'jsonld'],
+            ['PATCH', $item, ['firstname' => 'Changed'], 'merge-patch+json'],
+            ['DELETE', $item, [], 'jsonld'],
+        ];
     }
 }

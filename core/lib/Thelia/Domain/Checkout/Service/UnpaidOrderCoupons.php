@@ -16,6 +16,7 @@ namespace Thelia\Domain\Checkout\Service;
 
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Thelia\Core\Event\Cart\CartEvent;
 use Thelia\Core\Event\Coupon\CouponConsumeEvent;
 use Thelia\Core\Event\DefaultActionEvent;
 use Thelia\Core\Event\TheliaEvents;
@@ -88,6 +89,10 @@ final readonly class UnpaidOrderCoupons
             }
         }
 
+        // A line a code offers left the cart with it: it is back before the cart is compared with its order.
+        $this->dispatcher->dispatch(new CartEvent($cart), TheliaEvents::CART_LINES_REPRICED);
+        $cart->clearCartItems();
+
         // The listeners write on the cart of the session, which may be another instance.
         $sessionCart = $session->getSessionCart($this->dispatcher);
 
@@ -108,12 +113,16 @@ final readonly class UnpaidOrderCoupons
      * The order is about to be presented to its payment module again: its codes leave the session, as they
      * do when an order is placed, and are given back if the buyer has to try once more. Before the module
      * is asked, which may take the cart out of the session.
+     *
+     * The cart of a quote or of an approved request holds no code: those of the session wait there for
+     * the ordinary cart that was set aside.
      */
     public function takeAwayFrom(Cart $cart): void
     {
         $session = $this->sessionHolding($cart);
 
-        if (null === $session || [] === ($session->getConsumedCoupons() ?? [])) {
+        if (null === $session || [] === ($session->getConsumedCoupons() ?? [])
+            || null !== $cart->getQuoteId() || null !== $cart->getOrderApprovalRequestId()) {
             return;
         }
 

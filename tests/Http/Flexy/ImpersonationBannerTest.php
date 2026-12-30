@@ -14,22 +14,30 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Http\Flexy;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
+use Symfony\Component\Routing\RouterInterface;
+use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Core\SharedCache\SharedCacheMode;
+use Thelia\Domain\Checkout\Enum\CheckoutDisplayMode;
+use Thelia\Domain\Sales\Impersonation\EventListener\ImpersonationGuardListener;
+use Thelia\Domain\Sales\Impersonation\ImpersonationPaymentMode;
 use Thelia\Domain\Sales\Impersonation\ImpersonationService;
 use Thelia\Domain\Sales\Service\PortfolioResolver;
 use Thelia\Domain\Sales\Service\SalesRepPortfolioService;
 use Thelia\Model\Admin;
+use Thelia\Model\AdminLogQuery;
 use Thelia\Model\AdminQuery;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Customer;
 use Thelia\Model\CustomerQuery;
 use Thelia\Model\ImpersonationLogQuery;
+use Thelia\Model\ModuleQuery;
 use Thelia\Test\FixtureFactory;
 use Thelia\Test\RowsKeptInMemory;
 use Thelia\Test\WebIntegrationTestCase;
@@ -58,7 +66,12 @@ final class ImpersonationBannerTest extends WebIntegrationTestCase
 
     private Customer $customer;
 
-    private ?string $sharedCacheMode = null;
+    private Admin $administrator;
+
+    /** @var array<string, string> */
+    private array $settingsBefore = [];
+
+    private ?\Closure $cartOfTheVisit = null;
 
     protected function setUp(): void
     {
@@ -76,9 +89,13 @@ final class ImpersonationBannerTest extends WebIntegrationTestCase
 
     protected function tearDown(): void
     {
-        if (null !== $this->sharedCacheMode) {
-            ConfigQuery::write(SharedCacheMode::CONFIG_KEY, $this->sharedCacheMode);
-            ConfigQuery::resetCache();
+        foreach ($this->settingsBefore as $key => $value) {
+            ConfigQuery::write($key, $value);
+        }
+        ConfigQuery::resetCache();
+
+        if (null !== $this->cartOfTheVisit) {
+            $this->getService(EventDispatcherInterface::class)->removeListener(KernelEvents::REQUEST, $this->cartOfTheVisit);
         }
 
         if (isset($this->injector)) {
@@ -134,9 +151,7 @@ final class ImpersonationBannerTest extends WebIntegrationTestCase
      */
     public function testEveryPageOfTheImpersonationStaysPrivate(): void
     {
-        $this->sharedCacheMode = (string) ConfigQuery::read(SharedCacheMode::CONFIG_KEY, '');
-        ConfigQuery::write(SharedCacheMode::CONFIG_KEY, SharedCacheMode::ENABLED->value);
-        ConfigQuery::resetCache();
+        $this->writeSetting(SharedCacheMode::CONFIG_KEY, SharedCacheMode::ENABLED->value);
         $this->enterAsTheCustomer();
 
         foreach (['/', '/contact', '/checkout/cart'] as $url) {
@@ -163,6 +178,189 @@ final class ImpersonationBannerTest extends WebIntegrationTestCase
         $response = $this->client->getResponse();
         self::assertSame(403, $response->getStatusCode());
         self::assertStringContainsString('not allowed while acting on behalf of a customer', (string) $response->getContent());
+    }
+
+    /**
+     * What a request may write on behalf of the customer: their shopping, and what they ask the shop
+     * for. It is written in the administration log under the name of the administrator.
+     */
+    private const array WRITES_LEFT_TO_THE_ADMINISTRATOR = [
+        'account_address_create',
+        'account_address_default',
+        'account_address_delete',
+        'account_address_update',
+        'account_order_return_create',
+        'account_payment_method_default',
+        'account_payment_method_delete',
+        'account_purchase_list_create',
+        'account_purchase_list_delete',
+        'account_purchase_list_duplicate',
+        'account_purchase_list_from_cart',
+        'account_purchase_list_from_order',
+        'account_purchase_list_rename',
+        'account_quote_accept',
+        'account_quote_cart_leave',
+        'account_quote_create',
+        'account_quote_reject',
+        'checkout_identify_guest',
+        'country_suggestion_accept',
+        'country_suggestion_decline',
+        'customer_informations_create',
+    ];
+
+    /**
+     * A new page that writes is refused by nothing until somebody thinks of it: this test does. Sort
+     * the route it names, either in ImpersonationGuardListener::FORBIDDEN_ROUTES when it decides in
+     * the name of the customer, or above.
+     */
+    public function testEveryRouteOfTheThemeThatWritesIsSorted(): void
+    {
+        $writes = [];
+
+        foreach ($this->getService(RouterInterface::class)->getRouteCollection() as $name => $route) {
+            $controller = $route->getDefault('_controller');
+
+            if (\is_string($controller) && str_starts_with($controller, 'FlexyBundle\\Controller\\')
+                && [] !== array_intersect($route->getMethods(), ['POST', 'PUT', 'PATCH', 'DELETE'])
+                && !\in_array('GET', $route->getMethods(), true)) {
+                $writes[] = $name;
+            }
+        }
+
+        self::assertContains('account_password', $writes, 'The routes of the theme are read.');
+        self::assertSame([], array_values(array_diff($writes, ImpersonationGuardListener::FORBIDDEN_ROUTES, self::WRITES_LEFT_TO_THE_ADMINISTRATOR)));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function decisionsOfTheCustomer(): iterable
+    {
+        yield 'the company' => ['/account/company'];
+        yield 'the role and the limits of a buyer' => ['/account/company/buyers/1'];
+        yield 'the buyers of the company' => ['/account/company/buyers/1/detach'];
+        yield 'an order approved' => ['/account/approvals/1/accept'];
+        yield 'an order refused' => ['/account/approvals/1/reject'];
+        yield 'a comment signed by the customer' => ['/account/approvals/1/comment'];
+        yield 'a subscription cancelled' => ['/account/subscriptions/1/cancel'];
+        yield 'a subscription paused' => ['/account/subscriptions/1/pause'];
+        yield 'a subscription resumed' => ['/account/subscriptions/1/resume'];
+        yield 'the payment method of a subscription' => ['/account/subscriptions/1/payment-method'];
+    }
+
+    #[DataProvider('decisionsOfTheCustomer')]
+    public function testADecisionKeptUnderTheNameOfTheCustomerIsRefused(string $url): void
+    {
+        $this->enterAsTheCustomer();
+
+        $this->client->request('POST', $url);
+
+        $response = $this->client->getResponse();
+        self::assertSame(403, $response->getStatusCode());
+        self::assertStringContainsString('not allowed while acting on behalf of a customer', (string) $response->getContent());
+        self::assertSame(0, $this->logOfTheVisit()->count(), 'Nothing was done.');
+    }
+
+    /**
+     * The API authenticates by its own token: the session of the impersonation opens nothing there.
+     */
+    #[DataProvider('decisionsOnTheApi')]
+    public function testTheFrontApiDoesNotAnswerToTheImpersonation(string $method, string $url): void
+    {
+        $this->enterAsTheCustomer();
+
+        $this->client->request($method, $url, server: ['CONTENT_TYPE' => 'PATCH' === $method ? 'application/merge-patch+json' : 'application/json', 'HTTP_ACCEPT' => 'application/json'], content: '{}');
+
+        self::assertContains($this->client->getResponse()->getStatusCode(), [401, 403]);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function decisionsOnTheApi(): iterable
+    {
+        yield 'a buyer changed' => ['PATCH', '/api/front/account/company/customers/1'];
+        yield 'a buyer detached' => ['DELETE', '/api/front/account/company/customers/1'];
+    }
+
+    /**
+     * The banner says so: what is done on behalf of the customer is logged under the name of the administrator.
+     */
+    public function testWhatIsDoneOnBehalfOfTheCustomerIsLoggedUnderTheNameOfTheAdministrator(): void
+    {
+        $this->enterAsTheCustomer();
+        $this->client->request('GET', '/account');
+        self::assertSame(0, $this->logOfTheVisit()->count(), 'Reading is not logged.');
+
+        $page = $this->client->request('GET', '/account/purchase-lists');
+        $this->client->submit($page->filter('form[action$="/account/purchase-lists"]')->form(['title' => 'Asked by phone']));
+        self::assertTrue($this->client->getResponse()->isRedirection());
+
+        $entry = $this->logOfTheVisit()->findOne();
+        self::assertNotNull($entry);
+        self::assertSame($this->administrator->getLogin(), $entry->getAdminLogin());
+        self::assertSame('On behalf of customer ID '.$this->customer->getId().': account_purchase_list_create', $entry->getMessage());
+        self::assertStringContainsString('POST /account/purchase-lists', (string) $entry->getRequest());
+    }
+
+    /**
+     * The order is placed by following a link: a request that reads, by its method only.
+     */
+    public function testPlacingTheOrderIsLogged(): void
+    {
+        $this->enterAsTheCustomer();
+
+        $this->client->request('GET', '/checkout/pay');
+
+        self::assertSame('On behalf of customer ID '.$this->customer->getId().': checkout_pay', $this->logOfTheVisit()->findOne()?->getMessage());
+    }
+
+    private function logOfTheVisit(): AdminLogQuery
+    {
+        return AdminLogQuery::create()
+            ->filterByResource(AdminResources::CUSTOMER_IMPERSONATION)
+            ->filterByResourceId($this->customer->getId());
+    }
+
+    #[DataProvider('tunnels')]
+    public function testThePaymentStepSaysThatPayingIsNotAllowed(CheckoutDisplayMode $displayMode, string $url): void
+    {
+        $this->writeSetting('checkout_display_mode', $displayMode->value);
+        $this->writeSetting(ImpersonationPaymentMode::CONFIG_KEY, ImpersonationPaymentMode::Forbidden->value);
+        $this->enterAsTheCustomer();
+        $this->fillTheCartUpToThePaymentStep();
+
+        $crawler = $this->client->request('GET', $url);
+
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        $notice = $crawler->filter('[data-testid="checkout-impersonation-payment-refusal"]');
+        self::assertCount(1, $notice, 'The step says why nothing is offered.');
+        self::assertStringContainsString('Payment is not allowed while you act on behalf of a customer.', $notice->text());
+        self::assertStringNotContainsString('Choose a payment method to continue.', $crawler->text(), 'No choice is asked for where none is offered.');
+    }
+
+    #[DataProvider('tunnels')]
+    public function testThePaymentStepSaysNothingOfItWhenPayingIsAllowed(CheckoutDisplayMode $displayMode, string $url): void
+    {
+        $this->writeSetting('checkout_display_mode', $displayMode->value);
+        $this->writeSetting(ImpersonationPaymentMode::CONFIG_KEY, ImpersonationPaymentMode::Allowed->value);
+        $this->enterAsTheCustomer();
+        $this->fillTheCartUpToThePaymentStep();
+
+        $crawler = $this->client->request('GET', $url);
+
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        self::assertCount(0, $crawler->filter('[data-testid="checkout-impersonation-payment-refusal"]'));
+        self::assertStringContainsString('Choose a payment method to continue.', $crawler->text());
+    }
+
+    /**
+     * @return iterable<string, array{0: CheckoutDisplayMode, 1: string}>
+     */
+    public static function tunnels(): iterable
+    {
+        yield 'one page per step' => [CheckoutDisplayMode::Steps, '/checkout/payment'];
+        yield 'one page' => [CheckoutDisplayMode::OnePage, '/checkout/cart'];
     }
 
     public function testTheBannerGivesTheAdministratorTheirIdentityBack(): void
@@ -220,7 +418,8 @@ final class ImpersonationBannerTest extends WebIntegrationTestCase
 
     private function enterAsTheCustomer(): void
     {
-        $this->injector->setAdmin($this->salesRep());
+        $this->administrator = $this->salesRep();
+        $this->injector->setAdmin($this->administrator);
         $customerId = (int) $this->customer->getId();
         $impersonation = $this->getService(ImpersonationService::class);
         $issueTheLink = static function (RequestEvent $event) use ($impersonation, $customerId): void {
@@ -243,6 +442,39 @@ final class ImpersonationBannerTest extends WebIntegrationTestCase
 
         $this->client->request('GET', $entry);
         self::assertTrue($this->client->getResponse()->isRedirection(), 'The entry link opens the shop.');
+    }
+
+    /**
+     * A download, so that no delivery address nor carrier stands between the cart and the payment.
+     */
+    private function fillTheCartUpToThePaymentStep(): void
+    {
+        $connection = $this->getPropelConnection();
+        $country = $this->factory->country();
+        $address = $this->factory->address($this->customer, $country);
+        $cart = $this->factory->cart($this->customer);
+        $product = $this->factory->product($this->factory->category(), $this->factory->taxRule(['isDefault' => false]), $this->factory->currency(), ['baseQuantity' => 100]);
+        $product->setVirtual(1)->save($connection);
+        $this->factory->cartItem($cart, $product);
+        $cart
+            ->setAddressDeliveryId($this->factory->cartAddress($address, $country)->getId())
+            ->setAddressInvoiceId($this->factory->cartAddress($address, $country)->getId())
+            ->setDeliveryModuleId((int) ModuleQuery::create()->findOneByCode('VirtualProductDelivery')->getId())
+            ->setPostage('0')
+            ->setPostageTax('0')
+            ->save($connection);
+
+        $this->cartOfTheVisit = static function (RequestEvent $event) use ($cart): void {
+            $event->getRequest()->getSession()->set(Session::SESSION_CART_ID_NAME, $cart->getId());
+        };
+        $this->getService(EventDispatcherInterface::class)->addListener(KernelEvents::REQUEST, $this->cartOfTheVisit, 100);
+    }
+
+    private function writeSetting(string $key, string $value): void
+    {
+        $this->settingsBefore[$key] ??= (string) ConfigQuery::read($key, '');
+        ConfigQuery::write($key, $value);
+        ConfigQuery::resetCache();
     }
 
     private function salesRep(): Admin

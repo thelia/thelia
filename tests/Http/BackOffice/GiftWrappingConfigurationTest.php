@@ -16,6 +16,7 @@ namespace Thelia\Tests\Http\BackOffice;
 
 use BackOfficeDefaultTwigBundle\Controller\Configuration\GiftWrappingController;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Thelia\Model\Currency;
 use Thelia\Model\GiftWrapping;
 use Thelia\Model\GiftWrappingQuery;
 use Thelia\Model\OrderProduct;
@@ -68,6 +69,19 @@ final class GiftWrappingConfigurationTest extends WebIntegrationTestCase
             'data-testid="gift-wrappings-page"',
             (string) $this->client->getResponse()->getContent(),
         );
+    }
+
+    public function testTheScreensTellTheCurrencyThePriceIsTypedIn(): void
+    {
+        $this->loginAdmin();
+        $told = 'In '.Currency::getDefaultCurrency()->getCode().', the default currency.';
+        $wrapping = $this->createGiftWrapping('box_'.uniqid(), '4.500000', 'Box');
+
+        foreach (['/admin/configuration/gift-wrapping', '/admin/configuration/gift-wrapping/update/'.$wrapping->getId()] as $screen) {
+            $this->client->request('GET', $screen);
+
+            self::assertStringContainsString($told, (string) $this->client->getResponse()->getContent(), $screen);
+        }
     }
 
     public function testCreatingAWrappingPersistsIt(): void

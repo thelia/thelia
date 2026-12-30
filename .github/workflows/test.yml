@@ -89,8 +89,10 @@ jobs:
     # The theme group plays the own suite of the back-office theme, installed
     # from its development branch, against the core of the run: a change of the
     # core that breaks the screens of the theme is caught here, before the merge,
-    # and not on the next pull request of the theme. It runs on PHP 8.3 only, in
-    # one job: the theme's own CI covers the other versions. The job plays the
+    # and not on the next pull request of the theme. It runs on PHP 8.3 only, the
+    # supported floor, in one job: the theme's own CI runs the suite on 8.3 and
+    # 8.5. It then installs the optional modules some tests wait for and plays
+    # those tests, which no other job can run (see there). The job plays the
     # suite in THEME_PROCESSES processes at once, each on its own test database
     # (TEST_TOKEN), which keeps a pull request within the 20 jobs the
     # organisation runs at a time.
@@ -473,6 +475,43 @@ jobs:
             exit 0
           fi
           exit $status
+
+      - name: Run the tests that need an optional module
+        # The credit note screens, PDF documents and journal of the core, and the scheduled
+        # report screen of the theme, skip themselves in every other job: neither module
+        # ships with the core. They are installed here, after the theme suite, so that no
+        # other test sees them, and a test that skips fails the job. The files are found by
+        # the module namespace they name: a new one is played without touching this step.
+        if: ${{ !cancelled() && matrix.group == 'theme' && steps.tests.outcome != 'skipped' }}
+        run: |
+          # A module already mounted as a companion branch keeps its branch.
+          for requirement in thelia/credit-note-module:^5.1 thelia/web-scheduler-module:^2.0; do
+            if ! jq -e --arg package "${requirement%%:*}" '.require[$package]' composer.json > /dev/null; then
+              composer require --no-progress --no-scripts "$requirement"
+            fi
+          done
+          rm -f src/Schedule.php config/packages/messenger.yaml
+          php bin/test-prepare
+          php bin/console cache:warmup --env=test --no-debug
+
+          mapfile -t core_files < <(grep -rlF 'CreditNote\' tests/Integration)
+          mapfile -t theme_files < <(grep -rlF 'WebScheduler\' templates/backOffice/default-twig/tests)
+          # Given no file, PHPUnit would play the whole suite instead.
+          if [ "${#core_files[@]}" -eq 0 ] || [ "${#theme_files[@]}" -eq 0 ]; then
+            echo '::error::No test file names CreditNote or WebScheduler: this step no longer proves anything'
+            exit 1
+          fi
+
+          status=0
+          echo '::group::optional-modules, core'
+          # Left out: it renames a table of the module from another connection, and MySQL still counts that table
+          # inside the transaction of the test. The other jobs play it without the module.
+          composer test:integration -- "${core_files[@]}" --exclude-filter testAnActiveCreditNoteModuleWhoseTablesCannotBeReadIsNamedInTheReport --fail-on-skipped --display-skipped --log-junit "$RUNNER_TEMP/junit/optional-modules-core.xml" || status=1
+          echo '::endgroup::'
+          echo '::group::optional-modules, theme'
+          php vendor/bin/phpunit -c templates/backOffice/default-twig/phpunit.xml.dist --do-not-cache-result "${theme_files[@]}" --fail-on-skipped --display-skipped --log-junit "$RUNNER_TEMP/junit/optional-modules-theme.xml" || status=1
+          echo '::endgroup::'
+          exit "$status"
 
       - name: Keep the JUnit reports
         if: ${{ !cancelled() && matrix.group != 'static' }}

@@ -74,7 +74,9 @@ final class OrderApprovalVatExemptionTest extends OrderApprovalTestCase
         $billing->setVatVerifiedAt(null)->save($this->getPropelConnection());
         $this->accept($request, $approver);
 
-        $again = $this->submit($this->resume($request, $buyer), $buyer);
+        $cart = $this->resume($request, $buyer);
+        $this->theCatalogAsks('1000', $cart);
+        $again = $this->submit($cart, $buyer);
 
         self::assertSame('1200.000000', $again->getTotalAmount());
         self::assertNull($this->fresh($request)->getOrderId());
@@ -94,7 +96,9 @@ final class OrderApprovalVatExemptionTest extends OrderApprovalTestCase
         $billing->setVatVerifiedAt(new \DateTime('-1 day'))->save($this->getPropelConnection());
         $this->accept($request, $approver);
 
-        $again = $this->submit($this->resume($request, $buyer), $buyer);
+        $cart = $this->resume($request, $buyer);
+        $this->theCatalogAsks('1000', $cart);
+        $again = $this->submit($cart, $buyer);
 
         // The coupon was let go with the request: typed again, it takes 20 % off what is paid now.
         self::assertSame(['1000.000000', '0.000000'], [$again->getTotalAmount(), $again->getDiscount()]);

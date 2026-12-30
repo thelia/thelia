@@ -27,6 +27,7 @@ use Thelia\Domain\Order\Enum\OrderHistoryEventType;
 use Thelia\Domain\Order\Service\PickingSlipPdfService;
 use Thelia\Domain\OrderReturn\Service\OrderReturnPdfService;
 use Thelia\Model\LangQuery;
+use Thelia\Model\ModuleQuery;
 use Thelia\Model\Order;
 use Thelia\Model\OrderHistory;
 use Thelia\Model\OrderReturn;
@@ -79,6 +80,10 @@ final class DocumentPaginationTest extends IntegrationTestCase
 
     public function testTheCreditNoteRepeatsItsColumnTitlesOnEveryPage(): void
     {
+        if (!class_exists(CreditNoteCreator::class) || 1 !== ModuleQuery::create()->findOneByCode('CreditNote')?->getActivate()) {
+            self::markTestSkipped('The credit note module is not active in the test database.');
+        }
+
         $this->skipUnlessTheTemplateHas('credit-note.html.twig', '<thead>');
 
         $order = $this->orderWithLines(60);

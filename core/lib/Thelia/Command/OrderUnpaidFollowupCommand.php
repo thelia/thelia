@@ -21,14 +21,13 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Lock\LockFactory;
 use Thelia\Domain\Order\UnpaidFollowup\DueUnpaidFollowup;
+use Thelia\Domain\Order\UnpaidFollowup\UnpaidFollowupForecast;
 use Thelia\Domain\Order\UnpaidFollowup\UnpaidFollowupOutcome;
 use Thelia\Domain\Order\UnpaidFollowup\UnpaidOrderFollowup;
 
 #[AsCommand(name: 'order:unpaid-followup', description: 'Remind the customers of unpaid orders, then cancel the orders, as the follow-up schedule of the shop says.')]
 class OrderUnpaidFollowupCommand extends ContainerAwareCommand
 {
-    private const int DEFAULT_LIMIT = 100;
-
     public function __construct(
         protected UnpaidOrderFollowup $followup,
         protected ClockInterface $clock,
@@ -46,8 +45,8 @@ class OrderUnpaidFollowupCommand extends ContainerAwareCommand
                 .'an empty setting does nothing. Each step is applied once per order, however often the command runs, '
                 .'and one step at most per order and per run.',
             )
-            ->addOption('limit', null, InputOption::VALUE_REQUIRED, 'The most orders followed up in one run', (string) self::DEFAULT_LIMIT)
-            ->addOption('dry-run', null, InputOption::VALUE_NONE, 'List the steps that are due, without sending or cancelling anything');
+            ->addOption('limit', null, InputOption::VALUE_REQUIRED, 'The most orders followed up in one run', (string) UnpaidOrderFollowup::ORDERS_PER_RUN)
+            ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Count the steps that are due and list the first ones, without sending or cancelling anything');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -97,7 +96,7 @@ class OrderUnpaidFollowupCommand extends ContainerAwareCommand
                 $output->writeln(\sprintf('  Order #%d: %s (would be applied)', $followup->orderId, $this->stepOf($followup)));
             }
 
-            $output->writeln(\sprintf('<info>Unpaid orders</info>: %d step(s) due.', \count($due)));
+            $this->announce($output, $this->followup->forecast($now), $limit);
 
             return self::SUCCESS;
         }
@@ -141,6 +140,25 @@ class OrderUnpaidFollowupCommand extends ContainerAwareCommand
 
         // The step stays due and is tried again, but the scheduler has to say that it failed.
         return $counts[UnpaidFollowupOutcome::FAILED->value] > 0 ? self::FAILURE : self::SUCCESS;
+    }
+
+    private function announce(OutputInterface $output, UnpaidFollowupForecast $forecast, int $limit): void
+    {
+        $output->writeln(\sprintf(
+            '<info>Unpaid orders</info>: %d step(s) due: %d reminder(s), %d cancellation(s).',
+            $forecast->total(),
+            $forecast->reminders,
+            $forecast->cancellations,
+        ));
+
+        if ($forecast->total() > $limit) {
+            $output->writeln(\sprintf(
+                'Only the first %d are listed. A run follows up %d orders at most: %d runs are needed.',
+                $limit,
+                $limit,
+                $forecast->runsNeeded($limit),
+            ));
+        }
     }
 
     private function stepOf(DueUnpaidFollowup $followup): string

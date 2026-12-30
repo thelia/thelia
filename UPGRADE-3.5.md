@@ -25,6 +25,8 @@ WHERE `pse`.`promo` = 1 AND `price`.`promo_price` = 0 AND `price`.`price` > 0;
 - **Returns.** The update fills the new columns of `order_product` from the returns already received and from the refunded or cancelled orders. It changes no stock: an item received unfit for sale that an earlier refund put back in stock stays there until you correct the stock.
 - **Payment modules.** Update Cheque, WireTransfer, StripePayment, PayPal and PayzenEmbedded to the versions published with 3.5. With Stripe Checkout, add the events `checkout.session.async_payment_succeeded` and `checkout.session.async_payment_failed` to the webhook in the Stripe dashboard: without the first one, a bank debit order stays unpaid. If you follow up unpaid orders, delay the reminders of Stripe orders or exclude the module.
 - **Test e-mails.** With `MAILER_DSN=null://null`, the value shipped in `.env`, the two test sends of the back office are now refused. Set a mail server.
+- **Sales representatives and modules.** AdminOrderCreation 3.1.6, CreditNote 5.1.2, EasyCustomerManager 3.0.2, EasyOrderManager 3.1.1, PayzenEmbedded 3.9.2 and ProductQuestion 1.3.1 keep a sales representative inside their portfolio. With an older version of one of them, a sales representative still reaches every customer through it.
+- **Product page.** Flexy no longer promises free delivery, shipping within 24 hours, card or PayPal payment or 30-day returns. It shows the delivery and payment methods of the shop and its return delay. A child theme that overrides the page keeps its own text.
 - **New rights and scheduled tasks.** See the two sections below.
 
 ## Breaking changes
@@ -33,6 +35,7 @@ These changes ship in a minor release, which departs from `BC-PROMISE.md`. Each 
 
 ### Before the update
 
+- **Staying on 3.4.** A plain `composer update` moves a 3.4 shop to 3.5. To keep receiving the fixes of 3.4 only, pin `"thelia/core": "~3.4.0"` in the `composer.json` of the project. The setup scripts and the themes follow the core, while a pin on `thelia/thelia-skeleton` lets it through.
 - **Encryption key.** Generate a key with `openssl rand -base64 32`, declare it as `THELIA_ENCRYPTION_KEY`, update, then run `php Thelia thelia:secrets:encrypt` once. The `thelia:secrets:*` commands arrive with 3.5 and cannot run before the update. Without the key the shop runs and reads the secrets stored in clear, but saving a secret raises `EncryptionKeyException` and no payment method can be stored.
 - **Themes.** A 3.5 core needs the back-office theme 2.0: the product sheet of the 1.4 theme fails on it. Update `thelia/backoffice-default-twig-template` (`^2.0`), `thelia/flexy`, `thelia/email-default-template` and `thelia/pdf-default-template` with the core, in the same `composer update`.
 - **LiipImagineBundle.** A project created before 3.5 sets `templating: false` under `liip_imagine` in `config/packages/liip_imagine.yaml`, or runs `composer recipes:update liip/imagine-bundle`.
@@ -74,7 +77,7 @@ A shop that runs a worker (`messenger:consume scheduler_thelia`) has nothing to 
 50 3 * * * php /path/to/shop/Thelia quote:expire
 ```
 
-`UPDATE.md` says what each of the first two does before you turn it on.
+The first two do nothing until you save a schedule or a delay in their settings. `UPDATE.md` says what each of them does once you have.
 
 ### Install scripts
 
@@ -116,17 +119,19 @@ A theme that overrides the invoice or the credit note of the CreditNote module h
 
 ### API
 
+- **Newsletter subscribers.** `/api/admin/news_letters` asks for `admin.newsletter` instead of `admin.customer`. No profile holds it after the update, so grant it to the profiles whose API clients read or write the subscribers.
 - **Order statuses.** `POST /api/admin/order_statutes` ignores `protectedStatus`, and answers 422 to an unknown `equivalentCode` or to an empty or used code.
 - **Price lists.** `/api/admin/price_list_items` answers 422 to a price or discount that is not a number.
 - **Default address.** Deleting it answers 409.
 - **Partial credit notes.** An integration that took the discount off a partial credit note created by `POST /api/admin/credit_notes` itself stops doing so. CreditNote 5.1.1 does it.
 - **Purchase price.** A client without the right `admin.purchase-price` that sends `purchasePrice` inside a product answers 403: it drops the property.
 - **Another customer's order or address** answers 404 instead of 403 on `/api/front/account/orders/{id}` and `/api/front/account/addresses/{id}`.
-- **`expectedQuantity`** (`/api/admin/replenishment_lines`, the overstock export) no longer counts draft supplier orders. A client that read it as "ordered or in draft" adds `expectedInDraft`.
 - **Stock refusal.** A status change refused for lack of stock answers 409 on `PATCH /api/admin/orders/{id}` instead of 500.
 
 ### Prices, stock and orders
 
+- **Cancelling an order.** `Order::setCancelled()` leaves the order alone when its status changed in the database since it was read. Code that depends on the outcome reloads the order and checks `isCancelled()`.
+- **Sales journal.** It refuses a line whose recorded percentage has no account in the chart, however low its price. A cheap line used to go under a neighbouring rate, so give each rate of the shop its account.
 - **Orders shipped before they were paid.** The update writes the payment capture of each order that is paid, processing or sent and has no payment journal, so that it can be refunded. An order shipped on account before 3.5 and still unpaid gets one too: check that the money came in before you refund it.
 - **Quantities.** An integration that receives, ships, returns or quotes a fraction of an article sold by the piece is refused: give the article its decimals on the product sheet, or send whole quantities.
 - **Price tiers.** A new install uses the `lowest` tier policy: a price list line no longer wins over a cheaper promotion or discount. An updated shop keeps `tier`.

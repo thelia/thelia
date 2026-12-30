@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Catalog\Product;
 
+use Propel\Runtime\Propel;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\Product\ProductCombinationGenerationEvent;
 use Thelia\Core\Event\ProductSaleElement\ProductSaleElementCreateEvent;
@@ -28,8 +29,11 @@ use Thelia\Domain\Catalog\Product\DTO\PSEUpdateDTO;
 use Thelia\Domain\Catalog\Product\Exception\ProductNotFoundException;
 use Thelia\Domain\Catalog\Product\Exception\PSENotFoundException;
 use Thelia\Domain\Catalog\Quantity\QuantityPolicy;
+use Thelia\Domain\Catalog\Quantity\QuantityRefusedException;
 use Thelia\Domain\Catalog\Quantity\QuantityScale;
+use Thelia\Domain\Catalog\Quantity\UnreadableQuantityException;
 use Thelia\Domain\Catalog\Stock\StockLevelAnnouncer;
+use Thelia\Model\Map\ProductSaleElementsTableMap;
 use Thelia\Model\Product;
 use Thelia\Model\ProductQuery;
 use Thelia\Model\ProductSaleElements;
@@ -177,42 +181,50 @@ final readonly class PSEFacade
 
     public function updateStock(int $pseId, float $quantity): void
     {
-        $pse = $this->getById($pseId);
-
-        if (null === $pse) {
-            throw PSENotFoundException::withId($pseId);
-        }
-
-        $before = (float) $pse->getQuantity();
         // A stock that changes holds the decimals the combination is sold with.
-        $pse->setQuantity((new QuantityPolicy())->assertStockWriteFits($quantity, $before, $pse))->save();
-        $this->stockLevelAnnouncer->announce($pseId, $before, (float) $pse->getQuantity());
+        $this->writeStock($pseId, static fn (ProductSaleElements $pse, float $before): float => (new QuantityPolicy())->assertStockWriteFits($quantity, $before, $pse));
     }
 
     public function decreaseStock(int $pseId, float $quantity): void
     {
-        $pse = $this->getById($pseId);
-
-        if (null === $pse) {
-            throw PSENotFoundException::withId($pseId);
-        }
-
-        $before = (float) $pse->getQuantity();
-        $newQuantity = max(0, round($pse->getQuantity() - (new QuantityPolicy())->assertStockFits($quantity, $pse), QuantityScale::MAXIMUM_DECIMALS));
-        $pse->setQuantity($newQuantity)->save();
-        $this->stockLevelAnnouncer->announce($pseId, $before, (float) $pse->getQuantity());
+        $this->writeStock($pseId, static fn (ProductSaleElements $pse, float $before): float => max(0.0, round($before - (new QuantityPolicy())->assertStockFits($quantity, $pse), QuantityScale::MAXIMUM_DECIMALS)));
     }
 
     public function increaseStock(int $pseId, float $quantity): void
     {
-        $pse = $this->getById($pseId);
+        $this->writeStock($pseId, static fn (ProductSaleElements $pse, float $before): float => round($before + (new QuantityPolicy())->assertStockFits($quantity, $pse), QuantityScale::MAXIMUM_DECIMALS));
+    }
 
-        if (null === $pse) {
-            throw PSENotFoundException::withId($pseId);
+    /**
+     * Writes the stock from the one the row holds, locked until it is written: a movement another
+     * request makes meanwhile comes before or after this one, and is never overwritten.
+     *
+     * @param \Closure(ProductSaleElements, float): float $stockFrom the new stock, from the combination and the stock it has
+     */
+    private function writeStock(int $pseId, \Closure $stockFrom): void
+    {
+        $connection = Propel::getWriteConnection(ProductSaleElementsTableMap::DATABASE_NAME);
+        $connection->beginTransaction();
+
+        try {
+            // Read through the lock, never from the instance a read before it left in the pool.
+            ProductSaleElementsTableMap::removeInstanceFromPool((string) $pseId);
+            $pse = ProductSaleElementsQuery::create()->filterById($pseId)->lockForUpdate()->findOne($connection)
+                ?? throw PSENotFoundException::withId($pseId);
+            $before = (float) $pse->getQuantity();
+            $pse->setQuantity($stockFrom($pse, $before))->save($connection);
+            $connection->commit();
+        } catch (PSENotFoundException|QuantityRefusedException|UnreadableQuantityException $refusal) {
+            // Nothing was written: a caller inside a transaction of its own may still commit it.
+            $connection->commit();
+
+            throw $refusal;
+        } catch (\Throwable $failure) {
+            $connection->rollBack();
+
+            throw $failure;
         }
 
-        $before = (float) $pse->getQuantity();
-        $pse->setQuantity(round($pse->getQuantity() + (new QuantityPolicy())->assertStockFits($quantity, $pse), QuantityScale::MAXIMUM_DECIMALS))->save();
         $this->stockLevelAnnouncer->announce($pseId, $before, (float) $pse->getQuantity());
     }
 

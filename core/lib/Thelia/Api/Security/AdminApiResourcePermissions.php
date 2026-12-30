@@ -141,6 +141,8 @@ use Thelia\Core\Security\Resource\AdminResources;
  */
 final readonly class AdminApiResourcePermissions
 {
+    private const string NEWSLETTER = 'admin.newsletter';
+
     private const array CORE_RESOURCES = [
         Address::class => AdminResources::ADDRESS,
         Attribute::class => AdminResources::ATTRIBUTE,
@@ -196,7 +198,8 @@ final readonly class AdminApiResourcePermissions
         Module::class => AdminResources::MODULE,
         ModuleConfig::class => AdminResources::MODULE,
         ModuleImage::class => AdminResources::MODULE,
-        NewsLetter::class => AdminResources::CUSTOMER,
+        // Its own right, as the newsletter screen, which the back office names itself.
+        NewsLetter::class => self::NEWSLETTER,
         Order::class => AdminResources::ORDER,
         OrderAddress::class => AdminResources::ORDER,
         OrderCoupon::class => AdminResources::ORDER,
