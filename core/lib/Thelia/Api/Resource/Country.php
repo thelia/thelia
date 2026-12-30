@@ -26,6 +26,7 @@ use ApiPlatform\Metadata\Put;
 use ApiPlatform\Metadata\QueryParameter;
 use Propel\Runtime\Map\TableMap;
 use Symfony\Component\Serializer\Annotation\Groups;
+use Symfony\Component\Validator\Constraints\NotNull;
 use Thelia\Api\Bridge\Propel\Filter\BooleanFilter;
 use Thelia\Model\Map\CountryTableMap;
 
@@ -33,6 +34,9 @@ use Thelia\Model\Map\CountryTableMap;
     operations: [
         new Post(
             uriTemplate: '/admin/countries',
+            // Same as the collection: nothing exists yet to identify.
+            uriVariables: [],
+            validationContext: ['groups' => ['Default', self::VALIDATION_CREATE]],
         ),
         new GetCollection(
             uriTemplate: '/admin/countries',
@@ -101,6 +105,9 @@ class Country extends AbstractTranslatableResource
     public const GROUP_FRONT_READ = 'front:country:read';
     public const GROUP_FRONT_READ_SINGLE = 'front:country:read:single';
 
+    /** A change that leaves out what a creation asks for keeps what is stored. */
+    public const string VALIDATION_CREATE = 'country:create';
+
     #[Groups([
         self::GROUP_ADMIN_READ,
         self::GROUP_FRONT_READ,
@@ -122,6 +129,7 @@ class Country extends AbstractTranslatableResource
     public bool $visible;
 
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_FRONT_READ, self::GROUP_ADMIN_WRITE, Order::GROUP_ADMIN_READ_SINGLE, Order::GROUP_FRONT_READ_SINGLE, Address::GROUP_FRONT_READ])]
+    #[NotNull(groups: [self::VALIDATION_CREATE])]
     public string $isocode;
 
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_FRONT_READ, self::GROUP_ADMIN_WRITE, Order::GROUP_ADMIN_READ_SINGLE, Order::GROUP_FRONT_READ_SINGLE, Address::GROUP_FRONT_READ])]

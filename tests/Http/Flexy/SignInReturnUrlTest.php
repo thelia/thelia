@@ -30,7 +30,7 @@ use Twig\Environment;
  */
 final class SignInReturnUrlTest extends WebIntegrationTestCase
 {
-    private const PASSWORD = 'a-password-of-a-real-account';
+    private const PASSWORD = 'A-password-of-a-real-account-1';
 
     /**
      * A theme older than this feature carries none of it, and the core ships with whichever

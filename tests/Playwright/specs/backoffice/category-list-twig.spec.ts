@@ -17,7 +17,7 @@ test.describe('Back-office — category list (BO Twig)', () => {
 
   test('demo dataset contains category rows at root', async ({ page }) => {
     await page.goto('/admin/categories');
-    const rows = page.locator('tbody[data-controller="bo-sortable"] tr');
+    const rows = page.locator('tbody[data-controller~="bo-sortable"] tr[data-row-id]');
     expect(await rows.count()).toBeGreaterThan(0);
   });
 

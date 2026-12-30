@@ -14,20 +14,29 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Http\Flexy;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
+use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Core\SharedCache\SharedCacheMode;
+use Thelia\Domain\Checkout\Enum\CheckoutDisplayMode;
+use Thelia\Domain\Sales\Impersonation\ImpersonationPaymentMode;
 use Thelia\Domain\Sales\Impersonation\ImpersonationService;
 use Thelia\Domain\Sales\Service\PortfolioResolver;
 use Thelia\Domain\Sales\Service\SalesRepPortfolioService;
 use Thelia\Model\Admin;
+use Thelia\Model\AdminQuery;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Customer;
+use Thelia\Model\CustomerQuery;
+use Thelia\Model\ImpersonationLogQuery;
+use Thelia\Model\ModuleQuery;
 use Thelia\Test\FixtureFactory;
+use Thelia\Test\RowsKeptInMemory;
 use Thelia\Test\WebIntegrationTestCase;
 use Thelia\Tests\Support\BackOffice\AdminSessionInjector;
 
@@ -54,7 +63,10 @@ final class ImpersonationBannerTest extends WebIntegrationTestCase
 
     private Customer $customer;
 
-    private ?string $sharedCacheMode = null;
+    /** @var array<string, string> */
+    private array $settingsBefore = [];
+
+    private ?\Closure $cartOfTheVisit = null;
 
     protected function setUp(): void
     {
@@ -72,9 +84,13 @@ final class ImpersonationBannerTest extends WebIntegrationTestCase
 
     protected function tearDown(): void
     {
-        if (null !== $this->sharedCacheMode) {
-            ConfigQuery::write(SharedCacheMode::CONFIG_KEY, $this->sharedCacheMode);
-            ConfigQuery::resetCache();
+        foreach ($this->settingsBefore as $key => $value) {
+            ConfigQuery::write($key, $value);
+        }
+        ConfigQuery::resetCache();
+
+        if (null !== $this->cartOfTheVisit) {
+            $this->getService(EventDispatcherInterface::class)->removeListener(KernelEvents::REQUEST, $this->cartOfTheVisit);
         }
 
         if (isset($this->injector)) {
@@ -130,9 +146,7 @@ final class ImpersonationBannerTest extends WebIntegrationTestCase
      */
     public function testEveryPageOfTheImpersonationStaysPrivate(): void
     {
-        $this->sharedCacheMode = (string) ConfigQuery::read(SharedCacheMode::CONFIG_KEY, '');
-        ConfigQuery::write(SharedCacheMode::CONFIG_KEY, SharedCacheMode::ENABLED->value);
-        ConfigQuery::resetCache();
+        $this->writeSetting(SharedCacheMode::CONFIG_KEY, SharedCacheMode::ENABLED->value);
         $this->enterAsTheCustomer();
 
         foreach (['/', '/contact', '/checkout/cart'] as $url) {
@@ -161,6 +175,47 @@ final class ImpersonationBannerTest extends WebIntegrationTestCase
         self::assertStringContainsString('not allowed while acting on behalf of a customer', (string) $response->getContent());
     }
 
+    #[DataProvider('tunnels')]
+    public function testThePaymentStepSaysThatPayingIsNotAllowed(CheckoutDisplayMode $displayMode, string $url): void
+    {
+        $this->writeSetting('checkout_display_mode', $displayMode->value);
+        $this->writeSetting(ImpersonationPaymentMode::CONFIG_KEY, ImpersonationPaymentMode::Forbidden->value);
+        $this->enterAsTheCustomer();
+        $this->fillTheCartUpToThePaymentStep();
+
+        $crawler = $this->client->request('GET', $url);
+
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        $notice = $crawler->filter('[data-testid="checkout-impersonation-payment-refusal"]');
+        self::assertCount(1, $notice, 'The step says why nothing is offered.');
+        self::assertStringContainsString('Payment is not allowed while you act on behalf of a customer.', $notice->text());
+        self::assertStringNotContainsString('Choose a payment method to continue.', $crawler->text(), 'No choice is asked for where none is offered.');
+    }
+
+    #[DataProvider('tunnels')]
+    public function testThePaymentStepSaysNothingOfItWhenPayingIsAllowed(CheckoutDisplayMode $displayMode, string $url): void
+    {
+        $this->writeSetting('checkout_display_mode', $displayMode->value);
+        $this->writeSetting(ImpersonationPaymentMode::CONFIG_KEY, ImpersonationPaymentMode::Allowed->value);
+        $this->enterAsTheCustomer();
+        $this->fillTheCartUpToThePaymentStep();
+
+        $crawler = $this->client->request('GET', $url);
+
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        self::assertCount(0, $crawler->filter('[data-testid="checkout-impersonation-payment-refusal"]'));
+        self::assertStringContainsString('Choose a payment method to continue.', $crawler->text());
+    }
+
+    /**
+     * @return iterable<string, array{0: CheckoutDisplayMode, 1: string}>
+     */
+    public static function tunnels(): iterable
+    {
+        yield 'one page per step' => [CheckoutDisplayMode::Steps, '/checkout/payment'];
+        yield 'one page' => [CheckoutDisplayMode::OnePage, '/checkout/cart'];
+    }
+
     public function testTheBannerGivesTheAdministratorTheirIdentityBack(): void
     {
         $this->enterAsTheCustomer();
@@ -174,6 +229,44 @@ final class ImpersonationBannerTest extends WebIntegrationTestCase
 
         $crawler = $this->client->request('GET', '/');
         self::assertCount(0, $crawler->filter(self::BANNER), 'The banner is gone with the impersonation.');
+    }
+
+    /**
+     * The administrator did not sign in with the password of the customer.
+     */
+    public function testANewPasswordOfTheCustomerDoesNotEndTheImpersonation(): void
+    {
+        $this->enterAsTheCustomer();
+        // The session answers from now on, not the injector.
+        $this->injector->clear();
+        self::assertCount(1, $this->client->request('GET', '/')->filter(self::BANNER));
+
+        RowsKeptInMemory::forget();
+        CustomerQuery::create()->findPk($this->customer->getId())->setPassword('Another-password-1')->save();
+        RowsKeptInMemory::forget();
+
+        self::assertCount(1, $this->client->request('GET', '/')->filter(self::BANNER));
+    }
+
+    public function testANewPasswordOfTheAdministratorEndsTheImpersonation(): void
+    {
+        $this->enterAsTheCustomer();
+        $this->injector->clear();
+        self::assertCount(1, $this->client->request('GET', '/')->filter(self::BANNER));
+
+        $log = ImpersonationLogQuery::create()->filterByCustomerId($this->customer->getId())->findOne();
+        RowsKeptInMemory::forget();
+        AdminQuery::create()->findPk($log->getAdminId())->setPassword('Another-password-1')->save();
+        RowsKeptInMemory::forget();
+
+        self::assertCount(0, $this->client->request('GET', '/')->filter(self::BANNER));
+        $this->client->request('GET', '/account');
+        self::assertTrue($this->client->getResponse()->isRedirection(), 'Nobody is signed in any more.');
+
+        RowsKeptInMemory::forget();
+        $log = ImpersonationLogQuery::create()->findPk($log->getId());
+        self::assertNotNull($log->getEndedAt(), 'The log is closed.');
+        self::assertSame(ImpersonationService::REASON_REVOKED, $log->getEndReason());
     }
 
     private function enterAsTheCustomer(): void
@@ -201,6 +294,39 @@ final class ImpersonationBannerTest extends WebIntegrationTestCase
 
         $this->client->request('GET', $entry);
         self::assertTrue($this->client->getResponse()->isRedirection(), 'The entry link opens the shop.');
+    }
+
+    /**
+     * A download, so that no delivery address nor carrier stands between the cart and the payment.
+     */
+    private function fillTheCartUpToThePaymentStep(): void
+    {
+        $connection = $this->getPropelConnection();
+        $country = $this->factory->country();
+        $address = $this->factory->address($this->customer, $country);
+        $cart = $this->factory->cart($this->customer);
+        $product = $this->factory->product($this->factory->category(), $this->factory->taxRule(['isDefault' => false]), $this->factory->currency(), ['baseQuantity' => 100]);
+        $product->setVirtual(1)->save($connection);
+        $this->factory->cartItem($cart, $product);
+        $cart
+            ->setAddressDeliveryId($this->factory->cartAddress($address, $country)->getId())
+            ->setAddressInvoiceId($this->factory->cartAddress($address, $country)->getId())
+            ->setDeliveryModuleId((int) ModuleQuery::create()->findOneByCode('VirtualProductDelivery')->getId())
+            ->setPostage('0')
+            ->setPostageTax('0')
+            ->save($connection);
+
+        $this->cartOfTheVisit = static function (RequestEvent $event) use ($cart): void {
+            $event->getRequest()->getSession()->set(Session::SESSION_CART_ID_NAME, $cart->getId());
+        };
+        $this->getService(EventDispatcherInterface::class)->addListener(KernelEvents::REQUEST, $this->cartOfTheVisit, 100);
+    }
+
+    private function writeSetting(string $key, string $value): void
+    {
+        $this->settingsBefore[$key] ??= (string) ConfigQuery::read($key, '');
+        ConfigQuery::write($key, $value);
+        ConfigQuery::resetCache();
     }
 
     private function salesRep(): Admin

@@ -142,7 +142,7 @@ final readonly class PriceListCsvReader
         $unknown = array_values(array_diff($columns, self::COLUMNS));
 
         if ([] !== $unknown) {
-            throw new PriceListImportException(\sprintf('Unknown column(s): %s. Expected: %s.', $this->printable($unknown), implode(', ', self::COLUMNS)));
+            throw new PriceListImportException('Unknown column(s): %unknown. Expected: %expected.', parameters: ['%unknown' => $this->printable($unknown), '%expected' => implode(', ', self::COLUMNS)]);
         }
 
         if (\count($columns) !== \count(array_unique($columns))) {

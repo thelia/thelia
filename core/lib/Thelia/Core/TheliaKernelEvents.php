@@ -21,9 +21,9 @@ namespace Thelia\Core;
  */
 final class TheliaKernelEvents
 {
-    public const SESSION = 'thelia_kernel.session';
+    public const string SESSION = 'thelia_kernel.session';
 
     // -- Kernel Error Message Handle ---------------------------
 
-    public const THELIA_HANDLE_ERROR = 'thelia_kernel.handle_error';
+    public const string THELIA_HANDLE_ERROR = 'thelia_kernel.handle_error';
 }

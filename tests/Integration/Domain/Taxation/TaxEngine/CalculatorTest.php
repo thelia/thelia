@@ -20,12 +20,16 @@ use Thelia\Domain\Taxation\TaxEngine\Exception\TaxEngineException;
 use Thelia\Domain\Taxation\TaxEngine\OrderProductTaxCollection;
 use Thelia\Domain\Taxation\TaxEngine\TaxType\FixAmountTaxType;
 use Thelia\Model\Cart;
+use Thelia\Model\ConfigQuery;
 use Thelia\Model\Country;
+use Thelia\Model\Lang;
 use Thelia\Model\Order;
 use Thelia\Model\OrderProduct;
 use Thelia\Model\OrderProductTax;
 use Thelia\Model\Product;
 use Thelia\Model\Tax;
+use Thelia\Model\TaxI18n;
+use Thelia\Model\TaxI18nQuery;
 use Thelia\Model\TaxRule;
 use Thelia\Model\TaxRuleCountry;
 use Thelia\Test\IntegrationTestCase;
@@ -67,6 +71,30 @@ final class CalculatorTest extends IntegrationTestCase
         }
         sort($listed);
         self::assertSame([['VAT 10', 10.0], ['VAT 5', 5.0]], $listed);
+    }
+
+    public function testATaxTranslatedWithoutATitleIsListedUnderItsTitleInTheDefaultLanguage(): void
+    {
+        $country = $this->country();
+        $defaultLocale = (string) Lang::getDefaultLanguage()->getLocale();
+        $tax = $this->percentTax('10');
+        $tax->setLocale($defaultLocale)->setTitle('Default VAT')->save($this->getPropelConnection());
+        $this->untitledTranslation($tax, 'it_IT');
+
+        self::assertSame(['Default VAT'], $this->titlesListedIn('it_IT', $country, $tax));
+    }
+
+    public function testATaxWithoutATitleInTheDefaultLanguageEitherIsListedUnderATitleItHas(): void
+    {
+        $country = $this->country();
+        $tax = $this->percentTax('10');
+        TaxI18nQuery::create()->filterById($tax->getId())->delete($this->getPropelConnection());
+        $this->untitledTranslation($tax, 'it_IT');
+        $this->untitledTranslation($tax, (string) Lang::getDefaultLanguage()->getLocale());
+        self::assertSame(['DEFAULT TITLE'], $this->titlesListedIn('it_IT', $country, $tax));
+
+        (new TaxI18n())->setId($tax->getId())->setLocale('es_ES')->setTitle('IVA')->save($this->getPropelConnection());
+        self::assertSame(['IVA'], $this->titlesListedIn('it_IT', $country, $tax));
     }
 
     public function testTheTitlesOfTheTaxesAreReadOnceHoweverManyLinesAreListed(): void
@@ -300,12 +328,85 @@ final class CalculatorTest extends IntegrationTestCase
         self::assertEqualsWithDelta(1 / 1.2, (new Calculator())->computeUntaxedOrderDiscount($order), 0.0001);
     }
 
-    public function testTheOrderTaxFactorAveragesTheRatesOfAllItsPricedLines(): void
+    public function testTheOrderTaxFactorCountsEveryPricedLine(): void
     {
         // A line sold 1.00 counts like any other: only a line sold 0.00 is left out.
-        $order = $this->orderWithLines('10.000000', [['1.000000', '0.200000'], ['1.000000', '0.055000']]);
+        $order = $this->orderWithLines('10.000000', [['1.000000', '0.200000'], ['1.000000', '0.060000']]);
 
-        self::assertEqualsWithDelta((1.2 + 1.055) / 2, (new Calculator())->computeOrderTaxFactor($order), 0.0001);
+        self::assertEqualsWithDelta((1.2 + 1.06) / 2, (new Calculator())->computeOrderTaxFactor($order), 0.0001);
+    }
+
+    public function testADiscountCoveringLinesOfUnequalRatesTakesOffAllOfTheirTax(): void
+    {
+        $order = $this->orderWithLines('130.550000', [['100.000000', '20.000000'], ['10.000000', '0.550000']]);
+
+        self::assertEqualsWithDelta(110.0, (new Calculator())->computeUntaxedOrderDiscount($order), 0.0001);
+
+        $tax = 0;
+        self::assertEqualsWithDelta(0.0, $order->getTotalAmount($tax, false), 0.0001);
+        self::assertEqualsWithDelta(0.0, $tax, 0.0001);
+    }
+
+    public function testTheDiscountIsUntaxedOnTheLinesTheOrderHasNow(): void
+    {
+        $order = $this->orderWithLines('55.000000', [['100.000000', '20.000000']]);
+        self::assertEqualsWithDelta(55 / 1.2, $order->getUntaxedDiscount(), 0.0001);
+
+        $line = $order->getOrderProducts()->getFirst();
+        $line->setPrice('50')->save($this->getPropelConnection());
+        $line->getOrderProductTaxes()->getFirst()->setAmount('5')->save($this->getPropelConnection());
+        $order->clearOrderProducts();
+
+        self::assertEqualsWithDelta(50.0, $order->getUntaxedDiscount(), 0.0001);
+    }
+
+    public function testTheDiscountOfALineTaxedTwiceIsUntaxedAtTheSumOfItsTaxes(): void
+    {
+        $order = $this->orderWithLines('57.490000', [['100.000000', '5.000000']]);
+        (new OrderProductTax())
+            ->setOrderProductId($order->getOrderProducts()->getFirst()->getId())
+            ->setTitle('Second tax')
+            ->setAmount('9.980000')
+            ->save($this->getPropelConnection());
+        $order->clearOrderProducts();
+
+        self::assertEqualsWithDelta(50.0, (new Calculator())->computeUntaxedOrderDiscount($order), 0.0001);
+    }
+
+    public function testAnOrderPlacedBeforeTheWeightedDiscountKeepsTheTaxItWasInvoicedWith(): void
+    {
+        $order = $this->orderWithLines('130.550000', [['100.000000', '20.000000'], ['10.000000', '0.550000']]);
+        ConfigQuery::write('last_unweighted_discount_tax_order_id', (string) $order->getId());
+
+        try {
+            self::assertEqualsWithDelta((1.2 + 1.055) / 2, (new Calculator())->computeOrderTaxFactor($order), 0.0001);
+        } finally {
+            ConfigQuery::resetCache();
+        }
+    }
+
+    public function testTheCartUntaxesItsDiscountAsTheOrderItBecomes(): void
+    {
+        $country = $this->country();
+        $cart = $this->cartOf($country, '130.550000', ['20', '5.5']);
+        $cart->getCartItems()->getLast()->setPrice('10')->setPromoPrice('10')->save($this->getPropelConnection());
+
+        self::assertEqualsWithDelta(110.0, (new Calculator())->computeUntaxedCartDiscount($cart, $country), 0.0001);
+        self::assertEqualsWithDelta(0.0, (float) $cart->getTotalVAT($country), 0.0001);
+    }
+
+    public function testTheDiscountOfACartItemTaxedTwiceIsUntaxedAtTheSumOfItsTaxes(): void
+    {
+        $country = $this->country();
+        $cart = $this->cartOf($country, '57.500000', []);
+        $this->createFixtureFactory()->cartItem(
+            $cart,
+            $this->productTaxedBy($country, [1 => [$this->percentTax('5'), $this->percentTax('10')]]),
+            null,
+            ['price' => '100.000000', 'promoPrice' => '100.000000'],
+        );
+
+        self::assertEqualsWithDelta(50.0, (new Calculator())->computeUntaxedCartDiscount($cart, $country), 0.0001);
     }
 
     public function testALineChargedNothingIsLeftOutOfTheOrderTaxFactor(): void
@@ -378,6 +479,29 @@ final class CalculatorTest extends IntegrationTestCase
                 $method.'() must say it is deprecated.',
             );
         }
+    }
+
+    private function untitledTranslation(Tax $tax, string $locale): void
+    {
+        (new TaxI18n())->setId($tax->getId())->setLocale($locale)->save($this->getPropelConnection());
+    }
+
+    /**
+     * @return list<?string>
+     */
+    private function titlesListedIn(string $locale, Country $country, Tax $tax): array
+    {
+        $taxes = new OrderProductTaxCollection();
+        (new Calculator())
+            ->load($this->productTaxedBy($country, [1 => [$tax]]), $country)
+            ->getTaxedPrice(100.0, $taxes, $locale);
+
+        $titles = [];
+        foreach ($taxes as $listed) {
+            $titles[] = $listed->getTitle();
+        }
+
+        return $titles;
     }
 
     private function country(): Country

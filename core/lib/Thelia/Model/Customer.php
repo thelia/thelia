@@ -275,11 +275,20 @@ class Customer extends BaseCustomer implements UserInterface, SecurityUserInterf
             throw new InvalidArgumentException('customer password is mandatory on creation');
         }
 
+        // The stored hash handed back, as by a write of the whole row, is no new password:
+        // hashing it again would lock the customer out.
+        if (null !== $password && $password === $this->getPassword()) {
+            return $this;
+        }
+
         if (null !== $password && '' !== trim($password)) {
             $this->setAlgo('PASSWORD_BCRYPT');
 
             // A new password retires every remember-me cookie issued under the old one.
             $this->setRememberMeToken(null);
+            // Written even when this object knows of no token: another browser may have been
+            // given one since it was read, the object a session keeps for instance.
+            $this->modifiedColumns[CustomerTableMap::COL_REMEMBER_ME_TOKEN] = true;
 
             parent::setPassword(Password::hash($password));
         }

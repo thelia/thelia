@@ -82,6 +82,10 @@ final readonly class AddressFacade
 
         $this->customerWhoMayEdit($address);
 
+        if ($address->getIsDefault()) {
+            throw new CustomerException('The default address cannot be deleted.');
+        }
+
         $this->dispatcher->dispatch(new AddressEvent($address), TheliaEvents::ADDRESS_DELETE);
     }
 

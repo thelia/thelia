@@ -67,9 +67,23 @@ final readonly class RunExportJobHandler
         try {
             // A replayed job starts over: the report of the run before it is not this one's.
             $job->setProcessedRows(0)->setReport(null)->save();
+            self::refuseWithoutItsAdministrator($message);
             $this->run($job);
         } catch (\Throwable $exception) {
             $this->lifecycle->fail($message, $job, $exception);
+        }
+    }
+
+    /**
+     * The row of an administrator deleted since names nobody, as one of the console does: its export
+     * would be checked against no right and bounded by no portfolio.
+     */
+    private static function refuseWithoutItsAdministrator(RunExportJob $message): void
+    {
+        $adminId = $message->launchedByAdminId();
+
+        if (null !== $adminId && !AdminQuery::create()->filterById($adminId)->exists()) {
+            throw new JobRefusedException('The administrator who asked for this export no longer exists.');
         }
     }
 

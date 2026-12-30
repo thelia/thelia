@@ -45,13 +45,13 @@ use Thelia\Module\BaseModule;
  */
 final class OrdersImporter extends AbstractDemoImporter
 {
-    private const VAT_RATE = 0.20;
+    private const float VAT_RATE = 0.20;
 
     /**
      * Number of orders per month, most recent month first. Growing toward the
      * present mimics a healthy store and fills the dashboard charts.
      */
-    private const ORDERS_PER_MONTH = [12, 10, 8, 7, 5, 5, 4, 4, 3, 3, 2, 2];
+    private const array ORDERS_PER_MONTH = [12, 10, 8, 7, 5, 5, 4, 4, 3, 3, 2, 2];
 
     public function priority(): int
     {

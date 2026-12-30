@@ -14,16 +14,19 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Quote;
 
+use PHPUnit\Framework\Attributes\TestWith;
 use Thelia\Domain\Quote\DTO\QuoteItemRequestInput;
 use Thelia\Domain\Quote\DTO\QuoteRequestInput;
 use Thelia\Domain\Quote\DTO\QuoteTotals;
 use Thelia\Domain\Quote\Enum\QuoteState;
 use Thelia\Domain\Quote\Exception\QuoteDraftRefusedException;
+use Thelia\Domain\Taxation\TaxEngine\TaxType\FixAmountTaxType;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Country;
 use Thelia\Model\ModuleConfigQuery;
 use Thelia\Model\ModuleQuery;
 use Thelia\Model\ProductQuery;
+use Thelia\Model\State;
 use Thelia\Model\TaxRule;
 use Thelia\Model\TaxRuleCountry;
 use Thelia\Model\TaxRuleQuery;
@@ -154,6 +157,32 @@ final class QuoteTotalsTest extends QuoteDomainTestCase
         self::assertNull((new \ReflectionProperty($pooled, 'collCartItems'))->getValue($pooled), 'no line of a cart that was never saved');
     }
 
+    #[TestWith([null, 'single_rule'], 'the rule of the shop')]
+    #[TestWith(['CustomDelivery', 'single_rule'], 'the rule of the carrier')]
+    #[TestWith([null, 'highest_rate'], 'the rule of the goods')]
+    public function testATaxOfAFixedAmountOnThePostageIsInTheCurrencyOfTheQuote(?string $deliveryModuleCode, string $strategy): void
+    {
+        $fixed = $this->taxRuleOf('5.000000', 'Handling tax');
+        $fixed->getTaxRuleCountries()->getFirst()->getTax()->setType(FixAmountTaxType::class)->setRequirements(['amount' => '3'])->save($this->getPropelConnection());
+        ConfigQuery::write('taxrule_id_delivery_module', (string) $fixed->getId());
+        ConfigQuery::write('postage_tax_strategy', $strategy);
+        ConfigQuery::resetCache();
+        $buyer = $this->customer();
+        $product = $this->fixtures->product($this->fixtures->category(), $fixed, $this->fixtures->currency(), ['basePrice' => 100.0, 'baseQuantity' => 100, 'title' => 'Taxed']);
+        $moduleId = null === $deliveryModuleCode ? null : (int) ModuleQuery::create()->findOneByCode($deliveryModuleCode)?->getId();
+        $taxes = [];
+
+        foreach ([$this->fixtures->currency(), $this->fixtures->currency(['code' => 'ZZD', 'symbol' => 'Z', 'rate' => 2.0])] as $currency) {
+            $cart = $this->cartOf($buyer, [[$product, 1.0, '100']]);
+            $cart->setCurrency($currency)->save($this->getPropelConnection());
+            $quote = $this->quotes->requestFromCart($cart, $buyer, new QuoteRequestInput());
+            $draft = $this->quotes->saveDraft($quote, null, $this->draftFrom($this->revisionOf($quote, 1), postage: '100', deliveryModuleId: $moduleId));
+            $taxes[] = $this->quotes->totals($draft)->postageTax;
+        }
+
+        self::assertSame(['3.000000', '6.000000'], $taxes);
+    }
+
     public function testTheTaxesAreThoseOfTheCountryOfTheDeliveryAddress(): void
     {
         $buyer = $this->customer();
@@ -175,6 +204,29 @@ final class QuoteTotalsTest extends QuoteDomainTestCase
 
         $draft = $this->quotes->saveDraft($quote, null, $this->draftFrom($this->revisionOf($quote, 1)));
         self::assertSame('40.000000', $this->quotes->totals($draft)->itemsTax, 'the same rule, declared for that country, on what is worked out now');
+    }
+
+    public function testThePostageIsTaxedAtTheRateOfTheStateOfTheDeliveryAddress(): void
+    {
+        $buyer = $this->customer();
+        $country = Country::getDefaultCountry();
+        $state = (new State())->setCountryId($country->getId())->setIsocode('TF')->setVisible(1);
+        $state->save($this->getPropelConnection());
+        (new TaxRuleCountry())
+            ->setTaxRuleId($this->vatRule()->getId())
+            ->setCountryId($country->getId())
+            ->setStateId($state->getId())
+            ->setTaxId($this->fixtures->tax(['requirements' => ['percent' => '7'], 'title' => 'State VAT'])->getId())
+            ->setPosition(1)
+            ->save($this->getPropelConnection());
+        $address = $this->fixtures->address($buyer, $country);
+        $address->setStateId($state->getId())->save($this->getPropelConnection());
+        $quote = $this->request($buyer, null, new QuoteRequestInput(deliveryAddressId: $address->getId()));
+        $module = ModuleQuery::create()->findOneByCode('CustomDelivery');
+
+        $draft = $this->quotes->saveDraft($quote, null, $this->draftFrom($this->revisionOf($quote, 1), postage: '100', deliveryModuleId: (int) $module?->getId()));
+
+        self::assertSame('7.000000', $this->quotes->totals($draft)->postageTax);
     }
 
     public function testTheLinesAreTotalledTheWayTheCartTotalsThem(): void

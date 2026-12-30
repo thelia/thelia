@@ -341,6 +341,7 @@ class Cart extends BaseAction implements EventSubscriberInterface
         // national counter may well cover a quantity the unit itself cannot sell.
         $ownStockQuantity = $this->saleUnitAvailableStock?->ownQuantity((int) $productSaleElements->getId());
         $saleUnitQuantity = $ownStockQuantity;
+        $askedQuantity = ($appends ? (float) $cartItem->getQuantity() : 0.0) + $quantity;
 
         // The line of a bundle is supplied by its components, whose stock the guard of
         // CART_ADDITEM has already judged out loud (BundleCartAdditionGuard): the stock of the
@@ -348,31 +349,43 @@ class Cart extends BaseAction implements EventSubscriberInterface
         if (null !== $bundleComposition) {
             // Taken from the event when the guard asked; the line checks nothing when the shop does not.
             $saleUnitQuantity = ConfigQuery::checkAvailableStock()
-                ? ($event->getBundleAvailability() ?? $this->cartLineAvailability?->forLine($productSaleElements, $bundleComposition))
+                ? ($event->getBundleAvailability() ?? $this->cartLineAvailability?->forLineAskedBy($cart, $productSaleElements, $askedQuantity, $bundleComposition, $appends ? (int) $cartItem->getId() : null))
                 : null;
         } else {
+            // A new line is checked here, whoever adds it (the cart form, the API, a
+            // module through CartFacade): nothing else stands between it and the cart.
+            // An addition to a line on the national counter keeps the cap of
+            // CartItem::addQuantity(), at the sellable quantity.
+            $checkedHere = null !== $ownStockQuantity || !$appends;
+
+            if ($checkedHere) {
+                $askedQuantity += $this->quantityInOtherLines($cart, $productSaleElements, $appends ? $cartItem : null);
+            }
+
             // What the cart may hold of the sale element, from the one place that decides it:
             // its stock, what its sale mode allows below zero, less what other carts reserve.
             // Null when nothing limits it.
-            $sellableQuantity = $this->sellableQuantityFrom($productSaleElements, $cart, $ownStockQuantity ?? (float) $productSaleElements->getQuantity());
+            $sellableQuantity = $this->sellableQuantityFrom($productSaleElements, $cart, $ownStockQuantity ?? (float) $productSaleElements->getQuantity(), $askedQuantity, $checkedHere ? null : (int) $cartItem->getId());
             $saleUnitQuantity = $sellableQuantity ?? \INF;
 
-            if (null !== $ownStockQuantity || !$appends) {
-                // A new line is checked here, whoever adds it (the cart form, the API, a
-                // module through CartFacade): nothing else stands between it and the cart.
-                // An addition to a line on the national counter keeps the cap of
-                // CartItem::addQuantity(), at the sellable quantity.
-                $this->assertStock(
-                    $productSaleElements,
-                    ($appends ? (float) $cartItem->getQuantity() : 0.0) + $quantity
-                        + $this->quantityInOtherLines($cart, $productSaleElements, $appends ? $cartItem : null),
-                    $sellableQuantity,
-                );
+            if ($checkedHere) {
+                $this->assertStock($productSaleElements, $askedQuantity, $sellableQuantity);
             }
         }
 
         if ($appends) {
-            $cartItem->addQuantity($quantity, $saleUnitQuantity)->save();
+            $cartItem->addQuantity($quantity, $saleUnitQuantity);
+        }
+
+        // A gift a promotion adds is not a change of the customer, nor is an addition the stock caps
+        // to nothing. Written before the line: the insertion of a line shares the lock of the row of
+        // its cart, and two additions at once would each wait for the other to write that row.
+        if (!$event->isOfferedByAPromotion() && (!$appends || $cartItem->isModified())) {
+            $this->markAsChangedByTheCustomer($cart);
+        }
+
+        if ($appends) {
+            $cartItem->save();
         } else {
             // The signature of doAddItem() is the one the classes extending this one override: a
             // line bought on a plan is written beside it.
@@ -418,6 +431,8 @@ class Cart extends BaseAction implements EventSubscriberInterface
 
             $held = $this->stockReservation?->heldLinesOf((int) $cart->getId(), (int) $cartItem->getId()) ?? [];
 
+            // Before the line, as an addition does: see lockTheRowOf().
+            $this->markAsChangedByTheCustomer($cart);
             $cartItem->delete();
 
             $this->stockReservation?->announceReleased((int) $cart->getId(), $held);
@@ -492,14 +507,48 @@ class Cart extends BaseAction implements EventSubscriberInterface
                     $this->assertTheRulesAccept($quantity, $productSaleElements);
                 }
 
+                $quantityBefore = (float) $cartItem->getQuantity();
+                $this->lockTheRowOf($cart);
+
                 $event->setCartItem(
                     $this->updateQuantity($dispatcher, $cartItem, $quantity),
                 );
+
+                if ((float) $event->getCartItem()?->getQuantity() !== $quantityBefore) {
+                    $this->markAsChangedByTheCustomer($cart);
+                }
 
                 $cart->clearCartItems();
                 $this->settlePrices($cart);
             }
         }
+    }
+
+    /**
+     * Takes the row of the cart before the row of its line, in the order of an addition and of the
+     * order placement: in a transaction (the front API), a change and an addition at once would
+     * otherwise hold one row each and wait for the other.
+     */
+    private function lockTheRowOf(CartModel $cart): void
+    {
+        CartQuery::create()->filterById($cart->getId())->select('Id')->lockForUpdate()->findOne();
+    }
+
+    /**
+     * Moves the date of the cart: whoever looks for abandoned carts reads it, and writing a line
+     * does not touch the row of its cart. The prices the shop refreshes and the gifts it reconciles
+     * do not come through here.
+     *
+     * Only the date is written: saving the cart would write whatever else the request holds of it.
+     */
+    private function markAsChangedByTheCustomer(CartModel $cart): void
+    {
+        $now = new \DateTime();
+
+        CartQuery::create()->filterById($cart->getId())->update(['UpdatedAt' => $now]);
+
+        $cart->setUpdatedAt($now);
+        $cart->resetModified(CartTableMap::COL_UPDATED_AT);
     }
 
     public function updateCart(CurrencyChangeEvent $event, $eventName, EventDispatcherInterface $dispatcher): void
@@ -512,12 +561,31 @@ class Cart extends BaseAction implements EventSubscriberInterface
     }
 
     /**
+     * The postage was quoted in the currency the visitor left: the carrier is asked again. The cart of
+     * a quote, or of an approved order, keeps its currency and what was agreed with it.
+     */
+    public function quotePostageInTheNewCurrency(CurrencyChangeEvent $event, $eventName, EventDispatcherInterface $dispatcher): void
+    {
+        $cart = $event->getRequest()->getSession()->getSessionCart($dispatcher);
+
+        if (!$cart instanceof CartModel
+            || null === $cart->getDeliveryModuleId()
+            || null !== $cart->getOrderApprovalRequestId()
+            || $this->quoteCartGuard?->isQuoteCart($cart)) {
+            return;
+        }
+
+        $dispatcher->dispatch(new CartCheckoutEvent($cart), TheliaEvents::CART_SET_POSTAGE);
+    }
+
+    /**
      * Refresh article's price.
      */
     public function updateCartPrices(CartModel $cart, CurrencyModel $currency): void
     {
         // The prices of a quote are in the currency it was written in: the cart stays there.
-        if ($this->quoteCartGuard?->isQuoteCart($cart)) {
+        // So are the prices an approver accepted, until the payment finds the cart changed since.
+        if ($this->quoteCartGuard?->isQuoteCart($cart) || null !== $cart->getOrderApprovalRequestId()) {
             return;
         }
 
@@ -658,7 +726,9 @@ class Cart extends BaseAction implements EventSubscriberInterface
     protected function updateQuantity(EventDispatcherInterface $dispatcher, CartItem $cartItem, float $quantity): CartItem
     {
         $cartItem->setDispatcher($dispatcher);
-        $cartItem->updateQuantity($quantity, $this->availableQuantityOfLine($cartItem))->save();
+        // Zero or less leaves the line at its quantity, which is then the one checked (CartItem::updateQuantity()).
+        $askedQuantity = $quantity > 0 ? $quantity : (float) $cartItem->getQuantity();
+        $cartItem->updateQuantity($quantity, $this->availableQuantityOfLine($cartItem, $askedQuantity))->save();
 
         return $cartItem;
     }
@@ -668,48 +738,44 @@ class Cart extends BaseAction implements EventSubscriberInterface
      * element: the stock of the sale unit the visitor buys from, or what the components of a
      * bundle can supply (the stock of the sale element standing for the bundle is never read).
      */
-    private function availableQuantityOfLine(CartItem $cartItem): ?float
+    private function availableQuantityOfLine(CartItem $cartItem, float $askedQuantity): ?float
     {
         $composition = $cartItem->getBundleCompositionValue();
 
         if (null !== $composition) {
-            return $this->cartLineAvailability?->forLine($cartItem->getProductSaleElements(), $composition);
+            return $this->cartLineAvailability?->forLineAskedBy($cartItem->getCart(), $cartItem->getProductSaleElements(), $askedQuantity, $composition, (int) $cartItem->getId());
         }
 
         // The ceiling of a line is the sellable quantity of its sale element; a sale element that
         // sells without limit has none (INF), and a virtual product is never checked.
         $productSaleElements = $cartItem->getProductSaleElements();
 
-        return $this->sellableQuantityOf($productSaleElements, $cartItem->getCart()) ?? \INF;
+        return $this->sellableQuantityOf($productSaleElements, $cartItem->getCart(), $askedQuantity, (int) $cartItem->getId()) ?? \INF;
     }
 
     /**
      * What a cart may hold of a sale element: the stock it sells from (the own stock of the
      * sale unit when it keeps one, the national counter otherwise), what the sale mode of the
-     * sale element allows below zero, less what other carts keep reserved. Null when nothing
+     * sale element allows below zero, less what other carts keep reserved, and, when that does
+     * not cover the quantity asked, what the unpaid order of the cart took. Null when nothing
      * limits it. Whether the shop checks the stock, and whether the product is virtual, is
      * the caller's to judge.
      */
-    private function sellableQuantityOf(ProductSaleElements $productSaleElements, CartModel $cart): ?float
+    private function sellableQuantityOf(ProductSaleElements $productSaleElements, CartModel $cart, float $askedQuantity, int $lineId): ?float
     {
         return $this->sellableQuantityFrom(
             $productSaleElements,
             $cart,
             $this->saleUnitAvailableStock?->availableQuantity($productSaleElements) ?? (float) $productSaleElements->getQuantity(),
+            $askedQuantity,
+            $lineId,
         );
     }
 
     /** {@see sellableQuantityOf()}, the stock the cart sells from read already. */
-    private function sellableQuantityFrom(ProductSaleElements $productSaleElements, CartModel $cart, float $physicalQuantity): ?float
+    private function sellableQuantityFrom(ProductSaleElements $productSaleElements, CartModel $cart, float $physicalQuantity, float $askedQuantity, ?int $lineId): ?float
     {
-        $cartId = (int) $cart->getId();
-
-        return ($this->sellableStock ?? SellableStock::withoutReservations())->forPse(
-            $productSaleElements,
-            $physicalQuantity,
-            $cart->getSaleUnitId(),
-            $cartId > 0 ? $cartId : null,
-        );
+        return ($this->sellableStock ?? SellableStock::withoutReservations())->forPseAskedBy($cart, $productSaleElements, $askedQuantity, $physicalQuantity, $lineId);
     }
 
     /**
@@ -1062,16 +1128,17 @@ class Cart extends BaseAction implements EventSubscriberInterface
 
             if ($checkStock && (null !== $composition || 0 === (int) $productSaleElements->getProduct()->getVirtual())) {
                 $available = null !== $composition && null !== $this->cartLineAvailability
-                    ? $this->cartLineAvailability->forLine($productSaleElements, $composition)
-                    : (($this->sellableStock ?? SellableStock::withoutReservations())->forPse(
+                    ? $this->cartLineAvailability->forLineAskedBy($cart, $productSaleElements, $quantity, $composition, (int) $cartItem->getId())
+                    : (($this->sellableStock ?? SellableStock::withoutReservations())->forPseAskedBy(
+                        $cart,
                         $productSaleElements,
+                        $quantity,
                         $this->saleUnitStockResolver?->availableQuantity(
                             $saleUnitId,
                             (int) $productSaleElements->getId(),
                             (float) $productSaleElements->getQuantity(),
                         ),
-                        $saleUnitId,
-                        (int) $cart->getId() > 0 ? (int) $cart->getId() : null,
+                        (int) $cartItem->getId(),
                     ) ?? \INF);
 
                 if ($available <= 0) {
@@ -1292,8 +1359,8 @@ class Cart extends BaseAction implements EventSubscriberInterface
         // catalog) and never handed back to a session that did not ask for it: a buyer who left it,
         // or never ordered it, signs in on their own cart, the one that was set aside for the quote
         // or else an empty one. The quote stays accepted, and its cart is built again when the buyer
-        // goes back to pay it.
-        if ($this->quoteCartGuard?->isQuoteCart($cart)) {
+        // goes back to pay it. Nor is the cart rebuilt from an approved request, whose link gives it again.
+        if (null !== $cart->getOrderApprovalRequestId() || $this->quoteCartGuard?->isQuoteCart($cart)) {
             $buyer = $this->getSession()->getCustomerUser();
             $setAside = $buyer instanceof CustomerModel && $cart->getCustomerId() === $buyer->getId()
                 ? $this->quoteCartSwitcher?->restoreSetAside(null, $cart)
@@ -1546,7 +1613,9 @@ class Cart extends BaseAction implements EventSubscriberInterface
             TheliaEvents::CART_DELETEITEM => ['deleteItem', 128],
             TheliaEvents::CART_UPDATEITEM => ['changeItem', 128],
             TheliaEvents::CART_CLEAR => ['clear', 128],
-            TheliaEvents::CHANGE_DEFAULT_CURRENCY => ['updateCart', 128],
+            // The postage is asked again once the lines (128) and the discount (Action\Coupon, 10)
+            // are in the new currency.
+            TheliaEvents::CHANGE_DEFAULT_CURRENCY => [['updateCart', 128], ['quotePostageInTheNewCurrency', 5]],
         ];
     }
 

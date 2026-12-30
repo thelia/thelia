@@ -83,19 +83,19 @@ use Thelia\Api\State\Processor\QuickOrderProcessor;
 )]
 final class QuickOrder
 {
-    public const GROUP_FRONT_WRITE = 'front:quick_order:write';
+    public const string GROUP_FRONT_WRITE = 'front:quick_order:write';
 
     /**
      * Stated on every operation although `^/api/front/account` already demands it: a
      * prefix is one refactor away from no longer covering the route.
      */
-    public const FRONT_SECURITY = 'is_granted("ROLE_CUSTOMER")';
+    public const string FRONT_SECURITY = 'is_granted("ROLE_CUSTOMER")';
 
     /**
      * What both operations answer with. It is written out by the processor rather than
      * serialized from a resource, so this is what documents it.
      */
-    private const TABLE_EXAMPLE = [
+    private const array TABLE_EXAMPLE = [
         'lines' => [
             [
                 'reference' => 'TSHIRT-01',

@@ -34,8 +34,10 @@ use Thelia\Core\Template\TemplateHelperInterface;
 use Thelia\Domain\Checkout\Service\CheckoutPaymentService;
 use Thelia\Domain\Promotion\Coupon\Service\CouponManager;
 use Thelia\Domain\Shipping\Enum\PostageTaxStrategy;
+use Thelia\Domain\Shipping\ProductRule\ProductShippingRuleQuoter;
 use Thelia\Domain\Shipping\ProductRule\ShippingSurchargeMode;
 use Thelia\Domain\Shipping\Service\DeliveryOptionsProvider;
+use Thelia\Domain\TradeTerms\TradeTermsResolver;
 use Thelia\Model\Cart;
 use Thelia\Model\CartAddress;
 use Thelia\Model\CartAddressQuery;
@@ -45,6 +47,7 @@ use Thelia\Model\ConfigQuery;
 use Thelia\Model\Country;
 use Thelia\Model\Coupon;
 use Thelia\Model\Currency;
+use Thelia\Model\Customer;
 use Thelia\Model\Module;
 use Thelia\Model\ModuleQuery;
 use Thelia\Model\Order;
@@ -55,6 +58,8 @@ use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Model\State;
 use Thelia\Model\TaxRule;
 use Thelia\Model\TaxRuleCountry;
+use Thelia\Model\TradeTerms;
+use Thelia\Model\TradeTermsAssignment;
 use Thelia\Module\BaseModule;
 use Thelia\Test\ActionIntegrationTestCase;
 use Thelia\Tests\Support\Module\SessionCartCarrierModule;
@@ -246,6 +251,28 @@ final class ProductShippingRulesPostageTest extends ActionIntegrationTestCase
         self::assertEqualsWithDelta(10.0, (float) $cart->getPostage() - (float) $cart->getPostageTax(), 0.0001, 'The coupon offers the carrier, not the surcharge.');
     }
 
+    /** The free delivery of the trade terms waives the surcharges too: a coupon on top does not bring them back. */
+    public function testAFreeShippingCouponBringsNoSurchargeBackToACustomerWhoseTermsOfferTheDelivery(): void
+    {
+        $fixtures = $this->cart([['price' => '30.00', 'surcharge' => '10', 'mode' => ShippingSurchargeMode::PerLine]]);
+        $this->offerTheDeliveryFrom('10', $fixtures['customer']);
+        $quoter = $this->getService(ProductShippingRuleQuoter::class);
+        $country = CartAddressQuery::create()->findPk($fixtures['deliveryAddressId'])?->getCountry();
+        self::assertNotNull($country);
+
+        self::assertSame(0.0, $this->quote($fixtures)->getAmount(), 'Control: the terms offer the delivery and its surcharge.');
+        self::assertNull($quoter->surchargeLeftOnTheCart($fixtures['cart']));
+        self::assertNull($quoter->surchargeLeftByAFreeShippingCoupon($fixtures['deliveryModule'], $fixtures['cart'], $country));
+    }
+
+    public function testBelowTheThresholdOfTheTermsAFreeShippingCouponLeavesTheSurchargeDue(): void
+    {
+        $fixtures = $this->cart([['price' => '30.00', 'surcharge' => '10', 'mode' => ShippingSurchargeMode::PerLine]]);
+        $this->offerTheDeliveryFrom('1000', $fixtures['customer']);
+
+        self::assertSame(10.0, $this->getService(ProductShippingRuleQuoter::class)->surchargeLeftOnTheCart($fixtures['cart'])?->getUntaxedAmount());
+    }
+
     public function testTheSurchargeIsTaxedWithThePostageOnTheOrderAndItsInvoice(): void
     {
         $fixtures = $this->cart([['price' => '30.00', 'surcharge' => '10', 'mode' => ShippingSurchargeMode::PerLine]]);
@@ -333,10 +360,44 @@ final class ProductShippingRulesPostageTest extends ActionIntegrationTestCase
         self::assertEqualsWithDelta(20.4, $postage->getAmount(), 0.0001);
     }
 
+    public function testACarrierTaxesItsPostageAndItsSurchargeAtTheRateOfTheStateItDeliversTo(): void
+    {
+        $country = $this->factory->country();
+        $state = (new State())->setCountryId($country->getId())->setIsocode('ZZ')->setVisible(1);
+        $state->save($this->getPropelConnection());
+        $taxRule = $this->taxRule($country, '20', 'Carrier VAT 20');
+        (new TaxRuleCountry())
+            ->setTaxRuleId($taxRule->getId())
+            ->setCountryId($country->getId())
+            ->setStateId($state->getId())
+            ->setTaxId($this->factory->tax(['requirements' => ['percent' => '7'], 'title' => 'State VAT'])->getId())
+            ->setPosition(1)
+            ->save($this->getPropelConnection());
+        $fixtures = $this->cart(
+            [['price' => '30.00', 'weight' => 2.0, 'surcharge' => '10', 'mode' => ShippingSurchargeMode::PerLine]],
+            $this->sessionCartCarrier($taxRule)['module'],
+        );
+
+        self::assertEqualsWithDelta(3.4, $this->priceOnTheCart($fixtures)->getAmountTax(), 0.0001, 'Control: 17.00 at the 20 % of the country.');
+
+        CartAddressQuery::create()->findPk($fixtures['deliveryAddressId'])?->setStateId($state->getId())->save($this->getPropelConnection());
+
+        self::assertEqualsWithDelta(1.19, $this->priceOnTheCart($fixtures)->getAmountTax(), 0.0001, '17.00 at the 7 % of the state.');
+    }
+
+    private function offerTheDeliveryFrom(string $threshold, Customer $customer): void
+    {
+        $terms = (new TradeTerms())->setCode(uniqid('free-delivery-'))->setFreeShippingFrom($threshold);
+        $terms->setLocale('en_US')->setTitle('Free delivery');
+        $terms->save($this->getPropelConnection());
+        (new TradeTermsAssignment())->setTradeTermsId($terms->getId())->setCustomerId($customer->getId())->save($this->getPropelConnection());
+        $this->getService(TradeTermsResolver::class)->reset();
+    }
+
     /**
      * @param list<array{price: string, quantity?: int, weight?: float, surcharge?: string, mode?: ShippingSurchargeMode, free?: bool, virtual?: bool, taxRule?: TaxRule}> $lines
      *
-     * @return array{cart: Cart, deliveryModule: Module, deliveryAddressId: int, invoiceAddressId: int, paymentModule: Module, customer: \Thelia\Model\Customer, currency: Currency}
+     * @return array{cart: Cart, deliveryModule: Module, deliveryAddressId: int, invoiceAddressId: int, paymentModule: Module, customer: Customer, currency: Currency}
      */
     private function cart(array $lines, ?Module $deliveryModule = null): array
     {
@@ -418,7 +479,7 @@ final class ProductShippingRulesPostageTest extends ActionIntegrationTestCase
      * The carrier quotes 12.00 with 2.00 of tax, whatever the cart, and records the
      * weight of the cart of the session, which is the one delivery modules read.
      *
-     * @param array{cart: Cart, deliveryModule: Module, deliveryAddressId: int, customer: \Thelia\Model\Customer} $fixtures
+     * @param array{cart: Cart, deliveryModule: Module, deliveryAddressId: int, customer: Customer} $fixtures
      */
     private function quote(array $fixtures): OrderPostage
     {
@@ -438,7 +499,7 @@ final class ProductShippingRulesPostageTest extends ActionIntegrationTestCase
     /**
      * The postage Action\Cart writes on the cart, asked to the carrier of the cart.
      *
-     * @param array{cart: Cart, deliveryModule: Module, deliveryAddressId: int, customer: \Thelia\Model\Customer} $fixtures
+     * @param array{cart: Cart, deliveryModule: Module, deliveryAddressId: int, customer: Customer} $fixtures
      */
     private function priceOnTheCart(array $fixtures): OrderPostage
     {
@@ -467,7 +528,7 @@ final class ProductShippingRulesPostageTest extends ActionIntegrationTestCase
     }
 
     /**
-     * @param array{cart: Cart, customer: \Thelia\Model\Customer, currency: Currency, deliveryModule: Module, paymentModule: Module, deliveryAddressId: int, invoiceAddressId: int} $fixtures
+     * @param array{cart: Cart, customer: Customer, currency: Currency, deliveryModule: Module, paymentModule: Module, deliveryAddressId: int, invoiceAddressId: int} $fixtures
      */
     private function placeOrder(array $fixtures): Order
     {

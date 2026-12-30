@@ -33,7 +33,7 @@ class I18nConstraintValidator extends ConstraintValidator
             throw new \RuntimeException('I18nConstraint attribute should be used on'.I18nCollection::class);
         }
 
-        $request = $this->requestStack->getMainRequest();
+        $request = $this->requestStack->getCurrentRequest();
         $method = $request?->getMethod();
 
         if (!$method || HttpOperation::METHOD_PATCH === $method) {

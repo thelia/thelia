@@ -165,7 +165,9 @@ INSERT INTO `config` (`id`, `name`, `value`, `secured`, `hidden`, `created_at`, 
 (154, 'impersonation_notify_customer', '1', 0, 0, NOW(), NOW()),
 (155, 'unpaid_order_followup_schedule', '', 0, 0, NOW(), NOW()),
 (156, 'unpaid_order_followup_excluded_payment_modules', '', 0, 0, NOW(), NOW()),
-(157, 'order_return_unanswered_request_days', '30', 0, 0, NOW(), NOW())
+(157, 'order_return_unanswered_request_days', '30', 0, 0, NOW(), NOW()),
+(158, 'password.length', '12', 0, 0, NOW(), NOW()),
+(159, 'order_rounding_mode', '2', 0, 0, NOW(), NOW())
 
 ;
 
@@ -2330,7 +2332,9 @@ INSERT INTO resource (`id`, `code`, `created_at`, `updated_at`) VALUES
 (78, 'admin.supplier-order', NOW(), NOW()),
 (79, 'admin.purchase-price', NOW(), NOW()),
 (80, 'admin.customer.impersonation', NOW(), NOW()),
-(81, 'admin.customer.impersonation.log', NOW(), NOW())
+(81, 'admin.customer.impersonation.log', NOW(), NOW()),
+(82, 'admin.newsletter', NOW(), NOW()),
+(83, 'admin.configuration.state', NOW(), NOW())
 ;
 
 INSERT INTO `message` (`id`, `name`, `secured`, `text_layout_file_name`, `text_template_file_name`, `html_layout_file_name`, `html_template_file_name`, `created_at`, `updated_at`) VALUES
@@ -2502,7 +2506,9 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (154, '{{ locale }}', {{ intl('Send the customer an e-mail when an administrator acting on their behalf places an order (1) or not (0)', locale) }}, NULL, NULL, NULL),
     (155, '{{ locale }}', {{ intl('Unpaid order follow-up: its steps as JSON, in hours from the creation of the order (empty = no reminder and no cancellation)', locale) }}, NULL, NULL, NULL),
     (156, '{{ locale }}', {{ intl('Payment modules whose unpaid orders are never followed up, as codes separated by commas (bank transfer, cheque)', locale) }}, NULL, NULL, NULL),
-    (157, '{{ locale }}', {{ intl('Days a return request waits for an answer of the merchant before it expires by itself, counted from its last change (0 = never)', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
+    (157, '{{ locale }}', {{ intl('Days a return request waits for an answer of the merchant before it expires by itself, counted from its last change (0 = never)', locale) }}, NULL, NULL, NULL),
+    (158, '{{ locale }}', {{ intl('Minimum number of characters of a customer password', locale) }}, NULL, NULL, NULL),
+    (159, '{{ locale }}', {{ intl('How the total of an order line is rounded (1 = the price of one unit multiplied by the quantity, 2 = the total of the line)', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
 
 {% endfor %}
 ;
@@ -4268,7 +4274,9 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (78, '{{ locale }}', {{ intl('Supplier orders', locale) }}, NULL, NULL, NULL),
     (79, '{{ locale }}', {{ intl('Purchase prices and margins', locale) }}, NULL, NULL, NULL),
     (80, '{{ locale }}', {{ intl('Acting on behalf of a customer', locale) }}, NULL, NULL, NULL),
-    (81, '{{ locale }}', {{ intl('Log of the actions on behalf of customers', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
+    (81, '{{ locale }}', {{ intl('Log of the actions on behalf of customers', locale) }}, NULL, NULL, NULL),
+    (82, '{{ locale }}', {{ intl('Newsletter sign-ups', locale) }}, NULL, NULL, NULL),
+    (83, '{{ locale }}', {{ intl('Configuration states', locale) }}, NULL, NULL, NULL){% if not loop.last %},{% endif %}
 
 {% endfor %}
 ;

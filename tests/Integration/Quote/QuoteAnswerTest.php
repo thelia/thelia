@@ -139,6 +139,23 @@ final class QuoteAnswerTest extends QuoteDomainTestCase
         self::assertSame(QuoteState::Countered->value, $this->reread($quote)->getState());
     }
 
+    public function testHalfAPieceIsNotAskedFor(): void
+    {
+        $scenario = $this->sentScenario();
+        $quote = $scenario['quote'];
+        $line = $this->lineIdOf($quote, $scenario['a']->getRef());
+
+        try {
+            $this->quotes->counterOffer($quote, $scenario['buyer'], 2, [new QuoteItemRequestInput($line, 2.5, null)]);
+            self::fail('Two and a half pieces were asked for.');
+        } catch (CounterOfferRefusedException $refused) {
+            self::assertSame(CounterOfferRefusedException::QUANTITY_DECIMALS, $refused->reason());
+        }
+
+        self::assertSame(QuoteState::Quoted->value, $this->reread($quote)->getState());
+        self::assertSame(0, QuoteItemRequestQuery::create()->filterByQuoteItemId($line)->count());
+    }
+
     public function testALineThatAsksForWhatTheOfferSaysIsNotDiscussed(): void
     {
         $scenario = $this->sentScenario();

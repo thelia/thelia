@@ -20,8 +20,10 @@ use Thelia\Core\Event\Address\AddressCreateOrUpdateEvent;
 use Thelia\Core\Event\Delivery\DeliveryPostageEvent;
 use Thelia\Core\Event\Payment\IsValidPaymentEvent;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Domain\Addressing\Service\AddressService;
 use Thelia\Domain\Cart\Service\CartAddressService;
 use Thelia\Model\Address;
+use Thelia\Model\AddressQuery;
 use Thelia\Model\Area;
 use Thelia\Model\AreaDeliveryModule;
 use Thelia\Model\Cart;
@@ -33,6 +35,8 @@ use Thelia\Model\Country;
 use Thelia\Model\CountryArea;
 use Thelia\Model\CountryQuery;
 use Thelia\Model\Customer;
+use Thelia\Model\CustomerQuery;
+use Thelia\Model\Map\AddressTableMap;
 use Thelia\Model\Map\CartAddressTableMap;
 use Thelia\Model\Map\CartTableMap;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
@@ -99,6 +103,43 @@ final class DeliveryAddressEditedInTheAccountTest extends GuestCheckoutTestCase
         self::assertSame(200, $this->client->getResponse()->getStatusCode());
         self::assertSame('2 avenue des Tests', $this->deliveryCopyOf($cart)?->getAddress1());
         self::assertSame($carrierId, CartQuery::create()->findPk($cart->getId())?->getDeliveryModuleId());
+    }
+
+    public function testTheAddressDeletedOnTheDeliveryStepDoesNotStayOnTheCart(): void
+    {
+        [$cart, $address] = $this->anAccountStandingAtThePaymentStep();
+        $account = CustomerQuery::create()->findPk($address->getCustomerId());
+        $default = $this->fixtures()->address($account, $this->france(), $account->getCustomerTitle(), ['zipcode' => '69001', 'city' => 'Lyon']);
+        AddressQuery::create()->findPk($default->getId())->makeItDefault();
+        AddressTableMap::clearInstancePool();
+        $step = $this->client->request('GET', '/checkout/delivery')->filter('[data-live-name-value="Organisms:Delivery:Base"]');
+        // The address service reads an autowired session, which the kernel of a test does not share with the browser.
+        $service = $this->getService(AddressService::class);
+        (new \ReflectionProperty($service, 'session'))->getValue($service)->setCustomerUser($account);
+
+        $this->client->request(
+            'POST',
+            $step->attr('data-live-url-value').'/deleteAddress',
+            ['data' => json_encode(['props' => json_decode((string) $step->attr('data-live-props-value'), true, 512, \JSON_THROW_ON_ERROR), 'updated' => new \stdClass(), 'args' => ['addressId' => $address->getId()]], \JSON_THROW_ON_ERROR)],
+            [],
+            ['HTTP_ACCEPT' => 'application/vnd.live-component+html', 'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest'],
+        );
+
+        self::assertResponseIsSuccessful();
+        self::assertSame(0, AddressQuery::create()->filterById($address->getId())->count(), 'Control: the address is deleted.');
+        self::assertSame('69001', $this->deliveryCopyOf($cart)?->getZipcode(), 'The cart ships to the default address, as on a first visit.');
+        self::assertNull(CartQuery::create()->findPk($cart->getId())?->getAddressInvoiceId(), 'Nor is it billed there.');
+        self::assertNull(CartQuery::create()->findPk($cart->getId())?->getDeliveryModuleId(), 'The carrier is chosen again for the new place.');
+
+        $this->client->request('GET', '/checkout/payment');
+        $this->assertResponseRedirectsTo('/checkout/delivery');
+
+        CartQuery::create()->findPk($cart->getId())?->setDeliveryModuleId($this->moduleNamed('CustomDelivery'))->setPostage('12')->save($this->getPropelConnection());
+        CartTableMap::clearInstancePool();
+        $this->client->request('GET', '/checkout/payment');
+        self::assertSame(200, $this->client->getResponse()->getStatusCode(), 'The payment step bills an address of the book again.');
+        $billed = CartAddressQuery::create()->findPk((int) CartQuery::create()->findPk($cart->getId())?->getAddressInvoiceId());
+        self::assertSame($default->getId(), $billed?->getAddressId());
     }
 
     /**

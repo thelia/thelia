@@ -29,7 +29,7 @@ use Thelia\Model\ModuleHook;
  */
 final class ModuleHookConfigurationStore
 {
-    public const CONFIG_NAME = 'saved-module-hook-configuration';
+    public const string CONFIG_NAME = 'saved-module-hook-configuration';
 
     /**
      * @var array<string, array{position: int, active: bool}>|null

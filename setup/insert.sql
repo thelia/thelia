@@ -165,7 +165,9 @@ INSERT INTO `config` (`id`, `name`, `value`, `secured`, `hidden`, `created_at`, 
 (154, 'impersonation_notify_customer', '1', 0, 0, NOW(), NOW()),
 (155, 'unpaid_order_followup_schedule', '', 0, 0, NOW(), NOW()),
 (156, 'unpaid_order_followup_excluded_payment_modules', '', 0, 0, NOW(), NOW()),
-(157, 'order_return_unanswered_request_days', '30', 0, 0, NOW(), NOW())
+(157, 'order_return_unanswered_request_days', '30', 0, 0, NOW(), NOW()),
+(158, 'password.length', '12', 0, 0, NOW(), NOW()),
+(159, 'order_rounding_mode', '2', 0, 0, NOW(), NOW())
 
 ;
 
@@ -2330,7 +2332,9 @@ INSERT INTO resource (`id`, `code`, `created_at`, `updated_at`) VALUES
 (78, 'admin.supplier-order', NOW(), NOW()),
 (79, 'admin.purchase-price', NOW(), NOW()),
 (80, 'admin.customer.impersonation', NOW(), NOW()),
-(81, 'admin.customer.impersonation.log', NOW(), NOW())
+(81, 'admin.customer.impersonation.log', NOW(), NOW()),
+(82, 'admin.newsletter', NOW(), NOW()),
+(83, 'admin.configuration.state', NOW(), NOW())
 ;
 
 INSERT INTO `message` (`id`, `name`, `secured`, `text_layout_file_name`, `text_template_file_name`, `html_layout_file_name`, `html_template_file_name`, `created_at`, `updated_at`) VALUES
@@ -2502,6 +2506,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (155, 'cs_CZ', NULL, NULL, NULL, NULL),
     (156, 'cs_CZ', NULL, NULL, NULL, NULL),
     (157, 'cs_CZ', NULL, NULL, NULL, NULL),
+    (158, 'cs_CZ', NULL, NULL, NULL, NULL),
+    (159, 'cs_CZ', NULL, NULL, NULL, NULL),
     (1, 'de_DE', 'Verfügbaren Lagerbestand prüfen (1) oder ignorieren (0) beim Anzeigen und Änderung der bestellte Menge', NULL, NULL, NULL),
     (2, 'de_DE', 'Name der aktiven Front Office Template', NULL, NULL, NULL),
     (3, 'de_DE', 'Name der aktiven Back Office Template', NULL, NULL, NULL),
@@ -2635,6 +2641,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (155, 'de_DE', 'Nachverfolgung unbezahlter Bestellungen: ihre Schritte als JSON, in Stunden ab Anlage der Bestellung (leer = weder Erinnerung noch Stornierung)', NULL, NULL, NULL),
     (156, 'de_DE', 'Zahlungsmodule, deren unbezahlte Bestellungen nie nachverfolgt werden, als kommagetrennte Codes (Überweisung, Scheck)', NULL, NULL, NULL),
     (157, 'de_DE', 'Tage, die eine Rücksendeanfrage auf die Antwort des Händlers wartet, bevor sie von selbst abläuft, gezählt ab ihrer letzten Änderung (0 = nie)', NULL, NULL, NULL),
+    (158, 'de_DE', NULL, NULL, NULL, NULL),
+    (159, 'de_DE', 'Rundung des Gesamtbetrags einer Bestellzeile (1 = der Preis einer Einheit multipliziert mit der Menge, 2 = der Gesamtbetrag der Zeile)', NULL, NULL, NULL),
     (1, 'en_US', 'Check available product stock (1) or ignore it (0) when displaying and changing ordered quantity', NULL, NULL, NULL),
     (2, 'en_US', 'Name of the active front-office template', NULL, NULL, NULL),
     (3, 'en_US', 'Name of the active back-office template', NULL, NULL, NULL),
@@ -2768,6 +2776,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (155, 'en_US', 'Unpaid order follow-up: its steps as JSON, in hours from the creation of the order (empty = no reminder and no cancellation)', NULL, NULL, NULL),
     (156, 'en_US', 'Payment modules whose unpaid orders are never followed up, as codes separated by commas (bank transfer, cheque)', NULL, NULL, NULL),
     (157, 'en_US', 'Days a return request waits for an answer of the merchant before it expires by itself, counted from its last change (0 = never)', NULL, NULL, NULL),
+    (158, 'en_US', 'Minimum number of characters of a customer password', NULL, NULL, NULL),
+    (159, 'en_US', 'How the total of an order line is rounded (1 = the price of one unit multiplied by the quantity, 2 = the total of the line)', NULL, NULL, NULL),
     (1, 'es_ES', 'Comprobar disponibilidad de stock de producto (1) o ignorar (0) cuando se muestra o cambia cantidad en pedido', NULL, NULL, NULL),
     (2, 'es_ES', 'Nombre de la plantilla activa de recepción', NULL, NULL, NULL),
     (3, 'es_ES', 'Nombe de la plantilla del administrador activo', NULL, NULL, NULL),
@@ -2901,6 +2911,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (155, 'es_ES', 'Seguimiento de los pedidos impagados: sus pasos en JSON, en horas desde la creación del pedido (vacío = ni recordatorio ni cancelación)', NULL, NULL, NULL),
     (156, 'es_ES', 'Módulos de pago cuyos pedidos impagados nunca se reclaman, como códigos separados por comas (transferencia, cheque)', NULL, NULL, NULL),
     (157, 'es_ES', 'Días que una solicitud de devolución espera la respuesta del comerciante antes de caducar por sí sola, contados desde su último cambio (0 = nunca)', NULL, NULL, NULL),
+    (158, 'es_ES', NULL, NULL, NULL, NULL),
+    (159, 'es_ES', 'Redondeo del total de una línea de pedido (1 = el precio de una unidad multiplicado por la cantidad, 2 = el total de la línea)', NULL, NULL, NULL),
     (1, 'fr_FR', 'Vérifier la présence de produits en stock (1) ou l\'ignorer (0) lors de l\'affichage et la modification des quantités commandées', NULL, NULL, NULL),
     (2, 'fr_FR', 'Nom du modèle de front-office actif', NULL, NULL, NULL),
     (3, 'fr_FR', 'Nom du modèle de back-office actif', NULL, NULL, NULL),
@@ -3034,6 +3046,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (155, 'fr_FR', 'Relance des commandes impayées : ses étapes en JSON, en heures depuis la création de la commande (vide = ni relance ni annulation)', NULL, NULL, NULL),
     (156, 'fr_FR', 'Modules de paiement dont les commandes impayées ne sont jamais relancées, codes séparés par des virgules (virement, chèque)', NULL, NULL, NULL),
     (157, 'fr_FR', 'Jours pendant lesquels une demande de retour attend la réponse du marchand avant d\'expirer d\'elle-même, comptés depuis sa dernière modification (0 = jamais)', NULL, NULL, NULL),
+    (158, 'fr_FR', 'Nombre minimal de caractères d\'un mot de passe client', NULL, NULL, NULL),
+    (159, 'fr_FR', 'Arrondi du total d\'une ligne de commande (1 = le prix d\'une unité multiplié par la quantité, 2 = le total de la ligne)', NULL, NULL, NULL),
     (1, 'it_IT', NULL, NULL, NULL, NULL),
     (2, 'it_IT', NULL, NULL, NULL, NULL),
     (3, 'it_IT', NULL, NULL, NULL, NULL),
@@ -3167,6 +3181,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (155, 'it_IT', 'Sollecito degli ordini non pagati: i suoi passaggi in JSON, in ore dalla creazione dell\'ordine (vuoto = né sollecito né annullamento)', NULL, NULL, NULL),
     (156, 'it_IT', 'Moduli di pagamento i cui ordini non pagati non vengono mai sollecitati, come codici separati da virgole (bonifico, assegno)', NULL, NULL, NULL),
     (157, 'it_IT', 'Giorni in cui una richiesta di reso attende la risposta del commerciante prima di scadere da sola, contati dalla sua ultima modifica (0 = mai)', NULL, NULL, NULL),
+    (158, 'it_IT', NULL, NULL, NULL, NULL),
+    (159, 'it_IT', 'Arrotondamento del totale di una riga d\'ordine (1 = il prezzo di un\'unità moltiplicato per la quantità, 2 = il totale della riga)', NULL, NULL, NULL),
     (1, 'nl_NL', NULL, NULL, NULL, NULL),
     (2, 'nl_NL', NULL, NULL, NULL, NULL),
     (3, 'nl_NL', NULL, NULL, NULL, NULL),
@@ -3300,6 +3316,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (155, 'nl_NL', 'Opvolging van onbetaalde bestellingen: de stappen als JSON, in uren vanaf het aanmaken van de bestelling (leeg = geen herinnering en geen annulering)', NULL, NULL, NULL),
     (156, 'nl_NL', 'Betaalmodules waarvan onbetaalde bestellingen nooit worden opgevolgd, als codes gescheiden door komma\'s (overschrijving, cheque)', NULL, NULL, NULL),
     (157, 'nl_NL', 'Dagen dat een retourverzoek op het antwoord van de handelaar wacht voordat het vanzelf verloopt, geteld vanaf de laatste wijziging (0 = nooit)', NULL, NULL, NULL),
+    (158, 'nl_NL', NULL, NULL, NULL, NULL),
+    (159, 'nl_NL', 'Afronding van het totaal van een bestelregel (1 = de prijs van één stuk vermenigvuldigd met het aantal, 2 = het totaal van de regel)', NULL, NULL, NULL),
     (1, 'ru_RU', 'Проверять доступный запас товара (1) или игнорировать его (0) при отображении и изменении количества в заказе', NULL, NULL, NULL),
     (2, 'ru_RU', 'Имя активного шаблона магазина', NULL, NULL, NULL),
     (3, 'ru_RU', 'Имя активного шаблона админки', NULL, NULL, NULL),
@@ -3432,7 +3450,9 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (154, 'ru_RU', NULL, NULL, NULL, NULL),
     (155, 'ru_RU', 'Напоминания о неоплаченных заказах: шаги в формате JSON, в часах с момента создания заказа (пусто = ни напоминаний, ни отмены)', NULL, NULL, NULL),
     (156, 'ru_RU', 'Платёжные модули, по неоплаченным заказам которых напоминания не отправляются, коды через запятую (банковский перевод, чек)', NULL, NULL, NULL),
-    (157, 'ru_RU', 'Сколько дней запрос на возврат ждёт ответа продавца, прежде чем истечь сам, считая с последнего изменения (0 = никогда)', NULL, NULL, NULL)
+    (157, 'ru_RU', 'Сколько дней запрос на возврат ждёт ответа продавца, прежде чем истечь сам, считая с последнего изменения (0 = никогда)', NULL, NULL, NULL),
+    (158, 'ru_RU', NULL, NULL, NULL, NULL),
+    (159, 'ru_RU', 'Округление суммы строки заказа (1 = цена единицы, умноженная на количество, 2 = сумма строки)', NULL, NULL, NULL)
 ;
 
 -- Insert I18n front hooks
@@ -10195,9 +10215,9 @@ INSERT INTO `customer_title_i18n` (`id`, `locale`, `short`, `long`) VALUES
     (1, 'fr_FR', 'M.', 'Monsieur'),
     (2, 'fr_FR', 'Mme', 'Madame'),
     (3, 'fr_FR', 'Mlle', 'Mademoiselle'),
-    (1, 'it_IT', NULL, NULL),
-    (2, 'it_IT', NULL, NULL),
-    (3, 'it_IT', NULL, NULL),
+    (1, 'it_IT', 'Sig.', 'Signore'),
+    (2, 'it_IT', 'Sig.ra', 'Signora'),
+    (3, 'it_IT', 'Sig.na', 'Signorina'),
     (1, 'nl_NL', 'Dhr.', 'Meneer'),
     (2, 'nl_NL', 'Mevr.', 'Mevrouw'),
     (3, 'nl_NL', 'Mej.', 'Mejuffrouw'),
@@ -16246,6 +16266,8 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (79, 'cs_CZ', NULL, NULL, NULL, NULL),
     (80, 'cs_CZ', 'Jednání jménem zákazníka', NULL, NULL, NULL),
     (81, 'cs_CZ', 'Záznam akcí jménem zákazníků', NULL, NULL, NULL),
+    (82, 'cs_CZ', NULL, NULL, NULL, NULL),
+    (83, 'cs_CZ', NULL, NULL, NULL, NULL),
     (1, 'de_DE', 'Adresse', NULL, NULL, NULL),
     (2, 'de_DE', 'Konfiguration / Administrator', NULL, NULL, NULL),
     (3, 'de_DE', 'Konfiguration / Zone', NULL, NULL, NULL),
@@ -16326,6 +16348,8 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (79, 'de_DE', 'Einkaufspreise und Margen', NULL, NULL, NULL),
     (80, 'de_DE', 'Im Namen eines Kunden handeln', NULL, NULL, NULL),
     (81, 'de_DE', 'Protokoll der Aktionen im Namen von Kunden', NULL, NULL, NULL),
+    (82, 'de_DE', 'Newsletter-Anmeldungen', NULL, NULL, NULL),
+    (83, 'de_DE', 'Konfiguration der Bundesländer / Provinzen', NULL, NULL, NULL),
     (1, 'en_US', 'Address', NULL, NULL, NULL),
     (2, 'en_US', 'Configuration / Administrator', NULL, NULL, NULL),
     (3, 'en_US', 'Configuration / Area', NULL, NULL, NULL),
@@ -16406,6 +16430,8 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (79, 'en_US', 'Purchase prices and margins', NULL, NULL, NULL),
     (80, 'en_US', 'Acting on behalf of a customer', NULL, NULL, NULL),
     (81, 'en_US', 'Log of the actions on behalf of customers', NULL, NULL, NULL),
+    (82, 'en_US', 'Newsletter sign-ups', NULL, NULL, NULL),
+    (83, 'en_US', 'Configuration states', NULL, NULL, NULL),
     (1, 'es_ES', 'Dirección', NULL, NULL, NULL),
     (2, 'es_ES', 'Configuración / administrador', NULL, NULL, NULL),
     (3, 'es_ES', 'Configuración / área', NULL, NULL, NULL),
@@ -16486,6 +16512,8 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (79, 'es_ES', 'Precios de compra y márgenes', NULL, NULL, NULL),
     (80, 'es_ES', 'Actuar en nombre de un cliente', NULL, NULL, NULL),
     (81, 'es_ES', 'Registro de las acciones en nombre de clientes', NULL, NULL, NULL),
+    (82, 'es_ES', 'Suscripciones al boletín', NULL, NULL, NULL),
+    (83, 'es_ES', 'Configuración de estados y provincias', NULL, NULL, NULL),
     (1, 'fr_FR', 'Adresse', NULL, NULL, NULL),
     (2, 'fr_FR', 'Configuration / Administrateur', NULL, NULL, NULL),
     (3, 'fr_FR', 'Configuration / Zone', NULL, NULL, NULL),
@@ -16566,6 +16594,8 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (79, 'fr_FR', 'Prix d\'achat et marges', NULL, NULL, NULL),
     (80, 'fr_FR', 'Agir au nom d\'un client', NULL, NULL, NULL),
     (81, 'fr_FR', 'Journal des actions au nom des clients', NULL, NULL, NULL),
+    (82, 'fr_FR', 'Inscriptions à la newsletter', NULL, NULL, NULL),
+    (83, 'fr_FR', 'Configuration des états / provinces', NULL, NULL, NULL),
     (1, 'it_IT', 'Indirizzo', NULL, NULL, NULL),
     (2, 'it_IT', NULL, NULL, NULL, NULL),
     (3, 'it_IT', NULL, NULL, NULL, NULL),
@@ -16646,6 +16676,8 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (79, 'it_IT', 'Prezzi d\'acquisto e margini', NULL, NULL, NULL),
     (80, 'it_IT', 'Agire per conto di un cliente', NULL, NULL, NULL),
     (81, 'it_IT', 'Registro delle azioni per conto dei clienti', NULL, NULL, NULL),
+    (82, 'it_IT', 'Iscrizioni alla newsletter', NULL, NULL, NULL),
+    (83, 'it_IT', 'Configurazione di stati e province', NULL, NULL, NULL),
     (1, 'nl_NL', 'Adres', NULL, NULL, NULL),
     (2, 'nl_NL', 'Configuratie / Beheerder', NULL, NULL, NULL),
     (3, 'nl_NL', 'Configuratie / Zone', NULL, NULL, NULL),
@@ -16726,6 +16758,8 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (79, 'nl_NL', 'Inkoopprijzen en marges', NULL, NULL, NULL),
     (80, 'nl_NL', 'Handelen namens een klant', NULL, NULL, NULL),
     (81, 'nl_NL', 'Logboek van de acties namens klanten', NULL, NULL, NULL),
+    (82, 'nl_NL', 'Nieuwsbriefinschrijvingen', NULL, NULL, NULL),
+    (83, 'nl_NL', 'Configuratie van staten / provincies', NULL, NULL, NULL),
     (1, 'ru_RU', 'Адрес', NULL, NULL, NULL),
     (2, 'ru_RU', 'Конфигурация / Администратор', NULL, NULL, NULL),
     (3, 'ru_RU', 'Конфигурация / Зона', NULL, NULL, NULL),
@@ -16805,7 +16839,9 @@ INSERT INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `p
     (78, 'ru_RU', 'Заказы поставщикам', NULL, NULL, NULL),
     (79, 'ru_RU', 'Закупочные цены и маржа', NULL, NULL, NULL),
     (80, 'ru_RU', 'Действия от имени клиента', NULL, NULL, NULL),
-    (81, 'ru_RU', 'Журнал действий от имени клиентов', NULL, NULL, NULL)
+    (81, 'ru_RU', 'Журнал действий от имени клиентов', NULL, NULL, NULL),
+    (82, 'ru_RU', 'Подписки на рассылку', NULL, NULL, NULL),
+    (83, 'ru_RU', 'Настройка штатов и провинций', NULL, NULL, NULL)
 ;
 
 

@@ -18,6 +18,7 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
 use Thelia\Api\Resource\DeliveryModuleOption;
 use Thelia\Domain\Pricing\CurrencyConverter;
 use Thelia\Domain\Pricing\MoneyRounding;
+use Thelia\Domain\Shipping\PostageStateScope;
 use Thelia\Domain\TradeTerms\TradeTermsFreeShipping;
 use Thelia\Model\Cart;
 use Thelia\Model\CartAddressQuery;
@@ -54,7 +55,7 @@ final readonly class ProductShippingRuleQuoter
      */
     public function quote(Module $module, Cart $cart, Country $country, ?State $state, callable $askCarrier): ?OrderPostage
     {
-        $postage = $this->quoteWithProductRules($module, $cart, $country, $state, $askCarrier);
+        $postage = PostageStateScope::within($state, fn (): ?OrderPostage => $this->quoteWithProductRules($module, $cart, $country, $state, $askCarrier), $cart->getCurrency());
 
         // The free delivery of the trade terms of the customer: the carrier was asked, whether it
         // takes the cart or not, and what it quoted is waived, the surcharges of the products too.
@@ -107,7 +108,7 @@ final readonly class ProductShippingRuleQuoter
      */
     public function quoteOptions(Module $module, Cart $cart, Country $country, callable $askCarrier, ?State $state = null): array
     {
-        $options = $this->quoteOptionsWithProductRules($module, $cart, $country, $askCarrier);
+        $options = PostageStateScope::within($state, fn (): array => $this->quoteOptionsWithProductRules($module, $cart, $country, $askCarrier), $cart->getCurrency());
 
         if (true === $this->tradeTermsFreeShipping?->appliesTo($cart, $country, $state)) {
             foreach ($options as $option) {
@@ -162,13 +163,14 @@ final readonly class ProductShippingRuleQuoter
 
     /**
      * What the buyer still pays for shipping when a coupon offers the postage: the
-     * surcharges, which a free-shipping coupon does not waive. Null when there are none.
+     * surcharges, which a free-shipping coupon does not waive. Null when there are none, or when
+     * the trade terms of the customer offer them a free delivery, surcharges included ({@see quote()}).
      */
-    public function surchargeLeftByAFreeShippingCoupon(Module $module, Cart $cart, Country $country): ?OrderPostage
+    public function surchargeLeftByAFreeShippingCoupon(Module $module, Cart $cart, Country $country, ?State $state = null): ?OrderPostage
     {
-        $surcharge = $this->surchargeFor($this->cartShippingRules->for($cart), $module, $cart, $country);
+        $surcharge = PostageStateScope::within($state, fn (): ?OrderPostage => $this->surchargeFor($this->cartShippingRules->for($cart), $module, $cart, $country), $cart->getCurrency());
 
-        if (!$surcharge instanceof OrderPostage) {
+        if (!$surcharge instanceof OrderPostage || true === $this->tradeTermsFreeShipping?->appliesTo($cart, $country, $state)) {
             return null;
         }
 
@@ -191,13 +193,14 @@ final readonly class ProductShippingRuleQuoter
         }
 
         $module = ModuleQuery::create()->findPk($cart->getDeliveryModuleId());
-        $country = CartAddressQuery::create()->findPk($cart->getAddressDeliveryId())?->getCountry();
+        $address = CartAddressQuery::create()->findPk($cart->getAddressDeliveryId());
+        $country = $address?->getCountry();
 
         if (null === $module || null === $country) {
             return null;
         }
 
-        return $this->surchargeLeftByAFreeShippingCoupon($module, $cart, $country);
+        return $this->surchargeLeftByAFreeShippingCoupon($module, $cart, $country, $address->getState());
     }
 
     /**

@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Payment\Service;
 
+use Thelia\Domain\Catalog\Quantity\QuantityTranslation;
 use Thelia\Domain\Payment\DTO\PaymentOperationResult;
 use Thelia\Domain\Payment\Enum\PaymentTransactionState;
 use Thelia\Domain\Payment\Enum\RefundReason;
@@ -47,17 +48,17 @@ use Thelia\Tools\TerminalText;
 final readonly class PaymentRefundService
 {
     /** The error code a refund recorded by hand carries: no provider was called. */
-    public const ERROR_CODE_OFFLINE = 'offline';
+    public const string ERROR_CODE_OFFLINE = 'offline';
 
-    private const OFFLINE_DEFAULT_NOTE = 'Refunded outside the payment provider.';
+    private const string OFFLINE_DEFAULT_NOTE = 'Refunded outside the payment provider.';
 
-    private const COMMENT_MAX_LENGTH = 255;
+    private const int COMMENT_MAX_LENGTH = 255;
 
     /**
      * How long, in seconds, the same refund asked again on the same order is taken for a
      * repetition rather than a new refund.
      */
-    private const REPEAT_WINDOW_SECONDS = 60;
+    private const int REPEAT_WINDOW_SECONDS = 60;
 
     public function __construct(
         private PaymentTransactionRecorder $recorder,
@@ -184,33 +185,34 @@ final readonly class PaymentRefundService
     private function checkedAmount(Order $order, ?float $amount, bool $inFull = false): string
     {
         $currencyCode = $order->getCurrency()->getCode();
+        $orderRef = (string) $order->getRef();
         $refundable = $this->totalsReader->forOrder((int) $order->getId())->refundable();
 
         if (!PaymentAmount::isPositive($refundable)) {
-            throw new InvalidPaymentAmountException(\sprintf('Order %s: nothing collected is left to refund.', (string) $order->getRef()));
+            throw new InvalidPaymentAmountException(QuantityTranslation::trans('Order %ref: nothing collected is left to refund.', ['%ref' => $orderRef]));
         }
 
         $whole = CurrencyMinorUnit::floor($refundable, $currencyCode);
 
         // The provider gives this payment back in full or not at all, for now.
         if ($inFull && null !== $amount && 0 !== PaymentAmount::compare(PaymentAmount::normalize($amount), $whole)) {
-            throw new InvalidPaymentAmountException(\sprintf('Order %s: its payment can only be given back in full for now, %s.', (string) $order->getRef(), PaymentAmount::forMessage($whole)));
+            throw new InvalidPaymentAmountException(QuantityTranslation::trans('Order %ref: its payment can only be given back in full for now, %amount.', ['%ref' => $orderRef, '%amount' => self::money($whole, $currencyCode)]));
         }
 
         $amount ??= PaymentAmount::toFloat($whole);
 
         if (!PaymentAmount::isPositive($amount)) {
-            throw new InvalidPaymentAmountException(\sprintf('Order %s: a refund needs a positive amount, %s given.', (string) $order->getRef(), PaymentAmount::forMessage($amount)));
+            throw new InvalidPaymentAmountException(QuantityTranslation::trans('Order %ref: a refund needs a positive amount, %amount given.', ['%ref' => $orderRef, '%amount' => PaymentAmount::forMessage($amount)]));
         }
 
         if (!CurrencyMinorUnit::fits($amount, $currencyCode)) {
-            throw new InvalidPaymentAmountException(\sprintf('Order %s: %s is not an amount that can be refunded in %s.', (string) $order->getRef(), PaymentAmount::forMessage($amount), (string) $currencyCode));
+            throw new InvalidPaymentAmountException(QuantityTranslation::trans('Order %ref: %amount is not an amount that can be refunded in %currency.', ['%ref' => $orderRef, '%amount' => PaymentAmount::forMessage($amount), '%currency' => (string) $currencyCode]));
         }
 
         $normalizedAmount = PaymentAmount::normalize($amount);
 
         if (PaymentAmount::compare($normalizedAmount, $refundable) > 0) {
-            throw new InvalidPaymentAmountException(\sprintf('Order %s: a refund of %s exceeds the %s collected and not yet given back.', (string) $order->getRef(), PaymentAmount::forMessage($normalizedAmount), PaymentAmount::forMessage($refundable)));
+            throw new InvalidPaymentAmountException(QuantityTranslation::trans('Order %ref: a refund of %amount exceeds the %left collected and not yet given back.', ['%ref' => $orderRef, '%amount' => self::money($normalizedAmount, $currencyCode), '%left' => self::money($refundable, $currencyCode)]));
         }
 
         $repeated = OrderPaymentTransactionQuery::create()->findRecentRefundOf(
@@ -220,10 +222,19 @@ final readonly class PaymentRefundService
         );
 
         if (null !== $repeated) {
-            throw new DuplicateRefundException(\sprintf('Order %s: the same amount was refunded a moment ago. Read the payment journal before asking again.', (string) $order->getRef()));
+            throw new DuplicateRefundException(QuantityTranslation::trans('Order %ref: the same amount was refunded a moment ago. Read the payment journal before asking again.', ['%ref' => $orderRef]));
         }
 
         return $normalizedAmount;
+    }
+
+    /**
+     * An amount as the administrator reads it, in the language the message is translated in.
+     */
+    private static function money(string $amount, ?string $currencyCode): string
+    {
+        return (new \NumberFormatter(QuantityTranslation::locale(), \NumberFormatter::CURRENCY))
+            ->formatCurrency(PaymentAmount::toFloat($amount), (string) $currencyCode);
     }
 
     private function refundModuleOf(Order $order): PaymentModuleWithRefundInterface

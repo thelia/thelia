@@ -14,8 +14,21 @@ declare(strict_types=1);
 
 namespace Thelia\Model;
 
+use Propel\Runtime\Connection\ConnectionInterface;
 use Thelia\Model\Base\ProductPrice as BaseProductPrice;
 
 class ProductPrice extends BaseProductPrice
 {
+    /**
+     * A new price that names no promo price, or 0 for want of one, promotes at its price: an
+     * article on sale would be sold at 0.
+     */
+    public function preInsert(?ConnectionInterface $con = null): bool
+    {
+        if (0.0 === (float) $this->getPromoPrice()) {
+            $this->setPromoPrice($this->getPrice());
+        }
+
+        return parent::preInsert($con);
+    }
 }

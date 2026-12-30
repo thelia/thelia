@@ -18,6 +18,7 @@ use Thelia\Domain\Purchasing\Enum\SupplierOrderState;
 use Thelia\Domain\Purchasing\SupplierOrder\Exception\SupplierOrderDocumentUnavailableException;
 use Thelia\Domain\Purchasing\SupplierOrder\Exception\SupplierOrderNotSentException;
 use Thelia\Domain\Purchasing\SupplierOrder\Exception\SupplierOrderRefusedException;
+use Thelia\Log\Tlog;
 use Thelia\Mailer\MailerFactory;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\SupplierOrder;
@@ -114,7 +115,7 @@ final readonly class SupplierOrderSender
                         [$storeEmail => (string) ConfigQuery::getStoreName()],
                     );
                 } catch (\Throwable $exception) {
-                    throw SupplierOrderNotSentException::mailFailed($exception);
+                    throw self::mailFailed($order, $exception);
                 }
 
                 try {
@@ -127,10 +128,17 @@ final readonly class SupplierOrderSender
                     $email->attach($pdf, $order->getRef().'.pdf', 'application/pdf');
                     $this->mailer->sendNow($email);
                 } catch (\Throwable $exception) {
-                    throw SupplierOrderNotSentException::mailFailed($exception);
+                    throw self::mailFailed($order, $exception);
                 }
             },
         );
+    }
+
+    private static function mailFailed(SupplierOrder $order, \Throwable $failure): SupplierOrderNotSentException
+    {
+        Tlog::getInstance()->error(\sprintf('Supplier order %s could not be e-mailed: %s', (string) $order->getRef(), $failure->getMessage()));
+
+        return SupplierOrderNotSentException::mailFailed($failure);
     }
 
     /**

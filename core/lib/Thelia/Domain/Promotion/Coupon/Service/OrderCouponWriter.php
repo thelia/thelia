@@ -14,11 +14,15 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Promotion\Coupon\Service;
 
+use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Exception\PropelException;
 use Thelia\Model\Coupon;
 use Thelia\Model\CouponCountryQuery;
+use Thelia\Model\CouponI18n;
+use Thelia\Model\CouponI18nQuery;
 use Thelia\Model\CouponModuleQuery;
+use Thelia\Model\Lang;
 use Thelia\Model\Order;
 use Thelia\Model\OrderCoupon;
 use Thelia\Model\OrderCouponCountry;
@@ -40,9 +44,8 @@ final readonly class OrderCouponWriter
      */
     public function write(Order $order, Coupon $coupon, string $amount, ?string $locale, ?ConnectionInterface $connection = null): OrderCoupon
     {
-        // A coupon not translated in the language of the order still gives the order its copy:
-        // named by its code, its descriptions left empty.
         $coupon->setLocale($locale);
+        $wording = $this->wordingOf($coupon, $locale);
 
         $orderCoupon = new OrderCoupon();
         $orderCoupon->setOrder($order)
@@ -51,9 +54,9 @@ final readonly class OrderCouponWriter
             ->setCode($coupon->getCode())
             ->setType($coupon->getType())
             ->setAmount($amount)
-            ->setTitle($coupon->getTitle() ?? (string) $coupon->getCode())
-            ->setShortDescription($coupon->getShortDescription() ?? '')
-            ->setDescription($coupon->getDescription() ?? '')
+            ->setTitle($wording?->getTitle() ?? (string) $coupon->getCode())
+            ->setShortDescription($wording?->getShortDescription() ?? '')
+            ->setDescription($wording?->getDescription() ?? '')
             ->setStartDate($coupon->getStartDate())
             ->setExpirationDate($coupon->getExpirationDate())
             ->setIsCumulative($coupon->getIsCumulative())
@@ -79,5 +82,27 @@ final readonly class OrderCouponWriter
         }
 
         return $orderCoupon;
+    }
+
+    /**
+     * The wording an order keeps of a coupon: in the language of the buyer, or else in the
+     * default one, or else in any language it was written in. A coupon is often written in
+     * one language only, and an order cannot be recorded without its title.
+     */
+    private function wordingOf(Coupon $coupon, ?string $locale): ?CouponI18n
+    {
+        foreach ([$locale, Lang::getDefaultLanguage()->getLocale()] as $candidate) {
+            $wording = null === $candidate ? null : CouponI18nQuery::create()->findPk([$coupon->getId(), $candidate]);
+
+            if ($wording instanceof CouponI18n && '' !== (string) $wording->getTitle()) {
+                return $wording;
+            }
+        }
+
+        return CouponI18nQuery::create()
+            ->filterById($coupon->getId())
+            ->filterByTitle('', Criteria::GREATER_THAN)
+            ->orderByLocale()
+            ->findOne();
     }
 }

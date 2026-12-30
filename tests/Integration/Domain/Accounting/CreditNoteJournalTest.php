@@ -40,7 +40,7 @@ use Thelia\Test\ActionIntegrationTestCase;
  * The credit notes of the CreditNote module in the sales journal: each numbered credit note
  * is a piece that reverses the sales it gives back, by tax rate, read from the tables of the
  * module while it is active. The module is not shipped with the core: its tables are
- * created for this class, with the columns of CreditNote 4.4.0, and dropped after it. In a
+ * created for this class, with the columns of CreditNote 5.1.0, and dropped after it. In a
  * shop that has the module, its own tables are set aside meanwhile and put back after the class.
  */
 final class CreditNoteJournalTest extends ActionIntegrationTestCase
@@ -69,7 +69,7 @@ final class CreditNoteJournalTest extends ActionIntegrationTestCase
                 `id` INTEGER NOT NULL AUTO_INCREMENT, `credit_note_id` INTEGER NOT NULL,
                 `price` DECIMAL(16,6) DEFAULT 0.000000, `price_with_tax` DECIMAL(16,6) DEFAULT 0.000000,
                 `tax_rule_id` INTEGER, `order_product_id` INTEGER, `type` VARCHAR(55),
-                `quantity` INTEGER DEFAULT 0 NOT NULL, `title` VARCHAR(255), `created_at` DATETIME, `updated_at` DATETIME,
+                `quantity` DOUBLE DEFAULT 0 NOT NULL, `title` VARCHAR(255), `created_at` DATETIME, `updated_at` DATETIME,
                 PRIMARY KEY (`id`)
             ) ENGINE=InnoDB
             SQL,
@@ -163,6 +163,24 @@ final class CreditNoteJournalTest extends ActionIntegrationTestCase
         );
     }
 
+    public function testACreditNoteOfALineWithAnEcoContributionReversesItsInvoice(): void
+    {
+        $order = $this->invoicedOrder('10', [[10.0, 2, 2.4]]);
+        $line = $this->linesOf($order)[0];
+        $line->getOrderProductTaxes()->getFirst()->setTaxRate('20')->save();
+        (new OrderProductTax())->setOrderProductId($line->getId())->setTitle('Eco-contribution')->setAmount('2')->setPromoAmount('2')->save();
+        $creditNote = $this->creditNote('order_full_refund', 'accepted', '20', $order, [['product', 10.0, 14.4, 2, $line]]);
+
+        $pieces = $this->pieces();
+
+        self::assertSame([
+            'customer 411000 - D0 C2880',
+            'product 706200 20.00 D2400 C0',
+            'tax 445720 20.00 D480 C0',
+        ], $this->described($this->pieceOf($pieces, $creditNote)));
+        self::assertSame($this->reversed($this->pieceOf($pieces, (string) $order->getInvoiceRef())), $this->described($this->pieceOf($pieces, $creditNote)));
+    }
+
     public function testAPartialCreditNoteOfAProductAndTheShippingDebitsTheirRates(): void
     {
         $order = $this->invoicedOrder('10', [[100.0, 1, 20.0], [10.0, 3, 0.55]], postage: 12.0, postageTax: 2.0);
@@ -181,6 +199,41 @@ final class CreditNoteJournalTest extends ActionIntegrationTestCase
         ], $this->described($this->pieceOf($this->pieces(), $creditNote)));
     }
 
+    public function testAQuantitySoldByMeasureIsGivenBackForWhatItWeighs(): void
+    {
+        $order = $this->invoicedOrder('10', [[10.0, 3, 2.0]]);
+        $line = $this->linesOf($order)[0];
+        $heavy = $this->creditNote('back_product', 'accepted', '20', $order, [['product', 10.0, 12.0, 1.25, $line]]);
+        $light = $this->creditNote('back_product', 'accepted', '21', $order, [['product', 10.0, 12.0, 0.5, $line]]);
+        $pieces = $this->pieces();
+
+        self::assertSame([
+            'customer 411000 - D0 C1500',
+            'product 706200 20.00 D1250 C0',
+            'tax 445720 20.00 D250 C0',
+        ], $this->described($this->pieceOf($pieces, $heavy)));
+        self::assertSame([
+            'customer 411000 - D0 C600',
+            'product 706200 20.00 D500 C0',
+            'tax 445720 20.00 D100 C0',
+        ], $this->described($this->pieceOf($pieces, $light)));
+    }
+
+    public function testAFeeTheMerchantKeepsIsTakenOffAtItsRate(): void
+    {
+        $order = $this->invoicedOrder('10', [[100.0, 1, 20.0]]);
+        $creditNote = $this->creditNote('back_product', 'accepted', '20', $order, [
+            ['product', 100.0, 120.0, 1, $this->linesOf($order)[0]],
+            ['fees', -10.0, -12.0, 1, null],
+        ]);
+
+        self::assertSame([
+            'customer 411000 - D0 C10800',
+            'product 706200 20.00 D9000 C0',
+            'tax 445720 20.00 D1800 C0',
+        ], $this->described($this->pieceOf($this->pieces(), $creditNote)));
+    }
+
     public function testTheDiscountOfACreditNoteIsUntaxedFromItsAmountWithTax(): void
     {
         $order = $this->invoicedOrder('10', [[100.0, 1, 20.0]], discount: 12.0);
@@ -192,6 +245,32 @@ final class CreditNoteJournalTest extends ActionIntegrationTestCase
             'product 706200 20.00 D9000 C0',
             'tax 445720 20.00 D1800 C0',
         ], $this->described($this->pieceOf($this->pieces(), $creditNote)));
+    }
+
+    public function testAnUntaxedFeeKeptOnADiscountedOrderLeavesTheTaxOfTheInvoice(): void
+    {
+        $order = $this->invoicedOrder('10', [[100.0, 1, 20.0]], discount: 12.0);
+        $creditNote = $this->creditNote('order_full_refund', 'accepted', '20', $order, [...$this->wholeOrder($order), ['fees', -10.0, -10.0, 1, null]], discountWithoutTax: 10.0, discountWithTax: 12.0);
+
+        self::assertSame([
+            'customer 411000 - D0 C9800',
+            'product 706200 20.00 D9000 C0',
+            'product 706000 0.00 D-1000 C0',
+            'tax 445720 20.00 D1800 C0',
+        ], $this->described($this->pieceOf($this->pieces(), $creditNote)));
+    }
+
+    public function testACreditNoteOfALineWithAFixedTaxAddedAfterTheVatReversesItsInvoice(): void
+    {
+        $order = $this->invoicedOrder('10', [[100.0, 1, 20.0]]);
+        $line = $this->linesOf($order)[0];
+        $line->getOrderProductTaxes()->getFirst()->setTaxRate('20')->save();
+        (new OrderProductTax())->setOrderProductId($line->getId())->setTitle('Eco-contribution')->setAmount('8')->setPromoAmount('8')->save();
+        $creditNote = $this->creditNote('order_full_refund', 'accepted', '20', $order, [['product', 100.0, 128.0, 1, $line]]);
+
+        $pieces = $this->pieces();
+
+        self::assertSame($this->reversed($this->pieceOf($pieces, (string) $order->getInvoiceRef())), $this->described($this->pieceOf($pieces, $creditNote)));
     }
 
     public function testACommercialCreditNoteWithoutOrderIsBookedAtTheRateItsAmountsMake(): void
@@ -320,6 +399,7 @@ final class CreditNoteJournalTest extends ActionIntegrationTestCase
             'other_member_state DE 20.00 5000/1000 1+1',
         ], $described);
         self::assertSame(5000, $report->crossBorderCents, 'Sold 150.00 to Germany, 100.00 given back.');
+        self::assertSame(0, $report->reconstitutedCount, 'A credit note without order belongs to no order placed before the country was kept.');
     }
 
     public function testTheSummaryOfTheJournalCountsTheCreditNotesAndLeavesItsRowsAlone(): void
@@ -409,6 +489,25 @@ final class CreditNoteJournalTest extends ActionIntegrationTestCase
         self::assertStringContainsString($creditNote.': it was issued in another currency without exchange rate', implode("\n", $report->warnings()));
     }
 
+    public function testTheJournalOfASaleUnitHoldsTheCreditNotesOfItsOrdersOnly(): void
+    {
+        $mine = $this->factory->saleUnit();
+        $refs = [];
+
+        foreach (['mine' => $mine, 'theirs' => $this->factory->saleUnit()] as $name => $saleUnit) {
+            $order = $this->invoicedOrder('10', [[100.0, 1, 20.0]]);
+            $order->setSaleUnitId($saleUnit->getId())->save();
+            $refs[$name] = $this->creditNote('rebate', 'accepted', '20', $order, [['other', 50.0, 60.0, 1, null]]);
+        }
+
+        $refs['no order'] = $this->creditNote('rebate', 'accepted', '20', null, [['other', 50.0, 60.0, 1, null]]);
+        $from = new \DateTime(self::MONTH.'-01 00:00:00');
+        $pieces = (new SalesJournal(null, [(int) $mine->getId()]))->pieces($this->chart, $from, (clone $from)->modify('last day of this month 23:59:59'), new ExportReport(), 'en_US');
+        $creditNotes = array_filter(iterator_to_array($pieces, false), static fn (AccountingPiece $piece): bool => $piece->isCreditNote());
+
+        self::assertSame([$refs['mine']], array_values(array_map(static fn (AccountingPiece $piece): string => $piece->invoiceRef, $creditNotes)));
+    }
+
     private static function createTheTablesOfTheModule(): void
     {
         $connection = Propel::getConnection('TheliaMain');
@@ -463,7 +562,7 @@ final class CreditNoteJournalTest extends ActionIntegrationTestCase
         $connection->exec("DELETE FROM `module` WHERE `code` = 'CreditNote'");
 
         if ($active) {
-            $connection->exec("INSERT INTO `module` (`code`, `version`, `type`, `activate`, `position`, `full_namespace`, `created_at`, `updated_at`) VALUES ('CreditNote', '4.4.0', 1, 1, 999, 'CreditNote\\\\CreditNote', NOW(), NOW())");
+            $connection->exec("INSERT INTO `module` (`code`, `version`, `type`, `activate`, `position`, `full_namespace`, `created_at`, `updated_at`) VALUES ('CreditNote', '5.1.0', 1, 1, 999, 'CreditNote\\\\CreditNote', NOW(), NOW())");
         }
     }
 
@@ -510,7 +609,7 @@ final class CreditNoteJournalTest extends ActionIntegrationTestCase
     /**
      * What a full refund holds: each line of the order at its frozen prices, and its shipping.
      *
-     * @return list<array{string, float, float, int, ?OrderProduct}>
+     * @return list<array{string, float, float, float|int, ?OrderProduct}>
      */
     private function wholeOrder(Order $order): array
     {
@@ -532,7 +631,7 @@ final class CreditNoteJournalTest extends ActionIntegrationTestCase
      * A credit note as the module writes it: the totals are the sum of its details less its
      * discount, the reference and date of invoice given when it is accepted.
      *
-     * @param list<array{string, float, float, int, ?OrderProduct}> $details type, unit price, unit price with tax, quantity, line of the order
+     * @param list<array{string, float, float, float|int, ?OrderProduct}> $details type, unit price, unit price with tax, quantity, line of the order
      *
      * @return string the reference of the credit note
      */

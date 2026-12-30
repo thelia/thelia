@@ -51,7 +51,7 @@ final readonly class PaymentCaptureService
      * How long, in seconds, the same capture asked again on the same order is taken for a
      * repetition rather than a new capture.
      */
-    private const REPEAT_WINDOW_SECONDS = 60;
+    private const int REPEAT_WINDOW_SECONDS = 60;
 
     public function __construct(
         private PaymentTransactionRecorder $recorder,

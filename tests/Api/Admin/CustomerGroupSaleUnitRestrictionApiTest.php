@@ -127,7 +127,7 @@ final class CustomerGroupSaleUnitRestrictionApiTest extends ApiTestCase
             'customerTitle' => '/api/admin/customer_titles/'.$title->getId(),
             'firstname' => 'Jane',
             'lastname' => 'Doe',
-            'password' => 'Password1!',
+            'password' => 'Admin-password-1!',
         ];
 
         self::assertSame(403, $this->jsonRequest('POST', '/api/admin/customers', $body + ['email' => 'restricted-group@example.com', 'customerGroup' => '/api/admin/customer_groups/'.$other->getId()], $token)->getStatusCode());

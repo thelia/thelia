@@ -46,7 +46,7 @@ test.describe('Account', () => {
 
   test('change password and re-login with the new one', async ({ authedPage, freshCustomer }) => {
     await authedPage.goto('/account');
-    const newPassword = 'NewSecret!9';
+    const newPassword = 'NewSecret!2026';
     await authedPage.fill('input[name="thelia_customer_password_update[password_old]"]', freshCustomer.password);
     await authedPage.fill('input[name="thelia_customer_password_update[password]"]', newPassword);
     await authedPage.fill('input[name="thelia_customer_password_update[password_confirm]"]', newPassword);

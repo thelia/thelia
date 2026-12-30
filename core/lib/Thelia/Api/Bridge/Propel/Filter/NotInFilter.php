@@ -18,6 +18,7 @@ use ApiPlatform\Metadata\Exception\InvalidArgumentException;
 use ApiPlatform\Metadata\Operation;
 use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\ActiveQuery\ModelCriteria;
+use Thelia\Api\Bridge\Propel\Attribute\Relation;
 
 class NotInFilter extends AbstractFilter
 {
@@ -60,6 +61,12 @@ class NotInFilter extends AbstractFilter
             throw new InvalidArgumentException(\sprintf('The "NotIn" filter expects an array for the property "%s".', $property));
         }
 
+        if (str_contains($property, '.')) {
+            $this->excludeByRelation($query, $property, array_values($value), $resourceClass);
+
+            return;
+        }
+
         $fieldPath = $this->getPropertyQueryPath($query, $property, $context);
         $asColumns = array_map(
             static fn ($column) => str_replace('`', '', $column), $query->getAsColumns()
@@ -80,6 +87,39 @@ class NotInFilter extends AbstractFilter
         // addUsingOperator() ANDs the condition with the ones already set on the column
         // (price, stock...), where filterBy() would replace them.
         $query->addUsingOperator($fieldPath, $value, Criteria::NOT_IN);
+    }
+
+    /**
+     * Leaves out the rows with at least one related row holding a value: a product of the
+     * categories 1 and 2 is out when 1 is excluded, whatever the other filters join.
+     *
+     * @param list<mixed> $values
+     */
+    private function excludeByRelation(ModelCriteria $query, string $property, array $values, string $resourceClass): void
+    {
+        $relations = explode('.', $property);
+        $field = ucfirst(array_pop($relations));
+        $related = $query;
+        $joined = [];
+
+        foreach ($relations as $index => $relation) {
+            $attribute = (new \ReflectionProperty($resourceClass, $relation))->getAttributes(Relation::class)[0]->getArguments();
+            $resourceClass = $attribute['targetResource'];
+            $relationName = (new \ReflectionClass($resourceClass))->getShortName();
+
+            if (!$related->getTableMap()->hasRelation($relationName)) {
+                $relationName = $attribute['relationAlias'];
+            }
+
+            $related = 0 === $index ? $related->useNotExistsQuery($relationName) : $related->{'use'.$relationName.'Query'}();
+            $joined[] = $related;
+        }
+
+        $related->filterBy($field, $values, Criteria::IN);
+
+        foreach (array_reverse($joined) as $relatedQuery) {
+            $relatedQuery->endUse();
+        }
     }
 
     public function getDescription(string $resourceClass): array

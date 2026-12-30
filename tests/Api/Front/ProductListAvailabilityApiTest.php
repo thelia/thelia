@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Api\Front;
 
+use Thelia\Domain\Catalog\Stock\DatabaseReservedQuantity;
 use Thelia\Domain\Catalog\Stock\OutOfStockPolicy;
 use Thelia\Domain\Catalog\Stock\StockSettings;
 use Thelia\Domain\Catalog\Stock\VisitorCart;
@@ -87,7 +88,7 @@ final class ProductListAvailabilityApiTest extends ApiTestCase
             $this->recordSqlQueries(function () use ($uri): void {
                 self::assertJsonResponseSuccessful($this->jsonRequest('GET', $uri));
             }),
-            static fn (string $statement): bool => str_contains($statement, 'SUM(`cart_item`.`quantity`)'),
+            static fn (string $statement): bool => str_contains($statement, 'SUM('.DatabaseReservedQuantity::HELD_QUANTITY.')'),
         ));
 
         self::assertSame(1, $reads('/api/front/products?itemsPerPage=2'));

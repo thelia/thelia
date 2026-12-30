@@ -79,24 +79,24 @@ final readonly class PaymentTransactionRecorder
      * How long, in seconds, the capture written for a module that keeps no journal stands
      * for the same capture written again.
      */
-    private const REPLAY_WINDOW_SECONDS = 60;
+    private const int REPLAY_WINDOW_SECONDS = 60;
 
     /**
      * The error code of a void the provider made itself when the authorization lapsed
      * before it was captured.
      */
-    public const REASON_EXPIRED = 'expired';
+    public const string REASON_EXPIRED = 'expired';
 
     /**
      * Annotates the refund line deduced from the status of the order alone, which no
      * module nor administrator reported: the money went back, nobody said how.
      */
-    public const REASON_REFUNDED_STATUS = 'refunded_status';
+    public const string REASON_REFUNDED_STATUS = 'refunded_status';
 
-    private const DUPLICATE_KEY_SQLSTATE = '23000';
+    private const string DUPLICATE_KEY_SQLSTATE = '23000';
 
     /** The size of the psp_reference column. */
-    private const PSP_REFERENCE_MAX_LENGTH = 100;
+    private const int PSP_REFERENCE_MAX_LENGTH = 100;
 
     private PaymentAnnouncementQueue $announcements;
 
@@ -295,6 +295,62 @@ final readonly class PaymentTransactionRecorder
             // Written again after a refund: the line of the first payment is not a replay.
             return $this->record($order, PaymentTransactionType::CAPTURE, $amount, PaymentTransactionState::SUCCEEDED, $pspReference, null, $moduleCode, null, null, null, $this->immediateCaptureAuthor($moduleCode), $capturedBefore);
         });
+    }
+
+    /**
+     * The line of an order on account whose settlements changed after its capture was written: one more
+     * capture when more was settled, a void of the capture when a settlement was cancelled or lowered.
+     *
+     * Nothing is written before the first capture, which holds every settlement made until then. The
+     * journal never counts more, or less, than what is settled because of this line, and money
+     * already given back is not taken off a second time. The reference makes a change announced
+     * again the same line.
+     *
+     * @param string             $change  what is settled on top of what was, negative when less is
+     * @param callable(): string $settled what is settled on the order, read under the lock
+     */
+    public function recordSettlementChange(Order $order, string $change, callable $settled, string $reference): ?OrderPaymentTransaction
+    {
+        $orderId = (int) $order->getId();
+
+        return $this->locked($orderId, function () use ($order, $orderId, $change, $settled, $reference): ?OrderPaymentTransaction {
+            $journal = OrderPaymentTransactionQuery::create();
+            $capture = $journal->findLatestSucceededCapture($orderId);
+
+            if (null === $capture || $journal->holdsMovement($orderId, [PaymentTransactionType::AUTHORIZATION])) {
+                return null;
+            }
+
+            $type = PaymentAmount::isPositive($change) ? PaymentTransactionType::CAPTURE : PaymentTransactionType::VOID;
+
+            if (null !== $journal->findByReference($orderId, $type, $reference)) {
+                return null;
+            }
+
+            $totals = $this->totalsReader->forOrder($orderId);
+            $missing = PaymentAmount::subtract($settled(), $totals->captured);
+
+            $amount = PaymentTransactionType::CAPTURE === $type
+                ? self::lowestOf($change, $missing)
+                : self::lowestOf(PaymentAmount::subtract('0', $change), PaymentAmount::subtract('0', $missing), $totals->refundable());
+
+            if (!PaymentAmount::isPositive($amount)) {
+                return null;
+            }
+
+            return $this->record($order, $type, $amount, PaymentTransactionState::SUCCEEDED, $reference, PaymentTransactionType::VOID === $type ? $capture : null, null, null, null);
+        });
+    }
+
+    private static function lowestOf(string $first, string ...$others): string
+    {
+        foreach ($others as $other) {
+            if (PaymentAmount::compare($other, $first) < 0) {
+                $first = $other;
+            }
+        }
+
+        return $first;
     }
 
     private function hasGivenEverythingBack(int $orderId): bool

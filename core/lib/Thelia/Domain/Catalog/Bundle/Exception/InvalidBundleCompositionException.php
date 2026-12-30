@@ -15,6 +15,8 @@ declare(strict_types=1);
 namespace Thelia\Domain\Catalog\Bundle\Exception;
 
 use Thelia\Domain\Cart\Exception\InvalidCartException;
+use Thelia\Domain\Catalog\Quantity\QuantityRefusedException;
+use Thelia\Domain\Catalog\Quantity\UnreadableQuantityException;
 
 /**
  * A composition a cart line cannot hold: refused like any cart line the cart cannot take.
@@ -62,6 +64,12 @@ final class InvalidBundleCompositionException extends InvalidCartException
             : BundleExceptionMessage::translate('Choose between %min and %max of product %ref in this bundle.', ['%min' => $lowest, '%max' => $highest, '%ref' => $reference]);
 
         return new self($message, bundleItemId: $bundleItemId, reason: \sprintf('quantity %s out of [%s, %s]', $quantity, $lowest, $highest));
+    }
+
+    /** 1.5 of a component sold by the piece: the message is the one the product sheet gives. */
+    public static function quantityDoesNotFit(int $bundleItemId, QuantityRefusedException|UnreadableQuantityException $refusal): self
+    {
+        return new self($refusal->getMessage(), bundleItemId: $bundleItemId, reason: 'more decimals than the component is sold with');
     }
 
     public static function requiredItemMissing(int $bundleItemId): self

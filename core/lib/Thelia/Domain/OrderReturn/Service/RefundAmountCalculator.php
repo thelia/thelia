@@ -37,6 +37,11 @@ use Thelia\Model\OrderReturnLine;
 final readonly class RefundAmountCalculator
 {
     /**
+     * The decimals order_return_line.refund_amount keeps.
+     */
+    private const int STORED_AMOUNT_PRECISION = 6;
+
+    /**
      * The taxed unit price paid for an order product line, rounded as its order rounds a unit.
      */
     public function unitTaxedPrice(OrderProduct $orderProduct): float
@@ -122,6 +127,75 @@ final readonly class RefundAmountCalculator
         $linesTotal = $this->roundedLikeTheOrder($order, $linesTotal);
 
         return $linesTotal - $this->discountShareOf($order, $linesTotal);
+    }
+
+    /**
+     * What each line of a return refunds and what the return refunds for them,
+     * the postage left out, when other returns already refunded part of the same
+     * order product lines.
+     *
+     * Each line is rounded to the cent, so the returns of one order product add
+     * up to more than it cost: 2.5 kg at 14.82 were charged 37.05, and two
+     * returns of 1.25 kg refund 18.53 each. A line therefore refunds no more than
+     * what its whole order product refunds, less what the other returns and the
+     * lines before it in this return took: the second return refunds 18.52.
+     *
+     * The return as a whole refunds linesRefund(), less what the ceiling took
+     * off its lines: the rounding of the sum of the lines is kept.
+     *
+     * The order has a ceiling too: two lines of 18.525 were charged 37.05
+     * together, and two returns of one line each refund 18.53 then 18.52. The
+     * return refunds no more than what is left of $orderRefundLeft; the cent
+     * comes off its total, its lines keep their own amounts.
+     *
+     * @param list<array{order_product: OrderProduct, quantity: float}> $lines
+     * @param array<int, float>                                         $refundHeldElsewhere what the other returns already refund,
+     *                                                                                       by order product id; a line whose order
+     *                                                                                       product is not in it has no ceiling
+     * @param float|null                                                $orderRefundLeft     what the returnable lines of the order
+     *                                                                                       still refund once the other returns are
+     *                                                                                       taken off, or null for no order ceiling
+     *
+     * @return array{lines: list<float>, total: float}
+     */
+    public function cappedRefunds(?Order $order, array $lines, array $refundHeldElsewhere, ?float $orderRefundLeft = null): array
+    {
+        $held = $refundHeldElsewhere;
+        $refunds = [];
+        $takenOff = 0.0;
+
+        foreach ($lines as $line) {
+            $orderProduct = $line['order_product'];
+            $orderProductId = (int) $orderProduct->getId();
+            $refund = $this->lineRefundForProduct($orderProduct, $line['quantity']);
+
+            if (\array_key_exists($orderProductId, $held)) {
+                $ceiling = max(0.0, round(
+                    $this->lineRefundForProduct($orderProduct, (float) $orderProduct->getQuantity()) - $held[$orderProductId],
+                    self::STORED_AMOUNT_PRECISION,
+                ));
+
+                if (round($refund, self::STORED_AMOUNT_PRECISION) > $ceiling) {
+                    $takenOff += $refund - $ceiling;
+                    $refund = $ceiling;
+                }
+
+                $held[$orderProductId] += $refund;
+            }
+
+            $refunds[] = $refund;
+        }
+
+        $total = max(0.0, $this->linesRefund($order, $lines) - $takenOff);
+
+        if (null !== $orderRefundLeft) {
+            $total = min($total, max(0.0, MoneyRounding::toTheCent($orderRefundLeft)));
+        }
+
+        return [
+            'lines' => $refunds,
+            'total' => $total,
+        ];
     }
 
     /**

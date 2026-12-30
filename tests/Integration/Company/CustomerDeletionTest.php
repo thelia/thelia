@@ -14,13 +14,19 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Company;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Domain\Cart\Service\CartAddressService;
 use Thelia\Domain\Company\CompanyRoleCode;
+use Thelia\Domain\Customer\Service\CustomerAnonymizer;
 use Thelia\Model\AddressQuery;
+use Thelia\Model\CartAddressQuery;
 use Thelia\Model\CompanyQuery;
 use Thelia\Model\Customer;
 use Thelia\Model\CustomerQuery;
 use Thelia\Model\Event\CustomerEvent;
+use Thelia\Model\Map\AddressTableMap;
+use Thelia\Model\Map\CartAddressTableMap;
 
 /**
  * Deleting the account of a buyer is the same departure as erasing it: the shared addresses
@@ -84,6 +90,57 @@ final class CustomerDeletionTest extends AddressTestCase
         foreach ([$shared, $billing] as $address) {
             self::assertNull(AddressQuery::create()->findPk($address->getId()));
         }
+    }
+
+    #[DataProvider('erasures')]
+    public function testTheSharedAddressOfAnErasedBuyerNamesTheAdministratorWhoTakesIt(bool $anonymized): void
+    {
+        $company = $this->company();
+        $administrator = $this->buyerOf($company, CompanyRoleCode::ADMINISTRATOR);
+        $administrator->setFirstname('Ada')->setLastname('Keeper')->save();
+        $colleague = $this->buyerOf($company);
+        $buyer = $this->buyerOf($company);
+        $shared = $this->addressOf($buyer, $company, 'Warehouse');
+        $shared->setFirstname('Erased')->setLastname('Person')->setPhone('0102030405')->setCellphone('0607080910')->setAddress1('1 quai du Port')->save();
+        $copy = $this->getService(CartAddressService::class)->getOrCreateCartAddressFromAddress($shared);
+        $this->cartOf($colleague)->setAddressDeliveryId($copy->getId())->save();
+
+        if ($anonymized) {
+            $this->getService(CustomerAnonymizer::class)->anonymize($buyer);
+        } else {
+            $this->deleteAccount($buyer);
+        }
+
+        AddressTableMap::clearInstancePool();
+        CartAddressTableMap::clearInstancePool();
+
+        foreach ([AddressQuery::create()->findPk($shared->getId()), CartAddressQuery::create()->findPk($copy->getId())] as $address) {
+            self::assertSame(['Ada', 'Keeper'], [$address?->getFirstname(), $address?->getLastname()], $address::class);
+            self::assertSame(['', ''], [(string) $address->getPhone(), (string) $address->getCellphone()]);
+            self::assertSame('1 quai du Port', $address->getAddress1(), 'The company keeps the place.');
+        }
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function erasures(): iterable
+    {
+        yield 'the account is anonymized' => [true];
+        yield 'the account is deleted' => [false];
+    }
+
+    public function testADetachedBuyerLeavesTheSharedAddressAsItWasWritten(): void
+    {
+        $company = $this->company();
+        $this->buyerOf($company, CompanyRoleCode::ADMINISTRATOR);
+        $buyer = $this->buyerOf($company);
+        $shared = $this->addressOf($buyer, $company, 'Warehouse');
+        $shared->setFirstname('Pat')->setPhone('0102030405')->save();
+
+        $this->facade->detach($buyer);
+
+        self::assertSame(['Pat', '0102030405'], [AddressQuery::create()->findPk($shared->getId())?->getFirstname(), AddressQuery::create()->findPk($shared->getId())?->getPhone()]);
     }
 
     public function testAnAccountOfNoCompanyIsDeletedAsBefore(): void

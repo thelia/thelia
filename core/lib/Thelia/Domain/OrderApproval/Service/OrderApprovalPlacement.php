@@ -14,9 +14,9 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\OrderApproval\Service;
 
-use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Exception\PropelException;
+use Thelia\Domain\Catalog\Stock\StockReservationService;
 use Thelia\Domain\OrderApproval\DTO\ApprovedPlacement;
 use Thelia\Domain\OrderApproval\Exception\OrderApprovalAlreadyDecidedException;
 use Thelia\Domain\OrderApproval\OrderApprovalActor;
@@ -26,11 +26,13 @@ use Thelia\Domain\Promotion\Coupon\Exception\CouponNoUsageLeftException;
 use Thelia\Model\Cart;
 use Thelia\Model\CartItem;
 use Thelia\Model\CartItemQuery;
+use Thelia\Model\CartQuery;
 use Thelia\Model\Order;
 use Thelia\Model\OrderApprovalRequest;
 use Thelia\Model\OrderApprovalRequestItem;
 use Thelia\Model\OrderApprovalRequestItemQuery;
 use Thelia\Model\OrderApprovalRequestQuery;
+use Thelia\Model\OrderQuery;
 
 /**
  * What the placement of an order asks about a cart rebuilt from an accepted request.
@@ -38,7 +40,8 @@ use Thelia\Model\OrderApprovalRequestQuery;
  * A cart that names no request — every cart but those — costs nothing here: the column is read
  * off the cart already loaded. A cart that names one is still approved while it holds exactly the
  * frozen lines, at the frozen prices and discount, in the frozen currency, shipped by the frozen carrier to the
- * frozen delivery address, and while the request is accepted and not ordered yet. Its order is then written in the frozen currency with the frozen taxes,
+ * frozen delivery address, under the VAT regime it was frozen in, and while the request is accepted
+ * and not ordered from another cart. Its order is then written in the frozen currency with the frozen taxes,
  * and claims the request inside its own transaction: a second order of the same request is
  * refused by the database, whatever the server it runs on.
  *
@@ -52,6 +55,7 @@ final readonly class OrderApprovalPlacement
     public function __construct(
         private OrderApprovalHistory $history,
         private OrderApprovalCoupons $coupons,
+        private ?StockReservationService $stockReservation = null,
     ) {
     }
 
@@ -75,7 +79,7 @@ final readonly class OrderApprovalPlacement
         $taxes = [];
         $items = $this->itemsOf($request);
 
-        foreach ($this->payableLinesOf($cart) as $index => $line) {
+        foreach ($this->linesOf($cart) as $index => $line) {
             /** @var list<array{title: string|null, description: string|null, amount: string, promo_amount: string, tax_rate?: string|null, tax_country?: string|null}> $frozen */
             $frozen = json_decode((string) $items[$index]->getTaxes(), true) ?: [];
             $taxes[(int) $line->getId()] = $frozen;
@@ -105,7 +109,11 @@ final readonly class OrderApprovalPlacement
     }
 
     /**
-     * The cart no longer stands for its request: its prices are settled again from now on.
+     * The cart no longer stands for its request: its prices are settled again from now on, and what
+     * was frozen for the request alone leaves it. The coupons of the session were let go when the
+     * request was made: a discount, an offered line or a free delivery left on the cart would be
+     * explained by nothing. The promotions that still apply give theirs back when the cart is priced.
+     * The cart of a quote keeps the discount and the delivery that were agreed.
      *
      * @throws PropelException
      */
@@ -115,7 +123,37 @@ final readonly class OrderApprovalPlacement
             return;
         }
 
-        $cart->setOrderApprovalRequestId(null)->save($connection);
+        $cart->setOrderApprovalRequestId(null);
+
+        if (null === $cart->getQuoteId()) {
+            foreach (CartItemQuery::create()->filterByCartId((int) $cart->getId())->filterByIsOffered(1)->find($connection) as $gift) {
+                $held = $this->stockReservation?->heldLinesOf((int) $cart->getId(), (int) $gift->getId()) ?? [];
+                $gift->delete($connection);
+                $this->stockReservation?->announceReleased((int) $cart->getId(), $held);
+            }
+
+            $cart->clearCartItems();
+            $cart->setDiscount('0');
+
+            // No postage at all is what makes the payment quote the delivery again.
+            if (OrderApprovalAmount::isZero(OrderApprovalAmount::normalize($cart->getPostage()))) {
+                $cart->setPostage(null)->setPostageTax(null)->setPostageTaxRuleTitle(null);
+            }
+        }
+
+        $cart->save($connection);
+    }
+
+    /**
+     * {@see release()} for every cart rebuilt from the request.
+     *
+     * @throws PropelException
+     */
+    public function releaseCartsOf(int $requestId, ConnectionInterface $connection): void
+    {
+        foreach (CartQuery::create()->filterByOrderApprovalRequestId($requestId)->find($connection) as $cart) {
+            $this->release($cart, $connection);
+        }
     }
 
     /**
@@ -162,17 +200,43 @@ final readonly class OrderApprovalPlacement
         $request->reload();
 
         if (OrderApprovalStatus::Accepted->value !== $request->getStatus()
-            || null !== $request->getOrderId()
-            || (int) $request->getCustomerId() !== (int) $cart->getCustomerId()
-            || (int) $request->getCurrencyId() !== (int) $cart->getCurrencyId()
-            || (int) $request->getDeliveryModuleId() !== (int) $cart->getDeliveryModuleId()
-            || OrderApprovalAmount::normalize($request->getDiscount()) !== OrderApprovalAmount::normalize($cart->getDiscount())
-            || !$this->isShippedToTheFrozenAddress($cart, $request)
+            || !$this->isOrderedByNoOtherCart($request, $cart)
+            || !$this->holdsWhatWasFrozen($cart, $request)
         ) {
             return null;
         }
 
-        return $this->holdsTheFrozenLines($cart, $this->itemsOf($request)) ? $request : null;
+        return $request;
+    }
+
+    /**
+     * Whether the cart, rebuilt from the request or not, says what the request froze.
+     *
+     * @throws PropelException
+     */
+    public function holdsWhatWasFrozen(Cart $cart, OrderApprovalRequest $request): bool
+    {
+        return !((int) $request->getCustomerId() !== (int) $cart->getCustomerId()
+            || (int) $request->getCurrencyId() !== (int) $cart->getCurrencyId()
+            || (int) $request->getDeliveryModuleId() !== (int) $cart->getDeliveryModuleId()
+            || OrderApprovalAmount::normalize($request->getDiscount()) !== OrderApprovalAmount::normalize($cart->getDiscount())
+            || (1 === (int) $request->getVatExempted()) !== $cart->isVatExempted()
+            || !$this->isShippedToTheFrozenAddress($cart, $request))
+            && $this->holdsTheFrozenLines($cart, $this->itemsOf($request));
+    }
+
+    /**
+     * The order of the request placed from this very cart does not take its approval away: the buyer
+     * whose payment did not go through pays again, and that order is presented again or replaced. One
+     * order per cart is what the placement itself holds.
+     */
+    private function isOrderedByNoOtherCart(OrderApprovalRequest $request, Cart $cart): bool
+    {
+        if (null === $request->getOrderId()) {
+            return true;
+        }
+
+        return (int) OrderQuery::create()->findPk((int) $request->getOrderId())?->getCartId() === (int) $cart->getId();
     }
 
     /**
@@ -209,7 +273,7 @@ final readonly class OrderApprovalPlacement
      */
     private function holdsTheFrozenLines(Cart $cart, array $items): bool
     {
-        $lines = $this->payableLinesOf($cart);
+        $lines = $this->linesOf($cart);
 
         if (\count($lines) !== \count($items)) {
             return false;
@@ -223,6 +287,7 @@ final readonly class OrderApprovalPlacement
                 || OrderApprovalAmount::normalize($line->getPrice()) !== OrderApprovalAmount::normalize($item->getPrice())
                 || OrderApprovalAmount::normalize($line->getPromoPrice()) !== OrderApprovalAmount::normalize($item->getPromoPrice())
                 || (int) $line->getPromo() !== (int) $item->getPromo()
+                || (int) $line->getIsOffered() !== (int) $item->getIsOffered()
             ) {
                 return false;
             }
@@ -246,11 +311,10 @@ final readonly class OrderApprovalPlacement
     /**
      * @return list<CartItem>
      */
-    private function payableLinesOf(Cart $cart): array
+    private function linesOf(Cart $cart): array
     {
         return [...CartItemQuery::create()
             ->filterByCartId((int) $cart->getId())
-            ->filterByIsOffered(1, Criteria::NOT_EQUAL)
             ->orderById()
             ->find()];
     }

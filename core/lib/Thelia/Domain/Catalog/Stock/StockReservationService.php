@@ -14,18 +14,22 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Catalog\Stock;
 
+use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Propel;
 use Thelia\Core\Event\ProductSaleElement\StockReservationLine;
+use Thelia\Domain\Cart\Service\UnpaidOrderUnitSharer;
 use Thelia\Domain\Catalog\Stock\Exception\StockReservationConflictException;
 use Thelia\Domain\Catalog\Stock\Exception\StockReservationRateLimitedException;
 use Thelia\Domain\Catalog\Stock\Exception\StockReservationRefusedException;
+use Thelia\Domain\Order\Service\UnpaidOrderStock;
 use Thelia\Domain\Shared\Database\LockConflictDetector;
 use Thelia\Log\Tlog;
 use Thelia\Model\Cart;
 use Thelia\Model\CartItemQuery;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Map\CartItemTableMap;
+use Thelia\Model\OrderQuery;
 
 /**
  * Holds the stock of the lines of a cart for a while, so that no other cart sells it meanwhile.
@@ -43,6 +47,8 @@ use Thelia\Model\Map\CartItemTableMap;
  * is held as a new one: its first hold is now, it spends the budget, and its old hold is told as
  * released before the new one is told as reserved. The lines of a virtual product and the lines of
  * a pack are never held: the first take no stock, the second take the stock of their components.
+ * The units the unpaid order of the cart took (UnpaidOrderStock) are not missing to it, and are out
+ * of the stock already: a line holds only what it asks beyond them, and nothing when they cover it.
  *
  * Every hold runs in a transaction of its own that locks the stock rows first, in ascending id,
  * and only then reads the stock and what the other carts hold: two carts holding the last unit
@@ -84,6 +90,8 @@ final readonly class StockReservationService
         private StockReservationLimiter $limiter,
         private StockReservationAnnouncer $announcer,
         private HeldCartLineReader $heldLines,
+        private ?UnpaidOrderStock $unpaidOrderStock = null,
+        private ?UnpaidOrderUnitSharer $unpaidOrderUnitSharer = null,
     ) {
     }
 
@@ -184,9 +192,63 @@ final readonly class StockReservationService
             return;
         }
 
+        $this->releaseLinesOf($cartId, null, $connection);
+    }
+
+    /**
+     * The buyer takes sale elements with a cart whose prices are settled (a quote, an approved order)
+     * rather than with the ordinary carts they left, whose hold of the same sale elements would be
+     * counted against them: those lines are released, the other lines keep theirs. A cart that became
+     * an order, whose hold covers its payment, and the cart of an approved order are left alone. In the
+     * transaction of the caller.
+     *
+     * @param list<int> $productSaleElementsIds
+     * @param list<int> $keptCartIds            carts that keep their hold too
+     */
+    public function releaseOrdinaryCartsOf(int $customerId, array $productSaleElementsIds, array $keptCartIds, ConnectionInterface $connection): void
+    {
+        if (!$this->isActive() || [] === $productSaleElementsIds) {
+            return;
+        }
+
+        $cartIds = CartItemQuery::create()
+            ->filterByProductSaleElementsId($productSaleElementsIds, Criteria::IN)
+            ->filterByReservedUntil(null, Criteria::ISNOTNULL)
+            ->useCartQuery()
+                ->filterByCustomerId($customerId)
+                ->filterByOrderApprovalRequestId(null, Criteria::ISNULL)
+            ->endUse()
+            ->select(['CartId'])
+            ->find($connection)
+            ->getData();
+        $cartIds = array_values(array_unique(array_diff(array_map('intval', $cartIds), $keptCartIds)));
+
+        if ([] === $cartIds) {
+            return;
+        }
+
+        $orderedCartIds = OrderQuery::create()->filterByCartId($cartIds, Criteria::IN)->select(['CartId'])->find($connection)->getData();
+        $cartIds = array_diff($cartIds, array_map('intval', $orderedCartIds));
+        sort($cartIds);
+
+        $this->lockStockRows($productSaleElementsIds, $connection);
+
+        foreach ($cartIds as $cartId) {
+            $this->releaseLinesOf($cartId, $productSaleElementsIds, $connection);
+        }
+    }
+
+    /**
+     * @param list<int>|null $productSaleElementsIds null for every line of the cart
+     */
+    private function releaseLinesOf(int $cartId, ?array $productSaleElementsIds, ConnectionInterface $connection): void
+    {
         // Locked by primary key, after the stock rows of the caller, and read under the lock: a
         // purge that cleared a line since the view of the caller was frozen has told it already.
-        $held = $this->heldLines->lockedOfCart($cartId, $connection);
+        $held = array_values(array_filter(
+            $this->heldLines->lockedOfCart($cartId, $connection),
+            static fn (StockReservationLine $line): bool => null === $productSaleElementsIds || \in_array($line->productSaleElementsId, $productSaleElementsIds, true),
+        ));
 
         $this->writeReleased(array_map(static fn (StockReservationLine $line): int => $line->cartItemId, $held), $connection);
 
@@ -294,13 +356,16 @@ final readonly class StockReservationService
         // Only a line not told as held yet costs a hold: pushing back the date of the others, or
         // changing their quantity, is free. The budget is spent here, before anything is written,
         // not once the hold is over: requests in parallel would all find it unspent.
+        // Nor does a line the unpaid order of the cart covers: it holds nothing.
         $secondsToWait = null;
+        $untold = array_filter($lines, static fn (array $line): bool => !$line['told']);
+        $taken = [] === $untold ? [] : $this->takenByTheUnpaidOrderOf($cart);
 
-        if (\in_array(false, array_column($lines, 'told'), true)) {
+        if ([] !== array_filter(array_intersect_key(self::quantitiesToHold($lines, $taken), array_column($untold, 'id', 'id')))) {
             if ($strict) {
                 // A line that cannot be held costs no token: the checkout refuses it, by name,
                 // whatever the budget says (the transaction below judges it again, under the locks).
-                $this->refuseTheFirstUncoveredLine($cart, $lines, $connection);
+                $this->refuseTheFirstUncoveredLine($cart, $lines, $taken, $connection);
             }
 
             $secondsToWait = $this->limiter->spend($cartId);
@@ -339,15 +404,16 @@ final readonly class StockReservationService
      * included), read once before the budget is spent.
      *
      * @param list<array{id: int, productSaleElementsId: int, quantity: float, bundle: bool, virtual: bool, reference: string, held: bool, told: bool}> $lines
+     * @param array<int, float>                                                                                                                         $taken what the unpaid order of the cart took, by sale element id
      *
      * @throws StockReservationRefusedException
      */
-    private function refuseTheFirstUncoveredLine(Cart $cart, array $lines, ConnectionInterface $connection): void
+    private function refuseTheFirstUncoveredLine(Cart $cart, array $lines, array $taken, ConnectionInterface $connection): void
     {
         $cartId = (int) $cart->getId();
         $productSaleElementsIds = array_values(array_unique(array_column($lines, 'productSaleElementsId')));
         $saleUnitId = null === $cart->getSaleUnitId() ? null : (int) $cart->getSaleUnitId();
-        $stock = $this->stockOf($productSaleElementsIds, $saleUnitId, $connection);
+        $stock = self::withTheUnitsTaken($this->stockOf($productSaleElementsIds, $saleUnitId, $connection), $taken);
         $reserved = $this->reservedQuantity->reservedByOtherCartsOf($productSaleElementsIds, $saleUnitId, $cartId, $connection);
         $asked = $this->askedBySaleElement($lines);
 
@@ -372,6 +438,60 @@ final readonly class StockReservationService
         }
 
         return $asked;
+    }
+
+    /**
+     * The units the unpaid order of this very cart took from the stock, less those the packs of the
+     * cart use (below zero when they use more): a buyer back at the payment
+     * of the last unit is not refused what their own order holds. In the transaction of a hold, read
+     * in the same view as the stock: an order cancelled meanwhile is never counted with the units it
+     * gave back.
+     *
+     * @return array<int, float> by sale element id
+     */
+    private function takenByTheUnpaidOrderOf(Cart $cart): array
+    {
+        $taken = $this->unpaidOrderStock?->takenFor($cart) ?? [];
+
+        return $this->unpaidOrderUnitSharer?->leftByThePacks($cart, $taken) ?? $taken;
+    }
+
+    /**
+     * @param array<int, array{0: float, 1: OutOfStockPolicy, 2: ?float}> $stock
+     * @param array<int, float>                                           $taken
+     *
+     * @return array<int, array{0: float, 1: OutOfStockPolicy, 2: ?float}>
+     */
+    private static function withTheUnitsTaken(array $stock, array $taken): array
+    {
+        foreach (array_intersect_key($taken, $stock) as $productSaleElementsId => $quantity) {
+            $stock[$productSaleElementsId][0] += $quantity;
+        }
+
+        return $stock;
+    }
+
+    /**
+     * What each line has to hold: its quantity, less the units the unpaid order of the cart took,
+     * shared between the lines of the same sale element. Held as well, these units would be
+     * withdrawn from the other carts twice.
+     *
+     * @param list<array{id: int, productSaleElementsId: int, quantity: float, bundle: bool, virtual: bool, reference: string, held: bool, told: bool}> $lines
+     * @param array<int, float>                                                                                                                         $taken
+     *
+     * @return array<int, float> by line id
+     */
+    private static function quantitiesToHold(array $lines, array $taken): array
+    {
+        $quantities = [];
+
+        foreach ($lines as $line) {
+            $covered = min($line['quantity'], max(0.0, $taken[$line['productSaleElementsId']] ?? 0.0));
+            $taken[$line['productSaleElementsId']] = ($taken[$line['productSaleElementsId']] ?? 0.0) - $covered;
+            $quantities[$line['id']] = round($line['quantity'] - $covered, 6);
+        }
+
+        return $quantities;
     }
 
     /**
@@ -437,12 +557,14 @@ final readonly class StockReservationService
             }
 
             $lines = $current;
-            $stock = $this->stockOf($productSaleElementsIds, $saleUnitId, $connection);
+            $taken = $this->takenByTheUnpaidOrderOf($cart);
+            $stock = self::withTheUnitsTaken($this->stockOf($productSaleElementsIds, $saleUnitId, $connection), $taken);
+            $quantitiesToHold = self::quantitiesToHold($lines, $taken);
             $reserved = $this->reservedQuantity->reservedByOtherCartsOf($productSaleElementsIds, $saleUnitId, $cartId, $connection);
 
             $asked = $this->askedBySaleElement($lines);
 
-            /** @var array<int, float> $held the quantity of each line the hold covers, by line id */
+            /** @var array<int, float> $held what each line the hold covers holds, by line id */
             $held = [];
             $released = [];
             $started = [];
@@ -452,29 +574,31 @@ final readonly class StockReservationService
                 $productSaleElementsId = $line['productSaleElementsId'];
                 $covered = self::isCovered($productSaleElementsId, $asked, $stock, $reserved);
                 $toldQuantity = $announcedBefore[$line['id']];
+                $quantity = $quantitiesToHold[$line['id']];
 
-                if ($covered) {
-                    $held[$line['id']] = $line['quantity'];
+                if ($covered && $quantity > 0) {
+                    $held[$line['id']] = $quantity;
 
                     if (null === $toldQuantity) {
-                        $started[] = new StockReservationLine($line['id'], $productSaleElementsId, $line['quantity']);
+                        $started[] = new StockReservationLine($line['id'], $productSaleElementsId, $quantity);
                     } elseif (isset($lapsed[$line['id']])) {
                         // A new hold of a line whose old one was never released: both are told.
                         $stopped[] = new StockReservationLine($line['id'], $productSaleElementsId, $toldQuantity);
-                        $started[] = new StockReservationLine($line['id'], $productSaleElementsId, $line['quantity']);
-                    } elseif ($toldQuantity !== $line['quantity']) {
+                        $started[] = new StockReservationLine($line['id'], $productSaleElementsId, $quantity);
+                    } elseif ($toldQuantity !== $quantity) {
                         // Held already, with another quantity than the one it was told with.
                         $stopped[] = new StockReservationLine($line['id'], $productSaleElementsId, $toldQuantity);
-                        $started[] = new StockReservationLine($line['id'], $productSaleElementsId, $line['quantity']);
+                        $started[] = new StockReservationLine($line['id'], $productSaleElementsId, $quantity);
                     }
 
                     continue;
                 }
 
-                if ($strict) {
+                if (!$covered && $strict) {
                     throw new StockReservationRefusedException($line['reference']);
                 }
 
+                // Not covered by the stock, or covered by the unpaid order alone.
                 $released[] = $line['id'];
 
                 if (null !== $toldQuantity) {

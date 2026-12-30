@@ -22,11 +22,14 @@ use Thelia\Domain\Catalog\Stock\Exception\StockReservationRateLimitedException;
 use Thelia\Domain\Catalog\Stock\Exception\StockReservationRefusedException;
 use Thelia\Domain\Catalog\Stock\StockReservationService;
 use Thelia\Domain\Checkout\DTO\CheckoutDTO;
+use Thelia\Domain\Checkout\DTO\OrderPaymentRequest;
+use Thelia\Domain\Checkout\Exception\OrderApprovalRequestedException;
 use Thelia\Domain\Checkout\Service\CheckoutPaymentService;
 use Thelia\Domain\Checkout\Service\CheckoutProgressionService;
 use Thelia\Domain\Checkout\Service\CheckoutResetService;
 use Thelia\Domain\Checkout\Service\CheckoutValidationService;
 use Thelia\Domain\Checkout\Service\ExpressPaymentCheckoutGuard;
+use Thelia\Domain\Checkout\Service\RepeatedPlacement;
 use Thelia\Domain\Payment\Exception\PaymentMethodNotOwnedException;
 use Thelia\Domain\Payment\Exception\StoredMethodNotSelectableException;
 use Thelia\Domain\Shipping\ShippingFacade;
@@ -44,6 +47,7 @@ final readonly class CheckoutFacade
         private CheckoutProgressionService $progressionService,
         private ExpressPaymentCheckoutGuard $expressPaymentGuard,
         private StockReservationService $stockReservation,
+        private RepeatedPlacement $repeatedPlacement,
     ) {
     }
 
@@ -189,10 +193,25 @@ final readonly class CheckoutFacade
     }
 
     /**
+     * Whether this cart was placed a moment ago and is asked for again as it was: the order
+     * button clicked twice. A theme asks before its own checks, which would refuse a cart whose
+     * consents and stock the order has used up, and goes straight to pay().
+     *
+     * @throws PropelException
+     */
+    public function isPlacementRepeated(Cart $cart): bool
+    {
+        return $this->repeatedPlacement->isRepeated($cart);
+    }
+
+    /**
      * Place and pay the order based on checkout selections.
      *
      * Expects the DTO to carry all necessary identifiers (deliveryAddressId, invoiceAddressId,
      * deliveryModuleId, paymentModuleId) already chosen on the cart.
+     *
+     * A repeated placement (isPlacementRepeated()) is answered what the first one was: nothing
+     * is placed, sent or charged again.
      *
      * @return Response|null The payment response if available
      *
@@ -200,16 +219,34 @@ final readonly class CheckoutFacade
      */
     public function pay(CheckoutDTO $dto): ?Response
     {
-        $this->validateForOrder($dto->getCart());
-        $this->expressPaymentGuard->refuseAnOrdinaryPlacementOf($dto->getCart());
+        $cart = $dto->getCart();
 
-        return $this->paymentService->pay(
-            $dto->getCart(),
-            $dto->getDeliveryAddressId(),
-            $dto->getInvoiceAddressId(),
-            $dto->getDeliveryModuleId() ?? $dto->getCart()->getDeliveryModuleId(),
-            $dto->getPaymentModuleId() ?? $dto->getCart()->getPaymentModuleId(),
-        );
+        if ($this->repeatedPlacement->isRepeated($cart)) {
+            return $this->repeatedPlacement->answerTo($cart);
+        }
+
+        $this->validateForOrder($cart);
+        $this->expressPaymentGuard->refuseAnOrdinaryPlacementOf($cart);
+
+        try {
+            $outcome = $this->paymentService->payAndReturnOutcome(new OrderPaymentRequest(
+                $cart,
+                // The address may have left the address book since: the copy on the cart is what is ordered.
+                $dto->getDeliveryAddressId() ?? (int) $cart->getAddressDeliveryId(),
+                $dto->getInvoiceAddressId() ?? (int) $cart->getAddressInvoiceId(),
+                $dto->getDeliveryModuleId() ?? $cart->getDeliveryModuleId(),
+                $dto->getPaymentModuleId() ?? $cart->getPaymentModuleId(),
+                customerPaymentMethodId: $cart->getCustomerPaymentMethodId(),
+            ));
+        } catch (OrderApprovalRequestedException $approvalRequested) {
+            $this->repeatedPlacement->rememberApprovalRequest($approvalRequested->request);
+
+            throw $approvalRequested;
+        }
+
+        $this->repeatedPlacement->remember($cart, $outcome);
+
+        return $outcome->paymentResponse;
     }
 
     /**

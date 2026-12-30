@@ -25,6 +25,7 @@ use ApiPlatform\Metadata\Put;
 use ApiPlatform\Metadata\QueryParameter;
 use Propel\Runtime\Map\TableMap;
 use Symfony\Component\Serializer\Annotation\Groups;
+use Symfony\Component\Serializer\Exception\UnexpectedValueException;
 use Symfony\Component\Validator\Constraints\Callback;
 use Symfony\Component\Validator\Constraints\Choice;
 use Symfony\Component\Validator\Constraints\Length;
@@ -58,6 +59,7 @@ use Thelia\Model\ProductSaleElementsQuery;
     operations: [
         new Post(
             uriTemplate: '/admin/product_sale_elements',
+            securityMessage: self::PURCHASE_PRICE_REFUSED,
         ),
         new GetCollection(
             uriTemplate: '/admin/product_sale_elements',
@@ -68,10 +70,12 @@ use Thelia\Model\ProductSaleElementsQuery;
         ),
         new Put(
             uriTemplate: '/admin/product_sale_elements/{id}',
+            securityMessage: self::PURCHASE_PRICE_REFUSED,
             processor: ProductSaleElementsStockProcessor::class,
         ),
         new Patch(
             uriTemplate: '/admin/product_sale_elements/{id}',
+            securityMessage: self::PURCHASE_PRICE_REFUSED,
             processor: ProductSaleElementsStockProcessor::class,
         ),
         new Delete(
@@ -106,9 +110,12 @@ use Thelia\Model\ProductSaleElementsQuery;
 #[QueryParameter(key: 'promo', filter: PromotionFilter::class, property: 'promo')]
 #[QueryParameter(key: 'order[ref]', filter: OrderFilter::class, property: 'ref')]
 #[QueryParameter(key: 'order[position]', filter: OrderFilter::class, property: 'position')]
-class ProductSaleElements implements PropelResourceInterface
+class ProductSaleElements implements PropelResourceInterface, KeepsUnsentPropertiesInterface
 {
     use PropelResourceTrait;
+
+    /** What a write refused for its purchase price answers: no other property of the resource refuses one. */
+    private const PURCHASE_PRICE_REFUSED = 'Writing the purchase price needs the update right on the purchase prices.';
 
     public const GROUP_ADMIN_READ = 'admin:product_sale_elements:read';
     public const GROUP_ADMIN_READ_SINGLE = 'admin:product_sale_elements:read:single';
@@ -404,14 +411,19 @@ class ProductSaleElements implements PropelResourceInterface
         Product::GROUP_ADMIN_READ_SINGLE,
     ])]
     #[ApiProperty(
-        description: 'Unit cost of the combination, in the currency of the shop accounts. Null: not entered, which is not a cost of zero. Never exposed to the front. Needs the right on the purchase prices.',
+        description: 'Unit cost of the combination, in the currency of the shop accounts. Null: not entered, which is not a cost of zero. Left out of a write, it stays as it is. Never exposed to the front. Needs the right on the purchase prices.',
         security: 'is_granted("'.PurchasePriceVoter::VIEW.'")',
         securityPostDenormalize: 'is_granted("'.PurchasePriceVoter::UPDATE.'")',
+        // Refused rather than dropped, wherever the combination is written, inside its product included:
+        // a 200 would hide that the old price was kept.
+        extraProperties: ['throw_on_access_denied' => true],
     )]
     #[PositiveOrZero(groups: [self::GROUP_ADMIN_WRITE, Product::GROUP_ADMIN_WRITE])]
     // DECIMAL(16,6) holds ten digits before the point, as the amounts of a supplier.
     #[LessThan(value: SupplierAmount::LIMIT, groups: [self::GROUP_ADMIN_WRITE, Product::GROUP_ADMIN_WRITE])]
     public ?float $purchasePrice = null;
+
+    private bool $purchasePriceWasGiven = false;
 
     #[Relation(targetResource: Brand::class, relationAlias: 'ManufacturerBrand')]
     #[Groups([
@@ -820,11 +832,27 @@ class ProductSaleElements implements PropelResourceInterface
         return $this->purchasePrice;
     }
 
-    public function setPurchasePrice(?float $purchasePrice): self
+    /**
+     * A decimal string is taken too, as every other purchase amount of the API is written.
+     */
+    public function setPurchasePrice(float|string|null $purchasePrice): self
     {
-        $this->purchasePrice = $purchasePrice;
+        if (\is_string($purchasePrice) && !is_numeric($purchasePrice)) {
+            throw new UnexpectedValueException('The purchase price is a number.');
+        }
+
+        $this->purchasePrice = null === $purchasePrice ? null : (float) $purchasePrice;
+        $this->purchasePriceWasGiven = true;
 
         return $this;
+    }
+
+    /**
+     * An integration that knows nothing of the purchase price, or may not read it, never empties it.
+     */
+    public function keepsStoredValueOf(string $property): bool
+    {
+        return 'purchasePrice' === $property && !$this->purchasePriceWasGiven;
     }
 
     public function getManufacturerBrand(): ?Brand

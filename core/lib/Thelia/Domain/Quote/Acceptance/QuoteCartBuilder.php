@@ -17,6 +17,8 @@ namespace Thelia\Domain\Quote\Acceptance;
 use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Connection\ConnectionInterface;
 use Thelia\Domain\Cart\Service\CartAddressService;
+use Thelia\Domain\Company\Checkout\Service\CompanyBillingAddressImposer;
+use Thelia\Domain\Quote\Cart\QuoteCartDiscount;
 use Thelia\Domain\Quote\Service\QuoteAccess;
 use Thelia\Domain\Shipping\Service\PostageHandler;
 use Thelia\Model\Address;
@@ -49,7 +51,9 @@ final readonly class QuoteCartBuilder
         private QuoteAccess $access,
         private CartAddressService $cartAddressService,
         private PostageHandler $postageHandler,
+        private CompanyBillingAddressImposer $billingAddressImposer,
         private QuoteCartLines $cartLines = new QuoteCartLines(),
+        private QuoteCartDiscount $discount = new QuoteCartDiscount(),
     ) {
     }
 
@@ -75,7 +79,18 @@ final readonly class QuoteCartBuilder
             ->find($connection);
 
         foreach ($carts as $cart) {
-            if (!$this->hasALiveOrder($cart, $connection) && $this->cartLines->holds($cart, $revision, $connection)) {
+            if ($this->hasALiveOrder($cart, $connection) || !$this->discount->isTheOneOf($cart, $revision)) {
+                continue;
+            }
+
+            // The buyer may have become exempted from VAT, or have ceased to be, since the cart was built.
+            $cart->setDiscount($this->discount->of($cart, $revision));
+
+            if ($this->cartLines->holds($cart, $revision, $connection)) {
+                $cart->save($connection);
+                // The company may have chosen another billing address since the cart was built.
+                $this->billingAddressImposer->imposeOn($cart, (int) $buyer->getId());
+
                 return $cart;
             }
         }
@@ -91,11 +106,13 @@ final readonly class QuoteCartBuilder
             ->setCurrencyId($quote->getCurrencyId())
             ->setQuoteId($quote->getId())
             ->setQuoteRevision($revision->getNumber())
-            ->setDiscount($revision->getDiscount())
             ->setAddressInvoiceId($this->cartAddressOf($quote->getInvoiceAddressId(), $buyer))
             ->setAddressDeliveryId($this->cartAddressOf($quote->getDeliveryAddressId(), $buyer))
             ->setDeliveryModuleId($this->deliveryModuleIdOf($quote));
         $cart->save($connection);
+        // Before the discount: the billing address decides whether the VAT is due.
+        $this->billingAddressImposer->imposeOn($cart, (int) $buyer->getId());
+        $cart->setDiscount($this->discount->of($cart, $revision))->save($connection);
 
         $endOfLife = time() + (int) ConfigQuery::read('cart.priceEOF', 60 * 60 * 24 * 30);
 

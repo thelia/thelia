@@ -16,7 +16,43 @@ SELECT `config`.`id`, 'en_US', 'Days without an order after which a customer is 
 FROM `config` WHERE `config`.`name` = 'customer_dormant_after_days'
 UNION ALL
 SELECT `config`.`id`, 'fr_FR', 'Jours sans commande après lesquels un client est dormant dans les rapports clients (180 si invalide)', NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'customer_dormant_after_days'
+UNION ALL
+SELECT `config`.`id`, 'cs_CZ', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'customer_dormant_after_days'
+UNION ALL
+SELECT `config`.`id`, 'de_DE', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'customer_dormant_after_days'
+UNION ALL
+SELECT `config`.`id`, 'es_ES', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'customer_dormant_after_days'
+UNION ALL
+SELECT `config`.`id`, 'it_IT', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'customer_dormant_after_days'
+UNION ALL
+SELECT `config`.`id`, 'nl_NL', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'customer_dormant_after_days'
+UNION ALL
+SELECT `config`.`id`, 'ru_RU', NULL, NULL, NULL, NULL
 FROM `config` WHERE `config`.`name` = 'customer_dormant_after_days';
+
+-- ---------------------------------------------------------------------
+-- Trigger removing the free text value of a deleted product feature
+-- ---------------------------------------------------------------------
+-- The backup of earlier versions did not hold triggers: a shop that restored one
+-- lost it. update.php creates it only where it is missing, and reports a database
+-- user that may not create it.
+-- ---------------------------------------------------------------------
+
+DROP TRIGGER IF EXISTS `remove_free_text_feature_av`;
+
+DELIMITER $$
+CREATE TRIGGER `remove_free_text_feature_av` AFTER DELETE ON `feature_product`
+ FOR EACH ROW IF OLD.`is_free_text` = 1 THEN
+  DELETE FROM `feature_av` WHERE `id` = OLD.`feature_av_id`;
+END IF
+$$
+DELIMITER ;
 
 -- ---------------------------------------------------------------------
 -- Company accounts
@@ -414,6 +450,24 @@ SELECT `config`.`id`, 'en_US', 'Name of the picking slip view in the current PDF
 FROM `config` WHERE `config`.`name` = 'pdf_preparation_file'
 UNION ALL
 SELECT `config`.`id`, 'fr_FR', 'Nom de la vue du bon de préparation dans le modèle PDF en cours (sans extension)', NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'pdf_preparation_file'
+UNION ALL
+SELECT `config`.`id`, 'cs_CZ', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'pdf_preparation_file'
+UNION ALL
+SELECT `config`.`id`, 'de_DE', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'pdf_preparation_file'
+UNION ALL
+SELECT `config`.`id`, 'es_ES', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'pdf_preparation_file'
+UNION ALL
+SELECT `config`.`id`, 'it_IT', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'pdf_preparation_file'
+UNION ALL
+SELECT `config`.`id`, 'nl_NL', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'pdf_preparation_file'
+UNION ALL
+SELECT `config`.`id`, 'ru_RU', NULL, NULL, NULL, NULL
 FROM `config` WHERE `config`.`name` = 'pdf_preparation_file';
 
 -- ---------------------------------------------------------------------
@@ -510,6 +564,8 @@ SET @statement := IF(@create_table, 'CREATE TABLE `trade_terms`
     `credit_limit` DECIMAL(16,6) COMMENT \'the outstanding the customers of these terms may reach by paying on account, in the currency of the shop; NULL for no right to pay on account\',
     `priority` INTEGER DEFAULT 100 NOT NULL COMMENT \'the order in which the sets are looked up for a customer, lowest first, a tie goes to the set assigned to the customer, then to their company, then to their group, then to the oldest set\',
     `active` TINYINT DEFAULT 1 NOT NULL COMMENT \'a set turned off applies to nobody, and is kept with its assignments\',
+    `restricts_payment_modules` TINYINT DEFAULT 0 NOT NULL COMMENT \'1 once the last payment module these terms allowed was deleted: every payment module they do not allow stays closed; back to 0 when one is allowed again\',
+    `restricts_delivery_modules` TINYINT DEFAULT 0 NOT NULL COMMENT \'1 once the last delivery module these terms allowed was deleted: every delivery module they do not allow stays closed; back to 0 when one is allowed again\',
     `created_at` TIMESTAMP NULL,
     `updated_at` TIMESTAMP NULL,
     PRIMARY KEY (`id`),
@@ -818,6 +874,25 @@ INNER JOIN `config` ON `config`.`id` = `config_i18n`.`id`
 INNER JOIN `config_title_seed` ON `config_title_seed`.`name` = `config`.`name` AND `config_title_seed`.`locale` = `config_i18n`.`locale`
 SET `config_i18n`.`title` = `config_title_seed`.`title`
 WHERE `config_i18n`.`title` IS NULL OR `config_i18n`.`title` = '';
+
+INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`)
+SELECT `config`.`id`, 'cs_CZ', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` IN ('search_log_enabled', 'search_log_sample_rate', 'search_log_retention_days')
+UNION ALL
+SELECT `config`.`id`, 'de_DE', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` IN ('search_log_enabled', 'search_log_sample_rate', 'search_log_retention_days')
+UNION ALL
+SELECT `config`.`id`, 'es_ES', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` IN ('search_log_enabled', 'search_log_sample_rate', 'search_log_retention_days')
+UNION ALL
+SELECT `config`.`id`, 'it_IT', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` IN ('search_log_enabled', 'search_log_sample_rate', 'search_log_retention_days')
+UNION ALL
+SELECT `config`.`id`, 'nl_NL', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` IN ('search_log_enabled', 'search_log_sample_rate', 'search_log_retention_days')
+UNION ALL
+SELECT `config`.`id`, 'ru_RU', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` IN ('search_log_enabled', 'search_log_sample_rate', 'search_log_retention_days');
 
 DROP TEMPORARY TABLE IF EXISTS `config_title_seed`;
 
@@ -1417,6 +1492,7 @@ SET @statement := IF(@create_table, 'CREATE TABLE `order_approval_request`
     `postage_tax` DECIMAL(16,6) DEFAULT 0.000000 NOT NULL,
     `postage_tax_rule_title` VARCHAR(255),
     `discount` DECIMAL(16,6) DEFAULT 0.000000 NOT NULL,
+    `vat_exempted` TINYINT DEFAULT 0 NOT NULL COMMENT \'1 when the buyer was exempted of VAT when the cart was frozen: the request is approved for that regime alone\',
     `delivery_address` TEXT COMMENT \'JSON copy of the delivery address of the cart; emptied when the buyer is anonymized\',
     `invoice_address` TEXT COMMENT \'JSON copy of the invoice address of the cart; emptied when the buyer is anonymized\',
     `delivery_module_id` INTEGER,
@@ -1427,6 +1503,9 @@ SET @statement := IF(@create_table, 'CREATE TABLE `order_approval_request`
     `gift_wrapping` TEXT COMMENT \'JSON copy of the gift wrapping line as frozen: code, title, description, price without taxes, tax rule, taxes\',
     `delivery_date` DATE,
     `delivery_slot_id` INTEGER COMMENT \'the delivery slot the cart named, a plain column\',
+    `quote_id` INTEGER COMMENT \'the quote the cart carried, which the order is the order of; NULL for an ordinary cart\',
+    `quote_revision` INTEGER COMMENT \'the number of the accepted revision of the quote\',
+    `sale_unit_id` INTEGER COMMENT \'the sale unit the cart was priced and stocked for, NULL for a national cart\',
     `expires_at` DATETIME NOT NULL COMMENT \'a pending request is expired from this moment on, whether or not the expiry command ran\',
     `reminded_at` DATETIME COMMENT \'when the approvers were reminded, NULL while they were not\',
     `decided_at` DATETIME,
@@ -1446,6 +1525,8 @@ SET @statement := IF(@create_table, 'CREATE TABLE `order_approval_request`
     INDEX `idx_order_approval_request_payment_module_id` (`payment_module_id`),
     INDEX `idx_order_approval_request_decided_by_customer_id` (`decided_by_customer_id`),
     INDEX `idx_order_approval_request_decided_by_admin_id` (`decided_by_admin_id`),
+    INDEX `idx_order_approval_request_quote_id` (`quote_id`),
+    INDEX `idx_order_approval_request_sale_unit_id` (`sale_unit_id`),
     CONSTRAINT `fk_order_approval_request_company_id`
         FOREIGN KEY (`company_id`)
         REFERENCES `company` (`id`)
@@ -1485,6 +1566,16 @@ SET @statement := IF(@create_table, 'CREATE TABLE `order_approval_request`
         FOREIGN KEY (`order_id`)
         REFERENCES `order` (`id`)
         ON UPDATE RESTRICT
+        ON DELETE SET NULL,
+    CONSTRAINT `fk_order_approval_request_quote_id`
+        FOREIGN KEY (`quote_id`)
+        REFERENCES `quote` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE SET NULL,
+    CONSTRAINT `fk_order_approval_request_sale_unit_id`
+        FOREIGN KEY (`sale_unit_id`)
+        REFERENCES `sale_unit` (`id`)
+        ON UPDATE RESTRICT
         ON DELETE SET NULL
 ) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC;', 'DO 0');
 PREPARE create_table_statement FROM @statement;
@@ -1496,6 +1587,30 @@ SET @statement := IF(@add_column, 'ALTER TABLE `order_approval_request` ADD COLU
 PREPARE add_column_statement FROM @statement;
 EXECUTE add_column_statement;
 DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_approval_request' AND `COLUMN_NAME` = 'quote_id');
+SET @statement := IF(@add_column, 'ALTER TABLE `order_approval_request` ADD COLUMN `quote_id` INTEGER COMMENT ''the quote the cart carried, which the order is the order of; NULL for an ordinary cart'' AFTER `delivery_slot_id`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_approval_request' AND `COLUMN_NAME` = 'quote_revision');
+SET @statement := IF(@add_column, 'ALTER TABLE `order_approval_request` ADD COLUMN `quote_revision` INTEGER COMMENT ''the number of the accepted revision of the quote'' AFTER `quote_id`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_index := (SELECT COUNT(*) = 0 FROM `information_schema`.`STATISTICS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_approval_request' AND `INDEX_NAME` = 'idx_order_approval_request_quote_id');
+SET @statement := IF(@add_index, 'ALTER TABLE `order_approval_request` ADD INDEX `idx_order_approval_request_quote_id` (`quote_id`)', 'DO 0');
+PREPARE add_index_statement FROM @statement;
+EXECUTE add_index_statement;
+DEALLOCATE PREPARE add_index_statement;
+
+SET @add_foreign_key := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLE_CONSTRAINTS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_approval_request' AND `CONSTRAINT_NAME` = 'fk_order_approval_request_quote_id');
+SET @statement := IF(@add_foreign_key, 'ALTER TABLE `order_approval_request` ADD CONSTRAINT `fk_order_approval_request_quote_id` FOREIGN KEY (`quote_id`) REFERENCES `quote` (`id`) ON UPDATE RESTRICT ON DELETE SET NULL', 'DO 0');
+PREPARE add_foreign_key_statement FROM @statement;
+EXECUTE add_foreign_key_statement;
+DEALLOCATE PREPARE add_foreign_key_statement;
 
 SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_approval_request_item');
 SET @statement := IF(@create_table, 'CREATE TABLE `order_approval_request_item`
@@ -1516,11 +1631,15 @@ SET @statement := IF(@create_table, 'CREATE TABLE `order_approval_request_item`
     `bundle_composition` TEXT,
     `price_list_id` INTEGER COMMENT \'the price list the cart line was priced by, a plain column\',
     `subscription_plan_id` INTEGER COMMENT \'the subscription plan of the cart line, a plain column\',
+    `quote_item_id` INTEGER COMMENT \'the line of the quote the cart line carried the price of; NULL for an ordinary line\',
+    `is_offered` TINYINT DEFAULT 0 NOT NULL COMMENT \'1 when a promotion offers the line, which the frozen discount pays for\',
+    `offered_by_coupon_id` INTEGER COMMENT \'the coupon that offers the line, a plain column as on the cart line\',
     `position` INTEGER DEFAULT 0 NOT NULL,
     PRIMARY KEY (`id`),
     INDEX `idx_order_approval_request_item_request_id` (`order_approval_request_id`),
     INDEX `idx_order_approval_request_item_product_id` (`product_id`),
     INDEX `idx_order_approval_request_item_pse_id` (`product_sale_elements_id`),
+    INDEX `idx_order_approval_request_item_quote_item_id` (`quote_item_id`),
     CONSTRAINT `fk_order_approval_request_item_request_id`
         FOREIGN KEY (`order_approval_request_id`)
         REFERENCES `order_approval_request` (`id`)
@@ -1535,11 +1654,34 @@ SET @statement := IF(@create_table, 'CREATE TABLE `order_approval_request_item`
         FOREIGN KEY (`product_sale_elements_id`)
         REFERENCES `product_sale_elements` (`id`)
         ON UPDATE RESTRICT
+        ON DELETE SET NULL,
+    CONSTRAINT `fk_order_approval_request_item_quote_item_id`
+        FOREIGN KEY (`quote_item_id`)
+        REFERENCES `quote_item` (`id`)
+        ON UPDATE RESTRICT
         ON DELETE SET NULL
 ) ENGINE=InnoDB CHARACTER SET=\'utf8mb4\' COLLATE=\'utf8mb4_general_ci\' ROW_FORMAT=DYNAMIC;', 'DO 0');
 PREPARE create_table_statement FROM @statement;
 EXECUTE create_table_statement;
 DEALLOCATE PREPARE create_table_statement;
+
+SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_approval_request_item' AND `COLUMN_NAME` = 'quote_item_id');
+SET @statement := IF(@add_column, 'ALTER TABLE `order_approval_request_item` ADD COLUMN `quote_item_id` INTEGER COMMENT ''the line of the quote the cart line carried the price of; NULL for an ordinary line'' AFTER `subscription_plan_id`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_index := (SELECT COUNT(*) = 0 FROM `information_schema`.`STATISTICS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_approval_request_item' AND `INDEX_NAME` = 'idx_order_approval_request_item_quote_item_id');
+SET @statement := IF(@add_index, 'ALTER TABLE `order_approval_request_item` ADD INDEX `idx_order_approval_request_item_quote_item_id` (`quote_item_id`)', 'DO 0');
+PREPARE add_index_statement FROM @statement;
+EXECUTE add_index_statement;
+DEALLOCATE PREPARE add_index_statement;
+
+SET @add_foreign_key := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLE_CONSTRAINTS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_approval_request_item' AND `CONSTRAINT_NAME` = 'fk_order_approval_request_item_quote_item_id');
+SET @statement := IF(@add_foreign_key, 'ALTER TABLE `order_approval_request_item` ADD CONSTRAINT `fk_order_approval_request_item_quote_item_id` FOREIGN KEY (`quote_item_id`) REFERENCES `quote_item` (`id`) ON UPDATE RESTRICT ON DELETE SET NULL', 'DO 0');
+PREPARE add_foreign_key_statement FROM @statement;
+EXECUTE add_foreign_key_statement;
+DEALLOCATE PREPARE add_foreign_key_statement;
 
 SET @create_table := (SELECT COUNT(*) = 0 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_approval_request_event');
 SET @statement := IF(@create_table, 'CREATE TABLE `order_approval_request_event`
@@ -1876,17 +2018,27 @@ PREPARE create_table_statement FROM @statement;
 EXECUTE create_table_statement;
 DEALLOCATE PREPARE create_table_statement;
 
--- Which of the three resources this run creates: only those are granted below, so a replay
--- never gives back a right an administrator took away since.
-SET @supplier_resource_is_new := (SELECT COUNT(*) = 0 FROM `resource` WHERE `code` = 'admin.supplier');
-SET @supplier_order_resource_is_new := (SELECT COUNT(*) = 0 FROM `resource` WHERE `code` = 'admin.supplier-order');
-SET @purchase_price_resource_is_new := (SELECT COUNT(*) = 0 FROM `resource` WHERE `code` = 'admin.purchase-price');
+-- Which of the three resources still has to be granted: only those are granted below, so a replay
+-- never gives back a right an administrator took away since. The titles of a resource are written
+-- after the grant, so a run cut in between grants it on the replay.
+SET @supplier_resource_is_new := (SELECT COUNT(*) = 0 FROM `resource_i18n` INNER JOIN `resource` ON `resource`.`id` = `resource_i18n`.`id` WHERE `resource`.`code` = 'admin.supplier');
+SET @supplier_order_resource_is_new := (SELECT COUNT(*) = 0 FROM `resource_i18n` INNER JOIN `resource` ON `resource`.`id` = `resource_i18n`.`id` WHERE `resource`.`code` = 'admin.supplier-order');
+SET @purchase_price_resource_is_new := (SELECT COUNT(*) = 0 FROM `resource_i18n` INNER JOIN `resource` ON `resource`.`id` = `resource_i18n`.`id` WHERE `resource`.`code` = 'admin.purchase-price');
 
 -- The back office needs the resources to exist before a profile can be granted them.
 INSERT IGNORE INTO `resource` (`code`, `created_at`, `updated_at`) VALUES
     ('admin.supplier', NOW(), NOW()),
     ('admin.supplier-order', NOW(), NOW()),
     ('admin.purchase-price', NOW(), NOW());
+
+-- The profiles that manage the products receive the rights just created, with the same access.
+INSERT IGNORE INTO `profile_resource` (`profile_id`, `resource_id`, `access`, `created_at`, `updated_at`)
+SELECT `profile_resource`.`profile_id`, `new_resource`.`id`, `profile_resource`.`access`, NOW(), NOW()
+FROM `profile_resource`
+INNER JOIN `resource` `product_resource` ON `product_resource`.`id` = `profile_resource`.`resource_id` AND `product_resource`.`code` = 'admin.product'
+INNER JOIN `resource` `new_resource` ON (`new_resource`.`code` = 'admin.supplier' AND @supplier_resource_is_new)
+    OR (`new_resource`.`code` = 'admin.supplier-order' AND @supplier_order_resource_is_new)
+    OR (`new_resource`.`code` = 'admin.purchase-price' AND @purchase_price_resource_is_new);
 
 SET @supplier_resource_id := (SELECT `id` FROM `resource` WHERE `code` = 'admin.supplier');
 
@@ -1924,15 +2076,6 @@ INSERT IGNORE INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `descripti
     (@purchase_price_resource_id, 'nl_NL', 'Inkoopprijzen en marges', NULL, NULL, NULL),
     (@purchase_price_resource_id, 'ru_RU', 'Закупочные цены и маржа', NULL, NULL, NULL);
 
--- The profiles that manage the products receive the rights just created, with the same access.
-INSERT IGNORE INTO `profile_resource` (`profile_id`, `resource_id`, `access`, `created_at`, `updated_at`)
-SELECT `profile_resource`.`profile_id`, `new_resource`.`id`, `profile_resource`.`access`, NOW(), NOW()
-FROM `profile_resource`
-INNER JOIN `resource` `product_resource` ON `product_resource`.`id` = `profile_resource`.`resource_id` AND `product_resource`.`code` = 'admin.product'
-INNER JOIN `resource` `new_resource` ON (`new_resource`.`code` = 'admin.supplier' AND @supplier_resource_is_new)
-    OR (`new_resource`.`code` = 'admin.supplier-order' AND @supplier_order_resource_is_new)
-    OR (`new_resource`.`code` = 'admin.purchase-price' AND @purchase_price_resource_is_new);
-
 -- ---------------------------------------------------------------------
 -- Supplier orders
 --
@@ -1960,7 +2103,7 @@ SET @statement := IF(@create_table, 'CREATE TABLE `supplier_order`
     `message` TEXT COMMENT \'the message sent with the order\',
     `updates_restock_date` TINYINT DEFAULT 1 NOT NULL COMMENT \'1: its expected dates update the restock date of preorder combinations\',
     `resend_needed` TINYINT DEFAULT 0 NOT NULL COMMENT \'1: changed after it was sent, offer to send it again\',
-    `alert` VARCHAR(32) COMMENT \'what the merchant must look at: send_failed, supplier_inactive, source_order_cancelled; NULL: nothing\',
+    `alert` VARCHAR(32) COMMENT \'what the merchant must look at: send_failed, supplier_inactive, source_order_cancelled, source_order_reduced; NULL: nothing\',
     `created_at` TIMESTAMP NULL,
     `updated_at` TIMESTAMP NULL,
     PRIMARY KEY (`id`),
@@ -2091,16 +2234,24 @@ EXECUTE add_column_statement;
 DEALLOCATE PREPARE add_column_statement;
 
 SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'product_sale_elements' AND `COLUMN_NAME` = 'entered_restock_date');
-SET @statement := IF(@add_column, 'ALTER TABLE `product_sale_elements` ADD COLUMN `entered_restock_date` DATE COMMENT ''restock date the merchant entered; restock_date shows it again once no sent supplier order expects the combination'' AFTER `low_stock_threshold`', 'DO 0');
+SET @statement := IF(@add_column, 'ALTER TABLE `product_sale_elements` ADD COLUMN `entered_restock_date` DATE COMMENT ''entered restock date, copy pending'' AFTER `low_stock_threshold`', 'DO 0');
 PREPARE add_column_statement FROM @statement;
 EXECUTE add_column_statement;
 DEALLOCATE PREPARE add_column_statement;
 
--- Every restock date written so far was entered by the merchant: it is kept once, when the column comes.
-SET @statement := IF(@add_column, 'UPDATE `product_sale_elements` SET `entered_restock_date` = `restock_date`', 'DO 0');
+-- Every restock date written so far was entered by the merchant: it is kept once, when the column
+-- comes. The column says the copy is pending until it is done, so a run cut in between copies on
+-- the replay.
+SET @copy_restock_date := (SELECT COUNT(*) = 1 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'product_sale_elements' AND `COLUMN_NAME` = 'entered_restock_date' AND `COLUMN_COMMENT` = 'entered restock date, copy pending');
+SET @statement := IF(@copy_restock_date, 'UPDATE `product_sale_elements` SET `entered_restock_date` = `restock_date` WHERE `entered_restock_date` IS NULL', 'DO 0');
 PREPARE copy_restock_statement FROM @statement;
 EXECUTE copy_restock_statement;
 DEALLOCATE PREPARE copy_restock_statement;
+
+SET @statement := IF(@copy_restock_date, 'ALTER TABLE `product_sale_elements` MODIFY COLUMN `entered_restock_date` DATE COMMENT ''restock date the merchant entered; restock_date shows it again once no sent supplier order expects the combination''', 'DO 0');
+PREPARE modify_column_statement FROM @statement;
+EXECUTE modify_column_statement;
+DEALLOCATE PREPARE modify_column_statement;
 
 -- Settings. INSERT IGNORE leaves a value a shop already wrote.
 INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`, `updated_at`) VALUES
@@ -2424,6 +2575,24 @@ SELECT `config`.`id`, 'en_US', 'How a quantity tier of a price list meets the pr
 FROM `config` WHERE `config`.`name` = 'price_list_tier_policy'
 UNION ALL
 SELECT `config`.`id`, 'fr_FR', 'Comment un palier de quantité d''une liste de prix se combine avec la promotion et les remises : lowest (le prix le plus bas gagne), tier (le palier prime) ou compose (le palier s''y ajoute)', NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'price_list_tier_policy'
+UNION ALL
+SELECT `config`.`id`, 'cs_CZ', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'price_list_tier_policy'
+UNION ALL
+SELECT `config`.`id`, 'de_DE', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'price_list_tier_policy'
+UNION ALL
+SELECT `config`.`id`, 'es_ES', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'price_list_tier_policy'
+UNION ALL
+SELECT `config`.`id`, 'it_IT', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'price_list_tier_policy'
+UNION ALL
+SELECT `config`.`id`, 'nl_NL', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'price_list_tier_policy'
+UNION ALL
+SELECT `config`.`id`, 'ru_RU', NULL, NULL, NULL, NULL
 FROM `config` WHERE `config`.`name` = 'price_list_tier_policy';
 
 -- ---------------------------------------------------------------------
@@ -2492,7 +2661,7 @@ WHERE `locale` IN ('en_US', 'es_ES') AND `datetime_format` = 'm-d-Y h:i:s';
 UPDATE `lang` SET `datetime_format` = 'd/m/Y H:i:s'
 WHERE `locale` = 'it_IT' AND `datetime_format` = 'd/m/y H:i:s';
 
--- VAT regime (#335): per_country_rules keeps what Thelia has always done, so an upgrade changes no price
+-- VAT regime: per_country_rules keeps what Thelia has always done, so an upgrade changes no price
 
 INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`, `updated_at`) VALUES
     ('vat_regime', 'per_country_rules', 0, 0, NOW(), NOW());
@@ -2524,7 +2693,7 @@ INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description
     (@oss_threshold_config_id, 'nl_NL', 'Jaarbedrag exclusief btw van de verkopen aan consumenten in andere lidstaten waarboven het éénloketsysteem geldt (10000 indien ongeldig)', NULL, NULL, NULL),
     (@oss_threshold_config_id, 'ru_RU', 'Годовая сумма без НДС продаж потребителям других государств-членов, выше которой применяется единое окно (10000, если значение недопустимо)', NULL, NULL, NULL);
 
--- VAT regime (#335): the rate and the country that taxed each line, frozen on the order
+-- VAT regime: the rate and the country that taxed each line, frozen on the order
 
 SET @add_column := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_product_tax' AND `COLUMN_NAME` = 'tax_rate');
 SET @statement := IF(@add_column, 'ALTER TABLE `order_product_tax` ADD COLUMN `tax_rate` DECIMAL(10,4) COMMENT ''the percentage the tax applied, NULL for a tax of a fixed amount and for an order placed before it was kept'' AFTER `promo_amount`', 'DO 0');
@@ -2818,6 +2987,118 @@ INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description
     (@unanswered_request_days_config_id, 'nl_NL', 'Dagen dat een retourverzoek op het antwoord van de handelaar wacht voordat het vanzelf verloopt, geteld vanaf de laatste wijziging (0 = nooit)', NULL, NULL, NULL),
     (@unanswered_request_days_config_id, 'ru_RU', 'Сколько дней запрос на возврат ждёт ответа продавца, прежде чем истечь сам, считая с последнего изменения (0 = никогда)', NULL, NULL, NULL);
 
+-- ---------------------------------------------------------------------
+-- Rights on the newsletter and states screens
+--
+-- Both screens ask for a resource no profile could be granted. Nothing is granted here: an
+-- administrator hands out the rights. Replaying the script changes nothing.
+-- ---------------------------------------------------------------------
+
+INSERT IGNORE INTO `resource` (`code`, `created_at`, `updated_at`) VALUES
+    ('admin.newsletter', NOW(), NOW());
+
+SET @newsletter_resource_id := (SELECT `id` FROM `resource` WHERE `code` = 'admin.newsletter');
+
+INSERT IGNORE INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`) VALUES
+    (@newsletter_resource_id, 'cs_CZ', NULL, NULL, NULL, NULL),
+    (@newsletter_resource_id, 'de_DE', 'Newsletter-Anmeldungen', NULL, NULL, NULL),
+    (@newsletter_resource_id, 'en_US', 'Newsletter sign-ups', NULL, NULL, NULL),
+    (@newsletter_resource_id, 'es_ES', 'Suscripciones al boletín', NULL, NULL, NULL),
+    (@newsletter_resource_id, 'fr_FR', 'Inscriptions à la newsletter', NULL, NULL, NULL),
+    (@newsletter_resource_id, 'it_IT', 'Iscrizioni alla newsletter', NULL, NULL, NULL),
+    (@newsletter_resource_id, 'nl_NL', 'Nieuwsbriefinschrijvingen', NULL, NULL, NULL),
+    (@newsletter_resource_id, 'ru_RU', 'Подписки на рассылку', NULL, NULL, NULL);
+
+INSERT IGNORE INTO `resource` (`code`, `created_at`, `updated_at`) VALUES
+    ('admin.configuration.state', NOW(), NOW());
+
+SET @state_resource_id := (SELECT `id` FROM `resource` WHERE `code` = 'admin.configuration.state');
+
+INSERT IGNORE INTO `resource_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`) VALUES
+    (@state_resource_id, 'cs_CZ', NULL, NULL, NULL, NULL),
+    (@state_resource_id, 'de_DE', 'Konfiguration der Bundesländer / Provinzen', NULL, NULL, NULL),
+    (@state_resource_id, 'en_US', 'Configuration states', NULL, NULL, NULL),
+    (@state_resource_id, 'es_ES', 'Configuración de estados y provincias', NULL, NULL, NULL),
+    (@state_resource_id, 'fr_FR', 'Configuration des états / provinces', NULL, NULL, NULL),
+    (@state_resource_id, 'it_IT', 'Configurazione di stati e province', NULL, NULL, NULL),
+    (@state_resource_id, 'nl_NL', 'Configuratie van staten / provincies', NULL, NULL, NULL),
+    (@state_resource_id, 'ru_RU', 'Настройка штатов и провинций', NULL, NULL, NULL);
+
+-- ---------------------------------------------------------------------
+-- Italian customer titles
+--
+-- Shipped empty: the title list of the checkout had one blank choice. Only an empty title is
+-- filled, and one a shop wrote is left alone.
+-- ---------------------------------------------------------------------
+
+UPDATE `customer_title_i18n` SET `short` = 'Sig.', `long` = 'Signore' WHERE `id` = 1 AND `locale` = 'it_IT' AND `long` IS NULL AND `short` IS NULL;
+UPDATE `customer_title_i18n` SET `short` = 'Sig.ra', `long` = 'Signora' WHERE `id` = 2 AND `locale` = 'it_IT' AND `long` IS NULL AND `short` IS NULL;
+UPDATE `customer_title_i18n` SET `short` = 'Sig.na', `long` = 'Signorina' WHERE `id` = 3 AND `locale` = 'it_IT' AND `long` IS NULL AND `short` IS NULL;
+
+-- ---------------------------------------------------------------------
+-- What of an order line is back in stock already
+--
+-- `quantity_restocked` is what the returns received on a line put back, `quantity_released`
+-- what a change of order status put back and has not taken again: the same units never go
+-- back twice. `quantity_written_off` is what came back unfit for sale, which a change of status
+-- does not put back either. The three are filled once, when `quantity_restocked` is created, so
+-- replaying a finished script changes nothing: the first and the third from the returns
+-- already received, as the shop restocks them (all, the resellable ones, none; a unit is known
+-- to be unfit in the second case only), the second from the refunded and cancelled orders, those
+-- without a return included, since the merchant may still open one. No stock is changed.
+-- ---------------------------------------------------------------------
+
+SET @add_quantity_restocked := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_product' AND `COLUMN_NAME` = 'quantity_restocked');
+SET @statement := IF(@add_quantity_restocked, 'ALTER TABLE `order_product` ADD `quantity_restocked` DOUBLE DEFAULT 0 NOT NULL COMMENT ''returned units, count pending'' AFTER `quantity_decimals`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+-- The column says the count is pending until it is done, so a run cut in between counts on the replay.
+SET @returns_backfill := (SELECT COUNT(*) = 1 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_product' AND `COLUMN_NAME` = 'quantity_restocked' AND `COLUMN_COMMENT` = 'returned units, count pending');
+
+SET @add_quantity_released := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_product' AND `COLUMN_NAME` = 'quantity_released');
+SET @statement := IF(@add_quantity_released, 'ALTER TABLE `order_product` ADD `quantity_released` DOUBLE DEFAULT 0 NOT NULL COMMENT ''how much of the line a change of order status put back in stock and has not taken again'' AFTER `quantity_restocked`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @add_quantity_written_off := (SELECT COUNT(*) = 0 FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'order_product' AND `COLUMN_NAME` = 'quantity_written_off');
+SET @statement := IF(@add_quantity_written_off, 'ALTER TABLE `order_product` ADD `quantity_written_off` DOUBLE DEFAULT 0 NOT NULL COMMENT ''how much of the line came back unfit for sale: it never goes back in stock'' AFTER `quantity_released`', 'DO 0');
+PREPARE add_column_statement FROM @statement;
+EXECUTE add_column_statement;
+DEALLOCATE PREPARE add_column_statement;
+
+SET @statement := IF(@returns_backfill, 'UPDATE `order_product` AS line INNER JOIN (SELECT return_line.`order_product_id`, SUM(return_line.`quantity_received`) AS `quantity` FROM `order_return_line` AS return_line INNER JOIN `order_return` AS returned ON returned.`id` = return_line.`order_return_id` INNER JOIN `order_return_status` AS return_status ON return_status.`id` = returned.`status_id` WHERE (return_line.`resellable` = 1 OR EXISTS (SELECT 1 FROM `config` WHERE `name` = ''order_return_restock_mode'' AND `value` = ''auto'')) AND return_line.`quantity_received` > 0 AND CASE WHEN return_status.`protected_status` = 1 OR COALESCE(return_status.`equivalent_code`, '''') = '''' THEN return_status.`code` ELSE return_status.`equivalent_code` END IN (''received'', ''settled'') AND NOT EXISTS (SELECT 1 FROM `config` WHERE `name` = ''order_return_restock_mode'' AND `value` = ''never'') GROUP BY return_line.`order_product_id`) AS back ON back.`order_product_id` = line.`id` SET line.`quantity_restocked` = LEAST(back.`quantity`, line.`quantity`) WHERE line.`line_type` <> ''bundle''', 'DO 0');
+PREPARE returns_backfill_statement FROM @statement;
+EXECUTE returns_backfill_statement;
+DEALLOCATE PREPARE returns_backfill_statement;
+
+SET @statement := IF(@returns_backfill, 'UPDATE `order_product` AS component INNER JOIN `order_product` AS pack ON pack.`id` = component.`parent` INNER JOIN (SELECT return_line.`order_product_id`, SUM(return_line.`quantity_received`) AS `quantity` FROM `order_return_line` AS return_line INNER JOIN `order_return` AS returned ON returned.`id` = return_line.`order_return_id` INNER JOIN `order_return_status` AS return_status ON return_status.`id` = returned.`status_id` WHERE (return_line.`resellable` = 1 OR EXISTS (SELECT 1 FROM `config` WHERE `name` = ''order_return_restock_mode'' AND `value` = ''auto'')) AND return_line.`quantity_received` > 0 AND CASE WHEN return_status.`protected_status` = 1 OR COALESCE(return_status.`equivalent_code`, '''') = '''' THEN return_status.`code` ELSE return_status.`equivalent_code` END IN (''received'', ''settled'') AND NOT EXISTS (SELECT 1 FROM `config` WHERE `name` = ''order_return_restock_mode'' AND `value` = ''never'') GROUP BY return_line.`order_product_id`) AS back ON back.`order_product_id` = pack.`id` SET component.`quantity_restocked` = LEAST(ROUND(component.`quantity` * back.`quantity` / pack.`quantity`, 6), component.`quantity`) WHERE component.`line_type` = ''bundle_component'' AND pack.`line_type` = ''bundle'' AND pack.`quantity` > 0', 'DO 0');
+PREPARE returns_backfill_statement FROM @statement;
+EXECUTE returns_backfill_statement;
+DEALLOCATE PREPARE returns_backfill_statement;
+
+SET @statement := IF(@returns_backfill, 'UPDATE `order_product` AS line INNER JOIN (SELECT return_line.`order_product_id`, SUM(return_line.`quantity_received`) AS `quantity` FROM `order_return_line` AS return_line INNER JOIN `order_return` AS returned ON returned.`id` = return_line.`order_return_id` INNER JOIN `order_return_status` AS return_status ON return_status.`id` = returned.`status_id` WHERE return_line.`resellable` = 0 AND return_line.`quantity_received` > 0 AND CASE WHEN return_status.`protected_status` = 1 OR COALESCE(return_status.`equivalent_code`, '''') = '''' THEN return_status.`code` ELSE return_status.`equivalent_code` END IN (''received'', ''settled'') AND NOT EXISTS (SELECT 1 FROM `config` WHERE `name` = ''order_return_restock_mode'' AND `value` IN (''auto'', ''never'')) GROUP BY return_line.`order_product_id`) AS back ON back.`order_product_id` = line.`id` SET line.`quantity_written_off` = LEAST(back.`quantity`, GREATEST(line.`quantity` - line.`quantity_restocked`, 0)) WHERE line.`line_type` <> ''bundle''', 'DO 0');
+PREPARE returns_backfill_statement FROM @statement;
+EXECUTE returns_backfill_statement;
+DEALLOCATE PREPARE returns_backfill_statement;
+
+SET @statement := IF(@returns_backfill, 'UPDATE `order_product` AS component INNER JOIN `order_product` AS pack ON pack.`id` = component.`parent` INNER JOIN (SELECT return_line.`order_product_id`, SUM(return_line.`quantity_received`) AS `quantity` FROM `order_return_line` AS return_line INNER JOIN `order_return` AS returned ON returned.`id` = return_line.`order_return_id` INNER JOIN `order_return_status` AS return_status ON return_status.`id` = returned.`status_id` WHERE return_line.`resellable` = 0 AND return_line.`quantity_received` > 0 AND CASE WHEN return_status.`protected_status` = 1 OR COALESCE(return_status.`equivalent_code`, '''') = '''' THEN return_status.`code` ELSE return_status.`equivalent_code` END IN (''received'', ''settled'') AND NOT EXISTS (SELECT 1 FROM `config` WHERE `name` = ''order_return_restock_mode'' AND `value` IN (''auto'', ''never'')) GROUP BY return_line.`order_product_id`) AS back ON back.`order_product_id` = pack.`id` SET component.`quantity_written_off` = LEAST(ROUND(component.`quantity` * back.`quantity` / pack.`quantity`, 6), GREATEST(component.`quantity` - component.`quantity_restocked`, 0)) WHERE component.`line_type` = ''bundle_component'' AND pack.`line_type` = ''bundle'' AND pack.`quantity` > 0', 'DO 0');
+PREPARE returns_backfill_statement FROM @statement;
+EXECUTE returns_backfill_statement;
+DEALLOCATE PREPARE returns_backfill_statement;
+
+SET @statement := IF(@returns_backfill, 'UPDATE `order_product` AS line INNER JOIN `order` AS placed ON placed.`id` = line.`order_id` INNER JOIN `order_status` AS status ON status.`id` = placed.`status_id` SET line.`quantity_released` = GREATEST(line.`quantity` - line.`quantity_restocked` - line.`quantity_written_off`, 0) WHERE line.`line_type` <> ''bundle'' AND CASE WHEN status.`protected_status` = 1 OR COALESCE(status.`equivalent_code`, '''') = '''' THEN status.`code` ELSE status.`equivalent_code` END IN (''canceled'', ''refunded'')', 'DO 0');
+PREPARE returns_backfill_statement FROM @statement;
+EXECUTE returns_backfill_statement;
+DEALLOCATE PREPARE returns_backfill_statement;
+
+SET @statement := IF(@returns_backfill, 'ALTER TABLE `order_product` MODIFY COLUMN `quantity_restocked` DOUBLE DEFAULT 0 NOT NULL COMMENT ''how much of the line the returns received on the order put back in stock''', 'DO 0');
+PREPARE modify_column_statement FROM @statement;
+EXECUTE modify_column_statement;
+DEALLOCATE PREPARE modify_column_statement;
+
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- ---------------------------------------------------------------------
@@ -2871,3 +3152,72 @@ INSERT IGNORE INTO `message_i18n` (`id`, `locale`, `title`, `subject`, `text_mes
     (@unpaid_reminder_message_id, 'it_IT', 'Sollecito inviato al cliente di un ordine non pagato', 'Il suo ordine {{ order_ref }} su {{ config("store_name") }} è in attesa di pagamento', 'Hello,<br><br>Your order {{ order_ref }} on {{ config("store_name") }} has not been paid yet.<br><br>{% if payment_url %}Complete its payment: {{ payment_url|raw }}{% else %}You can complete its payment from your customer account.{% endif %}<br><br>If you have paid it in the meantime, please ignore this message.', '<p>Hello,</p><p>Your order <strong>{{ order_ref }}</strong> on {{ config("store_name") }} has not been paid yet.</p>{% if payment_url %}<p><a href="{{ payment_url }}">Complete its payment</a></p>{% else %}<p>You can complete its payment from your customer account.</p>{% endif %}<p>If you have paid it in the meantime, please ignore this message.</p>'),
     (@unpaid_reminder_message_id, 'nl_NL', 'Herinnering aan de klant van een onbetaalde bestelling', 'Uw bestelling {{ order_ref }} bij {{ config("store_name") }} wacht op betaling', 'Hello,<br><br>Your order {{ order_ref }} on {{ config("store_name") }} has not been paid yet.<br><br>{% if payment_url %}Complete its payment: {{ payment_url|raw }}{% else %}You can complete its payment from your customer account.{% endif %}<br><br>If you have paid it in the meantime, please ignore this message.', '<p>Hello,</p><p>Your order <strong>{{ order_ref }}</strong> on {{ config("store_name") }} has not been paid yet.</p>{% if payment_url %}<p><a href="{{ payment_url }}">Complete its payment</a></p>{% else %}<p>You can complete its payment from your customer account.</p>{% endif %}<p>If you have paid it in the meantime, please ignore this message.</p>'),
     (@unpaid_reminder_message_id, 'ru_RU', 'Напоминание покупателю о неоплаченном заказе', 'Ваш заказ {{ order_ref }} в {{ config("store_name") }} ожидает оплаты', 'Hello,<br><br>Your order {{ order_ref }} on {{ config("store_name") }} has not been paid yet.<br><br>{% if payment_url %}Complete its payment: {{ payment_url|raw }}{% else %}You can complete its payment from your customer account.{% endif %}<br><br>If you have paid it in the meantime, please ignore this message.', '<p>Hello,</p><p>Your order <strong>{{ order_ref }}</strong> on {{ config("store_name") }} has not been paid yet.</p>{% if payment_url %}<p><a href="{{ payment_url }}">Complete its payment</a></p>{% else %}<p>You can complete its payment from your customer account.</p>{% endif %}<p>If you have paid it in the meantime, please ignore this message.</p>');
+
+-- ---------------------------------------------------------------------
+-- Minimum length of a customer password
+-- ---------------------------------------------------------------------
+-- `password.length` is the minimum number of characters of a password chosen by or for a
+-- customer. INSERT IGNORE leaves a value a shop already wrote. Replaying the script
+-- changes nothing.
+-- ---------------------------------------------------------------------
+
+INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`, `updated_at`) VALUES
+    ('password.length', '12', 0, 0, NOW(), NOW());
+
+INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`)
+SELECT `config`.`id`, 'en_US', 'Minimum number of characters of a customer password', NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'password.length'
+UNION ALL
+SELECT `config`.`id`, 'fr_FR', 'Nombre minimal de caractères d''un mot de passe client', NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'password.length'
+UNION ALL
+SELECT `config`.`id`, 'cs_CZ', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'password.length'
+UNION ALL
+SELECT `config`.`id`, 'de_DE', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'password.length'
+UNION ALL
+SELECT `config`.`id`, 'es_ES', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'password.length'
+UNION ALL
+SELECT `config`.`id`, 'it_IT', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'password.length'
+UNION ALL
+SELECT `config`.`id`, 'nl_NL', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'password.length'
+UNION ALL
+SELECT `config`.`id`, 'ru_RU', NULL, NULL, NULL, NULL
+FROM `config` WHERE `config`.`name` = 'password.length';
+
+-- ---------------------------------------------------------------------
+-- Discounts untaxed in proportion of what each rate weighs
+-- ---------------------------------------------------------------------
+-- The tax taken off with the discount of an order followed the plain average of the rates of
+-- its lines: an order of 100 at 20% and 10 at 5.5%, wholly offered, kept 5.79 of tax. It now
+-- follows what the lines come to with and without taxes. The orders already placed keep the
+-- tax of their invoice: the highest order id is stored in last_unweighted_discount_tax_order_id.
+-- INSERT IGNORE keeps the first value when the script is run again, so the pivot never moves
+-- past the orders placed since. A new shop has no such variable, and nothing to protect.
+-- ---------------------------------------------------------------------
+
+INSERT IGNORE INTO `config` (`name`, `value`, `secured`, `hidden`, `created_at`, `updated_at`)
+SELECT 'last_unweighted_discount_tax_order_id', COALESCE(MAX(`id`), 0), 1, 1, NOW(), NOW() FROM `order`;
+
+-- ---------------------------------------------------------------------
+-- Promo prices of 0 left by a price written without one
+-- ---------------------------------------------------------------------
+-- A price sent to the API, imported or generated without a promo price stored 0, and the
+-- article was sold at 0 once put on sale. The promo price of what is not on sale is now the
+-- price, as for a new one. What is on sale is left alone: an operation at 100% off stores 0.
+-- Replaying the script changes nothing.
+-- ---------------------------------------------------------------------
+
+UPDATE `product_price` AS `priced`
+INNER JOIN `product_sale_elements` AS `sale_elements` ON `sale_elements`.`id` = `priced`.`product_sale_elements_id`
+SET `priced`.`promo_price` = `priced`.`price`
+WHERE COALESCE(`sale_elements`.`promo`, 0) = 0 AND COALESCE(`priced`.`promo_price`, 0) = 0 AND `priced`.`price` > 0;
+
+UPDATE `sale_unit_product_price` AS `priced`
+INNER JOIN `product_sale_elements` AS `sale_elements` ON `sale_elements`.`id` = `priced`.`product_sale_elements_id`
+SET `priced`.`promo_price` = `priced`.`price`
+WHERE COALESCE(`sale_elements`.`promo`, 0) = 0 AND `priced`.`promo_price` = 0 AND `priced`.`price` > 0;

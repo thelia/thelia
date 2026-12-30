@@ -33,9 +33,9 @@ use Twig\TwigFunction;
  */
 class SeedSqlGenerator
 {
-    private const TEMPLATE = 'insert.sql.tpl';
+    private const string TEMPLATE = 'insert.sql.tpl';
 
-    private const OUTPUT = 'insert.sql';
+    private const string OUTPUT = 'insert.sql';
 
     private readonly string $setupDirectory;
 

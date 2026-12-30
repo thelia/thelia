@@ -229,6 +229,37 @@ final readonly class OrderPaymentPartSettlement
     }
 
     /**
+     * Whether an instant part still pays some of the order: a part stays `settled` until a
+     * cancellation gives it back, whatever the provider returned of its own.
+     */
+    public function holdsASettledInstantPart(Order $order): bool
+    {
+        foreach ($this->partsOf($order) as $part) {
+            if (OrderPaymentPartState::SETTLED->value === $part->getState() && $this->isInstant($part)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * What the instant parts that were taken pay of the order, in its currency.
+     */
+    public function amountOfSettledInstantParts(Order $order): string
+    {
+        $amount = '0.000000';
+
+        foreach ($this->partsOf($order) as $part) {
+            if (OrderPaymentPartState::SETTLED->value === $part->getState() && $this->isInstant($part)) {
+                $amount = PaymentAmount::add($amount, (string) $part->getAmount());
+            }
+        }
+
+        return $amount;
+    }
+
+    /**
      * Whether the order was refunded at some point and still holds an instant part `settled`.
      *
      * A refund gives no instant part back: the module of a card or a credit note returns the
@@ -241,17 +272,7 @@ final readonly class OrderPaymentPartSettlement
      */
     public function wasRefundedWhileHoldingInstantParts(Order $order): bool
     {
-        $holdsASettledInstantPart = false;
-
-        foreach ($this->partsOf($order) as $part) {
-            if (OrderPaymentPartState::SETTLED->value === $part->getState() && $this->isInstant($part)) {
-                $holdsASettledInstantPart = true;
-
-                break;
-            }
-        }
-
-        if (!$holdsASettledInstantPart) {
+        if (!$this->holdsASettledInstantPart($order)) {
             return false;
         }
 
@@ -300,6 +321,46 @@ final readonly class OrderPaymentPartSettlement
         }
 
         return '0.000000';
+    }
+
+    /**
+     * Gives the part of the provider what the total of an edited order leaves to it, in the
+     * transaction of the caller, who holds the lock of the order. An order with no part, one that
+     * instant parts pay alone and one whose provider was already charged are left as they are.
+     *
+     * @return bool false, with nothing written, when the instant parts leave the provider nothing to charge
+     */
+    public function shareOutTheEditedTotal(Order $order, string $total, ConnectionInterface $connection): bool
+    {
+        if ($order->isPaymentSecured()) {
+            return true;
+        }
+
+        $providerPart = null;
+        $instantAmount = '0';
+
+        foreach ($this->lockThePartsOf((int) $order->getId(), $connection) as $part) {
+            if ($this->isInstant($part)) {
+                $instantAmount = bcadd($instantAmount, (string) $part->getAmount(), 6);
+            } else {
+                $providerPart = $part;
+            }
+        }
+
+        if (null === $providerPart || \in_array($providerPart->getState(), [OrderPaymentPartState::SETTLED->value, OrderPaymentPartState::RELEASED->value], true)) {
+            return true;
+        }
+
+        $balance = bcsub($total, $instantAmount, 6);
+
+        if (bccomp($balance, '0', 6) <= 0) {
+            return false;
+        }
+
+        $providerPart->setAmount($balance)->save($connection);
+        OrderPaymentPartTableMap::clearInstancePool();
+
+        return true;
     }
 
     /**

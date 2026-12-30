@@ -19,6 +19,7 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Thelia\Core\Event\Delivery\DeliveryPostageEvent;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Domain\Shipping\PostageStateScope;
 use Thelia\Module\AbstractDeliveryModule;
 use Thelia\Module\DeliveryModuleWithStateInterface;
 
@@ -40,6 +41,11 @@ class Delivery implements EventSubscriberInterface
      * @throws \Exception
      */
     public function getPostage(DeliveryPostageEvent $event): void
+    {
+        PostageStateScope::within($event->getState(), fn () => $this->askModule($event), $event->getCart()->getCurrency());
+    }
+
+    private function askModule(DeliveryPostageEvent $event): void
     {
         /** @var AbstractDeliveryModule $module */
         $module = $event->getModule();

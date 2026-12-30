@@ -17,9 +17,11 @@ namespace Thelia\Domain\Quote\Acceptance;
 use Propel\Runtime\Connection\ConnectionInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Domain\Company\Service\CompanyMembershipReader;
 use Thelia\Domain\Quote\Cart\QuoteOrderSlot;
 use Thelia\Domain\Quote\Enum\QuoteState;
 use Thelia\Domain\Quote\Event\QuoteOrderedEvent;
+use Thelia\Domain\Quote\Exception\QuoteActionRefusedException;
 use Thelia\Domain\Quote\Exception\QuoteAlreadyOrderedException;
 use Thelia\Domain\Quote\Exception\QuoteCartChangedException;
 use Thelia\Domain\Quote\Exception\QuoteCurrencyUnavailableException;
@@ -27,9 +29,11 @@ use Thelia\Domain\Quote\Exception\QuoteLinesUnavailableException;
 use Thelia\Domain\Quote\Exception\QuoteTransitionRefusedException;
 use Thelia\Domain\Quote\Exception\UnknownQuoteException;
 use Thelia\Domain\Quote\QuoteTransitions;
+use Thelia\Domain\Quote\Service\QuoteAccess;
 use Thelia\Model\Cart;
 use Thelia\Model\Map\QuoteRevisionTableMap;
 use Thelia\Model\Map\QuoteTableMap;
+use Thelia\Model\Quote;
 use Thelia\Model\QuoteQuery;
 use Thelia\Model\QuoteRevision;
 use Thelia\Model\QuoteRevisionQuery;
@@ -56,6 +60,8 @@ final readonly class QuotePlacement
         private QuoteTransitions $transitions = new QuoteTransitions(),
         private QuoteSellability $sellability = new QuoteSellability(),
         private QuoteCartLines $cartLines = new QuoteCartLines(),
+        private ?QuoteAccess $access = null,
+        private ?CompanyMembershipReader $membershipReader = null,
     ) {
     }
 
@@ -66,10 +72,11 @@ final readonly class QuotePlacement
      *
      * @throws QuoteAlreadyOrderedException
      * @throws QuoteTransitionRefusedException
+     * @throws QuoteActionRefusedException       the buyer lost the right to answer the quote since they accepted it
      * @throws QuoteLinesUnavailableException    a line of the accepted revision can no longer be sold
      * @throws QuoteCurrencyUnavailableException
      * @throws QuoteCartChangedException         the cart is not exactly the accepted revision
-     * @throws UnknownQuoteException
+     * @throws UnknownQuoteException             the quote is gone, or the buyer may not read it any more
      */
     public function begin(Cart $cart, ConnectionInterface $connection): ?QuoteBeingOrdered
     {
@@ -124,10 +131,34 @@ final readonly class QuotePlacement
             throw new QuoteCartChangedException();
         }
 
+        $this->assertBuyerMayStillOrder($cart, $quote);
         $this->sellability->assert($quote, $this->cartLines->linesOf($revision, $connection), $connection);
 
         if (!$this->cartLines->holds($cart, $revision, $connection)) {
             throw new QuoteCartChangedException();
+        }
+    }
+
+    /**
+     * The buyer accepted the quote a moment or a month ago, and may have left the company it belongs
+     * to since: asked again, on the membership as it is now that the quote is locked. The permission to
+     * place an order and a suspended company are the placement's own refusals.
+     */
+    private function assertBuyerMayStillOrder(Cart $cart, Quote $quote): void
+    {
+        if (null === $this->access) {
+            return;
+        }
+
+        $buyerId = (int) $cart->getCustomerId();
+        $this->membershipReader?->forget($buyerId);
+
+        if (!$this->access->canRead($buyerId, $quote)) {
+            throw UnknownQuoteException::withId((int) $quote->getId());
+        }
+
+        if (!$this->access->canAnswer($buyerId, $quote)) {
+            throw QuoteActionRefusedException::notPermitted();
         }
     }
 

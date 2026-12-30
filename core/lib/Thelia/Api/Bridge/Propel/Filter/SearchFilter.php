@@ -69,12 +69,23 @@ final class SearchFilter extends AbstractFilter
             $fieldPath = $this->properties[$property]['fieldPath'];
         }
 
+        if ((!$strategy || self::STRATEGY_EXACT === $strategy) && $this->isDate($property, $resourceClass)) {
+            $values = array_map(fn (int|string $date): string => $this->dateValue($property, $date), $values);
+        }
+
         $this->addWhereByStrategy(
             strategy: $strategy,
             query: $query,
             fieldPath: $fieldPath,
             values: $values,
         );
+    }
+
+    private function isDate(string $property, string $resourceClass): bool
+    {
+        $type = $this->getReflectionProperty($property, $resourceClass)?->getType();
+
+        return $type instanceof \ReflectionNamedType && is_a($type->getName(), \DateTimeInterface::class, true);
     }
 
     /**

@@ -53,17 +53,17 @@ use Thelia\Module\BaseModule;
  */
 final readonly class AdjustStockAction implements OrderStatusActionInterface
 {
-    public const FIELD_OPERATION = 'operation';
-    public const FIELD_PAYMENT_MODULES = 'payment_modules';
-    public const FIELD_DELIVERY_MODULES = 'delivery_modules';
-    public const OPERATION_INCREASE = 'increase';
-    public const OPERATION_DECREASE = 'decrease';
-    public const OPERATION_NONE = 'none';
+    public const string FIELD_OPERATION = 'operation';
+    public const string FIELD_PAYMENT_MODULES = 'payment_modules';
+    public const string FIELD_DELIVERY_MODULES = 'delivery_modules';
+    public const string OPERATION_INCREASE = 'increase';
+    public const string OPERATION_DECREASE = 'decrease';
+    public const string OPERATION_NONE = 'none';
 
-    private const OPERATIONS = [self::OPERATION_INCREASE, self::OPERATION_DECREASE, self::OPERATION_NONE];
+    private const array OPERATIONS = [self::OPERATION_INCREASE, self::OPERATION_DECREASE, self::OPERATION_NONE];
 
     /** Undoes the movements of ONE run of this action inside a transaction the caller owns. */
-    private const SAVEPOINT = 'thelia_adjust_stock';
+    private const string SAVEPOINT = 'thelia_adjust_stock';
 
     public function __construct(
         private StockDecrementer $stockDecrementer,

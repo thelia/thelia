@@ -21,14 +21,20 @@ use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\Order\OrderShipmentEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\Translation\Translator;
+use Thelia\Domain\Catalog\Quantity\QuantityPolicy;
+use Thelia\Domain\Catalog\Quantity\QuantityRefusedException;
+use Thelia\Domain\Catalog\Quantity\UnreadableQuantityException;
+use Thelia\Domain\Order\Exception\OrderStatusTransitionRefusedException;
 use Thelia\Domain\Order\Service\OrderStatusCatalog;
 use Thelia\Domain\Shipping\DTO\ShipmentLine;
 use Thelia\Domain\Shipping\Exception\ShipmentNotAllowedException;
+use Thelia\Log\Tlog;
 use Thelia\Model\LangQuery;
 use Thelia\Model\Map\OrderShipmentTableMap;
 use Thelia\Model\ModuleI18nQuery;
 use Thelia\Model\ModuleQuery;
 use Thelia\Model\Order;
+use Thelia\Model\OrderProductQuery;
 use Thelia\Model\OrderQuery;
 use Thelia\Model\OrderShipment;
 use Thelia\Model\OrderShipmentItem;
@@ -57,6 +63,7 @@ final readonly class OrderShipmentManager
         private ShippedQuantityCalculator $quantities,
         private OrderStatusCatalog $statusCatalog,
         private EventDispatcherInterface $dispatcher,
+        private QuantityPolicy $quantityPolicy = new QuantityPolicy(),
     ) {
     }
 
@@ -297,7 +304,13 @@ final readonly class OrderShipmentManager
         $event = new OrderEvent($order);
         $event->setStatus((int) $status->getId());
 
-        $this->dispatcher->dispatch($event, TheliaEvents::ORDER_UPDATE_STATUS);
+        try {
+            $this->dispatcher->dispatch($event, TheliaEvents::ORDER_UPDATE_STATUS);
+        } catch (OrderStatusTransitionRefusedException $refusal) {
+            // The parcel is written and has left: a shop whose graph forbids the move keeps
+            // the order where it is, the gesture does not fail.
+            Tlog::getInstance()->warning($refusal->getMessage());
+        }
     }
 
     /**
@@ -308,6 +321,11 @@ final readonly class OrderShipmentManager
     private function assertWithinRemaining(Order $order, array $wanted, ConnectionInterface $connection): void
     {
         $remaining = $this->quantities->remainingByOrderProduct($order, $connection);
+        $decimals = [];
+
+        foreach (OrderProductQuery::create()->filterByOrderId($order->getId())->select(['Id', 'QuantityDecimals'])->find($connection) as $line) {
+            $decimals[(int) $line['Id']] = (int) $line['QuantityDecimals'];
+        }
 
         foreach ($wanted as $orderProductId => $quantity) {
             if (!\array_key_exists($orderProductId, $remaining)) {
@@ -317,6 +335,27 @@ final readonly class OrderShipmentManager
             if ($quantity > $remaining[$orderProductId] + ShippedQuantityCalculator::TOLERANCE) {
                 throw new ShipmentNotAllowedException(Translator::getInstance()->trans('Only %left left to ship on line %line of order %ref, %asked asked.', ['%left' => self::formatQuantity($remaining[$orderProductId]), '%line' => $orderProductId, '%ref' => $order->getRef(), '%asked' => self::formatQuantity($quantity)]));
             }
+
+            $this->assertFitsTheLine($quantity, $decimals[$orderProductId] ?? 0, $remaining[$orderProductId]);
+        }
+    }
+
+    /**
+     * No more decimals than the line froze when it was sold. Exactly what is left always leaves:
+     * the line of an older order may hold 2.5 of an article sold by the piece since.
+     *
+     * @throws ShipmentNotAllowedException
+     */
+    private function assertFitsTheLine(float $quantity, int $decimals, float $remaining): void
+    {
+        if (abs($quantity - $remaining) <= ShippedQuantityCalculator::TOLERANCE) {
+            return;
+        }
+
+        try {
+            $this->quantityPolicy->assertLineFits($quantity, $decimals);
+        } catch (QuantityRefusedException|UnreadableQuantityException $refusal) {
+            throw new ShipmentNotAllowedException($refusal->getMessage(), previous: $refusal);
         }
     }
 

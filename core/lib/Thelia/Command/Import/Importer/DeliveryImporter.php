@@ -36,20 +36,20 @@ use Thelia\Module\BaseModule;
  */
 final class DeliveryImporter extends AbstractDemoImporter
 {
-    private const MODULE_CODE = 'CustomDelivery';
+    private const string MODULE_CODE = 'CustomDelivery';
 
-    private const SLICE_TABLE = 'custom_delivery_slice';
+    private const string SLICE_TABLE = 'custom_delivery_slice';
 
     /**
      * One flat rate, quoted whatever the cart holds. The slice is matched on
      * "strictly greater than", so a bound at zero — the column default — never
      * matches anything: these are set well above any demo cart.
      */
-    private const SLICE_PRICE = 9.9;
+    private const float SLICE_PRICE = 9.9;
 
-    private const SLICE_PRICE_MAX = 1000000.0;
+    private const float SLICE_PRICE_MAX = 1000000.0;
 
-    private const SLICE_WEIGHT_MAX = 1000000.0;
+    private const float SLICE_WEIGHT_MAX = 1000000.0;
 
     public function priority(): int
     {

@@ -19,7 +19,7 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 #[Exclude]
 final class SharedCacheKey
 {
-    private const SINGULARS = [
+    private const array SINGULARS = [
         'products' => 'product',
         'categories' => 'category',
         'brands' => 'brand',
@@ -27,7 +27,7 @@ final class SharedCacheKey
         'folders' => 'folder',
     ];
 
-    public const ALL = 'thelia';
+    public const string ALL = 'thelia';
 
     private function __construct()
     {

@@ -28,6 +28,7 @@ use Thelia\Domain\Checkout\Enum\CheckoutViolationCode;
 use Thelia\Domain\Checkout\Exception\CheckoutPlacementInProgressException;
 use Thelia\Domain\Checkout\Exception\CheckoutRefusedException;
 use Thelia\Domain\Checkout\Exception\DeliverySlotFullException;
+use Thelia\Domain\Checkout\Exception\OrderApprovalRequestedException;
 use Thelia\Domain\Checkout\Exception\QuoteDeliveryImposedException;
 use Thelia\Domain\Checkout\Exception\QuoteRequiredException;
 use Thelia\Domain\Checkout\Exception\UnknownConsentException;
@@ -43,7 +44,6 @@ use Thelia\Domain\Quote\Exception\QuoteException;
 use Thelia\Model\CheckoutStep;
 use Thelia\Model\Order;
 use Thelia\Model\OrderQuery;
-use Thelia\Model\OrderStatus;
 
 /**
  * Placing an order for a cart, with nobody at a browser.
@@ -96,7 +96,7 @@ final readonly class CheckoutPlacementService
      * released by the operating system when that process dies, which covers the same
      * accident by another route. A shared store — Redis, Memcached, PDO — honours it.
      */
-    private const PLACEMENT_LOCK_TTL_SECONDS = 120.0;
+    private const float PLACEMENT_LOCK_TTL_SECONDS = 120.0;
 
     public function __construct(
         private CheckoutFacade $checkoutFacade,
@@ -107,6 +107,7 @@ final readonly class CheckoutPlacementService
         private LockFactory $lockFactory,
         private ?QuoteCartGuard $quoteCartGuard = null,
         private ?QuoteCartDeliveryGuard $quoteDeliveryGuard = null,
+        private ?RepeatedPlacement $repeatedPlacement = null,
     ) {
     }
 
@@ -122,6 +123,7 @@ final readonly class CheckoutPlacementService
      *
      * @throws CheckoutRefusedException             when the cart still has something to settle — every one of them at once
      * @throws CheckoutPlacementInProgressException when another request is placing this very cart
+     * @throws OrderApprovalRequestedException      when the company of the buyer sends the order to an approver, or just did
      * @throws PropelException
      * @throws \Exception
      */
@@ -151,6 +153,14 @@ final readonly class CheckoutPlacementService
                 // No second order, no second stock movement and, above all, no second
                 // call to the payment module: the buyer already owes this once.
                 return $this->resultOf($alreadyPlaced, PaymentAction::none(), alreadyPlaced: true);
+            }
+
+            // Sent to an approver by the same request a moment ago, which emptied the cart: the
+            // same answer, not the refusal of an empty cart.
+            $approvalRequest = $this->repeatedPlacement?->approvalRequestOf($cart);
+
+            if (null !== $approvalRequest) {
+                throw new OrderApprovalRequestedException($approvalRequest);
             }
 
             // A shop that only sells through quotes places no ordinary cart: said with the rest of the
@@ -275,13 +285,20 @@ final readonly class CheckoutPlacementService
      */
     private function existingOrderFor(int $cartId): ?Order
     {
-        return OrderQuery::create()
+        $orders = OrderQuery::create()
             ->filterByCartId($cartId)
-            ->useOrderStatusQuery()
-                ->filterByCode(OrderStatus::CODE_CANCELED, Criteria::NOT_EQUAL)
-            ->endUse()
+            ->joinWithOrderStatus()
             ->orderById(Criteria::DESC)
-            ->findOne();
+            ->find();
+
+        // Read on the model: a status of the shop's own may stand for cancelled.
+        foreach ($orders as $order) {
+            if (!$order->isCancelled(false)) {
+                return $order;
+            }
+        }
+
+        return null;
     }
 
     /**

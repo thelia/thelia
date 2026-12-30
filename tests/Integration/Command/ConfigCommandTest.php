@@ -16,6 +16,8 @@ namespace Thelia\Tests\Integration\Command;
 
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
+use Thelia\Core\Security\Encryption\SecretCipher;
+use Thelia\Core\Security\Encryption\StoredSecret;
 use Thelia\Model\ConfigQuery;
 use Thelia\Test\IntegrationTestCase;
 
@@ -33,6 +35,26 @@ final class ConfigCommandTest extends IntegrationTestCase
         $output = $tester->getDisplay();
         self::assertStringContainsString('Name', $output);
         self::assertStringContainsString('store_name', $output);
+    }
+
+    public function testListNeverShowsASecretAndSurvivesOneItCannotRead(): void
+    {
+        ConfigQuery::setSmtpPassword('smtp-secret-value');
+        ConfigQuery::write('test_plain_var', 'plain-value');
+
+        $shown = $this->configOutput('list');
+        self::assertStringNotContainsString('smtp-secret-value', $shown);
+        self::assertStringContainsString('plain-value', $shown);
+        self::assertStringNotContainsString('smtp-secret-value', $this->configOutput('get', 'smtp.password'));
+
+        StoredSecret::useCipher(static fn (): SecretCipher => new SecretCipher(SecretCipher::generateKey()));
+
+        try {
+            self::assertStringContainsString('plain-value', $this->configOutput('list'));
+            self::assertStringContainsString('smtp.password', $this->configOutput('get', 'smtp.password'));
+        } finally {
+            StoredSecret::useCipher(static fn (): SecretCipher => static::getContainer()->get(SecretCipher::class));
+        }
     }
 
     public function testSetCreatesNewVariable(): void
@@ -95,5 +117,14 @@ final class ConfigCommandTest extends IntegrationTestCase
 
         self::assertSame(0, $tester->getStatusCode());
         self::assertNull(ConfigQuery::read('test_delete_var'));
+    }
+
+    private function configOutput(string $command, ?string $name = null): string
+    {
+        $tester = new CommandTester((new Application(self::$kernel))->find('thelia:config'));
+        $tester->execute(array_filter(['COMMAND' => $command, 'name' => $name]));
+        self::assertSame(0, $tester->getStatusCode());
+
+        return $tester->getDisplay();
     }
 }

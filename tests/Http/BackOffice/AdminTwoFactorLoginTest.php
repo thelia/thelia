@@ -22,6 +22,8 @@ use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\HttpFoundation\Session\Session;
+use Thelia\Core\Security\Encryption\SecretCipher;
+use Thelia\Core\Security\Encryption\StoredSecret;
 use Thelia\Core\Security\Token\TokenFingerprint;
 use Thelia\Core\Template\TemplateHelperInterface;
 use Thelia\Domain\Admin\TwoFactor\AdminTwoFactorManager;
@@ -69,6 +71,7 @@ final class AdminTwoFactorLoginTest extends WebIntegrationTestCase
     protected function tearDown(): void
     {
         ConfigQuery::write(AdminTwoFactorManager::REQUIRED_CONFIG_KEY, '0');
+        StoredSecret::useCipher(static fn (): SecretCipher => static::getContainer()->get(SecretCipher::class));
 
         parent::tearDown();
     }
@@ -258,6 +261,63 @@ final class AdminTwoFactorLoginTest extends WebIntegrationTestCase
         self::assertResponseIsSuccessful();
     }
 
+    public function testEnablingWithoutAnEncryptionKeyExplainsItInsteadOfFailing(): void
+    {
+        ConfigQuery::write(AdminTwoFactorManager::REQUIRED_CONFIG_KEY, '1');
+        $admin = $this->admin();
+        $this->submitPassword($admin);
+        $crawler = $this->request('GET', '/admin/two-factor/setup');
+        $secret = (string) $crawler->filter('[data-testid="two-factor-secret"]')->attr('value');
+        $token = (string) $crawler->filter('input[name="thelia_admin_two_factor_code[_token]"]')->attr('value');
+        $this->shopRunsWith(new SecretCipher(null));
+
+        $crawler = $this->request('POST', '/admin/two-factor/setup/confirm', [
+            'thelia_admin_two_factor_code' => ['code' => $this->currentCode($secret), '_token' => $token],
+        ]);
+
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('THELIA_ENCRYPTION_KEY', $crawler->filter('[data-testid="two-factor-key-missing"]')->text());
+        self::assertCount(0, $crawler->filter('[data-testid="two-factor-setup-form"]'));
+        self::assertFalse($this->getService(AdminTwoFactorManager::class)->isEnabledFor($admin));
+
+        $crawler = $this->request('GET', '/admin/two-factor/setup');
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $crawler->filter('[data-testid="two-factor-key-missing"]'));
+    }
+
+    public function testACodeWhoseSecretCannotBeReadPointsToTheBackupCodes(): void
+    {
+        $admin = $this->admin();
+        $secret = $this->enableSecondFactor($admin);
+        $this->shopRunsWith(new SecretCipher(SecretCipher::generateKey()));
+
+        $this->submitPassword($admin);
+        $crawler = $this->submitCode($this->currentCode($secret));
+
+        self::assertResponseIsSuccessful();
+        self::assertNull($this->lastSession?->getAdminUser());
+        self::assertStringContainsString('backup code', $crawler->filter('[data-testid="two-factor-secret-unreadable"]')->text());
+    }
+
+    public function testRefusedBackupCodesAreStillLimitedWhenTheSecretCannotBeRead(): void
+    {
+        $admin = $this->admin();
+        $this->enableSecondFactor($admin);
+        $this->shopRunsWith(new SecretCipher(SecretCipher::generateKey()));
+        $this->submitPassword($admin);
+        $wrongBackupCode = str_repeat('0', AdminTwoFactorManager::BACKUP_CODE_LENGTH);
+
+        for ($attempt = 1; $attempt < TwoFactorChallenge::MAX_ATTEMPTS; ++$attempt) {
+            $this->submitCode($wrongBackupCode);
+            self::assertResponseIsSuccessful();
+        }
+
+        $this->submitCode($wrongBackupCode);
+
+        self::assertResponseRedirects('/admin/login');
+        self::assertNull($this->lastSession?->get(TwoFactorChallenge::SESSION_KEY));
+    }
+
     public function testTheSettingAlsoGuardsAModuleAdminRouteOutsideTheAdminPrefix(): void
     {
         ConfigQuery::write(AdminTwoFactorManager::REQUIRED_CONFIG_KEY, '1');
@@ -410,6 +470,19 @@ final class AdminTwoFactorLoginTest extends WebIntegrationTestCase
     private function admin(): Admin
     {
         return $this->createFixtureFactory()->admin(['password' => self::PASSWORD]);
+    }
+
+    /**
+     * The kernel hands the models the cipher of its container on every boot, so the change
+     * of key is applied once the request is booted.
+     */
+    private function shopRunsWith(SecretCipher $cipher): void
+    {
+        $dispatcher = $this->getService(EventDispatcherInterface::class);
+        \assert($dispatcher instanceof SymfonyEventDispatcherInterface);
+        $dispatcher->addListener(KernelEvents::CONTROLLER, static function () use ($cipher): void {
+            StoredSecret::useCipher(static fn (): SecretCipher => $cipher);
+        });
     }
 
     private function submitPassword(Admin $admin): void

@@ -25,7 +25,7 @@ use Symfony\Component\HttpKernel\KernelEvents;
  */
 final class ResponseHeadersListener
 {
-    public const DEFAULT_HEADERS = [
+    public const array DEFAULT_HEADERS = [
         'X-Content-Type-Options' => 'nosniff',
         'X-Frame-Options' => 'SAMEORIGIN',
         'Referrer-Policy' => 'strict-origin-when-cross-origin',

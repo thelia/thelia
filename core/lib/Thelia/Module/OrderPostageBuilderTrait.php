@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Module;
 
 use Propel\Runtime\ActiveQuery\Criteria;
+use Thelia\Domain\Shipping\PostageStateScope;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorResolverTrait;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Country;
@@ -61,8 +62,8 @@ trait OrderPostageBuilderTrait
             return $orderPostage;
         }
 
-        $taxCalculator = $this->createTaxCalculator();
-        $taxCalculator->loadTaxRuleWithoutProduct($taxRule, $country);
+        $taxCalculator = $this->createTaxCalculator(PostageStateScope::currency());
+        $taxCalculator->loadTaxRuleWithoutProduct($taxRule, $country, PostageStateScope::stateOf($country));
 
         $orderPostage->setAmount($taxCalculator->getTaxedPrice($untaxedPostage));
         $orderPostage->setAmountTax($taxCalculator->getTaxAmountFromUntaxedPrice($untaxedPostage));

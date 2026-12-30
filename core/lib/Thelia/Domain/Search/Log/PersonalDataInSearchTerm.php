@@ -16,6 +16,7 @@ namespace Thelia\Domain\Search\Log;
 
 final readonly class PersonalDataInSearchTerm
 {
+    private const string DASH = '/[\p{Pd}\x{2212}]/u';
     private const string EMAIL = '/[^\s@]+@[^\s@]+\.[^\s@]+/u';
     private const string SPACED_EMAIL = '/[^\s@]+\s?@\s?[^\s@.]+(?:\s?\.\s?[^\s@.]+)*\s?\.\s?\p{L}{2,}/u';
     private const string PLUS_PHONE = '/(?<![\d+])\+\s?\d(?:[\s.\-\/_()]*\d){7,14}(?!\d)/u';
@@ -25,13 +26,19 @@ final readonly class PersonalDataInSearchTerm
     private const string CARD_NUMBER = '/(?<!\d)\d(?:[\s\-]?\d){12,}(?!\d)/u';
     private const int CARD_MINIMUM_LENGTH = 13;
     private const int CARD_MAXIMUM_LENGTH = 19;
-    private const string IBAN = '/(?<![a-z0-9])[a-z]{2}\d{2}(?:\s?[a-z0-9]){11,30}(?![a-z0-9])/iu';
+    private const string IBAN = '/(?<![a-z0-9])(?=([a-z]{2}\d{2}(?:[\s\-]?[a-z0-9]){11,30}(?![a-z0-9])))/iu';
     private const int IBAN_MINIMUM_LENGTH = 15;
     private const int IBAN_MAXIMUM_LENGTH = 34;
 
     public static function found(string $term): bool
     {
         $term = \Normalizer::normalize($term, \Normalizer::FORM_KC);
+
+        if (!\is_string($term)) {
+            return true;
+        }
+
+        $term = preg_replace(self::DASH, '-', $term);
 
         if (!\is_string($term)) {
             return true;
@@ -145,10 +152,11 @@ final readonly class PersonalDataInSearchTerm
             return true;
         }
 
-        foreach ($matches[0] as $candidate) {
+        // Read ahead, not consumed: a reference that starts like an IBAN does not hide the one after it.
+        foreach ($matches[1] as $candidate) {
             $iban = '';
 
-            foreach (preg_split('/\s+/u', strtoupper($candidate), -1, \PREG_SPLIT_NO_EMPTY) ?: [] as $group) {
+            foreach (preg_split('/[\s\-]+/u', strtoupper($candidate), -1, \PREG_SPLIT_NO_EMPTY) ?: [] as $group) {
                 $iban .= $group;
                 $length = \strlen($iban);
 

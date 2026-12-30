@@ -77,16 +77,21 @@ final class SupplierOrderApiTest extends ApiTestCase
         $confirmed = $this->jsonRequest('POST', '/api/admin/supplier_orders/'.$orderId.'/confirm', ['acknowledgedOn' => '2026-12-12', 'acknowledgementRef' => 'AR-1', 'lines' => [['lineId' => $firstLine['id'], 'confirmedQuantity' => 7, 'confirmedOn' => '2027-01-05']]], $token, 'json');
         self::assertSame(200, $confirmed->getStatusCode(), (string) $confirmed->getContent());
 
-        $reception = ['lines' => [['lineId' => $firstLine['id'], 'quantity' => 2.5, 'receivedQuantity' => 0]]];
+        $half = $this->jsonRequest('POST', '/api/admin/supplier_orders/'.$orderId.'/receive', ['lines' => [['lineId' => $firstLine['id'], 'quantity' => 2.5, 'receivedQuantity' => 0]]], $token, 'json');
+        self::assertSame(422, $half->getStatusCode(), 'two and a half of an article sold by the piece: '.$half->getContent());
+        self::assertStringContainsString('The quantity must be a whole number.', (string) $half->getContent());
+        self::assertSame(1.0, $this->stock($first->getId()));
+
+        $reception = ['lines' => [['lineId' => $firstLine['id'], 'quantity' => 2, 'receivedQuantity' => 0]]];
         $received = $this->jsonRequest('POST', '/api/admin/supplier_orders/'.$orderId.'/receive', $reception, $token, 'json');
         self::assertSame(200, $received->getStatusCode(), (string) $received->getContent());
         self::assertSame('partially_received', json_decode((string) $received->getContent(), true, flags: \JSON_THROW_ON_ERROR)['state']);
-        self::assertSame(3.5, $this->stock($first->getId()));
+        self::assertSame(3.0, $this->stock($first->getId()));
 
         $twice = $this->jsonRequest('POST', '/api/admin/supplier_orders/'.$orderId.'/receive', $reception, $token, 'json');
         self::assertSame(409, $twice->getStatusCode(), 'the same reception sent again: '.$twice->getContent());
         self::assertStringContainsString('reception_changed', (string) $twice->getContent());
-        self::assertSame(3.5, $this->stock($first->getId()), 'nothing received twice');
+        self::assertSame(3.0, $this->stock($first->getId()), 'nothing received twice');
 
         $unseen = $this->jsonRequest('POST', '/api/admin/supplier_orders/'.$orderId.'/receive', ['lines' => [['lineId' => $firstLine['id'], 'quantity' => 1]]], $token, 'json');
         self::assertSame(422, $unseen->getStatusCode(), 'a line says what it saw received: '.$unseen->getContent());
@@ -159,6 +164,7 @@ final class SupplierOrderApiTest extends ApiTestCase
         $this->client->disableReboot();
         $token = $this->authenticateAsAdmin();
         [$saleElements, $other] = $this->saleElements($this->factory, 2);
+        $saleElements->setQuantityDecimals(1)->save($this->getPropelConnection());
         $supplier = $this->supplier();
         $service = $this->getService(SupplierOrderService::class);
         $order = $service->createDraft($supplier->getId());
@@ -341,6 +347,57 @@ final class SupplierOrderApiTest extends ApiTestCase
         } finally {
             ConfigQuery::write('store_email', (string) $storeEmail);
             ConfigQuery::resetCache();
+        }
+    }
+
+    public function testAConfirmationThatLeavesTheAcknowledgementOutKeepsIt(): void
+    {
+        $this->client->disableReboot();
+        [$orderId, [$lineId]] = $this->sentOrderToReceive();
+        $token = $this->authenticateAsAdmin();
+        $url = '/api/admin/supplier_orders/'.$orderId.'/confirm';
+
+        self::assertSame(200, $this->jsonRequest('POST', $url, ['acknowledgedOn' => '2026-12-12', 'acknowledgementRef' => 'AR-1'], $token, 'json')->getStatusCode());
+        $confirmed = $this->jsonRequest('POST', $url, ['lines' => [['lineId' => $lineId, 'confirmedQuantity' => 1]]], $token, 'json');
+        self::assertSame(200, $confirmed->getStatusCode(), (string) $confirmed->getContent());
+        self::forgetPooledModels();
+        $stored = SupplierOrderQuery::create()->findPk($orderId);
+        self::assertSame('AR-1', $stored?->getAcknowledgementRef());
+        self::assertSame('2026-12-12', $stored?->getAcknowledgedOn()?->format('Y-m-d'));
+
+        self::assertSame(200, $this->jsonRequest('POST', $url, ['acknowledgedOn' => null, 'acknowledgementRef' => null], $token, 'json')->getStatusCode());
+        self::forgetPooledModels();
+        $stored = SupplierOrderQuery::create()->findPk($orderId);
+        self::assertNull($stored?->getAcknowledgementRef(), 'a null given takes it off');
+        self::assertNull($stored?->getAcknowledgedOn());
+    }
+
+    public function testADayIsReadAsItIsWritten(): void
+    {
+        $this->client->disableReboot();
+        [$orderId, [$lineId]] = $this->sentOrderToReceive();
+        $token = $this->authenticateAsAdmin();
+        $this->jsonRequest('POST', '/api/admin/supplier_orders/'.$orderId.'/confirm', ['acknowledgedOn' => '2026-12-12', 'lines' => [['lineId' => $lineId, 'confirmedOn' => '2027-01-05']]], $token, 'json');
+
+        $order = json_decode((string) $this->jsonRequest('GET', '/api/admin/supplier_orders/'.$orderId, token: $token, format: 'json')->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        $line = json_decode((string) $this->jsonRequest('GET', '/api/admin/supplier_order_lines/'.$lineId, token: $token, format: 'json')->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+
+        self::assertSame(['2027-01-05', '2026-12-12'], [$order['expectedOn'], $order['acknowledgedOn']]);
+        self::assertSame([$order['lines'][0]['expectedOn'], '2027-01-05'], [$line['expectedOn'], $line['confirmedOn']], 'the line alone says what the order says');
+        $patched = $this->jsonRequest('PATCH', '/api/admin/supplier_orders/'.$orderId, ['expectedOn' => $order['expectedOn']], $token, 'merge-patch+json');
+        self::assertSame(200, $patched->getStatusCode(), (string) $patched->getContent());
+    }
+
+    public function testARefusalCarriesItsReasonApartFromItsMessage(): void
+    {
+        $token = $this->authenticateAsAdmin();
+        $order = json_decode((string) $this->jsonRequest('POST', '/api/admin/supplier_orders', ['supplierId' => $this->supplier()->getId()], $token, 'json')->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+
+        foreach (['mark-sent' => 'empty_order', 'close' => 'transition_refused', 'send' => 'empty_order'] as $action => $reason) {
+            $refusal = json_decode((string) $this->jsonRequest('POST', '/api/admin/supplier_orders/'.$order['id'].'/'.$action, token: $token, format: 'json')->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+
+            self::assertSame($reason, $refusal['reason'] ?? null, $action);
+            self::assertStringNotContainsString($reason, $refusal['detail'], $action);
         }
     }
 

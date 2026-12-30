@@ -158,6 +158,7 @@ return [
     'Current Password' => 'Текущий пароль',
     'Customer' => 'Клиент',
     'Customer is %op% <strong>%customer_list%</strong>' => 'Клиент %op% <strong>%customer_list%</strong>',
+    '%count% customer(s) outside your portfolio' => 'клиентов вне вашего портфеля: %count%',
     'Customer rating' => 'Оценка покупателей',
     'Customer title' => 'Заголовок',
     'Customers' => 'Клиенты',
@@ -875,4 +876,5 @@ return [
     'This shop is not asking for the consent "%consent".' => 'Этот магазин не запрашивает согласие "%consent".',
     'You must accept "%consent" to place this order.' => 'Чтобы оформить этот заказ, необходимо принять "%consent".',
     'The value "%value" of the column %column is not a number (product sale element id %id)' => 'Значение «%value» столбца %column не является числом (id варианта товара %id)',
+    'The purchase_price column was not imported: this import writes the selling prices only. The other columns were imported.' => 'Столбец purchase_price не импортирован: этот импорт записывает только цены продажи. Остальные столбцы импортированы.',
 ];

@@ -9,6 +9,7 @@ import {
   createExtraPack,
   createTestCustomer,
   dropTestCustomer,
+  firstMoney,
   parseMoney,
   purgeLeftovers,
   setStock,
@@ -98,9 +99,9 @@ async function addedToCart(page: Page, gesture: () => Promise<void>): Promise<vo
 
 async function cartTotal(page: Page): Promise<number> {
   const text = await page.locator('.Summary').innerText();
-  const match = text.match(/Total \(including VAT\)\s*([^\n]+)/i);
+  const match = text.match(/(?:^|\n)Total\s+([^\n]+)/);
   if (!match) throw new Error(`no total in the summary: ${text}`);
-  return parseMoney(match[1]);
+  return firstMoney(match[1]);
 }
 
 /** The radio of a card is visible on a wide screen only: on a phone the whole card is the target. */
@@ -170,7 +171,7 @@ for (const { name, viewport } of VIEWPORTS) {
 
       // Required components are fixed: a quantity, no control.
       for (const [index, quantity] of [[0, '1'], [1, '2']] as const) {
-        await expect(components.nth(index).locator('.BundleComposition-quantity')).toContainText(`${quantity} ×`);
+        await expect(components.nth(index).locator('.BundleComposition-quantity')).toContainText(`× ${quantity}`);
         await expect(components.nth(index).locator('input, button')).toHaveCount(0);
       }
       // The lock is optional: a tag, a quantity control bounded 0..3, none chosen.
@@ -217,6 +218,12 @@ for (const { name, viewport } of VIEWPORTS) {
       // 4 forced past the field (a change event with 4, as a tampered page would send): the shop refuses the
       // composition, shows the default one and says so.
       await input.evaluate((element) => {
+        element.removeAttribute('max');
+        for (let node: Element | null = element; node; node = node.parentElement) {
+          for (const name of node.getAttributeNames().filter((attribute) => attribute.endsWith('quantity-max-value'))) {
+            node.setAttribute(name, '');
+          }
+        }
         (element as HTMLInputElement).value = '4';
         element.dispatchEvent(new Event('change', { bubbles: true }));
       });
@@ -465,8 +472,8 @@ for (const { name, viewport } of VIEWPORTS) {
         // KO1: the Order link leads to /checkout/delivery, which sends the shopper back to the cart; the reason is flashed.
         await expect(page.locator('.SnackBar--error')).toHaveCount(0);
         // Turbo 8 would fetch the next step on hover and spend the flash before any click.
-        await expect(page.locator('a:has-text("Order")').last()).toHaveAttribute('data-turbo-prefetch', 'false');
-        await page.locator('a:has-text("Order")').last().click();
+        await expect(page.locator('a', { hasText: /Order|Continue to (delivery|payment)/ }).last()).toHaveAttribute('data-turbo-prefetch', 'false');
+        await page.locator('a', { hasText: /Order|Continue to (delivery|payment)/ }).last().click();
         await expect(page).toHaveURL(/\/checkout\/cart/);
         await page.waitForLoadState('networkidle').catch(() => {});
         await expect(page.locator('.SnackBar--error')).toContainText(sentence, { timeout: 5_000 });
@@ -508,8 +515,8 @@ test.describe('Front-office bundles, quantities typed past their bound', () => {
     await input.click();
     await input.press('Control+a');
     await input.pressSequentially('4');
-    await expect(input).toHaveValue('3');
     await input.press('Enter');
+    await expect(input).toHaveValue('3');
     await expectPrice(page, 669.6, 744, 74.4);
     await addToCart(page);
 
@@ -551,7 +558,6 @@ test.describe('Front-office bundles, quantities typed past their bound', () => {
     await input.click();
     await input.press('Control+a');
     await input.pressSequentially('5');
-    await expect(input).toHaveValue('3');
     await addedToCart(page, () => input.press('Enter'));
 
     await gotoCart(page);

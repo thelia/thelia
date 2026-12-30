@@ -14,14 +14,28 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Api\SalesRep;
 
+use PHPUnit\Framework\Attributes\DataProvider;
+use Propel\Runtime\Propel;
+use Thelia\Api\Bridge\Propel\Extension\SalesRepPortfolioExtension;
+use Thelia\Api\Resource\PropelResourceInterface;
 use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Domain\Sales\Service\SalesRepPortfolioService;
 use Thelia\Model\AddressQuery;
 use Thelia\Model\Admin;
+use Thelia\Model\CatalogRestriction;
+use Thelia\Model\CatalogRestrictionQuery;
 use Thelia\Model\CountryQuery;
 use Thelia\Model\Customer;
+use Thelia\Model\Map\AddressTableMap;
+use Thelia\Model\Map\OrderTableMap;
+use Thelia\Model\OrderQuery;
+use Thelia\Model\PriceList;
+use Thelia\Model\PriceListAssignment;
+use Thelia\Model\PriceListAssignmentQuery;
 use Thelia\Model\QuoteQuery;
+use Thelia\Model\TagElement;
+use Thelia\Model\TagElementQuery;
 use Thelia\Tests\Api\Quote\QuoteApiTestCase;
 
 /**
@@ -139,6 +153,185 @@ final class SalesRepPortfolioAdminApiTest extends QuoteApiTestCase
         self::assertSame(201, $this->jsonRequest('POST', '/api/admin/addresses', $address($this->mine), $token)->getStatusCode());
     }
 
+    public function testASalesRepCannotWriteTheAddressOfAnotherCustomerThroughTheirOwn(): void
+    {
+        $address = $this->fixtures->address($this->theirs);
+        $country = CountryQuery::create()->findOneByIsoalpha3('FRA');
+        self::assertNotNull($country);
+        $body = static fn (?int $id): array => ['addresses' => [array_filter(['id' => $id]) + [
+            'label' => 'Moved',
+            'firstname' => 'John',
+            'lastname' => 'Doe',
+            'address1' => '1 Main Street',
+            'city' => 'Springfield',
+            'zipcode' => '12345',
+            'country' => '/api/admin/countries/'.$country->getId(),
+            'customerTitle' => '/api/admin/customer_titles/'.$address->getTitleId(),
+        ]]];
+        $token = $this->authenticateAsAdmin($this->salesRep());
+        $uri = '/api/admin/customers/'.$this->mine->getId();
+
+        self::assertSame(400, $this->jsonRequest('PATCH', $uri, $body((int) $address->getId()), $token, 'merge-patch+json')->getStatusCode());
+        AddressTableMap::clearInstancePool();
+        $stored = AddressQuery::create()->findPk($address->getId());
+        self::assertSame($this->theirs->getId(), $stored?->getCustomerId());
+        self::assertNotSame('Moved', $stored->getLabel());
+
+        $own = $this->fixtures->address($this->mine);
+        $accepted = $this->jsonRequest('PATCH', $uri, $body((int) $own->getId()), $token, 'merge-patch+json');
+        self::assertSame(200, $accepted->getStatusCode(), (string) $accepted->getContent());
+        AddressTableMap::clearInstancePool();
+        self::assertSame('Moved', AddressQuery::create()->findPk($own->getId())?->getLabel());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function relationsOfAnOrder(): iterable
+    {
+        yield 'its customer' => ['customer'];
+        yield 'its invoice address' => ['invoiceOrderAddress'];
+        yield 'its delivery address' => ['deliveryOrderAddress'];
+    }
+
+    #[DataProvider('relationsOfAnOrder')]
+    public function testAnOrderIsNotTiedToWhatIsOutOfThePortfolio(string $relation): void
+    {
+        $order = $this->fixtures->order($this->mine);
+        $this->fixtures->orderProduct($order);
+        $foreign = $this->fixtures->order($this->theirs);
+        $id = match ($relation) {
+            'customer' => (int) $this->theirs->getId(),
+            'invoiceOrderAddress' => (int) $foreign->getInvoiceOrderAddressId(),
+            'deliveryOrderAddress' => (int) $foreign->getDeliveryOrderAddressId(),
+        };
+
+        $response = $this->jsonRequest('PATCH', '/api/admin/orders/'.$order->getId(), [$relation => ['id' => $id]], $this->authenticateAsAdmin($this->salesRep()), 'merge-patch+json');
+
+        self::assertSame(400, $response->getStatusCode(), (string) $response->getContent());
+        OrderTableMap::clearInstancePool();
+        $stored = OrderQuery::create()->findPk($order->getId());
+        self::assertSame(
+            [$this->mine->getId(), $order->getInvoiceOrderAddressId(), $order->getDeliveryOrderAddressId()],
+            [$stored?->getCustomerId(), $stored?->getInvoiceOrderAddressId(), $stored?->getDeliveryOrderAddressId()],
+        );
+    }
+
+    public function testThePriceListsAndAssortmentOfACustomerOutOfThePortfolioAreOutOfReach(): void
+    {
+        $list = (new PriceList())->setCode('portfolio-list')->setCurrencyId($this->createFixtureFactory()->currency()->getId());
+        $list->save($this->getPropelConnection());
+        $category = $this->createFixtureFactory()->category();
+        $group = $this->createFixtureFactory()->customerGroup();
+        $rows = ['price_list_assignments' => [], 'catalog_restrictions' => []];
+
+        foreach (['mine' => $this->mine->getId(), 'theirs' => $this->theirs->getId(), 'group' => null] as $whose => $customerId) {
+            $assignment = (new PriceListAssignment())->setPriceListId($list->getId())->setCustomerId($customerId)->setCustomerGroupId(null === $customerId ? $group->getId() : null);
+            $assignment->save($this->getPropelConnection());
+            $rule = (new CatalogRestriction())->setCategoryId($category->getId())->setMode('deny')->setCustomerId($customerId)->setCustomerGroupId(null === $customerId ? $group->getId() : null);
+            $rule->save($this->getPropelConnection());
+            $rows['price_list_assignments'][$whose] = (int) $assignment->getId();
+            $rows['catalog_restrictions'][$whose] = (int) $rule->getId();
+        }
+
+        $token = $this->authenticateAsAdmin($this->salesRep());
+
+        foreach ($rows as $resource => $ids) {
+            $listed = $this->ids('/api/admin/'.$resource.'?itemsPerPage=1000', $token);
+            self::assertContains($ids['mine'], $listed, $resource);
+            self::assertContains($ids['group'], $listed, $resource);
+            self::assertNotContains($ids['theirs'], $listed, $resource);
+            self::assertSame(200, $this->jsonRequest('GET', '/api/admin/'.$resource.'/'.$ids['group'], token: $token)->getStatusCode(), $resource);
+            self::assertSame(404, $this->jsonRequest('GET', '/api/admin/'.$resource.'/'.$ids['theirs'], token: $token)->getStatusCode(), $resource);
+            self::assertSame(404, $this->jsonRequest('DELETE', '/api/admin/'.$resource.'/'.$ids['theirs'], token: $token)->getStatusCode(), $resource);
+
+            $toMine = ['customer' => '/api/admin/customers/'.$this->mine->getId()];
+            $toTheirs = ['customer' => '/api/admin/customers/'.$this->theirs->getId()];
+            self::assertSame(404, $this->jsonRequest('PATCH', '/api/admin/'.$resource.'/'.$ids['theirs'], $toMine, $token, 'merge-patch+json')->getStatusCode(), $resource);
+            self::assertSame(400, $this->jsonRequest('PATCH', '/api/admin/'.$resource.'/'.$ids['mine'], $toTheirs, $token, 'merge-patch+json')->getStatusCode(), $resource);
+            self::assertSame(400, $this->jsonRequest('POST', '/api/admin/'.$resource, $toTheirs + ['priceList' => '/api/admin/price_lists/'.$list->getId(), 'category' => '/api/admin/categories/'.$category->getId(), 'mode' => 'deny'], $token)->getStatusCode(), $resource);
+            self::assertSame(204, $this->jsonRequest('DELETE', '/api/admin/'.$resource.'/'.$ids['mine'], token: $token)->getStatusCode(), $resource);
+        }
+
+        self::assertTrue(PriceListAssignmentQuery::create()->filterById($rows['price_list_assignments']['theirs'])->exists());
+        self::assertTrue(CatalogRestrictionQuery::create()->filterById($rows['catalog_restrictions']['theirs'])->exists());
+    }
+
+    public function testTheTagsOfACustomerOutOfThePortfolioAreOutOfReach(): void
+    {
+        $factory = $this->createFixtureFactory();
+        $tag = $factory->tag();
+        $theirs = (int) $factory->tagElement($tag, TagElement::ELEMENT_KEY_CUSTOMER, (int) $this->theirs->getId())->getId();
+        $mine = (int) $factory->tagElement($tag, TagElement::ELEMENT_KEY_CUSTOMER, (int) $this->mine->getId())->getId();
+        $other = (int) $factory->tagElement($tag, 'product', (int) $this->theirs->getId())->getId();
+        $token = $this->authenticateAsAdmin($this->salesRep());
+
+        $listed = $this->ids('/api/admin/tag-elements?itemsPerPage=1000', $token);
+        self::assertContains($mine, $listed);
+        self::assertContains($other, $listed);
+        self::assertNotContains($theirs, $listed);
+        self::assertSame(404, $this->jsonRequest('GET', '/api/admin/tag-elements/'.$theirs, token: $token)->getStatusCode());
+        self::assertSame(404, $this->jsonRequest('DELETE', '/api/admin/tag-elements/'.$theirs, token: $token)->getStatusCode());
+        self::assertTrue(TagElementQuery::create()->filterById($theirs)->exists());
+
+        $second = '/api/admin/tags/'.$factory->tag()->getId();
+        $refused = $this->jsonRequest('POST', '/api/admin/tag-elements', ['tag' => $second, 'elementKey' => TagElement::ELEMENT_KEY_CUSTOMER, 'elementId' => $this->theirs->getId()], $token);
+        self::assertSame(404, $refused->getStatusCode(), (string) $refused->getContent());
+
+        // The column reads an accented letter as the plain one: this key names a customer too.
+        $disguised = $this->jsonRequest('POST', '/api/admin/tag-elements', ['tag' => $second, 'elementKey' => 'customér', 'elementId' => $this->theirs->getId()], $token);
+        self::assertSame(404, $disguised->getStatusCode(), (string) $disguised->getContent());
+
+        $accepted = $this->jsonRequest('POST', '/api/admin/tag-elements', ['tag' => $second, 'elementKey' => TagElement::ELEMENT_KEY_CUSTOMER, 'elementId' => $this->mine->getId()], $token);
+        self::assertSame(201, $accepted->getStatusCode(), (string) $accepted->getContent());
+    }
+
+    public function testTheCustomerASalesRepCreatesJoinsTheirPortfolio(): void
+    {
+        $title = $this->createFixtureFactory()->customerTitle();
+        $token = $this->authenticateAsAdmin($this->salesRep());
+
+        $created = $this->jsonRequest('POST', '/api/admin/customers', [
+            'customerTitle' => '/api/admin/customer_titles/'.$title->getId(),
+            'firstname' => 'Jane',
+            'lastname' => 'Doe',
+            'email' => 'portfolio-newcomer@example.com',
+            'password' => 'Admin-password-1!',
+        ], $token);
+
+        self::assertSame(201, $created->getStatusCode(), (string) $created->getContent());
+        $id = json_decode((string) $created->getContent(), true)['id'];
+        self::assertSame(200, $this->jsonRequest('GET', '/api/admin/customers/'.$id, token: $token)->getStatusCode());
+    }
+
+    public function testEveryResourceNamingACustomerIsBoundedToThePortfolio(): void
+    {
+        $bounded = [];
+
+        foreach ((new \ReflectionClass(SalesRepPortfolioExtension::class))->getConstants() as $constant) {
+            if (\is_array($constant)) {
+                $bounded = [...$bounded, ...array_keys($constant)];
+            }
+        }
+
+        $unbounded = [];
+
+        foreach (glob(\dirname((new \ReflectionClass(Customer::class))->getFileName(), 3).'/Api/Resource/*.php') ?: [] as $file) {
+            $class = 'Thelia\\Api\\Resource\\'.basename($file, '.php');
+            $tableMap = is_subclass_of($class, PropelResourceInterface::class) ? $class::getPropelRelatedTableMap() : null;
+
+            if (null === $tableMap || !str_contains((string) file_get_contents($file), "'/admin/")) {
+                continue;
+            }
+
+            if (Propel::getServiceContainer()->getDatabaseMap('TheliaMain')->addTableFromMapClass($tableMap::class)->hasColumn('customer_id') && !\in_array($class, $bounded, true)) {
+                $unbounded[] = $class;
+            }
+        }
+
+        self::assertSame([], $unbounded);
+    }
+
     private function profiledAdmin(): Admin
     {
         return $this->fixtures->restrictedAdmin([
@@ -146,6 +339,7 @@ final class SalesRepPortfolioAdminApiTest extends QuoteApiTestCase
             AdminResources::ADDRESS => self::ALL,
             AdminResources::ORDER => self::ALL,
             AdminResources::QUOTE => self::ALL,
+            AdminResources::PRICING => self::ALL,
         ]);
     }
 

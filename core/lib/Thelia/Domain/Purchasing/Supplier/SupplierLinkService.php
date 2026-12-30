@@ -18,11 +18,17 @@ use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Propel;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Thelia\Domain\Catalog\Quantity\QuantityPolicy;
+use Thelia\Domain\Catalog\Quantity\QuantityRefusedException;
+use Thelia\Domain\Catalog\Quantity\SaleElementsDecimals;
+use Thelia\Domain\Catalog\Quantity\UnreadableQuantityException;
+use Thelia\Domain\Catalog\Stock\OutOfStockPolicy;
 use Thelia\Domain\Purchasing\Event\SupplierLinksChangedEvent;
 use Thelia\Domain\Purchasing\Exception\InvalidSupplierDataException;
 use Thelia\Domain\Purchasing\Exception\SupplierAlreadyLinkedException;
 use Thelia\Domain\Purchasing\Exception\SupplierLinkNotFoundException;
 use Thelia\Domain\Purchasing\Exception\SupplierNotFoundException;
+use Thelia\Domain\Purchasing\Replenishment\ReplenishmentSettings;
 use Thelia\Model\Map\ProductSaleElementsSupplierTableMap;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
 use Thelia\Model\ProductSaleElementsQuery;
@@ -39,6 +45,7 @@ final readonly class SupplierLinkService
 {
     public function __construct(
         private EventDispatcherInterface $dispatcher,
+        private QuantityPolicy $quantityPolicy = new QuantityPolicy(),
     ) {
     }
 
@@ -70,7 +77,8 @@ final readonly class SupplierLinkService
             throw SupplierLinkNotFoundException::forSaleElements($productSaleElementsId);
         }
 
-        $alreadyLinked = ProductSaleElementsSupplierQuery::create()->filterBySupplierId($supplierId)->filterByProductSaleElementsId($productSaleElementsId)->exists();
+        $stored = ProductSaleElementsSupplierQuery::create()->filterBySupplierId($supplierId)->filterByProductSaleElementsId($productSaleElementsId)->findOne();
+        $alreadyLinked = null !== $stored;
 
         if ($alreadyLinked && !$updateExisting) {
             throw SupplierAlreadyLinkedException::forLink($supplierId, $productSaleElementsId);
@@ -82,6 +90,7 @@ final readonly class SupplierLinkService
 
         // Refused before the transaction: a nested rollback would doom the caller's one, an import for one.
         self::fill(new ProductSaleElementsSupplier(), $data, true);
+        $this->assertQuantitiesFit($productSaleElementsId, $data, $stored);
 
         $link = $this->transaction(function (ConnectionInterface $connection) use ($supplierId, $productSaleElementsId, $data, $updateExisting): ProductSaleElementsSupplier {
             self::lock($connection, [$productSaleElementsId]);
@@ -101,6 +110,7 @@ final readonly class SupplierLinkService
     public function update(int $linkId, SupplierLinkData $data): ProductSaleElementsSupplier
     {
         $link = $this->find($linkId);
+        $this->assertQuantitiesFit((int) $link->getProductSaleElementsId(), $data, $link);
         self::fill($link, $data, true);
         $link->save();
 
@@ -130,8 +140,11 @@ final readonly class SupplierLinkService
 
     /**
      * Removes the link; when it was the main one, the next link by position takes over.
+     *
+     * @return list<string> the reference of the sale element when it is ordered from its supplier at each
+     *                      sale and no supplier is left for it: nothing will be ordered for its sales
      */
-    public function detach(int $linkId): void
+    public function detach(int $linkId): array
     {
         $link = $this->find($linkId);
         $productSaleElementsId = (int) $link->getProductSaleElementsId();
@@ -154,6 +167,37 @@ final readonly class SupplierLinkService
         });
 
         $this->dispatcher->dispatch(new SupplierLinksChangedEvent([$productSaleElementsId]));
+
+        return self::orderedAtEachSaleWithoutSupplier([$productSaleElementsId]);
+    }
+
+    /**
+     * @param list<int> $productSaleElementsIds
+     *
+     * @return list<string> the references of those ordered from their supplier at each sale that have no supplier
+     */
+    public static function orderedAtEachSaleWithoutSupplier(array $productSaleElementsIds): array
+    {
+        if ([] === $productSaleElementsIds) {
+            return [];
+        }
+
+        /** @var iterable<string> $references */
+        $references = ProductSaleElementsQuery::create()
+            ->filterById($productSaleElementsIds, Criteria::IN)
+            ->filterByOutOfStockPolicy(OutOfStockPolicy::OrderFromSupplier->value)
+            ->where('NOT EXISTS (SELECT 1 FROM `product_sale_elements_supplier` `link` WHERE `link`.`product_sale_elements_id` = `product_sale_elements`.`id`)')
+            ->orderByRef()
+            ->select(['Ref'])
+            ->find();
+
+        $names = [];
+
+        foreach ($references as $reference) {
+            $names[] = (string) $reference;
+        }
+
+        return $names;
     }
 
     /**
@@ -200,6 +244,11 @@ final readonly class SupplierLinkService
             leadTimeDays: null === $link->getLeadTimeDays() ? null : (int) $link->getLeadTimeDays(),
             doNotReorder: 1 === (int) $link->getDoNotReorder(),
         );
+
+        // Every sibling is checked first: a pack its stock cannot count refuses the whole copy.
+        foreach ($siblings as $sibling) {
+            $this->assertQuantitiesFit($sibling, $data, ProductSaleElementsSupplierQuery::create()->filterBySupplierId($supplierId)->filterByProductSaleElementsId($sibling)->findOne());
+        }
 
         $this->transaction(function (ConnectionInterface $connection) use ($siblings, $supplierId, $data, $withPrice): void {
             self::lock($connection, $siblings);
@@ -262,6 +311,38 @@ final readonly class SupplierLinkService
         return $link;
     }
 
+    /**
+     * What is ordered from the supplier follows its pack and its minimum: neither carries more
+     * decimals than the sale element is sold with. A value left as it is stored is not judged.
+     */
+    private function assertQuantitiesFit(int $productSaleElementsId, SupplierLinkData $data, ?ProductSaleElementsSupplier $stored): void
+    {
+        $decimals = SaleElementsDecimals::of([$productSaleElementsId])[$productSaleElementsId] ?? 0;
+
+        if (!$this->fits($data->packQuantity, $decimals, $stored?->getPackQuantity())) {
+            throw new InvalidSupplierDataException('A pack cannot carry more decimals than the combination is sold with.', 'packQuantity');
+        }
+
+        if (!$this->fits($data->minimumQuantity, $decimals, $stored?->getMinimumQuantity())) {
+            throw new InvalidSupplierDataException('A minimum quantity cannot carry more decimals than the combination is sold with.', 'minimumQuantity');
+        }
+    }
+
+    private function fits(?float $quantity, int $decimals, float|string|null $stored): bool
+    {
+        if (null === $quantity) {
+            return true;
+        }
+
+        try {
+            $this->quantityPolicy->assertLineFits($quantity, $decimals, ...(null === $stored ? [] : [(float) $stored]));
+        } catch (QuantityRefusedException|UnreadableQuantityException) {
+            return false;
+        }
+
+        return true;
+    }
+
     private static function fill(ProductSaleElementsSupplier $link, SupplierLinkData $data, bool $withReference): void
     {
         if (null !== $data->packQuantity && $data->packQuantity <= 0) {
@@ -274,6 +355,11 @@ final readonly class SupplierLinkService
 
         if (null !== $data->leadTimeDays && $data->leadTimeDays < 0) {
             throw new InvalidSupplierDataException('A lead time cannot be negative.', 'leadTimeDays');
+        }
+
+        // The arrivals are counted day by day: the bound of the default lead time of the shop.
+        if (null !== $data->leadTimeDays && $data->leadTimeDays > ReplenishmentSettings::MAXIMUM_DAYS) {
+            throw new InvalidSupplierDataException(\sprintf('A lead time cannot be longer than %d days.', ReplenishmentSettings::MAXIMUM_DAYS), 'leadTimeDays');
         }
 
         $reference = null === $data->supplierRef ? null : trim($data->supplierRef);

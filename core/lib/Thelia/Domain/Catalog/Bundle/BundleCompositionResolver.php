@@ -15,6 +15,9 @@ declare(strict_types=1);
 namespace Thelia\Domain\Catalog\Bundle;
 
 use Thelia\Domain\Catalog\Bundle\Exception\InvalidBundleCompositionException;
+use Thelia\Domain\Catalog\Quantity\QuantityPolicy;
+use Thelia\Domain\Catalog\Quantity\QuantityRefusedException;
+use Thelia\Domain\Catalog\Quantity\UnreadableQuantityException;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\ProductBundleItem;
 
@@ -26,6 +29,9 @@ use Thelia\Model\ProductBundleItem;
  * The bounds of an item: a quantity is allowed between its minimum and its maximum, each of
  * them its fixed quantity when not set. A required item is always in, so its quantity is at
  * least one bound above zero; an optional item may also be left out (quantity zero).
+ *
+ * A quantity chosen carries no more decimals than its component is sold with, except for the
+ * quantities an older item itself holds (its fixed quantity and its bounds).
  *
  * The default composition holds every required item at its quantity, and every optional item
  * at its minimum when that is above zero, out otherwise; an optional item that cannot be sold,
@@ -42,6 +48,7 @@ final readonly class BundleCompositionResolver
     public function __construct(
         private BundleItemRepository $bundleItemRepository,
         private BundleComponentReader $bundleComponentReader,
+        private QuantityPolicy $quantityPolicy = new QuantityPolicy(),
     ) {
     }
 
@@ -120,7 +127,7 @@ final readonly class BundleCompositionResolver
         if (null === $proposed) {
             $effective = self::defaultComposition($items, $components, $hidden);
         } else {
-            $effective = self::validate($bundleProductId, $items, $proposed);
+            $effective = $this->validate($bundleProductId, $items, $proposed, $components);
         }
 
         if ($effective->isEmpty()) {
@@ -176,9 +183,10 @@ final readonly class BundleCompositionResolver
     }
 
     /**
-     * @param list<ProductBundleItem> $items
+     * @param list<ProductBundleItem>     $items
+     * @param array<int, BundleComponent> $components
      */
-    private static function validate(int $bundleProductId, array $items, BundleComposition $proposed): BundleComposition
+    private function validate(int $bundleProductId, array $items, BundleComposition $proposed, array $components): BundleComposition
     {
         $itemsById = [];
 
@@ -211,10 +219,26 @@ final readonly class BundleCompositionResolver
                 throw InvalidBundleCompositionException::quantityOutOfBounds($itemId, BundleDecimal::fromMicro($chosen), BundleDecimal::fromMicro($lowest), BundleDecimal::fromMicro($highest));
             }
 
+            $component = $components[(int) $item->getProductSaleElementsId()] ?? null;
+
+            // A component that is gone is refused with those that cannot be sold.
+            if (null !== $component) {
+                $this->assertFits($itemId, $chosen, $component, (string) $item->getQuantity(), BundleDecimal::fromMicro($lowest), BundleDecimal::fromMicro($highest));
+            }
+
             $lines[] = ['bundleItemId' => $itemId, 'quantity' => BundleDecimal::fromMicro($chosen)];
         }
 
         return BundleComposition::fromArray($lines);
+    }
+
+    private function assertFits(int $bundleItemId, int $chosenMicro, BundleComponent $component, string ...$held): void
+    {
+        try {
+            $this->quantityPolicy->assertLineFits((float) BundleDecimal::fromMicro($chosenMicro), $component->quantityDecimals, ...array_map(floatval(...), $held));
+        } catch (QuantityRefusedException|UnreadableQuantityException $refusal) {
+            throw InvalidBundleCompositionException::quantityDoesNotFit($bundleItemId, $refusal);
+        }
     }
 
     /**

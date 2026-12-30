@@ -26,6 +26,7 @@ use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 use Thelia\Api\Resource\OrderReturn;
 use Thelia\Api\Resource\OrderReturnLine;
 use Thelia\Domain\OrderReturn\Service\ReturnEligibilityChecker;
+use Thelia\Domain\Shared\Translation\RefusalMessage;
 
 /**
  * Gives a customer who names an order, or an order product, that does not exist
@@ -96,7 +97,7 @@ final class FrontOrderReturnRelationDenormalizer implements DenormalizerInterfac
     public function denormalize(mixed $data, string $type, ?string $format = null, array $context = []): mixed
     {
         if (OrderReturnLine::class === $type && self::namesAnExistingLine($data)) {
-            throw new UnprocessableEntityHttpException(self::EXISTING_LINE_MESSAGE);
+            throw new UnprocessableEntityHttpException(RefusalMessage::translate(self::EXISTING_LINE_MESSAGE));
         }
 
         try {
@@ -110,7 +111,8 @@ final class FrontOrderReturnRelationDenormalizer implements DenormalizerInterfac
                 throw $exception;
             }
 
-            throw new UnprocessableEntityHttpException($message, $exception);
+            // Worded as the refusal of a foreign row is: the two answers stay the same in every language.
+            throw new UnprocessableEntityHttpException(RefusalMessage::translate($message), $exception);
         }
     }
 

@@ -15,7 +15,9 @@ declare(strict_types=1);
 namespace Thelia\Domain\DataTransfer\Export\Type;
 
 use Propel\Runtime\ActiveQuery\ModelCriteria;
+use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Domain\DataTransfer\Export\ReportSummaryLine;
+use Thelia\Domain\DataTransfer\Export\ResourceRestrictedExportInterface;
 use Thelia\Domain\Report\Sales\CategoryRowKind;
 use Thelia\Domain\Report\Sales\CategorySalesRow;
 
@@ -25,7 +27,7 @@ use Thelia\Domain\Report\Sales\CategorySalesRow;
  * lines that bring the categories back to the revenue: the discounts, the shipping costs and
  * the total, so that the roots of the tree, the discounts and the shipping add up to it.
  */
-class SalesByCategoryExport extends AbstractSalesReportExport
+class SalesByCategoryExport extends AbstractSalesReportExport implements ResourceRestrictedExportInterface
 {
     public const FILE_NAME = 'sales_by_category';
 
@@ -41,6 +43,11 @@ class SalesByCategoryExport extends AbstractSalesReportExport
         'orders' => 'Orders',
         'share' => 'Share of the revenue (%)',
     ];
+
+    public function requiredResource(): string
+    {
+        return AdminResources::ORDER;
+    }
 
     /**
      * @return list<array<string, string|int|float|null>>

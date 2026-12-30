@@ -38,27 +38,27 @@ final class VolumeDatasetGenerator
      * Password of every generated customer, "volume-dataset", hashed once: a hash computed at each
      * run would be salted differently, and two datasets would differ by it.
      */
-    public const CUSTOMER_PASSWORD_HASH = '$2y$10$n0XjgFvtHp8Hdy.B8sKqce.ytxEQtl3jHVYDxASa.Kqt8yNSo3L6C';
+    public const string CUSTOMER_PASSWORD_HASH = '$2y$10$n0XjgFvtHp8Hdy.B8sKqce.ytxEQtl3jHVYDxASa.Kqt8yNSo3L6C';
 
-    public const CUSTOMER_PASSWORD = 'volume-dataset';
+    public const string CUSTOMER_PASSWORD = 'volume-dataset';
 
-    public const IMAGE_FILE_PATTERN = 'volume-dataset-%d.jpg';
+    public const string IMAGE_FILE_PATTERN = 'volume-dataset-%d.jpg';
 
-    private const VAT_RATE = 0.2;
+    private const float VAT_RATE = 0.2;
 
-    private const SIZES = ['S', 'M', 'L', 'XL'];
+    private const array SIZES = ['S', 'M', 'L', 'XL'];
 
-    private const COLOURS = [
+    private const array COLOURS = [
         'en' => ['Black', 'White', 'Grey', 'Blue', 'Green', 'Red', 'Yellow', 'Beige'],
         'fr' => ['Noir', 'Blanc', 'Gris', 'Bleu', 'Vert', 'Rouge', 'Jaune', 'Beige'],
     ];
 
-    private const ORIGINS = [
+    private const array ORIGINS = [
         'en' => ['France', 'Italy', 'Spain', 'Portugal', 'Germany', 'Poland', 'Denmark', 'Belgium'],
         'fr' => ['France', 'Italie', 'Espagne', 'Portugal', 'Allemagne', 'Pologne', 'Danemark', 'Belgique'],
     ];
 
-    private const WARRANTIES = [
+    private const array WARRANTIES = [
         'en' => ['1 year', '2 years', '3 years', '5 years'],
         'fr' => ['1 an', '2 ans', '3 ans', '5 ans'],
     ];

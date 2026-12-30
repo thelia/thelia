@@ -42,16 +42,24 @@ authenticated on the admin API.
 
 | Surface | Bound |
 |---|---|
-| Admin API (`/api/admin/...`) | customers, addresses, orders and their lines, shipments, returns, payments, carts, quotes, company buyers, subscriptions, saved payment methods. A row out of the portfolio answers 404, like a row that does not exist; a write naming a customer out of the portfolio is refused as for an unknown customer |
+| Admin API (`/api/admin/...`) | customers, addresses, orders and their lines, shipments, returns, payments, carts, quotes, company buyers, subscriptions, saved payment methods, and the price list assignments, assortment rules and tags that name a customer. A row out of the portfolio answers 404, like a row that does not exist; a write naming a customer out of the portfolio is refused as for an unknown customer |
 | Reports | `SalesReportCriteria::$portfolioOfAdminId`, applied in `ReportQuery::scopeCondition()` |
 | Exports | export types implementing `CustomerPortfolioScopedExportInterface`; an export job carries the administrator who launched it |
 | Sales journal, due payments, order approvals | the admin readers take the administrator's id |
+
+The companies themselves are not bounded: with the right on the companies (`admin.company`), a sales representative reads
+and edits every company of the shop, its roles and its settings. The portfolio narrows their buyers only. Leave that right
+out of the profile of a representative who should not see the other companies.
+
+The newsletter screen is not bounded either: it has its own right, `admin.newsletter`, which no profile holds until an
+administrator gives it. Leave it out of the profile of a representative who should not see every subscriber.
 
 A console export or a scheduled report has no administrator and stays unbounded. The
 conversion funnel counts carts, most of them anonymous, and no portfolio narrows it: it is
 hidden from a sales representative, like the scheduled reports. Its export implements
 `ShopWideExportInterface`, which `ExportHandler::export()` refuses when a portfolio bounds
-the export.
+the export. The VAT by country export is refused in the same way: the shop declares its VAT
+as a whole.
 
 ## Acting on behalf of a customer
 
@@ -111,7 +119,7 @@ this session, so no token can be obtained for the customer through an impersonat
 | `expired` | reserved for an impersonation closed after the session expired |
 
 The end always succeeds, whatever state the session is in, and gives the session back the
-customer and the cart it held before.
+customer, the cart, the promotion codes, the consents and the delivery and payment choices it held before.
 
 ### The cart
 
@@ -127,7 +135,7 @@ elsewhere is not touched.
 
 | Value | Effect |
 |---|---|
-| `forbidden` (default) | no payment module is offered and no order can be placed: the representative prepares the cart, the customer pays it later |
+| `forbidden` (default) | no payment module is offered and no order can be placed. The representative sees the shop as the customer does. The cart they fill stays in the impersonation, the customer does not find it in their own session |
 | `deferred` | only modules implementing `DeferredPaymentModuleInterface`: payment on account for now, as Cheque and WireTransfer do not implement it yet |
 | `allowed` | every module the customer could use |
 

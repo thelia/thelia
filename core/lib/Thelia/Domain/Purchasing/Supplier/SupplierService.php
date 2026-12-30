@@ -24,6 +24,7 @@ use Thelia\Domain\Purchasing\Event\SupplierUpdatedEvent;
 use Thelia\Domain\Purchasing\Exception\InvalidSupplierDataException;
 use Thelia\Domain\Purchasing\Exception\SupplierHasOrdersException;
 use Thelia\Domain\Purchasing\Exception\SupplierNotFoundException;
+use Thelia\Domain\Purchasing\Replenishment\ReplenishmentSettings;
 use Thelia\Model\CountryQuery;
 use Thelia\Model\Currency;
 use Thelia\Model\CurrencyQuery;
@@ -92,8 +93,11 @@ final readonly class SupplierService
     /**
      * Deletes the supplier with its contacts, closures and links. A supplier that was
      * ordered from is refused by the supplier orders, which guard this method.
+     *
+     * @return list<string> the references of the sale elements ordered from their supplier at each sale that
+     *                      no supplier is left for: nothing will be ordered for their sales
      */
-    public function delete(int $id): void
+    public function delete(int $id): array
     {
         $supplier = $this->find($id);
         $saleElementsIds = $this->linkedSaleElementsIds($id);
@@ -139,6 +143,8 @@ final readonly class SupplierService
         if ([] !== $saleElementsIds) {
             $this->dispatcher->dispatch(new SupplierLinksChangedEvent($saleElementsIds));
         }
+
+        return SupplierLinkService::orderedAtEachSaleWithoutSupplier($saleElementsIds);
     }
 
     public function addClosure(int $supplierId, \DateTimeImmutable $startsOn, \DateTimeImmutable $endsOn, ?string $label): SupplierClosure
@@ -224,6 +230,11 @@ final readonly class SupplierService
 
         if (null !== $data->leadTimeDays && $data->leadTimeDays < 0) {
             throw new InvalidSupplierDataException('A lead time cannot be negative.', 'leadTimeDays');
+        }
+
+        // The arrivals are counted day by day: the bound of the default lead time of the shop.
+        if (null !== $data->leadTimeDays && $data->leadTimeDays > ReplenishmentSettings::MAXIMUM_DAYS) {
+            throw new InvalidSupplierDataException(\sprintf('A lead time cannot be longer than %d days.', ReplenishmentSettings::MAXIMUM_DAYS), 'leadTimeDays');
         }
 
         if (SupplierSendingMode::Automatic === $data->sendingMode && null === self::text($data->orderEmail, 'orderEmail')) {

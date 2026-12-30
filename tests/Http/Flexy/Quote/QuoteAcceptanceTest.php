@@ -14,12 +14,14 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Http\Flexy\Quote;
 
+use Thelia\Domain\Catalog\Stock\OutOfStockPolicy;
 use Thelia\Domain\Company\CompanyPermission;
 use Thelia\Domain\Company\CompanyRoleCode;
 use Thelia\Model\Cart;
 use Thelia\Model\CartItemQuery;
 use Thelia\Model\CartQuery;
 use Thelia\Model\Customer;
+use Thelia\Model\Map\ProductSaleElementsTableMap;
 use Thelia\Model\Quote;
 
 /**
@@ -158,6 +160,20 @@ final class QuoteAcceptanceTest extends QuoteFlexyTestCase
         self::assertStringContainsString((string) $scenario['b']->getRef(), $listed->text());
         self::assertSame('quoted', $this->reread($scenario['quote'])->getState());
         self::assertSame(200, $this->statusCode(), 'The quote stays readable.');
+    }
+
+    public function testALineTheStockDoesNotCoverRefusesTheAcceptanceAndNamesIt(): void
+    {
+        $scenario = $this->quotedQuote();
+        $this->getPropelConnection()->exec('UPDATE `product_sale_elements` SET `quantity` = 0, `out_of_stock_policy` = '.OutOfStockPolicy::Refuse->value.' WHERE `product_id` = '.(int) $scenario['b']->getId());
+        ProductSaleElementsTableMap::clearInstancePool();
+
+        $this->accept($scenario);
+
+        $page = $this->client->followRedirect();
+        self::assertStringContainsString('The stock does not cover some lines of this quote', $page->filter('[data-testid="quote-answer-error"]')->text());
+        self::assertStringContainsString('Product B', $page->filter('[data-testid="quote-unavailable-lines"] li')->text());
+        self::assertSame('quoted', $this->reread($scenario['quote'])->getState());
     }
 
     public function testWithoutTheTokenOfTheAccountNothingIsAccepted(): void

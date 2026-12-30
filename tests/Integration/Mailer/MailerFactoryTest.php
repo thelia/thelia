@@ -410,6 +410,74 @@ final class MailerFactoryTest extends IntegrationTestCase
         }
     }
 
+    public function testWhatAnEmailAssignsNeverReachesTheNextOne(): void
+    {
+        $this->saveContactLinkMessage('test_message_with_an_optional_link');
+
+        $first = $this->renderContactLinkMessage(['contact_link' => 'https://shop.example.com/first-recipient']);
+        $second = $this->renderContactLinkMessage([]);
+
+        self::assertStringContainsString('first-recipient', (string) $first->getSubject());
+        self::assertStringContainsString('first-recipient', (string) $first->getHtmlBody());
+        self::assertSame('Subject without a link', $second->getSubject());
+        self::assertSame('<p>without a link</p>', $second->getHtmlBody());
+        self::assertSame('without a link', $second->getTextBody());
+    }
+
+    public function testWhatAFailedEmailAssignedNeverReachesTheNextOne(): void
+    {
+        $this->saveContactLinkMessage('test_message_with_an_optional_link');
+        $this->saveContactLinkMessage('test_message_that_cannot_be_rendered', '{% if %}');
+
+        try {
+            $this->renderContactLinkMessage(['contact_link' => 'https://shop.example.com/first-recipient'], 'test_message_that_cannot_be_rendered');
+            self::fail('The broken body has to make the render fail.');
+        } catch (\Twig\Error\SyntaxError) {
+        }
+
+        $next = $this->renderContactLinkMessage([]);
+
+        self::assertSame('Subject without a link', $next->getSubject());
+        self::assertSame('<p>without a link</p>', $next->getHtmlBody());
+    }
+
+    public function testAVariableAssignedBeforeAnEmailKeepsItsValueAfterIt(): void
+    {
+        $this->saveContactLinkMessage('test_message_with_an_optional_link');
+        $parser = $this->mailerFactory->parserFor(MessageQuery::getFromName('test_message_with_an_optional_link'));
+        $parser->assign('contact_link', 'assigned before');
+
+        $email = $this->renderContactLinkMessage(['contact_link' => 'assigned by the email']);
+
+        self::assertStringContainsString('assigned by the email', (string) $email->getHtmlBody());
+        self::assertSame('assigned before', $parser->renderString('{{ contact_link }}'));
+    }
+
+    private function saveContactLinkMessage(string $name, ?string $htmlBody = null): void
+    {
+        $message = new Message();
+        $message->setName($name);
+        $message->setLocale('en_US');
+        $message->setSubject('Subject {% if contact_link is defined %}{{ contact_link }}{% else %}without a link{% endif %}');
+        $message->setHtmlMessage($htmlBody ?? '<p>{% if contact_link is defined %}{{ contact_link }}{% else %}without a link{% endif %}</p>');
+        $message->setTextMessage('{% if contact_link is defined %}{{ contact_link }}{% else %}without a link{% endif %}');
+        $message->save();
+    }
+
+    /**
+     * @param array<string, mixed> $parameters
+     */
+    private function renderContactLinkMessage(array $parameters, string $name = 'test_message_with_an_optional_link'): Email
+    {
+        return $this->mailerFactory->createEmailMessage(
+            $name,
+            ['sender@example.com' => 'Sender'],
+            ['customer@example.com' => 'Customer'],
+            $parameters,
+            'en_US',
+        );
+    }
+
     private function saveStoredBodyMessage(string $name, string $locale): void
     {
         $message = new Message();
@@ -530,6 +598,62 @@ final class MailerFactoryTest extends IntegrationTestCase
         self::assertSame('Default subject', $email->getSubject());
         // The fallback is the subject alone: the body of the requested locale is untouched.
         self::assertSame('<p>Corpo</p>', $email->getHtmlBody());
+    }
+
+    public function testAMessageWithoutABodyInTheRequestedLocaleFallsBackToTheDefaultLanguage(): void
+    {
+        $defaultLocale = LangQuery::create()->findOneByByDefault(1)?->getLocale();
+        self::assertIsString($defaultLocale);
+        self::assertNotSame('it_IT', $defaultLocale);
+
+        $message = new Message();
+        $message->setName('test_message_written_in_one_language');
+        $message->setLocale($defaultLocale);
+        $message->setSubject('Default subject');
+        $message->setHtmlMessage('<p>Default body</p>');
+        $message->setTextMessage('Default body');
+        $message->setLocale('it_IT');
+        $message->setSubject('Oggetto');
+        $message->save();
+
+        $email = $this->createStoredBodyMailerFactory()->createEmailMessage(
+            'test_message_written_in_one_language',
+            ['sender@example.com' => 'Sender'],
+            ['recipient@example.com' => 'Recipient'],
+            [],
+            'it_IT',
+        );
+
+        self::assertSame('Oggetto', $email->getSubject());
+        self::assertSame('<p>Default body</p>', $email->getHtmlBody());
+        self::assertSame('Default body', $email->getTextBody());
+    }
+
+    public function testABodyWrittenOnlyInHtmlInTheRequestedLocaleIsNotCompletedInAnotherLanguage(): void
+    {
+        $defaultLocale = LangQuery::create()->findOneByByDefault(1)?->getLocale();
+        self::assertIsString($defaultLocale);
+
+        $message = new Message();
+        $message->setName('test_message_in_html_only');
+        $message->setLocale($defaultLocale);
+        $message->setSubject('Default subject');
+        $message->setTextMessage('Default body');
+        $message->setLocale('it_IT');
+        $message->setSubject('Oggetto');
+        $message->setHtmlMessage('<p>Corpo</p>');
+        $message->save();
+
+        $email = $this->createStoredBodyMailerFactory()->createEmailMessage(
+            'test_message_in_html_only',
+            ['sender@example.com' => 'Sender'],
+            ['recipient@example.com' => 'Recipient'],
+            [],
+            'it_IT',
+        );
+
+        self::assertSame('<p>Corpo</p>', $email->getHtmlBody());
+        self::assertNotSame('Default body', $email->getTextBody());
     }
 
     public function testAMessageWithoutASubjectInAnyLocaleIsStillSent(): void

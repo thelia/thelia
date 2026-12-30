@@ -195,7 +195,16 @@ class ModuleManagement
         }
 
         if ('update' === $action) {
-            $instance->postUpdate($currentVersion, $version);
+            try {
+                // As in BaseModule::activate(): the module finds the models of the tables it ships.
+                // An inactive module has none, its activation builds them.
+                if (BaseModule::IS_ACTIVATED === $module->getActivate()) {
+                    $container->get('kernel')->rebuildPropelModelsWhenSchemasChanged();
+                }
+            } finally {
+                // The new version is recorded: a refresh made after a failed rebuild would not call it.
+                $instance->postUpdate($currentVersion, $version);
+            }
         }
 
         return $module;

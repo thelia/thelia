@@ -20,7 +20,9 @@ use Thelia\Domain\DataTransfer\ExportHandler;
 use Thelia\Domain\Reporting\Mailing\ReportDeliveryMode;
 use Thelia\Domain\Reporting\Mailing\ReportDownloadLinkGenerator;
 use Thelia\Domain\Reporting\Mailing\ReportMailer;
+use Thelia\Domain\Reporting\Mailing\ReportMailingAuthorGuard;
 use Thelia\Domain\Reporting\Mailing\ReportMailingSettings;
+use Thelia\Domain\SaleUnit\Access\AdminSaleUnitScope;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\OrderProduct;
 use Thelia\Model\OrderStatus;
@@ -54,6 +56,7 @@ final class OverstockReportMailingTest extends ReportMailingTestCase
             $this->mailerFactory(),
             new ReportMailingSettings(),
             $this->getService(ReportDownloadLinkGenerator::class),
+            new ReportMailingAuthorGuard($this->getService(AdminSaleUnitScope::class)),
         ))->send($this->mailing(['boss@example.com'], 'thelia.export.overstock', 'en_US', 'last_7_days'), $this->yesterday());
 
         self::assertFalse($result->empty);
@@ -90,6 +93,7 @@ final class OverstockReportMailingTest extends ReportMailingTestCase
             $this->mailerFactory(),
             new ReportMailingSettings(),
             $this->getService(ReportDownloadLinkGenerator::class),
+            new ReportMailingAuthorGuard($this->getService(AdminSaleUnitScope::class)),
         );
     }
 }

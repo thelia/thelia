@@ -107,7 +107,7 @@ class SaleUnitProductPrice implements PropelResourceInterface
 
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_ADMIN_WRITE])]
     #[PositiveOrZero(groups: [self::GROUP_ADMIN_WRITE])]
-    public float $promoPrice = 0.0;
+    public float $promoPrice;
 
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_ADMIN_WRITE])]
     public bool $fromDefaultCurrency = false;
@@ -207,7 +207,7 @@ class SaleUnitProductPrice implements PropelResourceInterface
 
     public function getPromoPrice(): float
     {
-        return $this->promoPrice;
+        return $this->promoPrice ?? 0.0;
     }
 
     public function setPromoPrice(float $promoPrice): self

@@ -25,8 +25,10 @@ use Thelia\Api\Resource\OrderReturnLine as OrderReturnLineResource;
 use Thelia\Domain\OrderReturn\Exception\ReturnNotAllowedException;
 use Thelia\Domain\OrderReturn\Exception\ReturnRequestConflictException;
 use Thelia\Domain\OrderReturn\OrderReturnStateMachine;
+use Thelia\Domain\OrderReturn\Service\OrderReturnComposer;
 use Thelia\Domain\OrderReturn\Service\OrderReturnWriteTransactionInterface;
 use Thelia\Domain\OrderReturn\Service\ReturnEligibilityChecker;
+use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Model\Customer;
 use Thelia\Model\Map\OrderReturnLineTableMap;
 use Thelia\Model\Map\OrderReturnTableMap;
@@ -82,6 +84,7 @@ final readonly class OrderReturnLineAdminPatchProcessor implements ProcessorInte
         private ReturnEligibilityChecker $eligibility,
         private OrderReturnWriteTransactionInterface $transaction,
         private OrderReturnStateMachine $stateMachine,
+        private OrderReturnComposer $composer,
     ) {
     }
 
@@ -130,19 +133,21 @@ final readonly class OrderReturnLineAdminPatchProcessor implements ProcessorInte
                 $quantity = $data->getQuantity();
                 $received = $data->getQuantityReceived() ?? 0.0;
 
-                if ($received < 0) {
-                    throw new UnprocessableEntityHttpException('The received quantity cannot be negative.');
-                }
+                $this->eligibility->assertReceivable($locked->getOrderProduct($connection), $received, $quantity, (float) $locked->getQuantityReceived());
 
-                if ($received > $quantity + ReturnEligibilityChecker::QUANTITY_TOLERANCE) {
-                    throw new UnprocessableEntityHttpException(\sprintf('The received quantity (%s) cannot exceed the returned quantity (%s) of this line.', $received, $quantity));
-                }
+                $quantityChanges = !self::sameQuantity($quantity, (float) $locked->getQuantity());
 
-                if (!self::sameQuantity($quantity, (float) $locked->getQuantity())) {
+                if ($quantityChanges) {
                     $this->assertTheNewQuantityIsReturnable($orderId, $locked, $quantity, $connection);
                 }
 
-                return $this->persistProcessor->process($data, $operation, $uriVariables, $context);
+                $written = $this->persistProcessor->process($data, $operation, $uriVariables, $context);
+
+                if ($quantityChanges) {
+                    $this->repriceTheReturn($return, $lineId, $written, $connection);
+                }
+
+                return $written;
             });
         } catch (ReturnRequestConflictException $exception) {
             throw new ConflictHttpException($exception->getMessage(), $exception);
@@ -256,6 +261,30 @@ final readonly class OrderReturnLineAdminPatchProcessor implements ProcessorInte
         }
 
         throw new UnprocessableEntityHttpException(\sprintf('The lines of a return in status "%s" can no longer be changed.', $statusCode ?? 'none'));
+    }
+
+    /**
+     * A line refunds what its requested quantity is worth, and the next return
+     * on the same order product is capped by it: a new quantity prices the
+     * line, and the return, again.
+     */
+    private function repriceTheReturn(OrderReturn $return, int $lineId, mixed $written, ConnectionInterface $connection): void
+    {
+        $return->clearOrderReturnLines();
+
+        $total = $this->composer->repriceReturn($return, false, $connection);
+
+        foreach ($return->getOrderReturnLines(null, $connection) as $line) {
+            $line->save($connection);
+
+            if ((int) $line->getId() === $lineId && $written instanceof OrderReturnLineResource) {
+                $written->setRefundAmount((float) $line->getRefundAmount());
+            }
+        }
+
+        $return
+            ->setRefundAmount(number_format(MoneyRounding::toTheCent($total), 2, '.', ''))
+            ->save($connection);
     }
 
     private static function sameQuantity(float $one, float $other): bool

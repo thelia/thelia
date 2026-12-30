@@ -127,6 +127,9 @@ jobs:
           sudo sed -i -e 's/^export APACHE_RUN_USER=.*/export APACHE_RUN_USER=runner/' \
             -e 's/^export APACHE_RUN_GROUP=.*/export APACHE_RUN_GROUP=runner/' /etc/apache2/envvars
 
+          # The shop brings its own port. Apache also listens on 443 once ssl is enabled, a port the
+          # runner sometimes holds for itself, and does not start when a single port is taken.
+          sudo truncate -s 0 /etc/apache2/ports.conf
           sudo tee /etc/apache2/sites-available/shop.conf > /dev/null <<APACHE
           Listen 8443
           <VirtualHost 127.0.0.1:8443>
@@ -152,7 +155,13 @@ jobs:
           sudo a2enmod -q mpm_event ssl http2 rewrite headers expires deflate brotli setenvif proxy_fcgi
           sudo a2ensite -q shop
           sudo systemctl restart php8.3-fpm
-          sudo systemctl restart apache2
+          sudo systemctl restart apache2 || {
+            echo "::error::Apache did not start"
+            sudo apachectl configtest || true
+            sudo journalctl -u apache2 --no-pager -n 30
+            sudo ss -ltnp
+            exit 1
+          }
 
       - name: Check what is about to be measured
         # A measure of a broken page, of the development build or of another theme would pass for a result.

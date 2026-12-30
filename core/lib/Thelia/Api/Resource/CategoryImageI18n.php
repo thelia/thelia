@@ -27,20 +27,20 @@ class CategoryImageI18n extends I18n
     #[Groups([CategoryImage::GROUP_ADMIN_READ, CategoryImage::GROUP_FRONT_READ])]
     protected ?string $file;
 
-    #[Groups([ProductImage::GROUP_ADMIN_READ, ProductImage::GROUP_FRONT_READ, ProductImage::GROUP_ADMIN_WRITE])]
+    #[Groups([CategoryImage::GROUP_ADMIN_READ, CategoryImage::GROUP_FRONT_READ, CategoryImage::GROUP_ADMIN_WRITE])]
     protected ?string $title = null;
 
-    #[Groups([ProductImage::GROUP_ADMIN_READ, ProductImage::GROUP_FRONT_READ, ProductImage::GROUP_ADMIN_WRITE])]
+    #[Groups([CategoryImage::GROUP_ADMIN_READ, CategoryImage::GROUP_FRONT_READ, CategoryImage::GROUP_ADMIN_WRITE])]
     #[Assert\Length(max: 255)]
     protected ?string $alt = null;
 
-    #[Groups([ProductImage::GROUP_ADMIN_READ, ProductImage::GROUP_FRONT_READ, ProductImage::GROUP_ADMIN_WRITE])]
+    #[Groups([CategoryImage::GROUP_ADMIN_READ, CategoryImage::GROUP_FRONT_READ, CategoryImage::GROUP_ADMIN_WRITE])]
     protected ?string $description = null;
 
-    #[Groups([ProductImage::GROUP_ADMIN_READ, ProductImage::GROUP_FRONT_READ, ProductImage::GROUP_ADMIN_WRITE])]
+    #[Groups([CategoryImage::GROUP_ADMIN_READ, CategoryImage::GROUP_FRONT_READ, CategoryImage::GROUP_ADMIN_WRITE])]
     protected ?string $chapo = null;
 
-    #[Groups([ProductImage::GROUP_ADMIN_READ, ProductImage::GROUP_FRONT_READ, ProductImage::GROUP_ADMIN_WRITE])]
+    #[Groups([CategoryImage::GROUP_ADMIN_READ, CategoryImage::GROUP_FRONT_READ, CategoryImage::GROUP_ADMIN_WRITE])]
     protected ?string $postscriptum = null;
 
     public function getTitle(): ?string

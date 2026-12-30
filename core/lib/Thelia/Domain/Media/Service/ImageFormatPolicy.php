@@ -31,7 +31,7 @@ use Thelia\Model\ConfigQuery;
  */
 final readonly class ImageFormatPolicy
 {
-    public const FORMATS_CONFIG_NAME = 'image_formats';
+    public const string FORMATS_CONFIG_NAME = 'image_formats';
 
     public function __construct(
         private ImageFormatCapabilities $capabilities = new ImageFormatCapabilities(),

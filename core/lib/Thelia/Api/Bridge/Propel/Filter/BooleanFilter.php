@@ -19,6 +19,8 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 
 class BooleanFilter extends AbstractFilter
 {
+    public const COLLECTION = 'collection';
+
     protected function filterProperty(string $property, $value, ModelCriteria $query, string $resourceClass, ?Operation $operation = null, array $context = []): void
     {
         if (
@@ -28,7 +30,15 @@ class BooleanFilter extends AbstractFilter
             return;
         }
 
-        $query->where($this->fieldPathOf($property, $query, $context).' = ?', filter_var($value, \FILTER_VALIDATE_BOOLEAN));
+        $toBoolean = static fn (mixed $entry): bool => filter_var($entry, \FILTER_VALIDATE_BOOLEAN);
+
+        if (\is_array($value)) {
+            $query->where($this->fieldPathOf($property, $query, $context).' IN ?', array_map($toBoolean, array_values($value)));
+
+            return;
+        }
+
+        $query->where($this->fieldPathOf($property, $query, $context).' = ?', $toBoolean($value));
     }
 
     protected function fieldPathOf(string $property, ModelCriteria $query, array $context): string
@@ -59,10 +69,15 @@ class BooleanFilter extends AbstractFilter
                 continue;
             }
 
-            $description[$propertyName] = [
+            // A parameter declared with the "collection" context publishes the list form of the key.
+            $isCollection = self::COLLECTION === $filterProperties[$property];
+            $filterParameterName = $isCollection ? $propertyName.'[]' : $propertyName;
+
+            $description[$filterParameterName] = [
                 'property' => $propertyName,
                 'type' => 'bool',
                 'required' => false,
+                'is_collection' => $isCollection,
             ];
         }
 

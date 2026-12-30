@@ -75,6 +75,26 @@ final class QuoteOpenApiTest extends ApiTestCase
         self::assertSame($expected, $found);
     }
 
+    public function testThePostageSaysWhetherItHoldsTheTaxesWhereverItIsRead(): void
+    {
+        $schemas = $this->documentation()['components']['schemas'];
+
+        foreach (['Cart' => 'taxes included', 'Order' => 'taxes included', 'QuoteRevision' => 'taxes excluded'] as $resource => $basis) {
+            $described = 0;
+
+            foreach ($schemas as $name => $schema) {
+                $postage = str_starts_with((string) $name, $resource.'-') || str_starts_with((string) $name, $resource.'.') ? ($schema['properties']['postage'] ?? null) : null;
+
+                if (null !== $postage) {
+                    ++$described;
+                    self::assertStringContainsString($basis, (string) ($postage['description'] ?? ''), (string) $name);
+                }
+            }
+
+            self::assertGreaterThan(0, $described, $resource);
+        }
+    }
+
     public function testTheOperationsDocumentTheirBodyAndTheirFilters(): void
     {
         $paths = $this->documentation()['paths'];

@@ -25,7 +25,7 @@ use Propel\Runtime\Connection\ConnectionInterface;
  */
 final class BatchInserter
 {
-    public const DEFAULT_BATCH_SIZE = 500;
+    public const int DEFAULT_BATCH_SIZE = 500;
 
     /** @var array<string, int> */
     private array $writtenRows = [];

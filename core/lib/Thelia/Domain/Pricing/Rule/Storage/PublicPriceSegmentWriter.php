@@ -20,6 +20,7 @@ use Psr\Log\LoggerInterface;
 use Thelia\Domain\Pricing\Rule\Engine\PriceSegment;
 use Thelia\Domain\Pricing\Rule\Engine\PriceSegmentBuilder;
 use Thelia\Domain\Pricing\Rule\Engine\RuleEffect;
+use Thelia\Domain\Taxation\TaxEngine\Calculator;
 use Thelia\Model\CatalogPriceRule;
 use Thelia\Model\CatalogPriceRuleQuery;
 use Thelia\Model\CurrencyQuery;
@@ -42,7 +43,7 @@ class PublicPriceSegmentWriter
 {
     public const TABLE = 'catalog_price_rule_price';
 
-    private const INSERT_CHUNK = 500;
+    private const int INSERT_CHUNK = 500;
 
     public function __construct(
         private readonly ScopeReader $scopeReader,
@@ -179,6 +180,8 @@ class PublicPriceSegmentWriter
                 if (null === $base || null === $taxCalculator) {
                     continue;
                 }
+
+                $taxCalculator = Calculator::forCurrency($taxCalculator, $currency);
 
                 $effects = array_values(array_filter(array_map(
                     static fn (int $ruleId): ?RuleEffect => $effectsByRuleId[$ruleId] ?? null,

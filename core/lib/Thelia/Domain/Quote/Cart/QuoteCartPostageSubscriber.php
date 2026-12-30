@@ -48,6 +48,7 @@ final readonly class QuoteCartPostageSubscriber implements EventSubscriberInterf
         private QuoteCartInspector $inspector,
         private QuoteFacade $quotes,
         private QuoteTotalsCalculator $totalsCalculator,
+        private QuoteCartDiscount $discount = new QuoteCartDiscount(),
     ) {
     }
 
@@ -98,6 +99,8 @@ final readonly class QuoteCartPostageSubscriber implements EventSubscriberInterf
             ->setPostage(number_format((float) $totals->postageUntaxed + $postageTax, 6, '.', ''))
             ->setPostageTax(number_format($postageTax, 6, '.', ''))
             ->setPostageTaxRuleTitle(null)
+            // The address chosen decides whether the buyer pays the VAT, and so what the discount is worth.
+            ->setDiscount($this->discount->of($cart, $revision))
             ->save();
     }
 

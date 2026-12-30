@@ -32,10 +32,12 @@ use Thelia\Model\Map\OrderProductTableMap;
 use Thelia\Model\Map\SupplierOrderTableMap;
 use Thelia\Model\Order;
 use Thelia\Model\OrderProduct;
+use Thelia\Model\OrderQuery;
 use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Model\ProductSaleElementsSupplierQuery;
 use Thelia\Model\Supplier;
 use Thelia\Model\SupplierOrder;
+use Thelia\Model\SupplierOrderLineQuery;
 use Thelia\Model\SupplierOrderQuery;
 
 /**
@@ -104,12 +106,22 @@ final readonly class SaleTriggeredSupplierOrders
      * What to order so that the stock and what is on order come back to zero: -3 in stock and 1 on
      * order call for 2; a stock or an ordered quantity that covers the shortfall calls for nothing.
      *
-     * @param float $stock    the national stock now, below zero when the sales took more than it had
-     * @param float $expected what is on order
+     * @param float    $stock    the national stock now, below zero when the sales took more than it had
+     * @param float    $expected what is on order
+     * @param int|null $decimals the decimals the article is sold with; the shortfall is rounded up to them,
+     *                           so that a stock left with a fraction never orders part of a piece
      */
-    public static function quantityToOrder(float $stock, float $expected): float
+    public static function quantityToOrder(float $stock, float $expected, ?int $decimals = null): float
     {
-        return max(0.0, round(-($stock + $expected), QuantityScale::MAXIMUM_DECIMALS));
+        $quantity = max(0.0, round(-($stock + $expected), 6));
+
+        if (null === $decimals) {
+            return round($quantity, QuantityScale::MAXIMUM_DECIMALS);
+        }
+
+        $scale = 10 ** max(0, $decimals);
+
+        return ceil(round($quantity * $scale, 6)) / $scale;
     }
 
     /**
@@ -248,7 +260,7 @@ final readonly class SaleTriggeredSupplierOrders
      * A customer order cancelled: what it asked goes from the drafts the sales opened, and the units
      * it gives back to the stock cover the other sales. Each line of the articles it sold comes back
      * to what the paid orders still ask and the stock still lacks; a draft left empty is cancelled.
-     * The orders already sent are flagged, for the shop to tell the supplier.
+     * The orders already sent and still awaited are flagged, for the shop to tell the supplier.
      *
      * @param list<string> $refsGivenBack the refs an edit took off the order before, whose stock came back too
      *
@@ -259,7 +271,7 @@ final readonly class SaleTriggeredSupplierOrders
         $touched = $this->withdraw($order, $refsGivenBack, true);
 
         foreach ($this->supplierOrdersAskedBy((int) $order->getId()) as $supplierOrder) {
-            if (\in_array(SupplierOrderState::tryFrom((string) $supplierOrder->getState()), [SupplierOrderState::Sent, SupplierOrderState::PartiallyReceived, SupplierOrderState::Received], true)) {
+            if (true === SupplierOrderState::tryFrom((string) $supplierOrder->getState())?->isAwaitingGoods()) {
                 $this->flag($supplierOrder, SupplierOrderAlert::SourceOrderCancelled);
                 $touched[] = $supplierOrder;
             }
@@ -400,6 +412,169 @@ final readonly class SaleTriggeredSupplierOrders
             ->find(), false);
     }
 
+    /**
+     * A customer order cancelled then paid again: the supplier is no longer to be told, unless
+     * another customer order given up asked of the same supplier order.
+     */
+    public function clearCancelledAlertsOf(Order $order): void
+    {
+        foreach ($this->supplierOrdersAskedBy((int) $order->getId()) as $supplierOrder) {
+            if (SupplierOrderAlert::SourceOrderCancelled === SupplierOrderAlert::fromStored($supplierOrder->getAlert()) && !$this->isAskedByAnOrderGivenUp((int) $supplierOrder->getId())) {
+                $this->clearAlert((int) $supplierOrder->getId(), SupplierOrderAlert::SourceOrderCancelled);
+            }
+        }
+    }
+
+    private function isAskedByAnOrderGivenUp(int $supplierOrderId): bool
+    {
+        foreach (OrderQuery::create()
+            ->useSupplierOrderLineOrderQuery()
+                ->useSupplierOrderLineQuery()
+                    ->filterBySupplierOrderId($supplierOrderId)
+                ->endUse()
+            ->endUse()
+            ->distinct()
+            ->find() as $order) {
+            if ($order->isCancelled(false) || $order->isRefunded(false)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * A paid order edited: the supplier orders already sent that it asked of are flagged while they
+     * bring more of an article it sells less of than the shop would order now. The alert of a
+     * customer order cancelled stays: it already calls the shop to tell the supplier.
+     *
+     * @param list<string> $lowered references of the sale elements sold less of, or no longer
+     * @param list<string> $raised  references of those sold more of
+     */
+    public function reviewSentOrders(Order $order, array $lowered, array $raised): void
+    {
+        $references = array_values(array_unique([...$lowered, ...$raised]));
+
+        if ([] === $references) {
+            return;
+        }
+
+        foreach ($this->supplierOrdersAskedBy((int) $order->getId()) as $supplierOrder) {
+            if (true !== SupplierOrderState::tryFrom((string) $supplierOrder->getState())?->isAwaitingGoods()
+                || SupplierOrderAlert::SourceOrderCancelled === SupplierOrderAlert::fromStored($supplierOrder->getAlert())) {
+                continue;
+            }
+
+            $loweredIds = [];
+            $changed = false;
+
+            foreach (SupplierOrderLineQuery::create()
+                ->filterBySupplierOrderId((int) $supplierOrder->getId())
+                ->filterByProductSaleElementsRef($references, Criteria::IN)
+                ->filterByProductSaleElementsId(null, Criteria::ISNOTNULL)
+                ->find() as $line) {
+                $changed = true;
+
+                if (\in_array($line->getProductSaleElementsRef(), $lowered, true)) {
+                    $loweredIds[] = (int) $line->getProductSaleElementsId();
+                }
+            }
+
+            if (!$changed) {
+                continue;
+            }
+
+            if ([] !== array_intersect($loweredIds, $this->broughtInExcess((int) $supplierOrder->getId(), $loweredIds))) {
+                $this->flag($supplierOrder, SupplierOrderAlert::SourceOrderReduced);
+
+                continue;
+            }
+
+            $this->settleReducedAlert((int) $supplierOrder->getId());
+        }
+    }
+
+    /**
+     * The orders flagged for a customer order lowered that hold an article the given one sells: it may
+     * need what they bring in excess.
+     */
+    public function settleReducedAlertsFor(Order $order): void
+    {
+        $ids = array_keys($this->soldOnOrder((int) $order->getId()));
+
+        if ([] === $ids) {
+            return;
+        }
+
+        foreach (SupplierOrderQuery::create()
+            ->filterByAlert(SupplierOrderAlert::SourceOrderReduced->value)
+            ->useSupplierOrderLineQuery()
+                ->filterByProductSaleElementsId($ids, Criteria::IN)
+            ->endUse()
+            ->distinct()
+            ->select(['Id'])
+            ->find() as $supplierOrderId) {
+            $this->settleReducedAlert((int) $supplierOrderId);
+        }
+    }
+
+    /** Nothing is left to tell the supplier once the order brings no more than the shop would order now. */
+    public function settleReducedAlert(int $supplierOrderId): void
+    {
+        $flagged = SupplierOrderQuery::create()->filterById($supplierOrderId)->filterByAlert(SupplierOrderAlert::SourceOrderReduced->value)->exists();
+
+        if ($flagged && [] === $this->broughtInExcess($supplierOrderId)) {
+            $this->clearAlert($supplierOrderId, SupplierOrderAlert::SourceOrderReduced);
+        }
+    }
+
+    /**
+     * The articles ordered at each sale a supplier order still brings more of than would be ordered
+     * without it, the minimum and the pack of the supplier included: what a pack brings beyond the sales
+     * is no excess, and neither is what the merchant added to stock it, a line of his or his part of one.
+     *
+     * @param list<int> $soldIds articles to look at whatever their out-of-stock mode is now
+     *
+     * @return list<int> sale element ids
+     */
+    private function broughtInExcess(int $supplierOrderId, array $soldIds = []): array
+    {
+        $statement = Propel::getConnection(SupplierOrderTableMap::DATABASE_NAME)->prepare(\sprintf(
+            'SELECT `line`.`product_sale_elements_id`, %s, `line`.`received_quantity`, `line`.`merchant_quantity`, `pse`.`quantity`,
+                `pse`.`quantity_decimals`, `link`.`minimum_quantity`, `link`.`pack_quantity`
+            FROM `supplier_order_line` `line`
+            INNER JOIN `supplier_order` ON `supplier_order`.`id` = `line`.`supplier_order_id`
+            INNER JOIN `product_sale_elements` `pse` ON `pse`.`id` = `line`.`product_sale_elements_id`
+            LEFT JOIN `product_sale_elements_supplier` `link` ON `link`.`product_sale_elements_id` = `pse`.`id`
+                AND `link`.`supplier_id` = `supplier_order`.`supplier_id`
+            WHERE `supplier_order`.`id` = %d AND (`pse`.`out_of_stock_policy` = %d OR `pse`.`id` IN (%s))',
+            ExpectedQuantityReader::STILL_EXPECTED_SQL,
+            $supplierOrderId,
+            OutOfStockPolicy::OrderFromSupplier->value,
+            implode(',', [0, ...array_map(intval(...), $soldIds)]),
+        ));
+        $statement->execute();
+        $rows = $statement->fetchAll(\PDO::FETCH_NUM);
+        $expected = $this->expected->forSaleElements(array_map(static fn (array $row): int => (int) $row[0], $rows));
+        $excess = [];
+
+        foreach ($rows as [$id, $brought, $received, $merchant, $stock, $decimals, $minimum, $pack]) {
+            // Counted as if nothing of this order had come in: what was received is in the stock already.
+            $needed = self::quantityToOrder((float) $stock - (float) $received, $expected[(int) $id]->ordered() - (float) $brought, (int) $decimals) + (float) $merchant;
+            $ordered = $needed <= ExpectedQuantityReader::NOTHING ? 0.0 : SupplierOrderService::orderedQuantity(
+                $needed,
+                null === $minimum ? null : (float) $minimum,
+                null === $pack ? null : (float) $pack,
+            );
+
+            if ((float) $brought > max(0.0, $ordered - (float) $received) + ExpectedQuantityReader::NOTHING) {
+                $excess[] = (int) $id;
+            }
+        }
+
+        return $excess;
+    }
+
     /** An alert the event that settles it makes pointless is taken off. */
     public function clearAlert(int $supplierOrderId, SupplierOrderAlert ...$alerts): void
     {
@@ -477,9 +652,9 @@ final readonly class SaleTriggeredSupplierOrders
         $asked = $this->expected->askedOfSaleDrafts($orderId, $ids, $connection);
         $quantities = [];
 
-        foreach ($stocks as $id => $stock) {
+        foreach ($stocks as $id => [$stock, $decimals]) {
             $quantities[$id] = self::askedBySale(
-                self::quantityToOrder($stock, $expected[$id]->ordered()),
+                self::quantityToOrder($stock, $expected[$id]->ordered(), $decimals),
                 $sold[$id],
                 $asked[$id]['own'],
                 $asked[$id]['others'],
@@ -510,11 +685,11 @@ final readonly class SaleTriggeredSupplierOrders
         $elsewhere = $this->expected->askedOfSaleDrafts($orderId, $ids, $connection, $supplierOrderId);
         $short = [];
 
-        foreach ($stocks as $id => $stock) {
+        foreach ($stocks as $id => [$stock, $decimals]) {
             $kept = $keptById[$id] ?? 0.0;
             $keptElsewhere = min($kept, $elsewhere[$id]['own']);
             $short[$id] = [
-                'short' => max(0.0, self::quantityToOrder($stock, $expected[$id]->ordered()) - $elsewhere[$id]['others'] - $keptElsewhere),
+                'short' => max(0.0, self::quantityToOrder($stock, $expected[$id]->ordered(), $decimals) - $elsewhere[$id]['others'] - $keptElsewhere),
                 'kept' => $kept - $keptElsewhere,
             ];
         }
@@ -525,16 +700,16 @@ final readonly class SaleTriggeredSupplierOrders
     /**
      * @param list<int> $ids ascending
      *
-     * @return array<int, float> the national stock, by product sale element id
+     * @return array<int, array{0: float, 1: int}> the national stock and the decimals the article is sold with, by product sale element id
      */
     private function lockStock(array $ids, ConnectionInterface $connection): array
     {
-        $lockStock = $connection->prepare('SELECT `id`, `quantity` FROM `product_sale_elements` WHERE `id` IN ('.implode(',', $ids).') ORDER BY `id` FOR UPDATE');
+        $lockStock = $connection->prepare('SELECT `id`, `quantity`, `quantity_decimals` FROM `product_sale_elements` WHERE `id` IN ('.implode(',', $ids).') ORDER BY `id` FOR UPDATE');
         $lockStock->execute();
         $stocks = [];
 
-        foreach ($lockStock->fetchAll(\PDO::FETCH_NUM) as [$id, $stock]) {
-            $stocks[(int) $id] = (float) $stock;
+        foreach ($lockStock->fetchAll(\PDO::FETCH_NUM) as [$id, $stock, $decimals]) {
+            $stocks[(int) $id] = [(float) $stock, (int) $decimals];
         }
 
         return $stocks;

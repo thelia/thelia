@@ -666,6 +666,17 @@ class ConfigQuery extends BaseConfigQuery
     }
 
     /**
+     * The last order whose discount was untaxed at the plain average of the rates of its
+     * lines, whatever each rate weighed: setup/update/sql/3.5.0.sql writes the highest order
+     * id here, so that the orders already invoiced keep their tax. Zero, the default and the
+     * case of a new shop, means the shop has nothing to protect.
+     */
+    public static function isOrderWithUnweightedDiscountTax(int $orderId): bool
+    {
+        return $orderId <= (int) self::read('last_unweighted_discount_tax_order_id', 0);
+    }
+
+    /**
      * Tells how a line total has to be built from a unit price and a quantity.
      *
      * Pass the id of a persisted order to get the mode that order was invoiced

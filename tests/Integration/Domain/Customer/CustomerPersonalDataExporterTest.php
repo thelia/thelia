@@ -164,6 +164,18 @@ final class CustomerPersonalDataExporterTest extends IntegrationTestCase
         self::assertTrue($history[2]['visible_to_customer']);
     }
 
+    public function testExportCarriesTheGiftMessagesOfTheOrdersAndOfTheCarts(): void
+    {
+        $customer = $this->factory->customer($this->factory->customerTitle());
+        $this->factory->order($customer)->setGiftMessage('Happy birthday Zoe')->save();
+        $this->factory->cart($customer)->setGiftMessage('Merry Christmas Ana')->save();
+
+        $personalData = $this->getService(CustomerPersonalDataExporter::class)->export($customer);
+
+        self::assertSame('Happy birthday Zoe', $personalData['orders'][0]['gift_message'] ?? null);
+        self::assertContains('Merry Christmas Ana', array_column($personalData['carts'], 'gift_message'));
+    }
+
     public function testExportOrderHistoryIsEmptyWhenTheOrderHasNoEntry(): void
     {
         $customer = $this->createCustomerWithHistory();

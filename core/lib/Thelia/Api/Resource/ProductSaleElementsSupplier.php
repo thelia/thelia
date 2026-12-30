@@ -25,6 +25,7 @@ use ApiPlatform\Metadata\QueryParameter;
 use Propel\Runtime\Map\TableMap;
 use Symfony\Component\Serializer\Annotation\Groups;
 use Symfony\Component\Validator\Constraints\Length;
+use Symfony\Component\Validator\Constraints\LessThanOrEqual;
 use Symfony\Component\Validator\Constraints\NotNull;
 use Symfony\Component\Validator\Constraints\Positive;
 use Symfony\Component\Validator\Constraints\PositiveOrZero;
@@ -32,6 +33,7 @@ use Thelia\Api\Bridge\Propel\Attribute\Relation;
 use Thelia\Api\Bridge\Propel\Filter\SearchFilter;
 use Thelia\Api\Security\PurchasePriceVoter;
 use Thelia\Api\State\Processor\ProductSaleElementsSupplierProcessor;
+use Thelia\Domain\Purchasing\Replenishment\ReplenishmentSettings;
 use Thelia\Model\Map\ProductSaleElementsSupplierTableMap;
 
 /**
@@ -99,6 +101,7 @@ class ProductSaleElementsSupplier implements PropelResourceInterface
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_ADMIN_WRITE])]
     #[ApiProperty(description: 'Own lead time in days, before the one of the supplier. Null: the one of the supplier.')]
     #[PositiveOrZero(groups: [self::GROUP_ADMIN_WRITE])]
+    #[LessThanOrEqual(value: ReplenishmentSettings::MAXIMUM_DAYS, groups: [self::GROUP_ADMIN_WRITE])]
     public ?int $leadTimeDays = null;
 
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_ADMIN_WRITE])]

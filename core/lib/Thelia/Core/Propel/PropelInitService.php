@@ -173,30 +173,69 @@ class PropelInitService
         }
         $fs->mkdir($tmpDir);
 
-        $activeCodes = $this->getActiveModuleCodes();
-        $schemas = $activeCodes === null
-            ? $this->schemaLocator->findForAllModules()
-            : $this->schemaLocator->findForModules($activeCodes, true);
+        $combinedSchemas = $this->combineSchemas();
 
-        $schemaCombiner = new SchemaCombiner($schemas);
-        $hash = '';
-
-        foreach ($schemaCombiner->getDatabases() as $database) {
+        foreach ($combinedSchemas as $database => $combinedSchema) {
             $databaseSchemaCache = new ConfigCache(
                 \sprintf('%s%s.schema.xml', $tmpDir, $database),
                 $this->debug,
             );
 
-            $databaseSchemaCache->write($schemaCombiner->getCombinedDocument($database)->saveXML());
-
-            $hash .= md5(file_get_contents($tmpDir.$database.'.schema.xml'));
+            $databaseSchemaCache->write($combinedSchema);
         }
 
         $fs->rename($tmpDir, $schemaDir);
 
-        $fs->dumpFile($this->getPropelCacheDir().'hash', $hash);
+        $fs->dumpFile($this->getPropelCacheDir().'hash', self::hashSchemas($combinedSchemas));
 
         return true;
+    }
+
+    /**
+     * Rebuilds the models when the schemas on disk are no longer the ones they were built from,
+     * which is what updating an active module leaves behind when it adds a table or a column.
+     *
+     * @return bool whether the models were rebuilt
+     *
+     * @throws \Throwable
+     */
+    public function rebuildWhenSchemasChanged(): bool
+    {
+        $builtHash = @file_get_contents($this->getPropelCacheDir().'hash');
+
+        if (self::hashSchemas($this->combineSchemas()) === $builtHash) {
+            return false;
+        }
+
+        return $this->init(true);
+    }
+
+    /**
+     * @return array<string, string> the combined schema of each database, by database name
+     */
+    private function combineSchemas(): array
+    {
+        $activeCodes = $this->getActiveModuleCodes();
+        $schemaCombiner = new SchemaCombiner(
+            $activeCodes === null
+                ? $this->schemaLocator->findForAllModules()
+                : $this->schemaLocator->findForModules($activeCodes, true),
+        );
+        $combinedSchemas = [];
+
+        foreach ($schemaCombiner->getDatabases() as $database) {
+            $combinedSchemas[$database] = $schemaCombiner->getCombinedDocument($database)->saveXML();
+        }
+
+        return $combinedSchemas;
+    }
+
+    /**
+     * @param array<string, string> $combinedSchemas
+     */
+    private static function hashSchemas(array $combinedSchemas): string
+    {
+        return implode('', array_map(md5(...), $combinedSchemas));
     }
 
     /**

@@ -86,9 +86,11 @@ final readonly class SearchRedirectTargets
         }
 
         $query = parse_url($address, \PHP_URL_QUERY);
-        $path = '/'.ltrim($path, '/');
+        $fragment = parse_url($address, \PHP_URL_FRAGMENT);
 
-        return \is_string($query) && '' !== $query ? $path.'?'.$query : $path;
+        return '/'.ltrim($path, '/')
+            .(\is_string($query) && '' !== $query ? '?'.$query : '')
+            .(\is_string($fragment) && '' !== $fragment ? '#'.$fragment : '');
     }
 
     public static function isInternalPath(string $path): bool

@@ -31,7 +31,7 @@ use Thelia\Model\Map\CartItemTableMap;
  */
 final readonly class HeldCartLineReader
 {
-    private const CHUNK = 500;
+    private const int CHUNK = 500;
 
     /**
      * @return list<StockReservationLine> by line id; one line only when $cartItemId is given

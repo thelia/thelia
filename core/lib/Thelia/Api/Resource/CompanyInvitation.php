@@ -90,7 +90,7 @@ use Thelia\Domain\Company\CompanyPermission;
 )]
 final class CompanyInvitation
 {
-    private const INVITATION_SCHEMA = [
+    private const array INVITATION_SCHEMA = [
         'type' => 'object',
         'required' => ['email', 'roleCode'],
         'properties' => [
@@ -102,7 +102,7 @@ final class CompanyInvitation
         ],
     ];
 
-    private const ACCEPT_SCHEMA = [
+    private const array ACCEPT_SCHEMA = [
         'type' => 'object',
         'required' => ['token'],
         'properties' => [

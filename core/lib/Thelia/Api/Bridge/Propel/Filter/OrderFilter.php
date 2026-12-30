@@ -92,7 +92,11 @@ class OrderFilter extends AbstractFilter
             $value = $defaultDirection;
         }
 
-        $value = strtoupper((string) $value);
+        if (!\is_string($value)) {
+            return null;
+        }
+
+        $value = strtoupper($value);
 
         if (!\in_array($value, [self::DIRECTION_ASC, self::DIRECTION_DESC], true)) {
             return null;

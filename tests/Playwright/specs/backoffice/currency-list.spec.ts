@@ -44,7 +44,8 @@ test.describe('Back-office — currency list (BO Twig)', () => {
     const list = new CurrencyListPage(page);
     await list.goto();
     const first = list.rows.first();
-    await expect(first).toHaveAttribute('draggable', 'true');
+    // The row is dragged by its grip, so that its fields stay selectable.
+    await expect(first.locator('[data-bo-sortable-handle]')).toHaveAttribute('draggable', 'true');
     await expect(first).toHaveClass(/bo-sortable-row/);
   });
 });

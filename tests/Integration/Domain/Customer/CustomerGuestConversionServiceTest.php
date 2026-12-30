@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Domain\Customer;
 
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
 use Thelia\Domain\Customer\Exception\GuestCheckoutEmailAlreadyRegisteredException;
@@ -87,10 +88,9 @@ final class CustomerGuestConversionServiceTest extends IntegrationTestCase
      * thing that separates the person those orders belong to from someone who merely
      * knows the address — which is why the shop's "confirm every address" setting has no
      * say here: it decides how much a fresh registration is trusted, and this is not one.
-     *
-     * @testWith [true]
-     *           [false]
      */
+    #[TestWith([true])]
+    #[TestWith([false])]
     public function testTheAccountWaitsForItsCodeWhateverTheShopConfirms(bool $shopConfirmsAddresses): void
     {
         $this->withEmailConfirmation($shopConfirmsAddresses, function (): void {
@@ -106,10 +106,9 @@ final class CustomerGuestConversionServiceTest extends IntegrationTestCase
      * The code is worth nothing if it never leaves. SEND_ACCOUNT_CONFIRMATION_EMAIL used
      * to carry it, and its listener stops on the shop's setting: on a shop that does not
      * confirm addresses the account came out disabled with nothing ever mailed to open it.
-     *
-     * @testWith [true]
-     *           [false]
      */
+    #[TestWith([true])]
+    #[TestWith([false])]
     public function testTheCodeIsMailedWhateverTheShopConfirms(bool $shopConfirmsAddresses): void
     {
         $storeEmail = ConfigQuery::getStoreEmail();

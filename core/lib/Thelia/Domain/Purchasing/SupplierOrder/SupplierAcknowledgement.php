@@ -21,13 +21,17 @@ namespace Thelia\Domain\Purchasing\SupplierOrder;
 final readonly class SupplierAcknowledgement
 {
     /**
-     * @param array<int, array{quantity?: float|null, date?: \DateTimeImmutable|null}> $lines by supplier order line id;
-     *                                                                                        a null value clears what was confirmed
+     * @param array<int, array{quantity?: float|null, date?: \DateTimeImmutable|null}> $lines     by supplier order line id;
+     *                                                                                            a null value clears what was confirmed
+     * @param bool                                                                     $keepsDate the date noted before stays, none being given
+     * @param bool                                                                     $keepsRef  the reference noted before stays, none being given
      */
     public function __construct(
         public ?\DateTimeImmutable $date,
         public ?string $ref,
         public array $lines = [],
+        public bool $keepsDate = false,
+        public bool $keepsRef = false,
     ) {
     }
 }

@@ -150,6 +150,10 @@ class CartAdd extends BaseForm
             $bundleStock = $this->bundleDisplayedStock?->forProducts([(int) $product->getId()])[(int) $product->getId()] ?? null;
 
             if (null !== $bundleStock) {
+                if (ConfigQuery::checkAvailableStock()) {
+                    $bundleStock = $this->visitorSellableStock?->forPackAsked((int) $product->getId(), (float) $value, $bundleStock) ?? $bundleStock;
+                }
+
                 if (ConfigQuery::checkAvailableStock() && $bundleStock < $value) {
                     $context->addViolation(Translator::getInstance()->trans('quantity value is not valid'));
                 }
@@ -162,7 +166,7 @@ class CartAdd extends BaseForm
             // sale element allows below zero, less what the other carts hold (the cart of the visitor
             // excluded, every cart without one). Null: it sells without limit.
             $availableQuantity = null !== $this->visitorSellableStock
-                ? $this->visitorSellableStock->forPse($productSaleElements)
+                ? $this->visitorSellableStock->forPseAsked($productSaleElements, (float) $value)
                 : SellableStock::ceilingOfPse(
                     $productSaleElements,
                     $this->saleUnitAvailableStock?->availableQuantity($productSaleElements),

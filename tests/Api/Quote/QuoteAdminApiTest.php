@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Tests\Api\Quote;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Model\Admin;
@@ -43,6 +44,20 @@ final class QuoteAdminApiTest extends QuoteApiTestCase
         self::assertArrayNotHasKey('revisions', $member);
         self::assertArrayHasKey('customerId', $member);
         self::assertArrayHasKey('remindedAt', $this->withReminder($first['quote']));
+    }
+
+    #[TestWith(['validUntil=2026-01-01'])]
+    #[TestWith(['validUntil[]=2026-01-01'])]
+    #[TestWith(['validUntil[foo]=x'])]
+    public function testADateFilterWithoutABoundKeepsTheQuotesWithoutADate(string $parameter): void
+    {
+        $quote = $this->requestedQuote()['quote'];
+        self::assertNull($quote->getValidUntil());
+
+        $response = $this->jsonRequest('GET', '/api/admin/quotes?'.$parameter, token: $this->adminToken());
+
+        self::assertJsonResponseSuccessful($response);
+        self::assertSame([(int) $quote->getId()], $this->memberIds($response));
     }
 
     public function testAQuoteIsReadWithItsDraftAndTheAdministratorWhoWroteIt(): void
@@ -217,7 +232,8 @@ final class QuoteAdminApiTest extends QuoteApiTestCase
         $body = $this->body($sent);
         self::assertSame('quoted', $body['state']);
         self::assertSame(2, $body['currentRevision']);
-        self::assertSame('2031-12-16', substr($body['validUntil'], 0, 10));
+        self::assertSame('2031-12-16', $body['validUntil'], 'A day is read as it is written.');
+        self::assertSame('2031-12-16', $body['revisions'][1]['validUntil']);
         self::assertSame('1620.000000', $body['revisions'][1]['totalTaxed']);
         self::assertSame('sent', $body['revisions'][1]['state']);
     }
@@ -328,7 +344,7 @@ final class QuoteAdminApiTest extends QuoteApiTestCase
         self::assertSame(200, $response->getStatusCode());
         $body = $this->body($response);
         self::assertSame('quoted', $body['state']);
-        self::assertSame($day, substr($body['validUntil'], 0, 10));
+        self::assertSame($day, $body['validUntil']);
         self::assertSame(200, $this->jsonRequest('POST', '/api/front/account/quotes/'.$quote->getId().'/accept', ['revision' => 2], $this->token($scenario['buyer']), 'json')->getStatusCode());
     }
 

@@ -20,6 +20,8 @@ use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\Mime\RawMessage;
+use Thelia\Core\Event\PdfEvent;
+use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\Template\Parser\ParserResolver;
 use Thelia\Core\Template\TemplateHelperInterface;
 use Thelia\Domain\Purchasing\Enum\SupplierOrderState;
@@ -190,6 +192,22 @@ final class SupplierOrderSenderTest extends IntegrationTestCase
         self::assertStringStartsWith('%PDF', $attachments[0]->getBody());
     }
 
+    public function testAMailServerThatRefusesIsNotQuotedInTheRefusal(): void
+    {
+        $this->skipWithoutTheTemplates();
+        [$order] = $this->draftOf(1);
+        $cause = new \RuntimeException('Failed to authenticate on SMTP server "smtp.shop.example:587" with username "smtp-account".');
+
+        try {
+            $this->sender($cause)->send($order->getId(), null, [], 'en_US', null);
+            self::fail('The mail server refused.');
+        } catch (SupplierOrderNotSentException $notSent) {
+            self::assertSame(SupplierOrderNotSentException::MAIL_FAILED, $notSent->getReason());
+            self::assertStringNotContainsString('smtp', strtolower($notSent->getMessage()));
+            self::assertSame($cause, $notSent->getPrevious());
+        }
+    }
+
     public function testThePurchaseOrderOfAHundredLinesIsRendered(): void
     {
         $this->skipWithoutTheTemplates();
@@ -242,19 +260,29 @@ final class SupplierOrderSenderTest extends IntegrationTestCase
     private function documentHtmlOf(callable $rendering): string
     {
         $html = null;
-        $capture = static function (\Thelia\Core\Event\PdfEvent $event) use (&$html): void {
+        $capture = static function (PdfEvent $event) use (&$html): void {
             $html = (string) $event->getContent();
         };
         $dispatcher = static::getContainer()->get('event_dispatcher');
-        $dispatcher->addListener(\Thelia\Core\Event\TheliaEvents::GENERATE_PDF, $capture, 255);
+        $dispatcher->addListener(TheliaEvents::GENERATE_PDF, $capture, 255);
 
         try {
             $rendering();
         } finally {
-            $dispatcher->removeListener(\Thelia\Core\Event\TheliaEvents::GENERATE_PDF, $capture);
+            $dispatcher->removeListener(TheliaEvents::GENERATE_PDF, $capture);
         }
 
         return $html ?? self::fail('No document was rendered.');
+    }
+
+    public function testTheDocumentPrintsAUnitPriceWithTheDecimalsItWasAgreedAt(): void
+    {
+        $this->skipWithoutTheTemplates();
+        [$order] = $this->draftOf(1, ['price' => '80.125']);
+        $html = $this->documentHtmlOf(fn () => $this->getService(SupplierOrderPdfService::class)->render($order, 'en_US'));
+
+        self::assertStringContainsString('80.125', $html);
+        self::assertStringContainsString('160.25', $html, 'the total of the two units');
     }
 
     /**
@@ -288,16 +316,20 @@ final class SupplierOrderSenderTest extends IntegrationTestCase
         return \Thelia\Model\SupplierOrderQuery::create()->findPk($order->getId()) ?? self::fail('gone');
     }
 
-    private function sender(): SupplierOrderSender
+    private function sender(?\Throwable $failure = null): SupplierOrderSender
     {
-        $transport = new class($this->delivered) implements TransportInterface {
+        $transport = new class($this->delivered, $failure) implements TransportInterface {
             /** @param list<Email> $delivered */
-            public function __construct(private array &$delivered)
+            public function __construct(private array &$delivered, private readonly ?\Throwable $failure)
             {
             }
 
             public function send(RawMessage $message, ?Envelope $envelope = null): ?SentMessage
             {
+                if (null !== $this->failure) {
+                    throw $this->failure;
+                }
+
                 if ($message instanceof Email) {
                     $this->delivered[] = $message;
                 }

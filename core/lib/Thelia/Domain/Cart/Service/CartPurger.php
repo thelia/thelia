@@ -22,7 +22,7 @@ use Thelia\Model\OrderQuery;
 
 class CartPurger
 {
-    private const LOT = 500;
+    private const int LOT = 500;
 
     /**
      * The lines of the purged carts that held stock are told as released (STOCK_RELEASED), by cart.
@@ -66,14 +66,14 @@ class CartPurger
     /**
      * The carts that have a line told as held are deleted first, by lots, each lot read before the
      * delete takes its lines away and told once it is done (a line that reads back held was kept:
-     * the cart was not deleted after all); the carts that held nothing follow in one delete.
+     * the cart was not deleted after all); the carts that held nothing follow, by lots as well.
      *
      * @throws PropelException
      */
     private function deleteAnnouncingTheReleases(CartQuery $query): int
     {
         if (null === $this->stockReservation || !$this->stockReservation->mayHaveHeldLines()) {
-            return $query->delete();
+            return $this->deleteByLots($query);
         }
 
         $deleted = 0;
@@ -110,7 +110,40 @@ class CartPurger
             }
         }
 
-        return $deleted + $query->delete();
+        return $deleted + $this->deleteByLots($query);
+    }
+
+    /**
+     * One statement over every cart of the purge would hold them, and the places between them,
+     * until it ends: a visitor who writes a cart meanwhile would wait or end in a deadlock. Each
+     * lot is read without a lock, then deleted by the ids of its carts in a transaction of its own.
+     *
+     * @throws PropelException
+     */
+    private function deleteByLots(CartQuery $query): int
+    {
+        $deleted = 0;
+        $lastId = 0;
+
+        do {
+            $cartIds = array_map('intval', (clone $query)
+                ->filterById($lastId, Criteria::GREATER_THAN)
+                ->orderById()
+                ->select('Id')
+                ->limit(self::LOT)
+                ->find()
+                ->toArray());
+
+            if ([] === $cartIds) {
+                break;
+            }
+
+            // The conditions of the purge are asked again: a cart its visitor signed in on since is kept.
+            $deleted += (clone $query)->filterById($cartIds, Criteria::IN)->delete();
+            $lastId = max($cartIds);
+        } while (self::LOT === \count($cartIds));
+
+        return $deleted;
     }
 
     private function cartsWithoutOrder(int $days): CartQuery

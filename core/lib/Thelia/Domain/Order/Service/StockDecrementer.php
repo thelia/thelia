@@ -23,6 +23,7 @@ use Thelia\Domain\Catalog\Stock\SellableStock;
 use Thelia\Domain\Order\Exception\StockTakeRefusedException;
 use Thelia\Domain\SaleUnit\Stock\SaleUnitStockResolver;
 use Thelia\Exception\TheliaProcessException;
+use Thelia\Model\ConfigQuery;
 
 /**
  * Decrements product sale elements stock with a single conditional UPDATE,
@@ -42,7 +43,7 @@ use Thelia\Exception\TheliaProcessException;
  */
 readonly class StockDecrementer
 {
-    private const SALE_UNIT_TABLE = 'sale_unit_product_sale_elements';
+    private const string SALE_UNIT_TABLE = 'sale_unit_product_sale_elements';
 
     public function __construct(private SaleUnitStockResolver $saleUnitStockResolver)
     {
@@ -158,6 +159,49 @@ readonly class StockDecrementer
         }
 
         return $movements;
+    }
+
+    /**
+     * Takes out units found unfit for sale. The units are gone whatever the stock says, so it
+     * never fails: it takes what it finds, and goes below zero only where the shop lets a sale
+     * do so (the stock is not checked, may be negative, or the sale element sells below zero).
+     *
+     * @return StockMovement|null the stock before and after, null when nothing was moved
+     */
+    public function writeOff(int $productSaleElementsId, float $quantity, ConnectionInterface $connection, ?int $saleUnitId = null): ?StockMovement
+    {
+        if (ConfigQuery::checkAvailableStock() && 1 !== (int) ConfigQuery::read('allow_negative_stock', 0)) {
+            $onSaleUnitStock = $this->movesSaleUnitStock($saleUnitId, $productSaleElementsId);
+            $stock = $onSaleUnitStock ? '`own`.`quantity`' : '`pse`.`quantity`';
+            $statement = $connection->prepare(
+                "SELECT $stock, `pse`.`out_of_stock_policy`, `pse`.`preorder_limit` FROM `product_sale_elements` `pse`"
+                .($onSaleUnitStock ? ' INNER JOIN `'.self::SALE_UNIT_TABLE.'` `own` ON `own`.`product_sale_elements_id` = `pse`.`id` AND `own`.`sale_unit_id` = :saleUnitId' : '')
+                .' WHERE `pse`.`id` = :id FOR UPDATE',
+            );
+            $statement->bindValue(':id', $productSaleElementsId, \PDO::PARAM_INT);
+
+            if ($onSaleUnitStock) {
+                $statement->bindValue(':saleUnitId', $saleUnitId, \PDO::PARAM_INT);
+            }
+
+            $statement->execute();
+            $row = $statement->fetch(\PDO::FETCH_NUM);
+            $statement->closeCursor();
+
+            if (false === $row) {
+                return null;
+            }
+
+            [$found, $policy, $preorderLimit] = $row;
+            $ceiling = SellableStock::ceilingOf(
+                (float) $found,
+                OutOfStockPolicy::fromStored(null === $policy ? null : (int) $policy),
+                null === $preorderLimit ? null : (float) $preorderLimit,
+            );
+            $quantity = null === $ceiling ? $quantity : round(min($quantity, max(0.0, $ceiling)), QuantityScale::MAXIMUM_DECIMALS);
+        }
+
+        return $this->decrement($productSaleElementsId, $quantity, guardAvailability: false, allowNegativeStock: true, connection: $connection, saleUnitId: $saleUnitId);
     }
 
     /**

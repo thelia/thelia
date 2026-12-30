@@ -150,7 +150,9 @@ through the order status. `RecordImmediateCaptureListener` listens to
 `ORDER_UPDATE_STATUS` at priority 4 — after the core has saved the status and
 after every core listener of it (history and invoice numbering at 64, coupons at
 10, status actions at 5) — and, the first time an order reaches a paid status
-coming from an unpaid one, writes a succeeded capture of the order total,
+coming from an unpaid one, writes a succeeded capture of what the module
+charged (the order total, or the primary part of an order whose gift card or
+credit note paid the rest, nothing when they paid it all),
 carrying the transaction reference the module saved on the order, authored by
 the module, even when an administrator marks the order paid by hand on
 receiving a cheque: the line then names that administrator in `admin_id`. Cheque,
@@ -160,11 +162,22 @@ Nothing is written for a module that implements the capture interface and
 answers `supportsDeferredCapture()` with true, nor when the journal already holds an
 authorization or a capture, succeeded or pending, whatever wrote them: an open
 authorization is not taken by marking the order paid, and a module that writes
-its own captures keeps a single line. An order paid again after a refund gave back all its captures took (paid, refunded, unpaid, paid) gets a new capture of its total, the journal's net captured amount being zero. Refunded, it gets a refund of everything the journal still counts as taken, even after a partial refund (the status says refunded in full), unless a refund still awaits its answer; that line is annotated `refunded_status` (`PaymentTransactionRecorder::REASON_REFUNDED_STATUS`) in its error code, as a refund nobody reported. A failure here is logged and the status
+its own captures keeps a single line. An order paid again after a refund gave back all its captures took (paid, refunded, unpaid, paid) gets a new capture of the same amount, the journal's net captured amount being zero. Refunded, it gets a refund of everything the journal still counts as taken, even after a partial refund (the status says refunded in full), unless a refund still awaits its answer; that line is annotated `refunded_status` (`PaymentTransactionRecorder::REASON_REFUNDED_STATUS`) in its error code, as a refund nobody reported. A failure here is logged and the status
 change goes on: the status is committed, and a notification answered with an
 error would be retried on an order already paid. Such an order keeps no capture
 line — a replayed notification finds it already paid — and the log is where
 the merchant learns it.
+
+An order on account (`order.outstanding`) ships before it is paid: a paid status
+writes its capture only once nothing is left to settle on it, and the settlement
+that brings the balance to zero writes it on an order already shipped
+(`CREDIT_SETTLEMENT_RECORD`). Its amount is the sum of the settlements that were not
+cancelled: an order edited down under what was settled can give the excess back.
+From then on the journal follows the settlements: a further one writes a capture of
+its amount, one cancelled (`CREDIT_SETTLEMENT_CANCEL`) or replaced by a lower one a
+`void` of what it took off. Without an authorization, a void comes off the
+captured total, and so off what can be refunded. These lines carry the reference
+`settlement-<id>`.
 
 ## Deferred capture
 
@@ -313,11 +326,16 @@ the provider, carries null. A line announced again (`isReplay()`) is not sent
 twice, so a listener of `ORDER_REFUNDED` that fails is not called again for it. The refund line a module keeping no journal gets from the `refunded` status alone (error code `refunded_status`) is not sent: nobody reported it, the status said it. The service never moves the order:
 once everything collected was given back and no refund waits for its answer, the
 journal moves a paid order to `refunded`, through the transition graph, as it
-moves it to `paid` after a capture. A partial refund leaves the order as it is.
+moves it to `paid` after a capture. A partial refund leaves the order as it is,
+and so does the refund of all the provider took while a gift card or a credit
+note still pays part of the order (`OrderPaymentPartSettlement::holdsASettledInstantPart()`):
+that share is not in the journal, and the order is marked refunded by hand once
+it is given back too.
 Giving money back is a right of its own, `admin.order.payment-refund`.
 
 Orders paid before 3.4.0 get their capture from the update (`setup/update/php/3.5.0.php`):
-the order total, its `transaction_ref`, the shop as author. Without it they would
+the order total (the part of the provider when the order was paid with several
+means), its `transaction_ref`, the shop as author. Without it they would
 hold nothing refundable.
 
 ## Statuses

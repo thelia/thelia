@@ -99,6 +99,16 @@ final readonly class SupplierProcessor implements ProcessorInterface
         return \is_array($body) && (\array_key_exists('minimumOrderAmount', $body) || \array_key_exists('freeShippingAmount', $body));
     }
 
+    private static function sendingMode(?string $asked): SupplierSendingMode
+    {
+        if (null === $asked) {
+            return SupplierSendingMode::Manual;
+        }
+
+        return SupplierSendingMode::tryFrom($asked)
+            ?? throw new InvalidSupplierDataException(\sprintf('"%s" is not a sending mode: %s.', $asked, implode(', ', SupplierResource::sendingModes())), 'sendingMode');
+    }
+
     private static function supplierData(SupplierResource $data): SupplierData
     {
         return new SupplierData(
@@ -117,7 +127,7 @@ final readonly class SupplierProcessor implements ProcessorInterface
             freeShippingAmount: $data->getFreeShippingAmount(),
             paymentTerms: $data->getPaymentTerms(),
             note: $data->getNote(),
-            sendingMode: SupplierSendingMode::fromStored($data->getSendingMode()),
+            sendingMode: self::sendingMode($data->getSendingMode()),
             sendingTime: $data->getSendingTime(),
         );
     }

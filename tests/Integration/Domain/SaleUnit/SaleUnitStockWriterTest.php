@@ -17,6 +17,7 @@ namespace Thelia\Tests\Integration\Domain\SaleUnit;
 use Thelia\Core\Event\ProductSaleElement\SaleUnitStockChangedEvent;
 use Thelia\Core\Event\ProductSaleElement\StockLevelChange;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Domain\Catalog\Quantity\QuantityRefusedException;
 use Thelia\Domain\SaleUnit\Stock\SaleUnitStockWriter;
 use Thelia\Model\Map\SaleUnitProductSaleElementsTableMap;
 use Thelia\Model\ProductSaleElements;
@@ -69,6 +70,7 @@ final class SaleUnitStockWriterTest extends ActionIntegrationTestCase
 
     public function testAChangeOfTheQuantityIsWrittenWithItsThresholdAndTold(): void
     {
+        $this->productSaleElements->setQuantityDecimals(1)->save($this->getPropelConnection());
         $this->factory->saleUnitProductSaleElements($this->saleUnit, $this->productSaleElements, 10.0);
 
         self::assertTrue($this->writer()->write($this->saleUnit->getId(), $this->productSaleElements->getId(), 4.5, 3.0));
@@ -90,6 +92,20 @@ final class SaleUnitStockWriterTest extends ActionIntegrationTestCase
 
         self::assertFalse($this->writer()->write($this->saleUnit->getId(), $this->productSaleElements->getId(), null), 'Nothing to remove.');
         self::assertSame([], $this->told);
+    }
+
+    public function testHalfAPieceIsNotAStockUnlessItIsTheOneStored(): void
+    {
+        $this->factory->saleUnitProductSaleElements($this->saleUnit, $this->productSaleElements, 4.5);
+
+        self::assertTrue($this->writer()->write($this->saleUnit->getId(), $this->productSaleElements->getId(), 4.5, 3.0), 'left as it is stored');
+
+        try {
+            $this->writer()->write($this->saleUnit->getId(), $this->productSaleElements->getId(), 2.5);
+            self::fail('Two and a half pieces were stocked.');
+        } catch (QuantityRefusedException) {
+            self::assertSame('4.500000', $this->row()?->getQuantity());
+        }
     }
 
     public function testANegativeThresholdIsRefused(): void

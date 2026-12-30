@@ -43,20 +43,20 @@ final readonly class GuestOrderAccessService
      * A guest has nowhere else to look the order up, so the link has to outlive the
      * delivery it follows: a month covers ordering, shipping and the usual complaint.
      */
-    public const DEFAULT_LINK_LIFETIME_IN_SECONDS = 2592000;
+    public const int DEFAULT_LINK_LIFETIME_IN_SECONDS = 2592000;
 
     /**
      * Overrides the lifetime above, in seconds, when the shop has an opinion.
      */
-    public const LINK_LIFETIME_CONFIG_KEY = 'guest_order_tracking_link_lifetime';
+    public const string LINK_LIFETIME_CONFIG_KEY = 'guest_order_tracking_link_lifetime';
 
-    private const SIGNATURE_ALGORITHM = 'sha256';
+    private const string SIGNATURE_ALGORITHM = 'sha256';
 
     /**
      * Distinct from every other signing domain of the shop, so that a token issued
      * here can never be presented where another kind of token is expected.
      */
-    private const SIGNATURE_DOMAIN = 'thelia.guest_order_access';
+    private const string SIGNATURE_DOMAIN = 'thelia.guest_order_access';
 
     public function __construct(
         #[Autowire(param: 'kernel.secret')]

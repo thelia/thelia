@@ -112,7 +112,7 @@ class RulePreviewService
         }
 
         $basePrices = $this->basePriceLoader->load($productSaleElementsIds, (int) $currency->getId());
-        $taxCalculators = $this->taxCalculatorLoader->forBasePrices($basePrices);
+        $taxCalculators = $this->taxCalculatorLoader->forBasePrices($basePrices, $currency);
 
         $runningRules = [];
 

@@ -112,7 +112,7 @@ abstract class AbstractMarginReportExport extends AbstractSalesReportExport impl
     }
 
     /**
-     * The rows of the report, computed once for the same period, sale units and language: the file and
+     * The rows of the report, computed once for the same period, sale units, portfolio and language: the file and
      * the summary of an e-mailed report read them both.
      *
      * @return list<MarginReportRow>
@@ -120,10 +120,10 @@ abstract class AbstractMarginReportExport extends AbstractSalesReportExport impl
     private function rows(): array
     {
         $criteria = $this->criteria();
-        $key = serialize([$criteria->from->format('Y-m-d H:i:s'), $criteria->to->format('Y-m-d H:i:s'), $criteria->saleUnitIds, $this->grouping(), $this->locale()]);
+        $key = serialize([$criteria->from->format('Y-m-d H:i:s'), $criteria->to->format('Y-m-d H:i:s'), $criteria->saleUnitIds, $criteria->portfolioOfAdminId, $this->grouping(), $this->locale()]);
 
         if (null === $this->computed || $this->computed[0] !== $key) {
-            $this->computed = [$key, (new MarginCalculator())->report($criteria->from, $criteria->to, $this->grouping(), $criteria->saleUnitIds, $this->locale())];
+            $this->computed = [$key, (new MarginCalculator())->report($criteria->from, $criteria->to, $this->grouping(), $criteria->saleUnitIds, $this->locale(), $criteria->portfolioOfAdminId)];
         }
 
         return $this->computed[1];

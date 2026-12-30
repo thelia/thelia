@@ -24,9 +24,9 @@ use Symfony\Component\HttpFoundation\Session\SessionInterface;
  */
 final readonly class VisitorCountrySession
 {
-    public const DETECTED_KEY = 'thelia.visitor_country.detected';
-    public const ID_KEY = 'thelia.visitor_country.id';
-    public const ANSWERED_KEY = 'thelia.visitor_country.answered';
+    public const string DETECTED_KEY = 'thelia.visitor_country.detected';
+    public const string ID_KEY = 'thelia.visitor_country.id';
+    public const string ANSWERED_KEY = 'thelia.visitor_country.answered';
 
     public function __construct(private RequestStack $requestStack)
     {

@@ -14,17 +14,22 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Company;
 
+use PHPUnit\Framework\Attributes\DataProvider;
+use Thelia\Domain\Cart\Service\CartAddressService;
 use Thelia\Domain\Company\Checkout\Exception\CompanyWithoutBillingAddressException;
 use Thelia\Domain\Company\CompanyRoleCode;
 use Thelia\Domain\Order\OrderFacade;
 use Thelia\Model\Address;
 use Thelia\Model\Cart;
+use Thelia\Model\CartQuery;
 use Thelia\Model\Company;
 use Thelia\Model\CompanyQuery;
 use Thelia\Model\Customer;
+use Thelia\Model\Map\CartTableMap;
 use Thelia\Model\Order;
 use Thelia\Model\OrderAddress;
 use Thelia\Model\OrderAddressQuery;
+use Thelia\Model\OrderStatus;
 
 /**
  * The buyer of a company that has a billing address is invoiced there when the order is placed,
@@ -113,6 +118,90 @@ final class OrderBillingAddressTest extends OrderCompanyTestCase
         $this->expectException(CompanyWithoutBillingAddressException::class);
 
         $this->placeFromTheCartAddresses($this->cartOf($member, '100'), $member);
+    }
+
+    #[DataProvider('waysOutOfTheCompany')]
+    public function testTheOpenCartOfABuyerWhoLeavesIsNoLongerInvoicedToTheCompany(bool $companyDeleted): void
+    {
+        $company = $this->company();
+        $this->buyerOf($company, CompanyRoleCode::ADMINISTRATOR);
+        $headquarters = $this->billingAddressOf($company, 'Lyon');
+        $leaving = $this->buyerOf($company);
+        $invoicedToTheCompany = $this->cartInvoicedAt($leaving, $headquarters);
+        $invoicedAtHome = $this->cartInvoicedAt($leaving, $this->addressOf($leaving, null, 'Home'));
+
+        if ($companyDeleted) {
+            $this->facade->delete($company);
+        } else {
+            $this->facade->detach($leaving);
+        }
+
+        self::assertNull($this->storedInvoiceAddressId($invoicedToTheCompany), 'The buyer is asked for an address of their own.');
+        self::assertNotNull($this->storedInvoiceAddressId($invoicedAtHome));
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function waysOutOfTheCompany(): iterable
+    {
+        yield 'the buyer is detached' => [false];
+        yield 'the company is deleted' => [true];
+    }
+
+    public function testTheCartsOfTheOthersAndTheOnesAlreadyPaidKeepTheAddressOfTheCompany(): void
+    {
+        $company = $this->company();
+        $this->buyerOf($company, CompanyRoleCode::ADMINISTRATOR);
+        $headquarters = $this->billingAddressOf($company, 'Lyon');
+        $leaving = $this->buyerOf($company);
+        $ordered = $this->cartInvoicedAt($leaving, $headquarters);
+        $this->moveTo($this->placeFromTheCartAddresses($ordered, $leaving), OrderStatus::CODE_PAID);
+        $ofAColleague = $this->cartInvoicedAt($this->buyerOf($company), $headquarters);
+
+        $this->facade->detach($leaving);
+
+        self::assertNotNull($this->storedInvoiceAddressId($ordered));
+        self::assertNotNull($this->storedInvoiceAddressId($ofAColleague));
+    }
+
+    #[DataProvider('ordersThatLeaveTheCartToBeOrderedAgain')]
+    public function testACartThatCanBeOrderedAgainIsNoLongerInvoicedToTheCompany(string $statusCode): void
+    {
+        $company = $this->company();
+        $this->buyerOf($company, CompanyRoleCode::ADMINISTRATOR);
+        $headquarters = $this->billingAddressOf($company, 'Lyon');
+        $leaving = $this->buyerOf($company);
+        $cart = $this->cartInvoicedAt($leaving, $headquarters);
+        $this->moveTo($this->placeFromTheCartAddresses($cart, $leaving), $statusCode);
+
+        $this->facade->detach($leaving);
+
+        self::assertNull($this->storedInvoiceAddressId($cart));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function ordersThatLeaveTheCartToBeOrderedAgain(): iterable
+    {
+        yield 'its order was cancelled' => [OrderStatus::CODE_CANCELED];
+        yield 'its order was never paid' => [OrderStatus::CODE_NOT_PAID];
+    }
+
+    private function cartInvoicedAt(Customer $customer, Address $address): Cart
+    {
+        $cart = $this->cartOf($customer, '100');
+        $cart->setAddressInvoiceId($this->getService(CartAddressService::class)->getOrCreateCartAddressFromAddress($address)->getId())->save($this->getPropelConnection());
+
+        return $cart;
+    }
+
+    private function storedInvoiceAddressId(Cart $cart): ?int
+    {
+        CartTableMap::clearInstancePool();
+
+        return CartQuery::create()->findPk($cart->getId())?->getAddressInvoiceId();
     }
 
     private function billingAddressOf(Company $company, string $city): Address

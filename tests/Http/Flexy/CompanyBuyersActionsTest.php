@@ -230,6 +230,69 @@ final class CompanyBuyersActionsTest extends CompanyAccountTestCase
         self::assertResponseRedirects('/account/company/buyers?error=beyond_your_rights');
     }
 
+    public function testALimitTypedWithACommaIsReadAsADecimalOne(): void
+    {
+        ConfigQuery::write('store_email', 'shop@test.com');
+        $company = $this->company();
+        $admin = $this->buyer($company, CompanyRoleCode::ADMINISTRATOR);
+        $buyer = $this->buyer($company);
+        $this->signInAs($admin);
+        $token = $this->tokenOf($this->get('/account/company/buyers'));
+        $row = (int) CompanyCustomerQuery::create()->filterByCustomerId($buyer->getId())->findOne()?->getId();
+
+        $this->client->request('POST', $this->url('account_company_buyer_update', ['buyerId' => $row]), ['_token' => $token, 'order_limit' => '1 250,50', 'period_limit' => "2\u{202F}000,25", 'period' => 'month']);
+
+        self::assertResponseRedirects('/account/company/buyers?success=buyer_updated');
+        $stored = CompanyCustomerQuery::create()->findPk($row);
+        self::assertSame(0, bccomp('1250.50', (string) $stored?->getOrderLimit(), 2));
+        self::assertSame(0, bccomp('2000.25', (string) $stored->getPeriodLimit(), 2));
+
+        $this->client->request('POST', '/account/company/invitations', ['_token' => $token, 'email' => 'comma@example.com', 'role' => CompanyRoleCode::BUYER, 'order_limit' => '150,50']);
+
+        self::assertResponseRedirects('/account/company/buyers?success=invitation_sent');
+        self::assertSame(0, bccomp('150.50', (string) $this->getService(CompanyInvitationService::class)->read($this->tokenOfTheEmail())?->orderLimit, 2));
+    }
+
+    public function testARefusedInvitationComesBackWithWhatWasTyped(): void
+    {
+        $company = $this->company();
+        $this->signInAs($this->buyer($company, CompanyRoleCode::ADMINISTRATOR));
+        $token = $this->tokenOf($this->get('/account/company/buyers'));
+
+        $this->client->request('POST', '/account/company/invitations', ['_token' => $token, 'email' => 'typed@example.com', 'role' => CompanyRoleCode::ADMINISTRATOR, 'order_limit' => 'a lot', 'period_limit' => '40,5', 'period' => 'week']);
+
+        self::assertResponseRedirects('/account/company/buyers?error=invalid');
+        $page = $this->get('/account/company/buyers?error=invalid');
+        self::assertSame('typed@example.com', $page->filter('#invitation-email')->attr('value'));
+        self::assertSame('a lot', $page->filter('#invitation-order-limit')->attr('value'));
+        self::assertSame('40,5', $page->filter('#invitation-period-limit')->attr('value'));
+        self::assertSame('week', $page->filter('#invitation-period option[selected]')->attr('value'));
+        self::assertSame(CompanyRoleCode::ADMINISTRATOR, $page->filter('#invitation-role option[selected]')->attr('value'));
+        self::assertSame('', (string) $this->get('/account/company/buyers')->filter('#invitation-email')->attr('value'), 'Shown once.');
+    }
+
+    public function testARefusedChangeOfABuyerComesBackWithWhatWasTypedOnItsRowOnly(): void
+    {
+        $company = $this->company();
+        $this->signInAs($this->buyer($company, CompanyRoleCode::ADMINISTRATOR));
+        $changed = $this->buyer($company);
+        $untouched = $this->buyer($company);
+        $token = $this->tokenOf($this->get('/account/company/buyers'));
+        $row = (int) CompanyCustomerQuery::create()->filterByCustomerId($changed->getId())->findOne()?->getId();
+        $other = (int) CompanyCustomerQuery::create()->filterByCustomerId($untouched->getId())->findOne()?->getId();
+
+        $this->client->request('POST', '/account/company/buyers/'.$row, ['_token' => $token, 'role' => CompanyRoleCode::ADMINISTRATOR, 'order_limit' => 'a lot', 'period_limit' => '40,5', 'period' => 'week']);
+
+        self::assertResponseRedirects('/account/company/buyers?error=invalid');
+        $page = $this->get('/account/company/buyers?error=invalid');
+        self::assertSame('a lot', $page->filter('#order-limit-'.$row)->attr('value'));
+        self::assertSame('40,5', $page->filter('#period-limit-'.$row)->attr('value'));
+        self::assertSame('week', $page->filter('#period-'.$row.' option[selected]')->attr('value'));
+        self::assertSame(CompanyRoleCode::ADMINISTRATOR, $page->filter('#role-'.$row.' option[selected]')->attr('value'));
+        self::assertSame('', (string) $page->filter('#order-limit-'.$other)->attr('value'));
+        self::assertSame('', (string) $this->get('/account/company/buyers')->filter('#order-limit-'.$row)->attr('value'), 'Shown once.');
+    }
+
     public function testAnAdministratorWithNoLimitInvitesWithNoneAndMayGiveSome(): void
     {
         ConfigQuery::write('store_email', 'shop@test.com');

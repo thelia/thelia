@@ -24,6 +24,8 @@ use Thelia\Model\Map\OrderPaymentTransactionTableMap;
 /**
  * Adds up the payment journal of an order in one query, on the database side: the
  * succeeded lines, and the pending ones apart, since they reserve what they asked for.
+ * Without an authorization, a void takes back a capture (a settlement cancelled on an order on account): it
+ * comes off what was captured.
  */
 final readonly class PaymentTransactionTotalsReader
 {
@@ -48,10 +50,14 @@ final readonly class PaymentTransactionTotalsReader
 
         $sum = static fn (PaymentTransactionState $state, PaymentTransactionType $type): string => $totals[$state->value.':'.$type->value] ?? PaymentAmount::normalize(0);
 
+        $authorized = $sum(PaymentTransactionState::SUCCEEDED, PaymentTransactionType::AUTHORIZATION);
+        $captured = $sum(PaymentTransactionState::SUCCEEDED, PaymentTransactionType::CAPTURE);
+        $voided = $sum(PaymentTransactionState::SUCCEEDED, PaymentTransactionType::VOID);
+
         return new PaymentTransactionTotals(
-            authorized: $sum(PaymentTransactionState::SUCCEEDED, PaymentTransactionType::AUTHORIZATION),
-            captured: $sum(PaymentTransactionState::SUCCEEDED, PaymentTransactionType::CAPTURE),
-            voided: $sum(PaymentTransactionState::SUCCEEDED, PaymentTransactionType::VOID),
+            authorized: $authorized,
+            captured: PaymentAmount::isPositive($authorized) ? $captured : PaymentAmount::subtract($captured, $voided),
+            voided: $voided,
             refunded: $sum(PaymentTransactionState::SUCCEEDED, PaymentTransactionType::REFUND),
             pendingCapture: $sum(PaymentTransactionState::PENDING, PaymentTransactionType::CAPTURE),
             pendingVoid: $sum(PaymentTransactionState::PENDING, PaymentTransactionType::VOID),

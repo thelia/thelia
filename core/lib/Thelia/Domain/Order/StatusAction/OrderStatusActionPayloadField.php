@@ -19,9 +19,9 @@ namespace Thelia\Domain\Order\StatusAction;
  */
 final readonly class OrderStatusActionPayloadField
 {
-    public const TYPE_TEXT = 'text';
-    public const TYPE_CHOICE = 'choice';
-    public const TYPE_MULTIPLE_CHOICE = 'multiple_choice';
+    public const string TYPE_TEXT = 'text';
+    public const string TYPE_CHOICE = 'choice';
+    public const string TYPE_MULTIPLE_CHOICE = 'multiple_choice';
 
     /**
      * @param array<string, string>|null $choices value => label, for a choice field

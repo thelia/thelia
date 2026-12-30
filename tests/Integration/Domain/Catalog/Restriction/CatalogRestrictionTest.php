@@ -23,6 +23,7 @@ use Thelia\Domain\Catalog\Restriction\CatalogRestrictionResolver;
 use Thelia\Domain\Catalog\Restriction\CatalogRestrictionRule;
 use Thelia\Model\Brand;
 use Thelia\Model\CatalogRestriction;
+use Thelia\Model\CatalogRestrictionQuery;
 use Thelia\Model\Category;
 use Thelia\Model\Customer;
 use Thelia\Model\CustomerGroup;
@@ -129,6 +130,40 @@ final class CatalogRestrictionTest extends IntegrationTestCase
 
         self::assertSame($this->idsOf('inCat1', 'inCat1a', 'inCat2'), $this->visibleIds($customer));
         self::assertSame([(int) $this->categories['cat3']->getId()], $this->closedCategoriesOf($customer, 'cat1', 'cat1a', 'cat2', 'cat3'));
+    }
+
+    public function testDeletingTheLastTargetOfAnAllowListOpensNothingElse(): void
+    {
+        $brand = $this->factory->brand();
+        $product = $this->product($this->factory->category());
+        $category = $this->factory->category();
+
+        foreach ([['category' => $category], ['brand' => $brand], ['product' => $product]] as $target) {
+            $group = $this->factory->customerGroup();
+            $this->allow($group, ...$target);
+            $customer = $this->customerOf($group);
+
+            array_values($target)[0]->delete($this->getPropelConnection());
+
+            self::assertSame([], $this->visibleIds($customer), 'After the '.array_key_first($target));
+            self::assertSame($this->categoryIdsOf('cat1', 'cat2', 'cat3'), $this->closedCategoriesOf($customer, 'cat1', 'cat2', 'cat3'));
+        }
+    }
+
+    public function testDeletingATargetKeepsNoOtherRuleThanTheLastOneOfAnAllowList(): void
+    {
+        $group = $this->factory->customerGroup();
+        $deleted = $this->factory->category();
+        $this->allow($group, category: $deleted);
+        $this->allow($group, category: $this->categories['cat1']);
+        $denied = $this->factory->customerGroup();
+        $this->deny($denied, category: $deleted);
+
+        $deleted->delete($this->getPropelConnection());
+
+        self::assertSame(1, CatalogRestrictionQuery::create()->filterByCustomerGroupId($group->getId())->count());
+        self::assertSame(0, CatalogRestrictionQuery::create()->filterByCustomerGroupId($denied->getId())->count());
+        self::assertSame($this->idsOf('inCat1', 'inCat1a'), $this->visibleIds($this->customerOf($group)));
     }
 
     public function testADenyRuleBeatsAnAllowRuleAndCoversASubTree(): void
@@ -318,6 +353,17 @@ final class CatalogRestrictionTest extends IntegrationTestCase
     private function idsOf(string ...$names): array
     {
         $ids = array_map(fn (string $name): int => (int) $this->products[$name]->getId(), $names);
+        sort($ids);
+
+        return $ids;
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function categoryIdsOf(string ...$names): array
+    {
+        $ids = array_map(fn (string $name): int => (int) $this->categories[$name]->getId(), $names);
         sort($ids);
 
         return $ids;

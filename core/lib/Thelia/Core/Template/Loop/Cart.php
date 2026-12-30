@@ -96,7 +96,9 @@ class Cart extends BaseLoop implements ArraySearchLoopInterface
      */
     public function parseResults(LoopResult $loopResult): LoopResult
     {
-        $taxCountry = $this->container->get('thelia.taxEngine')->getDeliveryCountry();
+        $taxEngine = $this->container->get('thelia.taxEngine');
+        $taxCountry = $taxEngine->getDeliveryCountry();
+        $taxState = $taxEngine->getDeliveryState();
         $locale = $this->sessionLang()->getLocale();
         $checkAvailability = ConfigQuery::checkAvailableStock();
         $defaultAvailability = (int) ConfigQuery::read('default-available-stock', 100);
@@ -136,21 +138,21 @@ class Cart extends BaseLoop implements ArraySearchLoopInterface
             $loopResultRow
                 ->set('PRICE', $cartItem->getPrice())
                 ->set('PROMO_PRICE', $cartItem->getPromoPrice())
-                ->set('TAXED_PRICE', MoneyRounding::toTheCent($cartItem->getTaxedPrice($taxCountry)))
-                ->set('PROMO_TAXED_PRICE', MoneyRounding::toTheCent($cartItem->getTaxedPromoPrice($taxCountry)))
+                ->set('TAXED_PRICE', MoneyRounding::toTheCent($cartItem->getTaxedPrice($taxCountry, $taxState)))
+                ->set('PROMO_TAXED_PRICE', MoneyRounding::toTheCent($cartItem->getTaxedPromoPrice($taxCountry, $taxState)))
                 ->set('IS_PROMO', 1 === $cartItem->getPromo() ? 1 : 0);
 
             $loopResultRow
                 ->set('TOTAL_PRICE', $cartItem->getTotalPrice())
                 ->set('TOTAL_PROMO_PRICE', $cartItem->getTotalPromoPrice())
-                ->set('TOTAL_TAXED_PRICE', $cartItem->getTotalTaxedPrice($taxCountry))
-                ->set('TOTAL_PROMO_TAXED_PRICE', $cartItem->getTotalTaxedPromoPrice($taxCountry));
+                ->set('TOTAL_TAXED_PRICE', $cartItem->getTotalTaxedPrice($taxCountry, $taxState))
+                ->set('TOTAL_PROMO_TAXED_PRICE', $cartItem->getTotalTaxedPromoPrice($taxCountry, $taxState));
 
             $loopResultRow
                 ->set('REAL_PRICE', $cartItem->getRealPrice())
-                ->set('REAL_TAXED_PRICE', MoneyRounding::toTheCent($cartItem->getRealTaxedPrice($taxCountry)))
+                ->set('REAL_TAXED_PRICE', MoneyRounding::toTheCent($cartItem->getRealTaxedPrice($taxCountry, $taxState)))
                 ->set('REAL_TOTAL_PRICE', $cartItem->getTotalRealPrice())
-                ->set('REAL_TOTAL_TAXED_PRICE', $cartItem->getTotalRealTaxedPrice($taxCountry));
+                ->set('REAL_TOTAL_TAXED_PRICE', $cartItem->getTotalRealTaxedPrice($taxCountry, $taxState));
 
             $loopResultRow->set('PRODUCT_SALE_ELEMENTS_ID', $productSaleElement->getId());
             $loopResultRow->set('PRODUCT_SALE_ELEMENTS_REF', $productSaleElement->getRef());

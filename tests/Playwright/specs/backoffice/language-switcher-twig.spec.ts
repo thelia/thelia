@@ -18,10 +18,11 @@ test.describe('Back-office — language switcher (BO Twig)', () => {
     await loginAdmin(page);
   });
 
-  test('renders flag buttons on a brand edit page', async ({ page }) => {
+  test('offers every language in the menu of a brand edit page', async ({ page }) => {
     await page.goto('/admin/brand/update/1');
 
     await expect(page.getByTestId('bo-language-switcher')).toBeVisible();
+    await page.getByTestId('bo-language-switcher-toggle').click();
     await expect(page.getByTestId('bo-language-switcher-fr')).toBeVisible();
     await expect(page.getByTestId('bo-language-switcher-en')).toBeVisible();
   });
@@ -29,16 +30,26 @@ test.describe('Back-office — language switcher (BO Twig)', () => {
   test('marks the requested language active and keeps the others inactive', async ({ page }) => {
     await page.goto('/admin/brand/update/1?edit_language_id=2');
 
-    await expect(page.getByTestId('bo-language-switcher-en')).toHaveClass(/btn-primary/);
-    await expect(page.getByTestId('bo-language-switcher-fr')).toHaveClass(/btn-outline-secondary/);
+    const english = page.getByTestId('bo-language-switcher-en');
+    const french = page.getByTestId('bo-language-switcher-fr');
+    const toggle = page.getByTestId('bo-language-switcher-toggle');
+
+    await toggle.click();
+    await expect(english).toHaveClass(/\bactive\b/);
+    await expect(english).toHaveAttribute('aria-current', 'true');
+    await expect(french).not.toHaveClass(/\bactive\b/);
+    await expect(french).not.toHaveAttribute('aria-current', 'true');
 
     // The hidden locale field that drives the i18n save path must track the chosen language.
     await expect(page.locator('#thelia_brand_modification_locale')).toHaveValue('en_US');
 
     // Swap to French and check the active state flips back.
     await page.goto('/admin/brand/update/1?edit_language_id=1');
-    await expect(page.getByTestId('bo-language-switcher-fr')).toHaveClass(/btn-primary/);
-    await expect(page.getByTestId('bo-language-switcher-en')).toHaveClass(/btn-outline-secondary/);
+    await toggle.click();
+    await expect(french).toHaveClass(/\bactive\b/);
+    await expect(french).toHaveAttribute('aria-current', 'true');
+    await expect(english).not.toHaveClass(/\bactive\b/);
+    await expect(english).not.toHaveAttribute('aria-current', 'true');
     await expect(page.locator('#thelia_brand_modification_locale')).toHaveValue('fr_FR');
   });
 

@@ -50,11 +50,13 @@ final readonly class OrderApprovalRuleEvaluator
     }
 
     /**
+     * @param int|null $replacedOrderId an order the one of this cart replaces, left out of what the buyer spent
+     *
      * @return list<OrderApprovalTrigger> empty when the order may be paid at once
      *
      * @throws PropelException
      */
-    public function evaluate(Cart $cart): array
+    public function evaluate(Cart $cart, ?int $replacedOrderId = null): array
     {
         $customerId = $cart->getCustomerId();
         $membership = null === $customerId ? null : $this->membershipReader->membershipOf((int) $customerId);
@@ -71,6 +73,7 @@ final readonly class OrderApprovalRuleEvaluator
                 $membership->companyId,
                 $membership->customerId,
                 SpendingPeriod::from($membership->period)->startAt($this->clock->now()),
+                $replacedOrderId,
             ),
         );
 

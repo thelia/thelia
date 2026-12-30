@@ -14,6 +14,8 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\DataTransfer\Export\Type;
 
+use Thelia\Core\Security\Resource\AdminResources;
+use Thelia\Domain\DataTransfer\Export\ResourceRestrictedExportInterface;
 use Thelia\Domain\Report\Customer\CohortGranularity;
 use Thelia\Domain\Report\Customer\CustomerLifetimeCalculator;
 
@@ -24,8 +26,13 @@ use Thelia\Domain\Report\Customer\CustomerLifetimeCalculator;
  * For the cohort and lifetime value exports the period is the one of the first orders: a customer
  * whose first order falls in it is followed from that order up to its end.
  */
-abstract class AbstractCustomerReportExport extends AbstractSalesReportExport
+abstract class AbstractCustomerReportExport extends AbstractSalesReportExport implements ResourceRestrictedExportInterface
 {
+    public function requiredResource(): string
+    {
+        return AdminResources::CUSTOMER;
+    }
+
     protected function lifetimeCalculator(): CustomerLifetimeCalculator
     {
         return new CustomerLifetimeCalculator();

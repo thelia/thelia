@@ -45,9 +45,9 @@ final readonly class AvailabilityFilter implements TheliaFilterInterface, Thelia
 {
     use SelectedValuesTrait;
 
-    public const IN_STOCK = 1;
+    public const int IN_STOCK = 1;
 
-    public const OUT_OF_STOCK = 2;
+    public const int OUT_OF_STOCK = 2;
 
     public function __construct(private Translator $translator, private ?StockSettings $stockSettings = null, private ?VisitorCart $visitorCart = null)
     {
@@ -231,7 +231,7 @@ final readonly class AvailabilityFilter implements TheliaFilterInterface, Thelia
     {
         $ownCartId = $this->visitorCart?->currentId();
         $reserved = \sprintf(
-            '(SELECT COALESCE(SUM(`reserving_line`.`quantity`), 0) FROM `cart_item` `reserving_line` WHERE `reserving_line`.`product_sale_elements_id` = %s.id AND `reserving_line`.`reserved_until` > NOW()%s)',
+            '(SELECT COALESCE(SUM(LEAST(COALESCE(`reserving_line`.`reserved_quantity`, `reserving_line`.`quantity`), `reserving_line`.`quantity`)), 0) FROM `cart_item` `reserving_line` WHERE `reserving_line`.`product_sale_elements_id` = %s.id AND `reserving_line`.`reserved_until` > NOW()%s)',
             $alias,
             null === $ownCartId ? '' : \sprintf(' AND `reserving_line`.`cart_id` <> %d', $ownCartId),
         );

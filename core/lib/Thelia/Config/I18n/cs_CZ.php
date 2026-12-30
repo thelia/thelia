@@ -125,4 +125,5 @@ return [
     'This shop is not asking for the consent "%consent".' => 'Tento obchod nevyžaduje souhlas "%consent".',
     'You must accept "%consent" to place this order.' => 'Pro odeslání této objednávky musíte souhlasit s "%consent".',
     'The value "%value" of the column %column is not a number (product sale element id %id)' => 'Hodnota „%value“ ve sloupci %column není číslo (id varianty produktu %id)',
+    'The purchase_price column was not imported: this import writes the selling prices only. The other columns were imported.' => 'Sloupec purchase_price nebyl importován: tento import zapisuje pouze prodejní ceny. Ostatní sloupce importovány byly.',
 ];

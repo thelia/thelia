@@ -32,7 +32,7 @@ final readonly class CompanyRoleDeleteProcessor implements ProcessorInterface
     {
         $role = CompanyRoleQuery::create()->findPk((int) ($uriVariables['id'] ?? 0)) ?? throw new NotFoundHttpException('Role not found.');
 
-        if (null === $role->getCompanyId() && \in_array($role->getCode(), [CompanyRoleCode::ADMINISTRATOR, CompanyRoleCode::BUYER, CompanyRoleCode::APPROVER], true)) {
+        if (CompanyRoleCode::isInstalledByTheShop($role)) {
             throw new ConflictHttpException('A role the shop installs cannot be deleted.');
         }
 

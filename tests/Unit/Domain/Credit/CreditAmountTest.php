@@ -27,6 +27,15 @@ final class CreditAmountTest extends TestCase
         self::assertSame('1234567890.123456', CreditAmount::add('1234567890', '0.123456'));
     }
 
+    public function testAnAmountIsRoundedHalfAwayFromZeroToTheDecimalsOfTheCurrency(): void
+    {
+        self::assertSame('3695.350000', CreditAmount::round('3695.345', 2));
+        self::assertSame('3695.340000', CreditAmount::round('3695.344999', 2));
+        self::assertSame('-0.010000', CreditAmount::round('-0.005', 2));
+        self::assertSame('11.000000', CreditAmount::round('10.5', 0));
+        self::assertSame('10.555556', CreditAmount::round('10.555556', 6));
+    }
+
     public function testAmountsAreComparedByValueWhateverTheirWriting(): void
     {
         self::assertSame(0, CreditAmount::compare('10', '10.000000'));

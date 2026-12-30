@@ -17,6 +17,7 @@ namespace Thelia\Domain\Customer\Service;
 use Thelia\Domain\Localization\Service\LangService;
 use Thelia\Model\CustomerTitle;
 use Thelia\Model\CustomerTitleQuery;
+use Thelia\Model\Lang;
 
 class CustomerTitleService
 {
@@ -35,10 +36,43 @@ class CustomerTitleService
             ->find();
 
         foreach ($customerTitles as $customerTitle) {
-            $choices[$customerTitle->getLong()] = (int) $customerTitle->getId();
+            $label = $this->labelOf($customerTitle, $lang?->getLocale());
+
+            // The label is the key of the choice: two titles with the same one must both stay.
+            if (isset($choices[$label])) {
+                $label = \sprintf('%s (%d)', $label, $customerTitle->getId());
+            }
+
+            $choices[$label] = (int) $customerTitle->getId();
         }
 
         return $choices;
+    }
+
+    /**
+     * The title in the language of the buyer, or else in the default language of the shop, or
+     * else in English: some seeded languages name no title.
+     */
+    private function labelOf(CustomerTitle $customerTitle, ?string $locale): string
+    {
+        $label = trim((string) $customerTitle->getLong());
+
+        if ('' !== $label) {
+            return $label;
+        }
+
+        foreach ([Lang::getDefaultLanguage()->getLocale(), 'en_US'] as $fallbackLocale) {
+            $customerTitle->setLocale($fallbackLocale);
+            $label = trim((string) ($customerTitle->getLong() ?: $customerTitle->getShort()));
+
+            if ('' !== $label) {
+                break;
+            }
+        }
+
+        $customerTitle->setLocale($locale ?? 'en_US');
+
+        return '' !== $label ? $label : '#'.$customerTitle->getId();
     }
 
     public function getDefaultCustomerTitle(): ?CustomerTitle

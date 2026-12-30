@@ -33,14 +33,14 @@ use Thelia\Model\Map\OrderPaymentTransactionTableMap;
  */
 final readonly class PaymentJournalLock
 {
-    private const NAME_PREFIX = 'thelia_order_payment:';
+    private const string NAME_PREFIX = 'thelia_order_payment:';
 
     /**
      * How long a worker waits, in seconds, for the worker already writing the journal of
      * the same order. A provider call is not made under the lock, so the wait only ever
      * covers a few queries.
      */
-    private const TIMEOUT = 5;
+    private const int TIMEOUT = 5;
 
     public function __construct(
         private OrderLock $orderLock,

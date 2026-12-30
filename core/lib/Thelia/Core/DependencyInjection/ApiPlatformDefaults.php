@@ -29,7 +29,7 @@ use Symfony\Component\DependencyInjection\ContainerBuilder;
 final class ApiPlatformDefaults
 {
     /** The free-form defaults merged key by key, under each name API Platform reads them by. */
-    private const MERGED_DEFAULTS = [
+    private const array MERGED_DEFAULTS = [
         'extra_properties' => ['extra_properties', 'extraProperties'],
         'cache_headers' => ['cache_headers', 'cacheHeaders'],
     ];

@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\SalesRep;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -28,6 +29,7 @@ use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Core\Security\SecurityContext;
 use Thelia\Core\Template\TemplateHelperInterface;
+use Thelia\Domain\Checkout\Service\ConsentAcceptanceStore;
 use Thelia\Domain\Customer\Service\CustomerGroupPaymentPolicy;
 use Thelia\Domain\Sales\Impersonation\Event\ImpersonationEndedEvent;
 use Thelia\Domain\Sales\Impersonation\Event\ImpersonationStartedEvent;
@@ -38,6 +40,7 @@ use Thelia\Domain\Sales\Impersonation\ImpersonationPaymentGate;
 use Thelia\Domain\Sales\Impersonation\ImpersonationService;
 use Thelia\Domain\Sales\Service\PortfolioResolver;
 use Thelia\Domain\Sales\Service\SalesRepPortfolioService;
+use Thelia\Domain\Shipping\Service\DeliverySessionStorage;
 use Thelia\Mailer\MailerFactory;
 use Thelia\Model\Admin;
 use Thelia\Model\ConfigQuery;
@@ -256,6 +259,53 @@ final class ImpersonationTest extends ActionIntegrationTestCase
         self::assertSame('resumed', $log->getEndReason());
     }
 
+    public function testTheCodesOfOneVisitDoNotFollowTheRepToTheNextCustomer(): void
+    {
+        [, $customer] = $this->repAndCustomer();
+        $this->session->setConsumedCoupons(['OWNCODE']);
+        $this->session->set(ConsentAcceptanceStore::SESSION_KEY, ['terms' => ['accepted' => true]]);
+
+        $this->enter($this->impersonation->entryUrl((int) $customer->getId()));
+        self::assertSame([], $this->session->getConsumedCoupons(), 'The customer visit starts without codes.');
+        self::assertFalse($this->session->has(ConsentAcceptanceStore::SESSION_KEY));
+
+        $this->session->setConsumedCoupons(['FORTHISCUSTOMER']);
+        $this->impersonation->end(ImpersonationService::REASON_RESUMED);
+
+        self::assertSame(['OWNCODE'], $this->session->getConsumedCoupons());
+        self::assertSame(['terms' => ['accepted' => true]], $this->session->get(ConsentAcceptanceStore::SESSION_KEY));
+    }
+
+    public function testTheDeliveryAndPaymentChoicesOfOneVisitDoNotFollowTheRepToTheNextCustomer(): void
+    {
+        [$rep, $customer] = $this->repAndCustomer();
+        $next = $this->customer();
+        $this->getService(SalesRepPortfolioService::class)->assignCustomers((int) $rep->getId(), [(int) $next->getId()]);
+        $delivery = new DeliverySessionStorage($this->session);
+        $choose = function (string $whose) use ($delivery): void {
+            $delivery->setDeliveryData('address', $whose);
+
+            foreach (['pickup', 'pickup_address', 'payment_module_option_choices', 'flexy.placed_order_id', 'coupon.free_product.cart_items.GIFT'] as $key) {
+                $this->session->set($key, [$whose]);
+            }
+        };
+        $held = fn (): array => array_filter([
+            $delivery->getDeliveryData('address'),
+            ...array_map(fn (string $key): mixed => $this->session->get($key)[0] ?? null, ['pickup', 'pickup_address', 'payment_module_option_choices', 'flexy.placed_order_id', 'coupon.free_product.cart_items.GIFT']),
+        ]);
+
+        $choose('own');
+        $this->enter($this->impersonation->entryUrl((int) $customer->getId()));
+        self::assertSame([], $held(), 'The customer visit starts without the choices of the administrator.');
+
+        $choose('first customer');
+        $this->impersonation->end(ImpersonationService::REASON_RESUMED);
+        self::assertSame(array_fill(0, 6, 'own'), $held());
+
+        $this->enter($this->impersonation->entryUrl((int) $next->getId()));
+        self::assertSame([], $held(), 'The next customer starts without the choices of the first.');
+    }
+
     public function testTheStartAndTheEndAreLoggedAndToldToTheModules(): void
     {
         [$rep, $customer] = $this->repAndCustomer();
@@ -314,9 +364,7 @@ final class ImpersonationTest extends ActionIntegrationTestCase
         }
     }
 
-    /**
-     * @dataProvider forbiddenRoutes
-     */
+    #[DataProvider('forbiddenRoutes')]
     public function testEachForbiddenActionIsRefusedWhateverAskedForIt(string $route): void
     {
         [, $customer] = $this->repAndCustomer();

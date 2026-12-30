@@ -45,7 +45,7 @@ use Thelia\Model\SubscriptionQuery;
  */
 final readonly class CustomerPersonalDataExporter
 {
-    public const CORE_SECTION_NAMES = ['customer', 'addresses', 'orders', 'order_returns', 'carts', 'newsletter', 'customer_lists', 'payment_methods', 'subscriptions'];
+    public const array CORE_SECTION_NAMES = ['customer', 'addresses', 'orders', 'order_returns', 'carts', 'newsletter', 'customer_lists', 'payment_methods', 'subscriptions'];
 
     /**
      * @param iterable<CustomerPersonalDataProviderInterface> $personalDataProviders
@@ -201,6 +201,7 @@ final readonly class CustomerPersonalDataExporter
             'delivery_reference' => $order->getDeliveryRef(),
             'delivery_date' => $order->getDeliveryDay(),
             'delivery_slot' => null === $order->getDeliverySlotStartsAt() ? null : $order->getDeliverySlotStartsAt().'-'.$order->getDeliverySlotEndsAt(),
+            'gift_message' => $order->getGiftMessage(),
             'created_at' => $this->formatDate($order->getCreatedAt()),
             'invoice_address' => $this->exportOrderAddress($order->getOrderAddressRelatedByInvoiceOrderAddressId()),
             'delivery_address' => $this->exportOrderAddress($order->getOrderAddressRelatedByDeliveryOrderAddressId()),
@@ -465,6 +466,7 @@ final readonly class CustomerPersonalDataExporter
 
         return [
             'token' => $cart->getToken(),
+            'gift_message' => $cart->getGiftMessage(),
             'created_at' => $this->formatDate($cart->getCreatedAt()),
             'updated_at' => $this->formatDate($cart->getUpdatedAt()),
             'items' => $items,

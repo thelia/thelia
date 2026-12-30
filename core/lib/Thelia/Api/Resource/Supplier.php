@@ -27,6 +27,7 @@ use Symfony\Component\Serializer\Annotation\Groups;
 use Symfony\Component\Validator\Constraints\Choice;
 use Symfony\Component\Validator\Constraints\Email;
 use Symfony\Component\Validator\Constraints\Length;
+use Symfony\Component\Validator\Constraints\LessThanOrEqual;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\PositiveOrZero;
 use Symfony\Component\Validator\Constraints\Regex;
@@ -36,6 +37,7 @@ use Thelia\Api\Bridge\Propel\Filter\SearchFilter;
 use Thelia\Api\Security\PurchasePriceVoter;
 use Thelia\Api\State\Processor\SupplierProcessor;
 use Thelia\Domain\Purchasing\Enum\SupplierSendingMode;
+use Thelia\Domain\Purchasing\Replenishment\ReplenishmentSettings;
 use Thelia\Model\Map\SupplierTableMap;
 
 /**
@@ -123,6 +125,7 @@ class Supplier implements PropelResourceInterface
     #[Groups([self::GROUP_ADMIN_READ, self::GROUP_ADMIN_WRITE])]
     #[ApiProperty(description: 'Calendar days from sending an order to its delivery, closures not counted. Null: unknown.')]
     #[PositiveOrZero(groups: [self::GROUP_ADMIN_WRITE])]
+    #[LessThanOrEqual(value: ReplenishmentSettings::MAXIMUM_DAYS, groups: [self::GROUP_ADMIN_WRITE])]
     public ?int $leadTimeDays = null;
 
     #[Groups([self::GROUP_ADMIN_READ_SINGLE, self::GROUP_ADMIN_WRITE])]

@@ -29,7 +29,7 @@ use Thelia\Model\Customer;
  */
 final readonly class CompanyMembershipPersonalDataProvider implements CustomerPersonalDataProviderInterface
 {
-    public const SECTION_NAME = 'company';
+    public const string SECTION_NAME = 'company';
 
     public function __construct(private CompanyMembershipReader $membershipReader)
     {

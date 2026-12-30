@@ -29,8 +29,8 @@ use Thelia\Domain\Payment\Exception\PaymentCompositionRefusedException;
  */
 final readonly class OrderPaymentSplitter
 {
-    private const SCALE = 6;
-    private const CENT = 10_000;
+    private const int SCALE = 6;
+    private const int CENT = 10_000;
 
     /**
      * @param list<InstantShare> $instantShares in settlement order

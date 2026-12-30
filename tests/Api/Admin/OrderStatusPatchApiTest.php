@@ -191,6 +191,25 @@ final class OrderStatusPatchApiTest extends ApiTestCase
         self::assertSame('TRACK-42', OrderQuery::create()->findPk($order->getId(), $this->getPropelConnection())?->getDeliveryRef());
     }
 
+    /**
+     * A VAT-exempt order, or a bundle whose components carry the taxes, has lines without any.
+     */
+    public function testAnOrderWithAnUntaxedLineIsPatched(): void
+    {
+        $factory = $this->createFixtureFactory();
+        $order = $factory->order();
+        $factory->orderProduct($order);
+        $paid = $this->statusId(OrderStatus::CODE_PAID);
+
+        $response = $this->jsonRequest('PATCH', '/api/admin/orders/'.$order->getId(), [
+            'orderStatus' => '/api/admin/order_statutes/'.$paid,
+            'deliveryRef' => 'TRACK-42',
+        ], $this->authenticateAsAdmin(), 'merge-patch+json');
+
+        self::assertSame(200, $response->getStatusCode(), $response->getContent());
+        self::assertSame($paid, $this->storedStatusId($order));
+    }
+
     private function orderWithItsLines(): Order
     {
         $factory = $this->createFixtureFactory();

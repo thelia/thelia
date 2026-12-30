@@ -14,6 +14,9 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Catalog\Bundle\Exception;
 
+use Thelia\Domain\Catalog\Quantity\QuantityRefusedException;
+use Thelia\Domain\Catalog\Quantity\UnreadableQuantityException;
+
 /**
  * A change of the definition of a bundle (its components, its price settings) the catalogue refuses.
  *
@@ -113,6 +116,12 @@ final class BundleDefinitionException extends \DomainException
     public static function invalidQuantity(string $reason): self
     {
         return new self(\sprintf('Invalid bundle quantity: %s.', $reason));
+    }
+
+    /** Half a component sold by the piece: the message is the one the product sheet gives. */
+    public static function quantityDoesNotFit(QuantityRefusedException|UnreadableQuantityException $refusal): self
+    {
+        return new self($refusal->getMessage());
     }
 
     public static function invalidSetting(string $reason): self

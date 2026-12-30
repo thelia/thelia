@@ -14,9 +14,13 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Api\Front;
 
+use Thelia\Api\Resource\Checkout;
 use Thelia\Domain\Taxation\Enum\VatExemptionMode;
+use Thelia\Model\Cart;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Country;
+use Thelia\Model\GiftWrapping;
+use Thelia\Model\TaxRuleCountry;
 use Thelia\Test\ApiTestCase;
 
 /**
@@ -63,6 +67,42 @@ final class CartApiTest extends ApiTestCase
         self::assertJsonResponseSuccessful($response);
         $data = json_decode($response->getContent(), true);
         self::assertSame($cart->getId(), $data['id']);
+    }
+
+    public function testTheTotalOfALineOnPromotionIsTheOneTheCartCharges(): void
+    {
+        $cart = $this->cartOfTwoItemsOnPromotion();
+
+        $payload = $this->readAsItsCustomer($cart);
+        $line = $payload['cartItems'][0];
+
+        self::assertEqualsWithDelta(192.0, $payload['total'], 1e-9);
+        self::assertEqualsWithDelta(240.0, $line['calculatedTotalTaxedPrice'], 1e-9, 'The price before the promotion has its own field.');
+        self::assertEqualsWithDelta(192.0, $line['calculatedRealTotalTaxedPrice'], 1e-9);
+    }
+
+    public function testACartTellsTheAmountToPay(): void
+    {
+        $cart = $this->cartOfTwoItemsOnPromotion();
+        $wrapping = (new GiftWrapping())->setCode('box')->setPrice('5.000000')->setActive(1)->setTaxRuleId($cart->getCartItems()->getFirst()->getProduct()->getTaxRuleId())->setLocale('en_US')->setTitle('Box');
+        $wrapping->save($this->getPropelConnection());
+        $cart->setDiscount('12')->setPostage('9')->setPostageTax('1.5')->setGiftWrappingId($wrapping->getId())->save($this->getPropelConnection());
+
+        $payload = $this->readAsItsCustomer($cart);
+
+        self::assertEqualsWithDelta(192.0, $payload['total'], 1e-9, 'The lines alone.');
+        self::assertEqualsWithDelta(195.0, $payload['amountToPay'], 1e-9, 'The lines, less 12, plus 9 of postage and 6 of wrapping.');
+    }
+
+    /**
+     * The example of the documentation adds up as the amounts of a cart do.
+     */
+    public function testThePublishedExampleOfACartAddsUp(): void
+    {
+        $example = (new \ReflectionClassConstant(Checkout::class, 'CART_EXAMPLE'))->getValue();
+
+        self::assertSame($example['totalWithoutTax'] + $example['taxes'], $example['total']);
+        self::assertSame($example['total'] - $example['discount'] + $example['postage'], $example['amountToPay']);
     }
 
     /**
@@ -210,5 +250,29 @@ final class CartApiTest extends ApiTestCase
         $response = $this->jsonRequest('GET', '/api/front/coupons', token: $this->authenticateAsCustomer());
 
         self::assertSame(404, $response->getStatusCode());
+    }
+
+    private function cartOfTwoItemsOnPromotion(): Cart
+    {
+        $factory = $this->createFixtureFactory();
+        $taxRule = $factory->taxRule(['isDefault' => false]);
+        $tax = $factory->tax(['requirements' => ['percent' => '20.000000'], 'title' => 'VAT 20']);
+        (new TaxRuleCountry())->setTaxRuleId($taxRule->getId())->setCountryId(Country::getDefaultCountry()->getId())->setTaxId($tax->getId())->setPosition(1)->save($this->getPropelConnection());
+        $product = $factory->product($factory->category(), $taxRule, $factory->currency(), ['basePrice' => 100, 'baseQuantity' => 100]);
+        $cart = $factory->cart($factory->customer($factory->customerTitle(), ['password' => 'password']));
+        $factory->cartItem($cart, $product, overrides: ['quantity' => 2.0, 'price' => '100.000000', 'promoPrice' => '80.000000', 'promo' => 1]);
+
+        return $cart;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function readAsItsCustomer(Cart $cart): array
+    {
+        $response = $this->jsonRequest('GET', '/api/front/carts/'.$cart->getId(), token: $this->authenticateAsCustomer($cart->getCustomer()));
+        self::assertJsonResponseSuccessful($response);
+
+        return json_decode((string) $response->getContent(), true, flags: \JSON_THROW_ON_ERROR);
     }
 }

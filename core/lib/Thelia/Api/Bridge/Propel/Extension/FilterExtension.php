@@ -15,7 +15,10 @@ declare(strict_types=1);
 namespace Thelia\Api\Bridge\Propel\Extension;
 
 use ApiPlatform\Metadata\Operation;
+use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\ActiveQuery\ModelCriteria;
+use Propel\Runtime\ActiveQuery\ModelJoin;
+use Propel\Runtime\Map\RelationMap;
 use Symfony\Component\DependencyInjection\Attribute\AutowireLocator;
 use Symfony\Component\DependencyInjection\ServiceLocator;
 use Thelia\Api\Bridge\Propel\Filter\AbstractFilter;
@@ -63,7 +66,69 @@ class FilterExtension implements QueryCollectionExtensionInterface
 
         if (\is_callable([$query, 'groupById'])) {
             $query->groupById();
+            $this->aggregateCollectionColumns($query);
         }
+    }
+
+    /**
+     * A filter on a collection (the sale elements of a product, its categories) joins it, with
+     * its columns: several rows for one resource, of which the GROUP BY keeps one. Its columns
+     * are aggregated, as a session keeping ONLY_FULL_GROUP_BY refuses them bare; an order on
+     * one of them ranks the resource by its lowest value ascending, by its highest descending.
+     */
+    private function aggregateCollectionColumns(ModelCriteria $query): void
+    {
+        $aliases = $this->collectionAliases($query);
+
+        if ([] === $aliases) {
+            return;
+        }
+
+        $isCollectionColumn = static fn (string $clause): bool => 1 === preg_match('/^`?(\w+)`?\.`?\w+`?$/', $clause, $parts) && isset($aliases[$parts[1]]);
+
+        foreach ($query->getAsColumns() as $name => $clause) {
+            if ($isCollectionColumn($clause)) {
+                $query->addAsColumn($name, 'MIN('.$clause.')');
+            }
+        }
+
+        $orders = $query->getOrderByColumns();
+        $query->clearOrderByColumns();
+
+        foreach ($orders as $order) {
+            [$clause, $direction] = 1 === preg_match('/^(.*)\s+(ASC|DESC)$/is', $order, $parts) ? [$parts[1], strtoupper($parts[2])] : [$order, Criteria::ASC];
+
+            if ($isCollectionColumn($clause)) {
+                $clause = (Criteria::DESC === $direction ? 'MAX(' : 'MIN(').$clause.')';
+            }
+
+            Criteria::DESC === $direction ? $query->addDescendingOrderByColumn($clause) : $query->addAscendingOrderByColumn($clause);
+        }
+    }
+
+    /**
+     * The aliases of the joins that may bring several rows for one resource: a relation to many,
+     * and everything joined behind it. A translation, joined on one locale, is a single row.
+     *
+     * @return array<string, true>
+     */
+    private function collectionAliases(ModelCriteria $query): array
+    {
+        $aliases = [];
+
+        foreach ($query->getJoins() as $join) {
+            if (!$join instanceof ModelJoin || !$join->getRelationMap() instanceof RelationMap) {
+                continue;
+            }
+
+            $toMany = RelationMap::ONE_TO_MANY === $join->getRelationMap()->getType() && !str_ends_with((string) $join->getRightTableName(), '_i18n');
+
+            if ($toMany || isset($aliases[$join->getLeftTableAlias() ?? $join->getLeftTableName()])) {
+                $aliases[$join->getRightTableAlias() ?? $join->getRightTableName()] = true;
+            }
+        }
+
+        return $aliases;
     }
 
     /**

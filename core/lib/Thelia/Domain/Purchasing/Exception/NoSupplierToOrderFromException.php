@@ -14,6 +14,8 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Purchasing\Exception;
 
+use Thelia\Domain\Shared\Translation\RefusalMessage;
+
 /**
  * A sale element was asked to be ordered from its supplier at each sale while no active supplier
  * still ordered from is linked to it: there would be nobody to order from.
@@ -22,9 +24,11 @@ final class NoSupplierToOrderFromException extends \InvalidArgumentException
 {
     public static function forSaleElement(?int $productSaleElementsId): self
     {
-        return new self(\sprintf(
-            'The combination %s has no supplier to order from: link an active supplier still ordered from to it before ordering from the supplier at each sale.',
-            null === $productSaleElementsId ? '(new)' : '#'.$productSaleElementsId,
-        ));
+        return new self(null === $productSaleElementsId
+            ? RefusalMessage::translate('The new combination has no supplier to order from: link an active supplier still ordered from to it before ordering from the supplier at each sale.')
+            : RefusalMessage::translate(
+                'The combination %combination has no supplier to order from: link an active supplier still ordered from to it before ordering from the supplier at each sale.',
+                ['%combination' => '#'.$productSaleElementsId],
+            ));
     }
 }

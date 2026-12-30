@@ -78,6 +78,8 @@ class SearchReindexCommand extends ContainerAwareCommand
             ->setHelp(<<<'HELP'
                 The documents of each family are indexed by batches, in the order of their identifiers.
 
+                Run it with <info>--locale</info> after a language is activated or taken out of <info>search_exclude_locales</info>: what is already in the catalogue is not indexed in that language until then.
+
                 An interrupted run resumes after its last batch when it is run again with the same families, locales, <info>--queue</info> and <info>--purge</info>, for 24 hours; the families it finished are not indexed again. <info>--restart</info> starts over.
 
                 With <info>--queue</info>, the batches are sent to the worker in messages of at most 100 documents, and the point a run resumes from counts the batches sent, not the ones the worker has indexed. That queue does not retry: a batch the worker fails to index is set aside with the failed jobs, to replay with <info>messenger:failed:retry</info>.

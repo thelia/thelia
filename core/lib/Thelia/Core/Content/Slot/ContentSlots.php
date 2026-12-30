@@ -22,7 +22,7 @@ namespace Thelia\Core\Content\Slot;
  */
 final class ContentSlots
 {
-    public const HEADER = 'header_links';
-    public const FOOTER = 'footer_links';
-    public const CONSENT_PREFIX = 'consent.';
+    public const string HEADER = 'header_links';
+    public const string FOOTER = 'footer_links';
+    public const string CONSENT_PREFIX = 'consent.';
 }

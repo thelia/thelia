@@ -17,11 +17,13 @@ namespace Thelia\Domain\Taxation\Service;
 use Propel\Runtime\Exception\PropelException;
 use Thelia\Domain\Checkout\Service\GiftWrappingProvider;
 use Thelia\Domain\Pricing\MoneyRounding;
+use Thelia\Domain\Taxation\TaxEngine\Calculator;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorFactoryInterface;
 use Thelia\Model\Cart;
 use Thelia\Model\CartItem;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Country;
+use Thelia\Model\Currency;
 use Thelia\Model\GiftWrappingQuery;
 use Thelia\Model\Order;
 use Thelia\Model\OrderProduct;
@@ -69,7 +71,7 @@ readonly class ExemptedVatCalculator
                 ? (float) $cartItem->getPromoPrice()
                 : (float) $cartItem->getPrice();
 
-            $taxedPrice = $this->taxCalculatorFactory->createTaxCalculator()
+            $taxedPrice = Calculator::forCurrency($this->taxCalculatorFactory->createTaxCalculator(), $cart->getCurrency())
                 ->load($productsById[$cartItem->getProductId()], $country, $state)
                 ->getTaxedPrice($untaxedPrice);
 
@@ -108,7 +110,7 @@ readonly class ExemptedVatCalculator
 
         foreach (OrderProductQuery::create()->filterByOrderId($order->getId())->find() as $line) {
             if ($line->isServiceLine()) {
-                $wrappingVat += $this->wrappingVatOf($line, $country, $state);
+                $wrappingVat += $this->wrappingVatOf($line, $country, $state, $order->getCurrency());
 
                 continue;
             }
@@ -120,7 +122,7 @@ readonly class ExemptedVatCalculator
             }
 
             $untaxedPrice = (float) ($line->getWasInPromo() ? $line->getPromoPrice() : $line->getPrice());
-            $taxedPrice = $this->taxCalculatorFactory->createTaxCalculator()
+            $taxedPrice = Calculator::forCurrency($this->taxCalculatorFactory->createTaxCalculator(), $order->getCurrency())
                 ->load($product, $country, $state)
                 ->getTaxedPrice($untaxedPrice);
 
@@ -138,7 +140,7 @@ readonly class ExemptedVatCalculator
         return MoneyRounding::toTheCent(max(0.0, $vat + $postageVat + $wrappingVat));
     }
 
-    private function wrappingVatOf(OrderProduct $line, Country $country, ?State $state): float
+    private function wrappingVatOf(OrderProduct $line, Country $country, ?State $state, ?Currency $currency): float
     {
         $giftWrapping = GiftWrappingQuery::create()->findOneByCode($line->getProductRef());
 
@@ -146,8 +148,8 @@ readonly class ExemptedVatCalculator
             return 0.0;
         }
 
-        return $this->giftWrappingProvider->taxedPrice($giftWrapping, $country, $state)
-            - MoneyRounding::toTheCent((float) $giftWrapping->getPrice());
+        return $this->giftWrappingProvider->taxedPrice($giftWrapping, $country, $state, $currency)
+            - $giftWrapping->getUntaxedPrice($currency);
     }
 
     private function giftWrappingVat(Cart $cart, Country $country, ?State $state): float
@@ -160,8 +162,8 @@ readonly class ExemptedVatCalculator
             return 0.0;
         }
 
-        return $this->giftWrappingProvider->taxedPrice($giftWrapping, $country, $state)
-            - MoneyRounding::toTheCent((float) $giftWrapping->getPrice());
+        return $this->giftWrappingProvider->taxedPrice($giftWrapping, $country, $state, $cart->getCurrency())
+            - $giftWrapping->getUntaxedPrice($cart->getCurrency());
     }
 
     /**

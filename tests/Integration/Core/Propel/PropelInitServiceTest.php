@@ -132,6 +132,49 @@ final class PropelInitServiceTest extends IntegrationTestCase
         );
     }
 
+    /**
+     * An active module that ships a new column in an update: nothing else in the process
+     * asks for a rebuild, and the models kept answering without the column.
+     */
+    public function testTheModelsAreRebuiltOnlyWhenASchemaChanged(): void
+    {
+        $this->service = new class(self::TEST_ENVIRONMENT, false, [], new SchemaLocator(THELIA_CONF_DIR, THELIA_MODULE_DIR, THELIA_LOCAL_MODULE_DIR)) extends PropelInitService {
+            public int $forcedBuilds = 0;
+
+            // What the forced build does to the models has its own test above.
+            public function init(bool $force = false): bool
+            {
+                $this->forcedBuilds += (int) $force;
+                (new Filesystem())->remove($this->getPropelSchemaDir());
+
+                return $this->buildPropelGlobalSchema();
+            }
+        };
+        $pdo = $this->createModuleDatabase();
+        $pdo->exec("INSERT INTO `module` (`code`, `activate`) VALUES ('".self::probeModuleCode()."', 1)");
+        $schemaFile = THELIA_LOCAL_MODULE_DIR.self::probeModuleCode().DS.'Config'.DS.'schema.xml';
+
+        try {
+            $this->writeProbeModule();
+            $this->service->buildPropelGlobalSchema();
+
+            self::assertFalse($this->service->rebuildWhenSchemasChanged(), 'Nothing changed since the build.');
+            self::assertSame(0, $this->service->forcedBuilds);
+
+            (new Filesystem())->dumpFile($schemaFile, str_replace(
+                '<behavior name="i18n">',
+                '<column name="added_by_an_update" type="INTEGER" /><behavior name="i18n">',
+                (string) file_get_contents($schemaFile),
+            ));
+
+            self::assertTrue($this->service->rebuildWhenSchemasChanged(), 'The schema of an active module gained a column.');
+            self::assertSame(1, $this->service->forcedBuilds);
+            self::assertFalse($this->service->rebuildWhenSchemasChanged(), 'The models are up to date again.');
+        } finally {
+            $this->removeProbeModule();
+        }
+    }
+
     private function writeProbeModule(): void
     {
         $fs = new Filesystem();

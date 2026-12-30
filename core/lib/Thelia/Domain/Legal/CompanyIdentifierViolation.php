@@ -22,8 +22,8 @@ namespace Thelia\Domain\Legal;
  */
 final readonly class CompanyIdentifierViolation
 {
-    public const FIELD_SIRET = 'siret';
-    public const FIELD_VAT_NUMBER = 'vatNumber';
+    public const string FIELD_SIRET = 'siret';
+    public const string FIELD_VAT_NUMBER = 'vatNumber';
 
     /**
      * @param array<string, string> $parameters

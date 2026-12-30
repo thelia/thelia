@@ -14,16 +14,22 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Domain\Purchasing;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Propel\Runtime\Connection\ConnectionFactory;
 use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Connection\ConnectionManagerSingle;
 use Propel\Runtime\Propel;
 use Thelia\Domain\Purchasing\SupplierOrder\Exception\SupplierOrderRefusedException;
+use Thelia\Domain\Purchasing\SupplierOrder\SaleTriggeredSupplierOrders;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderReceiver;
 use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
 use Thelia\Model\CategoryQuery;
 use Thelia\Model\Currency;
+use Thelia\Model\CustomerQuery;
 use Thelia\Model\Map\SupplierOrderTableMap;
+use Thelia\Model\OrderProduct;
+use Thelia\Model\OrderQuery;
+use Thelia\Model\OrderStatus;
 use Thelia\Model\Product;
 use Thelia\Model\ProductQuery;
 use Thelia\Model\SupplierOrderQuery;
@@ -93,8 +99,8 @@ final class SupplierOrderReceptionConcurrencyTest extends IntegrationTestCase
 
             $this->mainConnection->exec('SET SESSION innodb_lock_wait_timeout = '.(int) $this->previousLockWaitTimeout);
 
-            if (null !== $this->orderId) {
-                SupplierOrderQuery::create()->filterById($this->orderId)->delete();
+            if (null !== $this->supplierId) {
+                SupplierOrderQuery::create()->filterBySupplierId($this->supplierId)->delete();
             }
 
             if (null !== $this->productId) {
@@ -256,6 +262,121 @@ final class SupplierOrderReceptionConcurrencyTest extends IntegrationTestCase
         self::assertNull($this->otherSession->query('SELECT `expected_on` FROM `supplier_order_line` WHERE `id` = '.(int) $line->getId())->fetchColumn());
     }
 
+    #[DataProvider('theWaysToTakeBackWhatWasOrdered')]
+    public function testALineBeingReceivedIsNeitherRemovedNorLoweredUnderWhatCameIn(callable $change): void
+    {
+        [$service, $orderId, $lineId, $saleElementsId] = $this->committedOrder();
+        $service->markSent($orderId, new \DateTimeImmutable('2026-12-01'));
+
+        $this->mainConnection->exec('SET SESSION innodb_lock_wait_timeout = 20');
+        $this->startCompetingRequest(
+            (int) $this->mainConnection->query('SELECT CONNECTION_ID()')->fetchColumn(),
+            [['lock', 'supplier_order', $orderId]],
+            [
+                ['update', 'product_sale_elements', $saleElementsId, ['quantity' => 4]],
+                ['update', 'supplier_order_line', $lineId, ['received_quantity' => 4]],
+                ['update', 'supplier_order', $orderId, ['state' => 'partially_received']],
+            ],
+        );
+
+        try {
+            $change($service, $lineId);
+            self::fail('Four units were received meanwhile.');
+        } catch (SupplierOrderRefusedException $refused) {
+            self::assertSame(SupplierOrderRefusedException::LINE_RECEIVED, $refused->getReason());
+        }
+
+        $this->finishCompetingRequest();
+        self::assertSame('5', (string) (float) $this->otherSession->query('SELECT `quantity` FROM `supplier_order_line` WHERE `id` = '.$lineId)->fetchColumn());
+    }
+
+    /**
+     * @return iterable<string, array{callable(SupplierOrderService, int): mixed}>
+     */
+    public static function theWaysToTakeBackWhatWasOrdered(): iterable
+    {
+        yield 'removed' => [static fn (SupplierOrderService $service, int $lineId) => $service->removeLine($lineId)];
+        yield 'lowered' => [static fn (SupplierOrderService $service, int $lineId) => $service->updateLine($lineId, 1.0, null)];
+    }
+
+    public function testTheArticlesOfAnOrderAreSoldWhileItIsBeingEmailed(): void
+    {
+        [$service, $orderId, , $saleElementsId] = $this->committedOrder();
+        $this->otherSession->exec('SET SESSION innodb_lock_wait_timeout = '.self::LOCK_WAIT_TIMEOUT);
+        $sold = null;
+
+        $service->markSent($orderId, new \DateTimeImmutable('2026-12-01'), true, 'Hello', function () use ($saleElementsId, &$sold): void {
+            try {
+                $sold = $this->otherSession->exec('UPDATE `product_sale_elements` SET `quantity` = `quantity` - 1 WHERE `id` = '.$saleElementsId);
+            } catch (\PDOException|\Propel\Runtime\Exception\PropelException $failure) {
+                $sold = $failure->getMessage();
+            }
+        });
+
+        self::assertSame(1, $sold, 'a sale does not wait for the mail server');
+    }
+
+    public function testAnOrderAlreadyEmailedStaysSentWhenItsArticlesAreHeldByASale(): void
+    {
+        [$service, $orderId, , $saleElementsId] = $this->committedOrder();
+
+        $service->markSent($orderId, new \DateTimeImmutable('2026-12-01'), true, 'Hello', function () use ($saleElementsId): void {
+            $this->otherSession->beginTransaction();
+            $this->otherSession->exec('UPDATE `product_sale_elements` SET `quantity` = `quantity` - 1 WHERE `id` = '.$saleElementsId);
+        });
+
+        self::assertSame('sent', $this->otherSession->query('SELECT `state` FROM `supplier_order` WHERE `id` = '.$orderId)->fetchColumn());
+    }
+
+    public function testTheReplenishmentDraftsWaitForASaleHoldingTheArticleInsteadOfDeadlockingWithIt(): void
+    {
+        [$service, , , $saleElementsId] = $this->committedOrder();
+
+        // A paid sale holds the article, then takes the number of its supplier order.
+        $this->mainConnection->exec('SET SESSION innodb_lock_wait_timeout = 20');
+        $this->startCompetingRequest(
+            (int) $this->mainConnection->query('SELECT CONNECTION_ID()')->fetchColumn(),
+            [['lock', 'product_sale_elements', $saleElementsId]],
+            [['sql', "INSERT INTO `order_sequence` (`name`, `current_value`) VALUES ('supplier_order_ref', LAST_INSERT_ID(1)) ON DUPLICATE KEY UPDATE `current_value` = LAST_INSERT_ID(`current_value` + 1)"]],
+        );
+
+        $drafts = $service->createDrafts([(int) $this->supplierId => [$saleElementsId => 2.0]], 'en_US');
+
+        $this->finishCompetingRequest();
+        self::assertCount(1, $drafts);
+    }
+
+    public function testACustomerOrderCancelledWhileItsSupplierOrderIsBeingSentFlagsIt(): void
+    {
+        [, $orderId, $lineId, $saleElementsId] = $this->committedOrder();
+        $factory = $this->createFixtureFactory();
+        $source = $factory->order(null, ['statusCode' => OrderStatus::CODE_CANCELED]);
+        $factory->orderProduct($source, ['productSaleElementsId' => $saleElementsId, 'quantity' => 5.0, 'lineType' => OrderProduct::LINE_TYPE_PRODUCT]);
+        $this->otherSession->exec('UPDATE `supplier_order` SET `sale_triggered` = 1 WHERE `id` = '.$orderId);
+        $this->otherSession->exec('INSERT INTO `supplier_order_line_order` (`supplier_order_line_id`, `order_id`, `quantity`) VALUES ('.$lineId.', '.(int) $source->getId().', 5)');
+        SupplierOrderTableMap::clearInstancePool();
+
+        try {
+            // The sending holds the order while the customer order is cancelled.
+            $this->mainConnection->exec('SET SESSION innodb_lock_wait_timeout = 20');
+            $this->startCompetingRequest(
+                (int) $this->mainConnection->query('SELECT CONNECTION_ID()')->fetchColumn(),
+                [['lock', 'supplier_order', $orderId]],
+                [['update', 'supplier_order', $orderId, ['state' => 'sent']]],
+            );
+
+            $this->getService(SaleTriggeredSupplierOrders::class)->cancelFor($source);
+
+            $this->finishCompetingRequest();
+            $row = $this->otherSession->query('SELECT `state`, `alert` FROM `supplier_order` WHERE `id` = '.$orderId)->fetch(\PDO::FETCH_ASSOC);
+            self::assertSame(['state' => 'sent', 'alert' => 'source_order_cancelled'], $row);
+        } finally {
+            $customerId = $source->getCustomerId();
+            OrderQuery::create()->filterById($source->getId())->delete();
+            CustomerQuery::create()->filterById($customerId)->delete();
+        }
+    }
+
     private function committedProduct(): Product
     {
         $factory = $this->createFixtureFactory();
@@ -268,6 +389,23 @@ final class SupplierOrderReceptionConcurrencyTest extends IntegrationTestCase
         $this->productId = $product->getId();
 
         return $product;
+    }
+
+    /**
+     * @return array{0: SupplierOrderService, 1: int, 2: int, 3: int} the service, a draft of five units, its line and its sale element
+     */
+    private function committedOrder(): array
+    {
+        $saleElements = $this->committedProduct()->getDefaultSaleElements();
+        $supplier = new \Thelia\Model\Supplier();
+        $supplier->setName('Concurrent supplier')->setCurrencyId(Currency::getDefaultCurrency()->getId())->save();
+        $this->supplierId = $supplier->getId();
+
+        $service = $this->getService(SupplierOrderService::class);
+        $this->orderId = (int) $service->createDraft($supplier->getId())->getId();
+        $line = $service->addLine($this->orderId, $saleElements->getId(), 5.0, 'en_US');
+
+        return [$service, $this->orderId, (int) $line->getId(), (int) $saleElements->getId()];
     }
 
     private function stockOf(int $productSaleElementsId): float

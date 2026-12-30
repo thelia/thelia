@@ -33,6 +33,7 @@ use Thelia\Api\Bridge\Propel\Attribute\CompositeIdentifiers;
 use Thelia\Api\Bridge\Propel\Attribute\Relation;
 use Thelia\Api\Bridge\Propel\Event\ModelToResourceEvent;
 use Thelia\Api\Resource\HidesSecretTranslations;
+use Thelia\Api\Resource\KeepsUnsentPropertiesInterface;
 use Thelia\Api\Resource\PropelResourceInterface;
 use Thelia\Api\Resource\ResourceAddonInterface;
 use Thelia\Api\Resource\TranslatableResourceInterface;
@@ -196,6 +197,7 @@ readonly class ApiResourcePropelTransformerService
         $this->processTranslations(
             data: $data,
             propelModel: $propelModel,
+            operation: $operation,
         );
 
         if ($this->hasCompositeIdentifiersAlready($data, $previousPropelModel)) {
@@ -409,6 +411,10 @@ readonly class ApiResourcePropelTransformerService
 
         foreach ($resourceReflection->getProperties() as $property) {
             if ('id' === $property->name && !$previousPropelModel) {
+                continue;
+            }
+
+            if ($data instanceof KeepsUnsentPropertiesInterface && $data->keepsStoredValueOf($property->name)) {
                 continue;
             }
 
@@ -772,7 +778,7 @@ readonly class ApiResourcePropelTransformerService
         }
     }
 
-    private function processTranslations(PropelResourceInterface $data, ActiveRecordInterface $propelModel): void
+    private function processTranslations(PropelResourceInterface $data, ActiveRecordInterface $propelModel, Operation $operation): void
     {
         if (is_subclass_of($data, TranslatableResourceInterface::class)) {
             foreach ($data->getI18ns() as $locale => $i18n) {
@@ -787,6 +793,11 @@ readonly class ApiResourcePropelTransformerService
 
                 foreach ($i18nGetters as $i18nGetter) {
                     if ('getId' === $i18nGetter) {
+                        continue;
+                    }
+
+                    // A PATCH only changes the texts it sends, a PUT replaces the whole translation.
+                    if ($operation instanceof Patch && $i18n->leavesOut(substr($i18nGetter, 3))) {
                         continue;
                     }
 

@@ -226,31 +226,31 @@ use Thelia\Api\State\Provider\PurchaseListProvider;
 )]
 final class PurchaseList
 {
-    public const GROUP_FRONT_READ = 'front:purchase_list:read';
-    public const GROUP_FRONT_READ_SINGLE = 'front:purchase_list:read:single';
-    public const GROUP_FRONT_WRITE = 'front:purchase_list:write';
-    public const GROUP_FRONT_ITEMS_WRITE = 'front:purchase_list:items:write';
+    public const string GROUP_FRONT_READ = 'front:purchase_list:read';
+    public const string GROUP_FRONT_READ_SINGLE = 'front:purchase_list:read:single';
+    public const string GROUP_FRONT_WRITE = 'front:purchase_list:write';
+    public const string GROUP_FRONT_ITEMS_WRITE = 'front:purchase_list:items:write';
 
-    public const OPERATION_TABLE = 'front_purchase_list_table';
-    public const OPERATION_CREATE = 'front_purchase_list_create';
-    public const OPERATION_FROM_CART = 'front_purchase_list_from_cart';
-    public const OPERATION_FROM_ORDER = 'front_purchase_list_from_order';
-    public const OPERATION_RENAME = 'front_purchase_list_rename';
-    public const OPERATION_DELETE = 'front_purchase_list_delete';
-    public const OPERATION_DUPLICATE = 'front_purchase_list_duplicate';
-    public const OPERATION_APPEND_ITEMS = 'front_purchase_list_append_items';
-    public const OPERATION_REPLACE_ITEMS = 'front_purchase_list_replace_items';
+    public const string OPERATION_TABLE = 'front_purchase_list_table';
+    public const string OPERATION_CREATE = 'front_purchase_list_create';
+    public const string OPERATION_FROM_CART = 'front_purchase_list_from_cart';
+    public const string OPERATION_FROM_ORDER = 'front_purchase_list_from_order';
+    public const string OPERATION_RENAME = 'front_purchase_list_rename';
+    public const string OPERATION_DELETE = 'front_purchase_list_delete';
+    public const string OPERATION_DUPLICATE = 'front_purchase_list_duplicate';
+    public const string OPERATION_APPEND_ITEMS = 'front_purchase_list_append_items';
+    public const string OPERATION_REPLACE_ITEMS = 'front_purchase_list_replace_items';
 
-    public const VALIDATION_CREATE = 'purchase_list:create';
-    public const VALIDATION_FROM_SOURCE = 'purchase_list:from_source';
-    public const VALIDATION_RENAME = 'purchase_list:rename';
-    public const VALIDATION_DUPLICATE = 'purchase_list:duplicate';
+    public const string VALIDATION_CREATE = 'purchase_list:create';
+    public const string VALIDATION_FROM_SOURCE = 'purchase_list:from_source';
+    public const string VALIDATION_RENAME = 'purchase_list:rename';
+    public const string VALIDATION_DUPLICATE = 'purchase_list:duplicate';
 
     /**
      * Stated on every operation although `^/api/front/account` already demands it: a
      * prefix is one refactor away from no longer covering the route.
      */
-    public const FRONT_SECURITY = 'is_granted("ROLE_CUSTOMER")';
+    public const string FRONT_SECURITY = 'is_granted("ROLE_CUSTOMER")';
 
     #[ApiProperty(identifier: true)]
     #[Groups([self::GROUP_FRONT_READ])]

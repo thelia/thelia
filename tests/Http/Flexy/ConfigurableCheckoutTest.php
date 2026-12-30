@@ -379,6 +379,7 @@ final class ConfigurableCheckoutTest extends GuestCheckoutTestCase
             $crawler->filter('a[href="/checkout/identify"]')->count(),
             'The lock must offer the way out of it: the page that asks the visitor who they are.',
         );
+        self::assertCount(0, $crawler->filter('[aria-disabled="true"] a[href]'), 'A link that works is not announced as disabled.');
     }
 
     /**
@@ -419,6 +420,7 @@ final class ConfigurableCheckoutTest extends GuestCheckoutTestCase
             $crawler->filter('a[href^="/customer/login"]')->count(),
             'The lock must offer the way out of it: signing in.',
         );
+        self::assertCount(0, $crawler->filter('[aria-disabled="true"] a[href]'), 'A link that works is not announced as disabled.');
     }
 
     public function testTurningTheDeliveryStepOffTakesItOutOfTheWholeTunnel(): void
@@ -609,7 +611,7 @@ final class ConfigurableCheckoutTest extends GuestCheckoutTestCase
     {
         return $crawler
             ->filter(self::SECTION_SELECTOR)
-            ->reduce(static fn (Crawler $item): bool => null === $item->attr('aria-disabled'))
+            ->reduce(static fn (Crawler $item): bool => null === $item->filter('[data-slot="accordion-trigger"]')->first()->attr('disabled'))
             ->each(static fn (Crawler $item): string => (string) $item->attr('data-value'));
     }
 

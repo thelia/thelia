@@ -176,6 +176,9 @@ final class CatalogRestrictionResolver implements ResetInterface
                 $brandIds[$mode][] = (int) $row['BrandId'];
             } elseif (null !== $row['ProductId']) {
                 $productIds[$mode][] = (int) $row['ProductId'];
+            } elseif (CatalogRestrictionMode::Allow->value === $mode) {
+                // What the last allow rule opened was deleted: the list still stands, on no product.
+                $productIds[$mode][] = 0;
             }
         }
 

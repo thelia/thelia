@@ -25,19 +25,19 @@ namespace Thelia\Core\File;
  */
 final readonly class SvgSanitizer
 {
-    public const MIME_TYPE = 'image/svg+xml';
+    public const string MIME_TYPE = 'image/svg+xml';
 
-    private const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+    private const string SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 
-    private const XHTML_NAMESPACE = 'http://www.w3.org/1999/xhtml';
+    private const string XHTML_NAMESPACE = 'http://www.w3.org/1999/xhtml';
 
-    private const REMOVED_ELEMENTS = ['script', 'foreignobject', 'iframe', 'embed', 'object'];
+    private const array REMOVED_ELEMENTS = ['script', 'foreignobject', 'iframe', 'embed', 'object'];
 
-    private const URI_ATTRIBUTES = ['href', 'src', 'from', 'to', 'values', 'begin', 'action', 'formaction'];
+    private const array URI_ATTRIBUTES = ['href', 'src', 'from', 'to', 'values', 'begin', 'action', 'formaction'];
 
-    private const EMBEDDED_RASTER_IMAGE = '#^data:image/(png|jpe?g|gif|webp);base64,[a-z0-9+/=]*$#';
+    private const string EMBEDDED_RASTER_IMAGE = '#^data:image/(png|jpe?g|gif|webp);base64,[a-z0-9+/=]*$#';
 
-    private const ACTIVE_URI_SCHEMES = ['javascript:', 'vbscript:', 'data:'];
+    private const array ACTIVE_URI_SCHEMES = ['javascript:', 'vbscript:', 'data:'];
 
     public static function isSvg(string $fileName, ?string $mimeType = null): bool
     {

@@ -20,7 +20,8 @@ namespace Thelia\Domain\Order\Service;
  * A status with no transition leaving it is free: an order holding it may go
  * anywhere, which is the behaviour of every shop before the graph existed. A
  * status with at least one transition leaving it only lets an order reach the
- * statuses it names. Equivalences are resolved before the check: a transition
+ * statuses it names. A transition from a status to itself names nothing: it keeps
+ * framed a status whose targets were all deleted. Equivalences are resolved before the check: a transition
  * declared from or to a canonical status also covers the custom statuses
  * declared equivalent to it.
  */
@@ -78,7 +79,7 @@ final readonly class OrderStatusTransitionGraph
         $targets = [];
 
         foreach ($this->equivalents($fromStatusId) as $id) {
-            $targets = [...$targets, ...($this->targetsByFrom[$id] ?? [])];
+            $targets = [...$targets, ...$this->namedTargets($id)];
         }
 
         return array_values(array_unique($targets));
@@ -96,7 +97,7 @@ final readonly class OrderStatusTransitionGraph
      */
     public function unreachableStatusIds(array $statusIds): array
     {
-        $reached = array_merge([], ...array_values($this->targetsByFrom));
+        $reached = array_merge([], ...array_map($this->namedTargets(...), array_keys($this->targetsByFrom)));
         $unreachable = [];
 
         foreach ($statusIds as $statusId) {
@@ -116,6 +117,14 @@ final readonly class OrderStatusTransitionGraph
         }
 
         return $unreachable;
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function namedTargets(int $statusId): array
+    {
+        return array_values(array_diff($this->targetsByFrom[$statusId] ?? [], [$statusId]));
     }
 
     /**

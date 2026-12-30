@@ -96,6 +96,8 @@ What counts:
 - The orders of the customer flagged `order.outstanding`, cancelled and refunded orders left out (the status lists of
   `OrderStatusQuery`, so custom statuses that stand for them are left out too).
 - The total of the invoice (`OrderAmountSql`, taxes and postage included) less the settlements that were not cancelled.
+- What an instant payment module (a gift card, a credit note) took of the order comes off it as well, until the part is
+  given back. A part never taken is owed: a settlement pays it, and the one that clears the balance moves the order to paid.
 - An order never takes the outstanding below zero for the others: an order edited down under what was settled owes
   nothing, it does not lend.
 - The shop setting `credit_outstanding_includes_unshipped` (1 by default, seeded by the install and by the update; `0` is a
@@ -112,7 +114,9 @@ left in the currency of the order and the outstanding is 680.00 / 0.85 = 800.00.
 |--------|-----|
 | `outstandingOf($customer)` | Remembered for the request. For display and for the checkout. |
 | `outstandingWithoutMemo($customerId, $connection)` | For a decision under a lock. Nothing is kept. |
-| `balanceOfOrder($orderId)` | Total less settlements, in the currency of the order. Negative when edited down. |
+| `settledOnOrder($orderId)` | Settlements not cancelled, plus the parts instant modules paid, in the currency of the order. |
+| `balanceOfOrder($orderId)` | Total less what `settledOnOrder()` holds, in the currency of the order. Negative when edited down. |
+| `balanceLeftOnAccount($orderId)` | For the check at placement: the balance less the instant parts about to be taken. |
 | `ageingOf($customerId, $today)` | What is owed by bracket: not due, 1 to 30, 31 to 60, 61 to 90 and over 90 days after `due_date`. An order with no due date is not due. |
 
 `Thelia\Domain\Credit\Service\DuePaymentsReader` lists the orders still to settle, oldest due date first (no due date
@@ -142,9 +146,11 @@ invoice date, not the reference, so it does not depend on the reference numberin
 - `record($order, $amount, $paidAt, $method, $reference, $note, $admin)` holds the order row for the whole operation, so
   two settlements recorded at the same moment cannot add up to more than the order owes. The amount is in the currency of
   the order. The note has its tags stripped.
-- It refuses, with `InvalidSettlementException`: an amount that is not a positive decimal, an amount above the balance
-  left, a missing method, a method over 100 characters, a reference over 255, an order that is cancelled or refunded, an
+- It refuses, with `InvalidSettlementException`: an amount that is not a positive decimal, one more precise than the
+  currency (10.555 in euros), an amount above the balance left, a missing method, a method over 100 characters, a reference over 255, an order that is cancelled or refunded, an
   unknown order.
+- A balance that holds a fraction of the smallest coin is cleared by its rounded amount: 3695.35 settles 3695.345, and the
+  settlement holds 3695.345.
 - When the balance reaches zero on an order in a not-paid status, the service moves it to paid with `ORDER_UPDATE_STATUS`,
   in the same transaction: both are written, or neither. An order in any other status keeps it.
 - A settlement is never deleted. `cancel($settlement, $reason, $admin)` keeps the row with who cancelled it, when
@@ -154,6 +160,10 @@ invoice date, not the reference, so it does not depend on the reference numberin
   the previous value: under the lock of the order, it cancels the settlement with the reason given and records the new one,
   linked to it by `replaces_settlement_id`. The column is unique, so a settlement is replaced once; the new amount is checked
   against the balance the order would have without the old one, and the outstanding follows it.
+- The payment journal of an order on account gets its capture when the balance reaches zero, not when the order ships, even
+  if it was shipped long before (see [payment-transactions.md](payment-transactions.md)). Marking the order paid by hand
+  while a balance is left writes no capture: record the settlement. The capture holds what was settled, and follows the
+  settlements made, cancelled or replaced afterwards, so a cheque that bounced is no longer refundable.
 - `CREDIT_SETTLEMENT_RECORD` and `CREDIT_SETTLEMENT_CANCEL` (`SettlementEvent`) are dispatched after the commit, both of them
   for a replacement.
 
@@ -185,6 +195,11 @@ restriction by customer group, which stays what it is.
 - A `deny` always closes the module.
 - Once the set has an `allow` for at least one module of a kind (payment or delivery), only the modules of that kind it
   allows stay open. The other kind is left alone.
+- Deleting the last module of a kind a set allows does not open the others: `trade_terms.restricts_payment_modules` or
+  `trade_terms.restricts_delivery_modules` goes to 1 and the kind stays closed, until the set allows a module of that kind
+  again. Taking the last `allow` off by hand on the sheet opens the kind, as before.
+- `VirtualProductDelivery`, which the shop sets by itself on a cart of virtual products, stays open next to an `allow`
+  on another carrier. Only a `deny` closes it.
 - A customer with no terms, a visitor and a guest are not restricted.
 
 Payment: `TradeTermsPaymentOfferListener` listens to `MODULE_PAYMENT_IS_VALID` at priority 1024. It refuses a closed
@@ -217,12 +232,13 @@ it takes no payment when the order is placed: the core, not the module, flags th
 |-------------------|------|
 | `not_entitled` | A visitor, a guest, no terms, or terms with no credit limit. |
 | `blocked` | The account is blocked. Checked before the amount. |
-| `over_limit` | The amount exceeds what is left of the limit and no overrun is running. |
+| `over_limit` | The amount exceeds what is left of the limit and no overrun is running. An amount of zero never does. |
 | `available` | None of the above. |
 
 The decision carries the payment delay of the terms (`paymentDelayDays`, `paymentDelayStart`) and no amount, limit or
 outstanding. The amount of a cart is the total the checkout charges, postage and gift wrapping included, brought back to the
-default currency. A cart not priced yet (no carrier, no address) is judged on the customer alone. A module on account is
+default currency, less what a gift card or a credit note takes of it when the module can be combined with them
+(`BalanceChargingPaymentModuleInterface`). A cart not priced yet (no carrier, no address) is judged on the customer alone. A module on account is
 valid only when the decision is `available`.
 
 `GET /api/front/payment/modules` adds `onAccount` (`status`, `paymentDelayDays`, `paymentDelayStart`) to a module on
@@ -254,7 +270,7 @@ order.
 2. `lock()` runs `SELECT ... FOR UPDATE` on the `customer` row, after the lock of the company row when there is one. The
    order is always company, then customer.
 3. `verify()` forgets the terms and the outstanding the request remembers, reads them again without memory, and refuses
-   when the account is blocked, when the customer has no right, or when the total of the order exceeds what is left of the
+   when the account is blocked, when the customer has no right, or when what the order leaves on account exceeds what is left of the
    limit (unless an overrun is running).
 4. An order that stands is flagged `outstanding` in the same transaction, so no moment exists where it is committed
    unflagged. `CountOnAccountOrderInOutstandingListener` (`ORDER_BEFORE_PAYMENT`, priority 200) flags the orders that
@@ -371,6 +387,12 @@ The step is a `CheckoutStepProviderInterface`, see [checkout-steps.md](checkout-
 - The free delivery threshold is read when the postage is quoted: it is not computed again after a coupon is applied.
 - The change to paid at a zero balance happens in the transaction of the settlement: a listener of `ORDER_UPDATE_STATUS`
   that fails rolls the settlement back.
+  An e-mail that listener sent before the failure is not taken back.
+- The limit and the outstanding are counted per customer, not per company: two buyers of the same company each have the
+  whole limit of its terms.
+- A return refunded on an order on account does not lower the outstanding by itself: record a settlement of the amount of
+  the credit note on the order. The payment journal then counts that amount as collected, and so as refundable: on an order
+  of 800 with a credit note of 200, it holds a capture of 800 where the customer paid 600. Give back no more than the 600.
 - The early payment discount is informative: stored and shown, never applied.
 
 ## Test map

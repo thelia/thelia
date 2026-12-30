@@ -38,7 +38,7 @@ use Thelia\Model\CustomerPaymentMethod;
  */
 final readonly class StoredPaymentMethodOptionsListener
 {
-    public const GROUP_CODE = 'stored_methods';
+    public const string GROUP_CODE = 'stored_methods';
 
     public function __construct(
         private CustomerPaymentMethodService $customerPaymentMethods,

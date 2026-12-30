@@ -16,8 +16,10 @@ namespace Thelia\Domain\DataTransfer\Export\Type;
 
 use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Propel\Runtime\Propel;
+use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Domain\DataTransfer\Export\CustomerPortfolioScopedExportInterface;
 use Thelia\Domain\DataTransfer\Export\JsonFileAbstractExport;
+use Thelia\Domain\DataTransfer\Export\ResourceRestrictedExportInterface;
 use Thelia\Domain\Report\ReportQuery;
 
 /**
@@ -27,7 +29,7 @@ use Thelia\Domain\Report\ReportQuery;
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
  * @author Florian Bernard <fbernard@openstudio.fr>
  */
-class CustomerExport extends JsonFileAbstractExport implements CustomerPortfolioScopedExportInterface
+class CustomerExport extends JsonFileAbstractExport implements CustomerPortfolioScopedExportInterface, ResourceRestrictedExportInterface
 {
     public const FILE_NAME = 'customer';
 
@@ -61,6 +63,11 @@ class CustomerExport extends JsonFileAbstractExport implements CustomerPortfolio
         $this->portfolioOfAdminId = $adminId;
     }
 
+    public function requiredResource(): string
+    {
+        return AdminResources::CUSTOMER;
+    }
+
     protected function getData(): array|string|ModelCriteria
     {
         $locale = $this->language->getLocale();
@@ -90,11 +97,11 @@ class CustomerExport extends JsonFileAbstractExport implements CustomerPortfolio
                     LEFT JOIN customer_title_i18n ON customer.title_id = customer_title_i18n.id AND customer_title_i18n.locale = :locale
                     LEFT JOIN customer_group ON customer.customer_group_id = customer_group.id
                     LEFT JOIN customer_group_i18n ON customer_group.id = customer_group_i18n.id AND customer_group_i18n.locale = :locale
-                    LEFT JOIN address ON address.customer_id = customer.id AND address.is_default = 1
+                    LEFT JOIN address ON address.id = (SELECT MIN(address_pick.id) FROM address address_pick WHERE address_pick.customer_id = customer.id AND address_pick.is_default = 1)
                     LEFT JOIN country_i18n ON address.country_id = country_i18n.id AND country_i18n.locale = :locale
                     LEFT JOIN newsletter ON newsletter.email = customer.email AND newsletter.unsubscribed = 0
                     WHERE '.ReportQuery::portfolioCondition('customer.id', $this->portfolioOfAdminId).'
-                    GROUP BY customer.id';
+                    ORDER BY customer.id';
         $stmt = $con->prepare($query);
         $stmt->bindValue('locale', $locale);
         $stmt->execute();

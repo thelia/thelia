@@ -22,6 +22,9 @@ use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\RateLimiter\LimiterInterface;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Thelia\Core\HttpFoundation\Request;
+use Thelia\Core\Security\Encryption\EncryptionKeyException;
+use Thelia\Core\Security\Encryption\SecretDecryptionException;
+use Thelia\Log\Tlog;
 use Thelia\Model\Admin;
 use Thelia\Model\AdminLog;
 use Thelia\Model\AdminTwoFactor;
@@ -34,12 +37,12 @@ use Thelia\Model\Map\AdminTwoFactorTableMap;
 
 final readonly class AdminTwoFactorManager
 {
-    public const REQUIRED_CONFIG_KEY = 'admin_two_factor_required';
-    public const BACKUP_CODE_COUNT = 10;
-    public const BACKUP_CODE_LENGTH = 10;
-    private const BACKUP_CODE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
-    private const LOG_RESOURCE = 'admin';
-    private const LOG_ACTION = 'TWO_FACTOR';
+    public const string REQUIRED_CONFIG_KEY = 'admin_two_factor_required';
+    public const int BACKUP_CODE_COUNT = 10;
+    public const int BACKUP_CODE_LENGTH = 10;
+    private const string BACKUP_CODE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
+    private const string LOG_RESOURCE = 'admin';
+    private const string LOG_ACTION = 'TWO_FACTOR';
 
     public function __construct(
         private Totp $totp,
@@ -160,6 +163,27 @@ final readonly class AdminTwoFactorManager
     }
 
     /**
+     * False when the secret of an enrolled administrator cannot be decrypted with the
+     * configured key: their codes cannot be checked, their backup codes still work.
+     */
+    public function isSecretReadable(Admin $admin): bool
+    {
+        $twoFactor = $this->enabledTwoFactorOf($admin);
+
+        if (!$twoFactor instanceof AdminTwoFactor) {
+            return true;
+        }
+
+        try {
+            $twoFactor->getSecret();
+        } catch (EncryptionKeyException|SecretDecryptionException) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
      * @return list<string>
      */
     public function regenerateBackupCodes(Admin $admin): array
@@ -224,7 +248,15 @@ final readonly class AdminTwoFactorManager
 
     private function consumeTotpStep(Admin $admin, AdminTwoFactor $twoFactor, #[\SensitiveParameter] string $code): bool
     {
-        $step = $this->totp->matchingStep($twoFactor->getSecret(), $code, time(), $twoFactor->getLastUsedStep());
+        try {
+            $secret = $twoFactor->getSecret();
+        } catch (EncryptionKeyException|SecretDecryptionException $exception) {
+            Tlog::getInstance()->addError(\sprintf('The second factor of an administrator cannot be checked: %s', $exception->getMessage()));
+
+            return false;
+        }
+
+        $step = $this->totp->matchingStep($secret, $code, time(), $twoFactor->getLastUsedStep());
 
         if (null === $step) {
             return false;

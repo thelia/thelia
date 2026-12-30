@@ -32,20 +32,20 @@ use Thelia\Model\ConfigQuery;
  */
 final readonly class VideoProviderResolver
 {
-    public const PROVIDERS_VARIABLE = 'video_providers';
+    public const string PROVIDERS_VARIABLE = 'video_providers';
 
-    public const DEFAULT_PROVIDERS = 'youtube,vimeo,dailymotion';
+    public const string DEFAULT_PROVIDERS = 'youtube,vimeo,dailymotion';
 
     /**
      * An identifier is what the platforms use, and what a path segment may safely
      * carry: letters, digits, dash and underscore.
      */
-    private const EXTERNAL_ID_PATTERN = '#^[A-Za-z0-9_-]{1,64}$#';
+    private const string EXTERNAL_ID_PATTERN = '#^[A-Za-z0-9_-]{1,64}$#';
 
     /**
      * The hosts each platform answers on, without their `www.` prefix.
      */
-    private const PROVIDER_HOSTS = [
+    private const array PROVIDER_HOSTS = [
         'youtube.com' => VideoProvider::Youtube,
         'm.youtube.com' => VideoProvider::Youtube,
         'youtube-nocookie.com' => VideoProvider::Youtube,

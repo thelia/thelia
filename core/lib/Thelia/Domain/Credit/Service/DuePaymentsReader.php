@@ -178,6 +178,9 @@ final readonly class DuePaymentsReader
         if (null !== $filter->portfolioOfAdminId) {
             $where .= ' AND '.ReportQuery::portfolioCondition('o.customer_id', $filter->portfolioOfAdminId);
         }
+        if (null !== $filter->saleUnitIds) {
+            $where .= ' AND '.ReportQuery::inList('o.sale_unit_id', $filter->saleUnitIds);
+        }
 
         $bracket = null === $filter->bracket ? '' : ' AND '.$filter->bracket->condition('priced.due_date', $this->day($today));
 
@@ -186,7 +189,7 @@ final readonly class DuePaymentsReader
                     o.id, o.ref, o.customer_id, o.company_id, o.currency_id, o.created_at, o.due_date,
                     o.discount, o.postage, o.currency_rate,
                     '.OrderAmountSql::itemsTaxedTotal('o').' AS items_total,
-                    (SELECT COALESCE(SUM(settlement.amount), 0) FROM `order_settlement` AS settlement WHERE settlement.order_id = o.id AND settlement.cancelled_at IS NULL) AS settled
+                    '.OutstandingCalculator::settledSql('o').' AS settled
                 FROM `order` AS o
                 WHERE '.$where.'
             ), priced AS (
@@ -197,7 +200,7 @@ final readonly class DuePaymentsReader
                     priced.id, priced.ref, priced.customer_id, priced.company_id, priced.currency_id, priced.created_at, priced.due_date,
                     priced.total, priced.settled,
                     CAST(priced.total - priced.settled AS DECIMAL(16,6)) AS balance,
-                    CAST(GREATEST(priced.total - priced.settled, 0) / CASE WHEN priced.currency_rate > 0 THEN CAST(priced.currency_rate AS DECIMAL(16,6)) ELSE 1 END AS DECIMAL(16,6)) AS remaining
+                    CAST(GREATEST(priced.total - priced.settled, 0) / CASE WHEN priced.currency_rate > 0 THEN '.OrderAmountSql::exchangeRate('priced.currency_rate').' ELSE 1 END AS DECIMAL(16,6)) AS remaining
                 FROM priced
                 WHERE priced.total - priced.settled > 0'.$bracket.'
             )';

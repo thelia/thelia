@@ -46,7 +46,7 @@ use Thelia\Module\ExpressPaymentModuleInterface;
  */
 final readonly class ExpressPaymentButtonCollector
 {
-    public const ZONES_CONFIG_NAME = 'express_payment_zones';
+    public const string ZONES_CONFIG_NAME = 'express_payment_zones';
 
     private LoggerInterface $logger;
 

@@ -21,8 +21,10 @@ use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Credit\Event\SettlementEvent;
 use Thelia\Domain\Credit\Exception\InvalidSettlementException;
+use Thelia\Domain\Payment\Service\CurrencyMinorUnit;
 use Thelia\Model\Admin;
 use Thelia\Model\Map\OrderSettlementTableMap;
+use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\Order;
 use Thelia\Model\OrderQuery;
 use Thelia\Model\OrderSettlement;
@@ -40,7 +42,10 @@ use Thelia\Model\OrderStatusQuery;
  * line, the new one is a line of its own. The outstanding reads the settlements that were not
  * cancelled.
  *
- * The order row is held for the whole operation, so that two settlements recorded at the same
+ * The order row is held for the whole operation, locked before anything else is read in the
+ * transaction: the read view of InnoDB freezes at the first plain read, and one taken before the
+ * lock would not show what the operation waited for wrote. The rows are then hydrated from the
+ * database, never taken from the instance pool. So two settlements recorded at the same
  * moment cannot add up to more than the order owes. An amount that is not positive, or that is
  * more than what is left to settle, is refused with an {@see InvalidSettlementException}. The
  * settlement that brings the balance to zero moves an unpaid order to paid through
@@ -97,16 +102,14 @@ final readonly class SettlementService
         try {
             $statusId = OrderQuery::create()->lockStatusIdForUpdate($orderId, $connection)
                 ?? throw InvalidSettlementException::unknownOrder($orderId);
-            $stored = OrderQuery::create()->filterById($orderId)->findOne()
+            $this->forgetTheRowsReadBeforeTheLock();
+            $stored = OrderQuery::create()->filterById($orderId)->findOne($connection)
                 ?? throw InvalidSettlementException::unknownOrder($orderId);
 
             $this->assertOrderIsOpen($stored, $statusId);
 
             $balance = $this->outstandingCalculator->balanceOfOrder($orderId, $connection);
-
-            if (CreditAmount::compare($amount, $balance) > 0) {
-                throw InvalidSettlementException::amountExceedsTheBalance(CreditAmount::normalize($amount), $balance, $orderId);
-            }
+            $amount = $this->amountToSettle($amount, $balance, $stored);
 
             $settlement = $this->enter($stored, $amount, $paidAt, $method, $reference, $note, $admin, null, $connection);
 
@@ -134,13 +137,12 @@ final readonly class SettlementService
         $reason = $this->cleanedReason($reason);
 
         $connection = Propel::getConnection(OrderSettlementTableMap::DATABASE_NAME);
+        $orderId = $this->orderIdOf($settlementId, $connection);
         $connection->beginTransaction();
 
         try {
-            $orderId = OrderSettlementQuery::create()->filterById($settlementId)->select(['OrderId'])->findOne()
-                ?? throw InvalidSettlementException::unknownSettlement($settlementId);
-
-            OrderQuery::create()->lockStatusIdForUpdate((int) $orderId, $connection);
+            OrderQuery::create()->lockStatusIdForUpdate($orderId, $connection);
+            $this->forgetTheRowsReadBeforeTheLock();
 
             // Read again under the lock: another administrator may have cancelled it a moment ago.
             $stored = OrderSettlementQuery::create()->filterById($settlementId)->findOne($connection)
@@ -156,7 +158,7 @@ final readonly class SettlementService
                 ->setCancelReason($reason)
                 ->save($connection);
 
-            $customerId = (int) OrderQuery::create()->filterById((int) $orderId)->select(['CustomerId'])->findOne($connection);
+            $customerId = (int) OrderQuery::create()->filterById($orderId)->select(['CustomerId'])->findOne($connection);
 
             $connection->commit();
         } catch (\Throwable $throwable) {
@@ -204,14 +206,13 @@ final readonly class SettlementService
         [$method, $reference, $note] = $this->cleaned($method, $reference, $note);
 
         $connection = Propel::getConnection(OrderSettlementTableMap::DATABASE_NAME);
+        $orderId = $this->orderIdOf($settlementId, $connection);
         $connection->beginTransaction();
 
         try {
-            $orderId = (int) (OrderSettlementQuery::create()->filterById($settlementId)->select(['OrderId'])->findOne()
-                ?? throw InvalidSettlementException::unknownSettlement($settlementId));
-
             $statusId = OrderQuery::create()->lockStatusIdForUpdate($orderId, $connection)
                 ?? throw InvalidSettlementException::unknownOrder($orderId);
+            $this->forgetTheRowsReadBeforeTheLock();
             $stored = OrderQuery::create()->filterById($orderId)->findOne($connection)
                 ?? throw InvalidSettlementException::unknownOrder($orderId);
 
@@ -227,10 +228,7 @@ final readonly class SettlementService
 
             // What the order owes once the settlement replaced no longer counts, checked before anything is written.
             $balance = CreditAmount::add($this->outstandingCalculator->balanceOfOrder($orderId, $connection), (string) $replaced->getAmount());
-
-            if (CreditAmount::compare($amount, $balance) > 0) {
-                throw InvalidSettlementException::amountExceedsTheBalance(CreditAmount::normalize($amount), $balance, $orderId);
-            }
+            $amount = $this->amountToSettle($amount, $balance, $stored);
 
             $replaced
                 ->setCancelledAt(new \DateTimeImmutable())
@@ -253,6 +251,23 @@ final readonly class SettlementService
         $this->dispatcher->dispatch(new SettlementEvent($replacement), TheliaEvents::CREDIT_SETTLEMENT_RECORD);
 
         return $replacement;
+    }
+
+    /**
+     * Read before the transaction, a settlement never changing order: see the class comment.
+     *
+     * @throws InvalidSettlementException
+     */
+    private function orderIdOf(int $settlementId, ConnectionInterface $connection): int
+    {
+        return (int) (OrderSettlementQuery::create()->filterById($settlementId)->select(['OrderId'])->findOne($connection)
+            ?? throw InvalidSettlementException::unknownSettlement($settlementId));
+    }
+
+    private function forgetTheRowsReadBeforeTheLock(): void
+    {
+        OrderTableMap::clearInstancePool();
+        OrderSettlementTableMap::clearInstancePool();
     }
 
     /**
@@ -325,6 +340,32 @@ final readonly class SettlementService
         $settlement->save($connection);
 
         return $settlement;
+    }
+
+    /**
+     * A balance may hold a fraction of the smallest coin (an old order, an old settlement): the amount
+     * a screen shows for it, rounded, settles the whole of it.
+     *
+     * @throws InvalidSettlementException
+     */
+    private function amountToSettle(string $amount, string $balance, Order $order): string
+    {
+        $currencyCode = (string) $order->getCurrency()->getCode();
+        $decimals = CurrencyMinorUnit::decimalsOf($currencyCode);
+
+        if (0 === CreditAmount::compare($amount, $balance) || 0 === CreditAmount::compare($amount, CreditAmount::round($balance, $decimals))) {
+            return $balance;
+        }
+
+        if (CreditAmount::compare($amount, $balance) > 0) {
+            throw InvalidSettlementException::amountExceedsTheBalance(CreditAmount::normalize($amount), $balance, (int) $order->getId());
+        }
+
+        if (!CurrencyMinorUnit::fits($amount, $currencyCode)) {
+            throw InvalidSettlementException::amountIsTooPrecise($amount, $currencyCode, $decimals);
+        }
+
+        return $amount;
     }
 
     private function payOrderWhenSettled(Order $order, string $amount, string $balance): void

@@ -23,7 +23,7 @@ use Thelia\Core\Security\Token\TokenFingerprint;
  *
  * The token itself is opaque (cryptographically random). The cache item
  * key is the fingerprint of the token, so that reading the cache gives nothing
- * to present to the API; the value is a tuple { username, scope }. Lookup
+ * to present to the API; the value names the account and carries its marks. Lookup
  * deletes the item before returning, so the same refresh token cannot
  * be replayed: callers MUST issue a fresh one in the same flow.
  *
@@ -34,11 +34,11 @@ use Thelia\Core\Security\Token\TokenFingerprint;
  */
 final readonly class RefreshTokenService
 {
-    public const SCOPE_ADMIN = 'admin';
-    public const SCOPE_CUSTOMER = 'customer';
+    public const string SCOPE_ADMIN = 'admin';
+    public const string SCOPE_CUSTOMER = 'customer';
 
-    private const CACHE_NAMESPACE = 'jwt_refresh_';
-    private const TOKEN_BYTES = 64;
+    private const string CACHE_NAMESPACE = 'jwt_refresh_';
+    private const int TOKEN_BYTES = 64;
 
     public function __construct(
         #[Autowire(service: 'thelia.cache.security')]
@@ -48,13 +48,22 @@ final readonly class RefreshTokenService
     ) {
     }
 
-    public function issue(string $username, string $scope, ?string $secondFactorMark = null): string
+    /**
+     * @param string|null $credentialMark see CredentialMark::of(); the refresh endpoints refuse a token issued without it
+     */
+    public function issue(string $username, string $scope, ?string $secondFactorMark = null, ?string $credentialMark = null): string
     {
         $this->assertScope($scope);
 
         $token = bin2hex(random_bytes(self::TOKEN_BYTES));
         $item = $this->cache->getItem(self::CACHE_NAMESPACE.TokenFingerprint::of($token));
-        $item->set(['username' => $username, 'scope' => $scope, 'second_factor' => $secondFactorMark]);
+        $payload = ['username' => $username, 'scope' => $scope, 'second_factor' => $secondFactorMark];
+
+        if (null !== $credentialMark) {
+            $payload['credential'] = $credentialMark;
+        }
+
+        $item->set($payload);
         $item->expiresAfter($this->ttl);
         $this->cache->save($item);
 
@@ -62,7 +71,7 @@ final readonly class RefreshTokenService
     }
 
     /**
-     * @return array{username: string, scope: string, second_factor?: string|null}|null
+     * @return array{username: string, scope: string, second_factor?: string|null, credential?: string}|null
      */
     public function consume(#[\SensitiveParameter] string $token): ?array
     {

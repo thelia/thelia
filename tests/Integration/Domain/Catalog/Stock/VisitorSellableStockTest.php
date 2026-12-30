@@ -18,6 +18,7 @@ use Propel\Runtime\Propel;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\HttpFoundation\Session\Session;
+use Thelia\Domain\Catalog\Stock\DatabaseReservedQuantity;
 use Thelia\Domain\Catalog\Stock\OutOfStockPolicy;
 use Thelia\Domain\Catalog\Stock\SellableStock;
 use Thelia\Domain\Catalog\Stock\StockReservationPurger;
@@ -164,7 +165,7 @@ final class VisitorSellableStockTest extends ActionIntegrationTestCase
         $few = $this->saleElementsOfAll([$products[0]]);
         $many = $this->saleElementsOfAll($products);
 
-        $reads = static fn (array $statements): int => \count(array_filter($statements, static fn (string $statement): bool => str_contains($statement, 'SUM(`cart_item`.`quantity`)')));
+        $reads = static fn (array $statements): int => \count(array_filter($statements, static fn (string $statement): bool => str_contains($statement, 'SUM('.DatabaseReservedQuantity::HELD_QUANTITY.')')));
         $small = $reads($this->statementsDuring(static function () use ($visitorSellableStock, $few): void {
             $visitorSellableStock->forMany($few);
         }));
@@ -222,7 +223,7 @@ final class VisitorSellableStockTest extends ActionIntegrationTestCase
         self::assertSame(['available' => null, 'preorder' => true], $answer[(int) $lines['preorder']->getId()], 'Sells without limit, 3 asked of 1.');
         self::assertSame(['available' => 10.0, 'preorder' => false], $answer[(int) $lines['plain']->getId()]);
         self::assertSame(['available' => null, 'preorder' => false], $answer[(int) $lines['virtual']->getId()]);
-        self::assertCount(1, array_filter($statements, static fn (string $statement): bool => str_contains($statement, 'SUM(`cart_item`.`quantity`)')), 'One read of the reservations for four lines.');
+        self::assertCount(1, array_filter($statements, static fn (string $statement): bool => str_contains($statement, 'SUM('.DatabaseReservedQuantity::HELD_QUANTITY.')')), 'One read of the reservations for four lines.');
         self::assertCount(1, array_filter($statements, static fn (string $statement): bool => str_contains($statement, 'FROM `product_sale_elements`')), 'One read of the sale elements.');
     }
 

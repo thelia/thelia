@@ -19,6 +19,10 @@ use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Propel;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\ProductSaleElement\StockLevelChange;
+use Thelia\Domain\Catalog\Quantity\QuantityPolicy;
+use Thelia\Domain\Catalog\Quantity\QuantityRefusedException;
+use Thelia\Domain\Catalog\Quantity\SaleElementsDecimals;
+use Thelia\Domain\Catalog\Quantity\UnreadableQuantityException;
 use Thelia\Domain\Catalog\Stock\StockLevelAnnouncer;
 use Thelia\Domain\Pricing\CurrencyConverter;
 use Thelia\Domain\Purchasing\Cost\ReferenceCostProvider;
@@ -60,6 +64,7 @@ final readonly class SupplierOrderReceiver
         private CurrencyConverter $currencyConverter,
         private EventDispatcherInterface $dispatcher,
         private ReferenceCostProvider $referenceCosts,
+        private QuantityPolicy $quantityPolicy = new QuantityPolicy(),
     ) {
     }
 
@@ -232,6 +237,8 @@ final readonly class SupplierOrderReceiver
                 throw SupplierOrderRefusedException::nothingToReceive($id);
             }
 
+            $this->assertQuantitiesFit($lines, $quantities, $connection);
+
             $reception = new SupplierOrderReception();
             $reception
                 ->setSupplierOrderId($id)
@@ -262,6 +269,31 @@ final readonly class SupplierOrderReceiver
         }
 
         return $reception;
+    }
+
+    /**
+     * What arrives enters the stock as it is: no more decimals than the sale element is sold with,
+     * except for exactly what an older line still expects.
+     *
+     * @param array<int, SupplierOrderLine> $lines
+     * @param array<int, float>             $quantitiesByLineId
+     */
+    private function assertQuantitiesFit(array $lines, array $quantitiesByLineId, ConnectionInterface $connection): void
+    {
+        $received = array_intersect_key($lines, $quantitiesByLineId);
+        $decimals = SaleElementsDecimals::of(self::saleElementsOf($received), $connection);
+
+        foreach ($received as $lineId => $line) {
+            try {
+                $this->quantityPolicy->assertLineFits(
+                    $quantitiesByLineId[$lineId],
+                    $decimals[(int) $line->getProductSaleElementsId()] ?? 0,
+                    ReceptionProgress::stillExpected($line),
+                );
+            } catch (QuantityRefusedException|UnreadableQuantityException $refusal) {
+                throw SupplierOrderRefusedException::quantityDoesNotFit($refusal);
+            }
+        }
     }
 
     /**

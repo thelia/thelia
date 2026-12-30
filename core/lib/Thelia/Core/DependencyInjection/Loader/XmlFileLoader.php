@@ -324,7 +324,7 @@ class XmlFileLoader extends FileLoader
         }
 
         if (isset($service['decorates'])) {
-            $priority = isset($service['decoration-priority']) ? $this->getAttributeAsPhp($service, 'decorates') : 0;
+            $priority = isset($service['decoration-priority']) ? $this->getAttributeAsPhp($service, 'decoration-priority') : 0;
             $definition->setDecoratedService((string) $this->getAttributeAsPhp($service, 'decorates'), null, (int) $priority);
         }
 
@@ -738,9 +738,9 @@ class XmlFileLoader extends FileLoader
                 case 'service':
                     $invalidBehavior = ContainerInterface::EXCEPTION_ON_INVALID_REFERENCE;
 
-                    if (isset($arg['on-invalid']) && 'ignore' === $arg['on-invalid']) {
+                    if (isset($arg['on-invalid']) && 'ignore' === (string) $arg['on-invalid']) {
                         $invalidBehavior = ContainerInterface::IGNORE_ON_INVALID_REFERENCE;
-                    } elseif (isset($arg['on-invalid']) && 'null' === $arg['on-invalid']) {
+                    } elseif (isset($arg['on-invalid']) && 'null' === (string) $arg['on-invalid']) {
                         $invalidBehavior = ContainerInterface::NULL_ON_INVALID_REFERENCE;
                     }
 
@@ -768,22 +768,22 @@ class XmlFileLoader extends FileLoader
 
     protected function getServiceFactory($factoryXml)
     {
-        $factoryMethod = $this->getAttributeAsPhp($factoryXml, 'method');
+        // An attribute left out reads as null, never as an empty string.
+        $factoryMethod = (string) ($this->getAttributeAsPhp($factoryXml, 'method') ?? '__invoke');
+        $factoryService = (string) $this->getAttributeAsPhp($factoryXml, 'service');
 
-        if ('' === $factoryMethod) {
-            $factoryMethod = '__invoke';
-        }
-
-        if ('' !== $this->getAttributeAsPhp($factoryXml, 'service')) {
+        if ('' !== $factoryService) {
             return [
-                new Reference($this->getAttributeAsPhp($factoryXml, 'service')),
+                new Reference($factoryService),
                 $factoryMethod,
             ];
         }
 
-        if ('' !== $this->getAttributeAsPhp($factoryXml, 'class')) {
+        $factoryClass = (string) $this->getAttributeAsPhp($factoryXml, 'class');
+
+        if ('' !== $factoryClass) {
             return [
-                $this->getAttributeAsPhp($factoryXml, 'class'),
+                $factoryClass,
                 $factoryMethod,
             ];
         }

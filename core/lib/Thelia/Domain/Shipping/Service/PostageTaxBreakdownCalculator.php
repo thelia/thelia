@@ -18,11 +18,13 @@ use Propel\Runtime\Exception\PropelException;
 use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Domain\Shipping\DTO\PostageTaxLine;
 use Thelia\Domain\Shipping\Enum\PostageTaxStrategy;
+use Thelia\Domain\Taxation\TaxEngine\Calculator;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorFactoryInterface;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorInterface;
 use Thelia\Model\Cart;
 use Thelia\Model\CartItem;
 use Thelia\Model\Country;
+use Thelia\Model\Currency;
 use Thelia\Model\Lang;
 use Thelia\Model\Order;
 use Thelia\Model\OrderPostage;
@@ -72,7 +74,7 @@ readonly class PostageTaxBreakdownCalculator
     ): void {
         $untaxedPostage = MoneyRounding::toTheCent((float) $postage->getUntaxedAmount());
 
-        $lines = $this->split($this->basesOfCart($cart), $country, $state, $untaxedPostage, $locale);
+        $lines = $this->split($this->basesOfCart($cart), $country, $state, $untaxedPostage, $locale, $cart->getCurrency());
 
         if ([] === $lines) {
             return;
@@ -106,7 +108,7 @@ readonly class PostageTaxBreakdownCalculator
         float $postageTax,
         ?string $locale = null,
     ): array {
-        $lines = $this->split($this->basesOfCart($cart), $country, $state, MoneyRounding::toTheCent($untaxedPostage), $locale);
+        $lines = $this->split($this->basesOfCart($cart), $country, $state, MoneyRounding::toTheCent($untaxedPostage), $locale, $cart->getCurrency());
 
         if ([] === $lines) {
             return [];
@@ -136,7 +138,7 @@ readonly class PostageTaxBreakdownCalculator
         float $untaxedPostage,
         ?string $locale = null,
     ): array {
-        return $this->split($this->basesOfOrder($order), $country, $state, MoneyRounding::toTheCent($untaxedPostage), $locale);
+        return $this->split($this->basesOfOrder($order), $country, $state, MoneyRounding::toTheCent($untaxedPostage), $locale, $order->getCurrency());
     }
 
     /**
@@ -198,6 +200,7 @@ readonly class PostageTaxBreakdownCalculator
         ?State $state,
         float $untaxedPostage,
         ?string $locale,
+        ?Currency $currency,
     ): array {
         $strategy = PostageTaxStrategy::fromShopConfiguration();
 
@@ -209,7 +212,7 @@ readonly class PostageTaxBreakdownCalculator
             return [];
         }
 
-        $groups = $this->groupByTaxRule($bases, $country, $state);
+        $groups = $this->groupByTaxRule($bases, $country, $state, $currency);
 
         if ([] === $groups) {
             return [];
@@ -255,7 +258,7 @@ readonly class PostageTaxBreakdownCalculator
      *
      * @throws PropelException
      */
-    private function groupByTaxRule(array $bases, Country $country, ?State $state): array
+    private function groupByTaxRule(array $bases, Country $country, ?State $state, ?Currency $currency): array
     {
         $groups = [];
 
@@ -270,7 +273,7 @@ readonly class PostageTaxBreakdownCalculator
                 continue;
             }
 
-            $calculator = $this->taxCalculatorFactory->createTaxCalculator();
+            $calculator = Calculator::forCurrency($this->taxCalculatorFactory->createTaxCalculator(), $currency);
             $calculator->loadTaxRuleWithoutProduct($taxRule, $country, $state);
 
             $groups[] = [

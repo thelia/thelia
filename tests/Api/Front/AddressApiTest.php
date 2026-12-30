@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Api\Front;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Thelia\Model\AddressQuery;
 use Thelia\Model\CountryQuery;
 use Thelia\Model\CustomerTitle;
@@ -57,6 +58,23 @@ final class AddressApiTest extends ApiTestCase
 
         // Out of reach reads as absent: the answer a missing id gets.
         self::assertSame(404, $response->getStatusCode());
+    }
+
+    /** A body that is the IRI of an address, instead of an address, loads nothing. */
+    public function testTheIriOfAnotherCustomersAddressIsNotABodyToCreateFrom(): void
+    {
+        $factory = $this->createFixtureFactory();
+        $victimAddress = $factory->address($factory->customer($factory->customerTitle()));
+        $attacker = $factory->customer($factory->customerTitle(), ['password' => 'password']);
+
+        $this->client->request('POST', '/api/front/account/addresses', server: [
+            'CONTENT_TYPE' => 'application/ld+json',
+            'HTTP_ACCEPT' => 'application/ld+json',
+            'HTTP_AUTHORIZATION' => 'Bearer '.$this->authenticateAsCustomer($attacker),
+        ], content: json_encode('/api/front/account/addresses/'.$victimAddress->getId(), \JSON_THROW_ON_ERROR));
+
+        self::assertSame(400, $this->client->getResponse()->getStatusCode());
+        self::assertStringNotContainsString((string) $victimAddress->getAddress1(), (string) $this->client->getResponse()->getContent());
     }
 
     public function testCollectionOnlyExposesOwnAddresses(): void
@@ -105,6 +123,29 @@ final class AddressApiTest extends ApiTestCase
 
         self::assertSame(422, $response->getStatusCode(), substr((string) $response->getContent(), 0, 500));
         self::assertStringContainsString('belong to this country', (string) $response->getContent());
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function valuesLongerThanTheirColumn(): iterable
+    {
+        yield 'a phone number with its extension' => ['phone', '+33 (0)1 23 45 67 89 p.12'];
+        yield 'a cellphone number' => ['cellphone', '+33 (0)6 12 34 56 78 bis'];
+        yield 'a first name' => ['firstname', str_repeat('a', 256)];
+    }
+
+    #[DataProvider('valuesLongerThanTheirColumn')]
+    public function testAValueLongerThanItsColumnIsRefusedOnItsField(string $field, string $value): void
+    {
+        $factory = $this->createFixtureFactory();
+        $title = $factory->customerTitle();
+        $customer = $factory->customer($title, ['password' => 'password']);
+
+        $response = $this->jsonRequest('POST', '/api/front/account/addresses', [$field => $value] + $this->payload($title), $this->authenticateAsCustomer($customer));
+
+        self::assertSame(422, $response->getStatusCode(), (string) $response->getContent());
+        self::assertSame([$field], array_column(json_decode((string) $response->getContent(), true)['violations'], 'propertyPath'));
     }
 
     public function testACreatedAddressBelongsToTheAuthenticatedCustomer(): void

@@ -136,7 +136,7 @@ class PostageEstimator
         if (null !== $bestModuleId && $this->couponFreeShippingEvaluator->isCouponRemovingPostage($country->getId(), $bestModuleId)) {
             // The coupon offers the carrier, not the surcharges of the products.
             $surcharge = $bestModule instanceof Module
-                ? $this->productShippingRuleQuoter?->surchargeLeftByAFreeShippingCoupon($bestModule, $cart, $country)
+                ? $this->productShippingRuleQuoter?->surchargeLeftByAFreeShippingCoupon($bestModule, $cart, $country, $state)
                 : null;
 
             $bestPostageAmount = $surcharge?->getAmount() ?? 0.0;

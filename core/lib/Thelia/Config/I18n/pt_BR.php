@@ -141,6 +141,7 @@ return [
     'Current Password' => 'Senha Atual',
     'Customer' => 'Cliente',
     'Customer is %op% <strong>%customer_list%</strong>' => 'Cliente é %op% <strong>%customer_list%</strong>',
+    '%count% customer(s) outside your portfolio' => '%count% cliente(s) fora da sua carteira',
     'Customers' => 'Clientes',
     'Dashboard' => 'Dashboard',
     "Date '%date' is invalid, please enter a valid date using %fmt format" => 'Data \'%date\' é inválida, por favor, introduza uma data válida usando o formato %fmt',

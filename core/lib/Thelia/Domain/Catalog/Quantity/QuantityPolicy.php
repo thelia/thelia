@@ -32,7 +32,7 @@ use Thelia\Model\ProductSaleElements;
 final readonly class QuantityPolicy
 {
     /** Beyond this, a quantity no longer fits the integer arithmetic of the rules. */
-    private const LARGEST_QUANTITY = 1_000_000_000;
+    private const int LARGEST_QUANTITY = 1_000_000_000;
 
     /**
      * The quantity accepted, as the rules write it.
@@ -111,6 +111,51 @@ final readonly class QuantityPolicy
         }
 
         return $stock;
+    }
+
+    /**
+     * A stock written over the one stored: left as it is stored it is not judged, or a
+     * combination holding 37.75 could never have it written back once sold by the piece.
+     *
+     * @throws QuantityRefusedException    when the stock changes and carries more decimals than the rule
+     * @throws UnreadableQuantityException when the stock is not a number or is beyond any stock
+     */
+    public function assertStockWriteFits(float $stock, float $storedStock, ProductSaleElements|QuantityRule $rule): float
+    {
+        // Not a number would compare as zero.
+        if (is_finite($stock) && QuantityScale::isTheSameQuantity($stock, $storedStock)) {
+            return $stock;
+        }
+
+        return $this->assertStockFits($stock, $rule);
+    }
+
+    /**
+     * The quantity moved on a line (received, shipped, returned, quoted): no more decimals than the
+     * line, or its combination, is sold with. Neither a minimum nor a step holds there: a lot of six
+     * may arrive or leave in two parcels.
+     *
+     * A line written before its combination was sold by the piece may hold 2.5: a quantity already
+     * on the line, or exactly what is left of it, is accepted as it is, so that the line can be
+     * finished.
+     *
+     * @param float ...$held the quantities the line already holds or still waits for
+     *
+     * @throws QuantityRefusedException    when the quantity is none of those held and carries more decimals than given
+     * @throws UnreadableQuantityException when the quantity is not a number or is beyond any stock
+     */
+    public function assertLineFits(float $quantity, int $decimals, float ...$held): float
+    {
+        foreach ($held as $heldQuantity) {
+            // Not a number would compare as zero.
+            if (is_finite($quantity) && QuantityScale::isTheSameQuantity($quantity, $heldQuantity)) {
+                return $quantity;
+            }
+        }
+
+        $decimals = max(0, min(QuantityScale::MAXIMUM_DECIMALS, $decimals));
+
+        return $this->assertStockFits($quantity, new QuantityRule(decimals: $decimals));
     }
 
     /**

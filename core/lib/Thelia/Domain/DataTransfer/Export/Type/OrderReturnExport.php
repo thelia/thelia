@@ -16,8 +16,11 @@ namespace Thelia\Domain\DataTransfer\Export\Type;
 
 use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Propel\Runtime\Propel;
+use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Domain\DataTransfer\Export\CustomerPortfolioScopedExportInterface;
 use Thelia\Domain\DataTransfer\Export\JsonFileAbstractExport;
+use Thelia\Domain\DataTransfer\Export\ResourceRestrictedExportInterface;
+use Thelia\Domain\DataTransfer\Export\SaleUnitScopedExportInterface;
 use Thelia\Domain\DataTransfer\Export\SpreadsheetFormulaGuard;
 use Thelia\Domain\Report\ReportQuery;
 use Thelia\Model\OrderReturn;
@@ -35,7 +38,7 @@ use Thelia\Model\OrderReturnStatus;
  * wished exchange is only given under an exchange, and "settled" is 1 once the
  * effective status of the return is settled.
  */
-class OrderReturnExport extends JsonFileAbstractExport implements CustomerPortfolioScopedExportInterface
+class OrderReturnExport extends JsonFileAbstractExport implements CustomerPortfolioScopedExportInterface, ResourceRestrictedExportInterface, SaleUnitScopedExportInterface
 {
     public const FILE_NAME = 'order_return';
     public const USE_RANGE_DATE = true;
@@ -53,6 +56,11 @@ class OrderReturnExport extends JsonFileAbstractExport implements CustomerPortfo
         'comment' => 'Comment',
     ];
 
+    public function requiredResource(): string
+    {
+        return AdminResources::ORDER_RETURN;
+    }
+
     public function beforeSerialize(array $data): array
     {
         // Free texts, typed by the customer or the merchant: a value that starts like a
@@ -69,6 +77,14 @@ class OrderReturnExport extends JsonFileAbstractExport implements CustomerPortfo
     public function restrictToPortfolioOf(?int $adminId): void
     {
         $this->portfolioOfAdminId = $adminId;
+    }
+
+    /** @var list<int>|null the sale units whose orders bound the file (null: every order) */
+    private ?array $saleUnitIds = null;
+
+    public function restrictToSaleUnits(?array $saleUnitIds): void
+    {
+        $this->saleUnitIds = null === $saleUnitIds ? null : array_values(array_unique(array_map('intval', $saleUnitIds)));
     }
 
     protected function getData(): array|string|ModelCriteria
@@ -136,6 +152,11 @@ class OrderReturnExport extends JsonFileAbstractExport implements CustomerPortfo
 
         foreach (array_keys($this->getDateRangeBounds()) as $bound) {
             $conditions[] = 'order_return.created_at '.$comparisons[$bound].' :'.$bound;
+        }
+
+        // The returns of the orders of the sale units the administrator is restricted to: those of a national order are left out.
+        if (null !== $this->saleUnitIds) {
+            $conditions[] = ReportQuery::inList('`order`.sale_unit_id', $this->saleUnitIds);
         }
 
         // The returns of the orders of the customers of the administrator's portfolio.

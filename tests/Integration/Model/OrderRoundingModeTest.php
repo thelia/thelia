@@ -43,8 +43,9 @@ use Thelia\Test\ActionIntegrationTestCase;
  * instead of 1.70 € before tax.
  *
  * The `order_rounding_mode` variable says where the cent appears: on the unit
- * price (ROUNDING_MODE_SUM_OF_ROUNDINGS, the historical behaviour and still the
- * default) or on the line total (ROUNDING_MODE_ROUNDING_OF_SUMS).
+ * price (ROUNDING_MODE_SUM_OF_ROUNDINGS, the historical behaviour, which a shop
+ * that has no such variable keeps) or on the line total
+ * (ROUNDING_MODE_ROUNDING_OF_SUMS, what a new shop is installed with).
  *
  * Two properties matter more than either figure. The cart and the placed order
  * have to agree, whichever mode is on — a cart shown at 1.80 € that turns into
@@ -66,6 +67,19 @@ final class OrderRoundingModeTest extends ActionIntegrationTestCase
     /** @var list<array{0: string, 1: callable}> */
     private array $registeredListeners = [];
 
+    private int $installedMode;
+
+    /**
+     * The tests start from a shop installed before the variable came with the install data.
+     */
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->installedMode = ConfigQuery::getOrderRoundingMode();
+        ConfigQuery::create()->findOneByName('order_rounding_mode')?->delete();
+    }
+
     protected function tearDown(): void
     {
         // ConfigQuery caches in a static array that the transaction rollback
@@ -80,7 +94,21 @@ final class OrderRoundingModeTest extends ActionIntegrationTestCase
         parent::tearDown();
     }
 
-    public function testSumOfRoundingsIsTheDefault(): void
+    /**
+     * 8.325 before tax is the price stored for 9.99 with 20 % VAT: the historical mode
+     * orders it at 10.00, a cent per unit more than the cart shows.
+     */
+    public function testANewShopChargesWhatTheCartShows(): void
+    {
+        ConfigQuery::write('order_rounding_mode', $this->installedMode);
+
+        $fixtures = $this->createCart([['price' => '8.325', 'quantity' => 10.0, 'vatPercent' => self::STANDARD_VAT]]);
+
+        self::assertEqualsWithDelta(99.90, $fixtures['cart']->getTaxedAmount($fixtures['country']), 0.0001);
+        self::assertEqualsWithDelta(99.90, $this->placeOrder($fixtures)->getTotalAmount(), 0.0001);
+    }
+
+    public function testAShopWithoutTheVariableKeepsTheHistoricalRounding(): void
     {
         self::assertSame(
             ConfigQuery::ROUNDING_MODE_SUM_OF_ROUNDINGS,
@@ -101,7 +129,7 @@ final class OrderRoundingModeTest extends ActionIntegrationTestCase
         self::assertEqualsWithDelta(3.0, $fixtures['cart']->getTaxedAmount($fixtures['country']), 0.0001);
     }
 
-    public function testTheDefaultModeRoundsTheUnitPriceBeforeApplyingTheQuantity(): void
+    public function testTheHistoricalModeRoundsTheUnitPriceBeforeApplyingTheQuantity(): void
     {
         $fixtures = $this->createCart([$this->bulkLine()]);
         $cartItem = $fixtures['cart']->getCartItems()->getFirst();
@@ -210,6 +238,22 @@ final class OrderRoundingModeTest extends ActionIntegrationTestCase
     }
 
     /**
+     * 0.03 at 23.767 and 0.73 at 18.526 plus 5.5 % are 14.9846 once the unit amounts are
+     * rounded. A sum of DOUBLE line totals is read back from the database with three
+     * decimals only, 14.985, which a second rounding would charge 14.99.
+     */
+    public function testMeasuredLinesEndingUnderHalfACentAreChargedWhatTheCartShowed(): void
+    {
+        $fixtures = $this->createCart([
+            ['price' => '23.767', 'quantity' => 0.03, 'vatPercent' => '0'],
+            ['price' => '18.526', 'quantity' => 0.73, 'vatPercent' => self::REDUCED_VAT],
+        ]);
+
+        self::assertSame(14.98, $fixtures['cart']->getTaxedAmount($fixtures['country']));
+        self::assertSame(14.98, $this->placeOrder($fixtures)->getTotalAmount());
+    }
+
+    /**
      * Under rounding of sums the order rounds each line total, and the quantity is a
      * DOUBLE: 1.25 x 14.82 is 18.524999… in binary, which the database rounds down to
      * 18.52 where the cart, rounding in PHP, charges 18.53. The line is brought back to
@@ -284,7 +328,7 @@ final class OrderRoundingModeTest extends ActionIntegrationTestCase
         self::assertEqualsWithDelta(1.27, $cartItem->getTotalRealTaxedPrice($fixtures['country']), 0.0001);
     }
 
-    public function testTheOrderChargesWhatTheDefaultModeShowedInTheCart(): void
+    public function testTheOrderChargesWhatTheHistoricalModeShowedInTheCart(): void
     {
         $fixtures = $this->createCart([$this->bulkLine()]);
         $cartAmount = $fixtures['cart']->getTaxedAmount($fixtures['country']);

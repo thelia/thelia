@@ -27,6 +27,8 @@ use ApiPlatform\OpenApi\Model\Response as OpenApiResponse;
 use Propel\Runtime\Map\TableMap;
 use Propel\Runtime\Propel;
 use Symfony\Component\Serializer\Annotation\Groups;
+use Symfony\Component\Serializer\Attribute\Context;
+use Symfony\Component\Serializer\Normalizer\DateTimeNormalizer;
 use Thelia\Api\Bridge\Propel\Extension\SupplierOrderSummaryExtension;
 use Thelia\Api\Bridge\Propel\Filter\OrderFilter;
 use Thelia\Api\Bridge\Propel\Filter\SearchFilter;
@@ -206,6 +208,8 @@ use Thelia\Model\SupplierOrderLineQuery;
 #[QueryParameter(key: 'ref[]', filter: SearchFilter::class, property: 'ref')]
 #[QueryParameter(key: 'supplierId', filter: SearchFilter::class, property: 'supplierId')]
 #[QueryParameter(key: 'supplierId[]', filter: SearchFilter::class, property: 'supplierId')]
+// The relation form the other resources use; supplierId is the documented one.
+#[QueryParameter(key: 'supplier.id', filter: SearchFilter::class, property: 'supplier.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'supplier_order.supplier_id'], openApi: false, hydra: false)]
 #[QueryParameter(key: 'state', filter: SearchFilter::class, property: 'state')]
 #[QueryParameter(key: 'state[]', filter: SearchFilter::class, property: 'state')]
 #[QueryParameter(key: 'alert', filter: SearchFilter::class, property: 'alert')]
@@ -259,9 +263,13 @@ class SupplierOrder implements PropelResourceInterface
     public ?\DateTimeInterface $sentAt = null;
 
     #[Groups([self::GROUP_ADMIN_READ])]
+    #[Context(normalizationContext: [DateTimeNormalizer::FORMAT_KEY => 'Y-m-d'])]
+    #[ApiProperty(schema: ['type' => ['string', 'null'], 'format' => 'date'])]
     public ?\DateTimeInterface $expectedOn = null;
 
     #[Groups([self::GROUP_ADMIN_READ])]
+    #[Context(normalizationContext: [DateTimeNormalizer::FORMAT_KEY => 'Y-m-d'])]
+    #[ApiProperty(schema: ['type' => ['string', 'null'], 'format' => 'date'])]
     public ?\DateTimeInterface $acknowledgedOn = null;
 
     #[Groups([self::GROUP_ADMIN_READ])]

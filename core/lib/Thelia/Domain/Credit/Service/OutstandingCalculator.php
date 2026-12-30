@@ -19,6 +19,7 @@ use Propel\Runtime\Propel;
 use Symfony\Contracts\Service\ResetInterface;
 use Thelia\Domain\Credit\DTO\OutstandingAgeing;
 use Thelia\Domain\Order\Sql\OrderAmountSql;
+use Thelia\Domain\Payment\Enum\OrderPaymentPartState;
 use Thelia\Domain\Report\ReportQuery;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Customer;
@@ -33,7 +34,8 @@ use Thelia\Model\OrderStatusQuery;
  * orders of the customer that count in it (`order.outstanding`), cancelled and refunded orders left
  * out, custom statuses standing for them included. The total of an order is the one the invoice
  * states ({@see OrderAmountSql}), taxes and postage included; the settlements that were not
- * cancelled come off it, and an order never takes the outstanding below zero for the others (an
+ * cancelled come off it, as does what a gift card or a credit note paid of it until it is given
+ * back, and an order never takes the outstanding below zero for the others (an
  * order edited down under what was settled owes nothing, it does not lend). Both are divided by
  * the rate the order was placed at, as the spending of a company is. One statement per figure,
  * never a walk over the orders.
@@ -75,8 +77,8 @@ final class OutstandingCalculator implements ResetInterface
     }
 
     /**
-     * What is left to settle on one order, in the currency of the order: its total less the
-     * settlements that were not cancelled. Negative when the order was edited down under what was settled.
+     * What is left to settle on one order, in the currency of the order: its total less what
+     * {@see self::settledOnOrder()} holds. Negative when the order was edited down under what was settled.
      *
      * @return string a DECIMAL(16,6)
      */
@@ -86,6 +88,23 @@ final class OutstandingCalculator implements ResetInterface
             $this->totalOfOrder($orderId, $connection),
             $this->settledOnOrder($orderId, $connection),
         );
+    }
+
+    /**
+     * What an order being placed leaves on account: its balance, less the instant parts about to be
+     * taken by the payment that follows. Only the placement counts on them: a card never taken is owed.
+     *
+     * @return string a DECIMAL(16,6)
+     */
+    public function balanceLeftOnAccount(int $orderId, ?ConnectionInterface $connection = null): string
+    {
+        $connection ??= Propel::getConnection(OrderTableMap::DATABASE_NAME);
+
+        $statement = $connection->prepare('SELECT CAST('.self::instantPartsSql('o', OrderPaymentPartState::PENDING).' AS DECIMAL(16,6)) FROM `order` AS o WHERE o.id = :order_id');
+        $statement->bindValue('order_id', $orderId, \PDO::PARAM_INT);
+        $statement->execute();
+
+        return CreditAmount::subtract($this->balanceOfOrder($orderId, $connection), $this->decimal($statement->fetchColumn()));
     }
 
     /**
@@ -114,7 +133,8 @@ final class OutstandingCalculator implements ResetInterface
     }
 
     /**
-     * What the settlements that were not cancelled hold, in the currency of the order.
+     * What was paid of the order, in its own currency: the settlements that were not cancelled, and
+     * the parts an instant payment module took.
      *
      * @return string a DECIMAL(16,6)
      */
@@ -122,7 +142,7 @@ final class OutstandingCalculator implements ResetInterface
     {
         $connection ??= Propel::getConnection(OrderTableMap::DATABASE_NAME);
 
-        $statement = $connection->prepare('SELECT CAST(COALESCE(SUM(`amount`), 0) AS DECIMAL(16,6)) FROM `order_settlement` WHERE `order_id` = :order_id AND `cancelled_at` IS NULL');
+        $statement = $connection->prepare('SELECT CAST('.self::settledSql('o').' AS DECIMAL(16,6)) FROM `order` AS o WHERE o.id = :order_id');
         $statement->bindValue('order_id', $orderId, \PDO::PARAM_INT);
         $statement->execute();
 
@@ -185,6 +205,25 @@ final class OutstandingCalculator implements ResetInterface
     }
 
     /**
+     * What was paid of an order, as {@see self::settledOnOrder()} reads it.
+     *
+     * The primary part is the one left on account. The others are instant ones: owed while `pending`,
+     * paid once `settled`, and owed again when `released`.
+     *
+     * @internal shared with {@see DuePaymentsReader}, so that both state the same figure
+     */
+    public static function settledSql(string $orderAlias): string
+    {
+        return '((SELECT COALESCE(SUM(settlement.amount), 0) FROM `order_settlement` AS settlement WHERE settlement.order_id = '.$orderAlias.'.id AND settlement.cancelled_at IS NULL)'
+            .' + '.self::instantPartsSql($orderAlias, OrderPaymentPartState::SETTLED).')';
+    }
+
+    private static function instantPartsSql(string $orderAlias, OrderPaymentPartState $state): string
+    {
+        return '(SELECT COALESCE(SUM(part.amount), 0) FROM `order_payment_part` AS part WHERE part.order_id = '.$orderAlias.".id AND part.is_primary = 0 AND part.state = '".$state->value."')";
+    }
+
+    /**
      * The orders of the customer that count in the outstanding, with what was settled on each.
      */
     private function countedOrdersSql(): string
@@ -204,7 +243,7 @@ final class OutstandingCalculator implements ResetInterface
                     o.postage,
                     o.currency_rate,
                     '.OrderAmountSql::itemsTaxedTotal('o').' AS items_total,
-                    (SELECT COALESCE(SUM(settlement.amount), 0) FROM `order_settlement` AS settlement WHERE settlement.order_id = o.id AND settlement.cancelled_at IS NULL) AS settled
+                    '.self::settledSql('o').' AS settled
                 FROM `order` AS o
                 WHERE '.$where.'
             )';
@@ -218,9 +257,7 @@ final class OutstandingCalculator implements ResetInterface
         return 'SELECT
                 counted.due_date,
                 GREATEST(CAST('.OrderAmountSql::orderTotal('counted', 'counted.items_total').' AS DECIMAL(16,6)) - counted.settled, 0)
-                    -- currency_rate is a FLOAT: read as stored, 0.85 is 0.8500000238..., which the checkout,
-                    -- reading the rate as 0.85, would not judge alike.
-                    / CASE WHEN counted.currency_rate > 0 THEN CAST(counted.currency_rate AS DECIMAL(16,6)) ELSE 1 END AS amount
+                    / CASE WHEN counted.currency_rate > 0 THEN '.OrderAmountSql::exchangeRate('counted.currency_rate').' ELSE 1 END AS amount
             FROM counted';
     }
 

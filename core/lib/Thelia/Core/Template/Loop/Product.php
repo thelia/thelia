@@ -43,6 +43,7 @@ use Thelia\Model\Currency as CurrencyModel;
 use Thelia\Model\CurrencyQuery;
 use Thelia\Model\Map\CatalogPriceRulePriceTableMap;
 use Thelia\Model\Map\FeatureAvI18nTableMap;
+use Thelia\Model\Map\ProductCategoryTableMap;
 use Thelia\Model\Map\ProductPriceTableMap;
 use Thelia\Model\Map\ProductSaleElementsTableMap;
 use Thelia\Model\Map\ProductTableMap;
@@ -106,9 +107,9 @@ class Product extends BaseI18nLoop implements PropelSearchLoopInterface, SearchL
     protected $versionable = true;
 
     /** What a visitor who is not shown a price reads empty in the rows of the loop. */
-    private const PRICE_OUTPUT_FIELDS = ['BEST_PRICE', 'BEST_PRICE_TAX', 'BEST_TAXED_PRICE', 'PRICE', 'PRICE_TAX', 'TAXED_PRICE', 'PROMO_PRICE', 'PROMO_PRICE_TAX', 'TAXED_PROMO_PRICE'];
+    private const array PRICE_OUTPUT_FIELDS = ['BEST_PRICE', 'BEST_PRICE_TAX', 'BEST_TAXED_PRICE', 'PRICE', 'PRICE_TAX', 'TAXED_PRICE', 'PROMO_PRICE', 'PROMO_PRICE_TAX', 'TAXED_PROMO_PRICE'];
 
-    private const COMPLEX_PRICE_OUTPUT_FIELDS = ['BEST_PRICE', 'BEST_PRICE_TAX', 'BEST_TAXED_PRICE'];
+    private const array COMPLEX_PRICE_OUTPUT_FIELDS = ['BEST_PRICE', 'BEST_PRICE_TAX', 'BEST_TAXED_PRICE'];
 
     private ?CurrencyModel $currency = null;
 
@@ -316,6 +317,7 @@ class Product extends BaseI18nLoop implements PropelSearchLoopInterface, SearchL
                     $taxCountry,
                     $price,
                     $taxState,
+                    $this->currency,
                 ));
             } catch (TaxEngineException) {
                 $taxedPrice = null;
@@ -328,6 +330,7 @@ class Product extends BaseI18nLoop implements PropelSearchLoopInterface, SearchL
                     $taxCountry,
                     $promoPrice,
                     $taxState,
+                    $this->currency,
                 ));
             } catch (TaxEngineException) {
                 $taxedPromoPrice = null;
@@ -401,6 +404,7 @@ class Product extends BaseI18nLoop implements PropelSearchLoopInterface, SearchL
                     $taxCountry,
                     $price,
                     $taxState,
+                    $this->currency,
                 ));
             } catch (TaxEngineException) {
                 $taxedPrice = null;
@@ -973,8 +977,8 @@ class Product extends BaseI18nLoop implements PropelSearchLoopInterface, SearchL
             }
 
             $promoAsSql = '('.implode(' OR ', $booleanMatchedPromoList).')';
-            $search->withColumn($promoAsSql, 'main_product_is_promo');
-            $search->withColumn('('.implode(' OR ', $booleanMatchedNewnessList).')', 'main_product_is_new');
+            $search->withColumn('MAX('.$promoAsSql.')', 'main_product_is_promo');
+            $search->withColumn('MAX('.implode(' OR ', $booleanMatchedNewnessList).')', 'main_product_is_new');
 
             $booleanMatchedPrice =
                 'CASE WHEN `'.$isProductPriceFirstLeftJoin[0].'`.PROMO=1 THEN `'
@@ -1021,7 +1025,7 @@ class Product extends BaseI18nLoop implements PropelSearchLoopInterface, SearchL
             }
 
             if (null !== $max_weight) {
-                $search->where('`is_max_weight`.WEIGHT'.Criteria::LESS_EQUAL.'?', $max_weight, \PDO::PARAM_STR);
+                $search->where('`pse`.WEIGHT'.Criteria::LESS_EQUAL.'?', $max_weight, \PDO::PARAM_STR);
             }
 
             if (null !== $min_price) {
@@ -1072,8 +1076,9 @@ class Product extends BaseI18nLoop implements PropelSearchLoopInterface, SearchL
             );
         }
 
-        // ... to get the DISPLAY_INITIAL_PRICE column !
-        $search->withColumn('`SalePriceDisplay`.DISPLAY_INITIAL_PRICE', 'display_initial_price');
+        // ... to get the DISPLAY_INITIAL_PRICE column ! Covered by several active operations, a
+        // product shows its initial price only if none of them hides it.
+        $search->withColumn('MIN(`SalePriceDisplay`.DISPLAY_INITIAL_PRICE)', 'display_initial_price');
 
         $feature_availability = $this->getFeatureAvailability();
 
@@ -1083,16 +1088,18 @@ class Product extends BaseI18nLoop implements PropelSearchLoopInterface, SearchL
 
         $this->manageFeatureValue($search, $feature_values ?? []);
 
+        // One row per product. A column of a joined table goes through an aggregate, which reads
+        // the value of its only row: a session keeping ONLY_FULL_GROUP_BY refuses it bare.
         $search->groupBy(ProductTableMap::COL_ID);
 
         if (!$complex) {
-            $search->withColumn('`pse`.ID', 'pse_id');
+            $search->withColumn('MIN(`pse`.ID)', 'pse_id');
 
-            $search->withColumn('`pse`.NEWNESS', 'is_new');
-            $search->withColumn('`pse`.PROMO', 'is_promo');
-            $search->withColumn('`pse`.QUANTITY', 'quantity');
-            $search->withColumn('`pse`.WEIGHT', 'weight');
-            $search->withColumn('`pse`.EAN_CODE', 'ean_code');
+            $search->withColumn('MIN(`pse`.NEWNESS)', 'is_new');
+            $search->withColumn('MIN(`pse`.PROMO)', 'is_promo');
+            $search->withColumn('MIN(`pse`.QUANTITY)', 'quantity');
+            $search->withColumn('MIN(`pse`.WEIGHT)', 'weight');
+            $search->withColumn('MIN(`pse`.EAN_CODE)', 'ean_code');
 
             $search->withColumn('COUNT(distinct(`pse_count`.ID))', 'pse_count');
         }
@@ -1125,6 +1132,7 @@ class Product extends BaseI18nLoop implements PropelSearchLoopInterface, SearchL
                 ->useProductCategoryQuery('CategorySelect')
                 ->filterByCategoryId($allCategoryIDs, Criteria::IN)
                 ->endUse();
+            $this->keepOneCategoryRowPerProduct($search, $allCategoryIDs);
             // We can only sort by position if we have a single category ID, with a depth of 1
             $manualOrderAllowed = (1 === (int) $depth && 1 === \count($categoryIdList));
         } else {
@@ -1134,13 +1142,36 @@ class Product extends BaseI18nLoop implements PropelSearchLoopInterface, SearchL
         }
 
         $search->withColumn(
-            'CASE WHEN ISNULL(`CategorySelect`.POSITION) THEN '.\PHP_INT_MAX.' ELSE CAST(`CategorySelect`.POSITION as SIGNED) END',
+            'MIN(CASE WHEN ISNULL(`CategorySelect`.POSITION) THEN '.\PHP_INT_MAX.' ELSE CAST(`CategorySelect`.POSITION as SIGNED) END)',
             'position_delegate',
         );
-        $search->withColumn('`CategorySelect`.CATEGORY_ID', 'default_category_id');
-        $search->withColumn('`CategorySelect`.DEFAULT_CATEGORY', 'is_default_category');
+        $search->withColumn('MIN(`CategorySelect`.CATEGORY_ID)', 'default_category_id');
+        $search->withColumn('MIN(`CategorySelect`.DEFAULT_CATEGORY)', 'is_default_category');
 
         return $manualOrderAllowed;
+    }
+
+    /**
+     * Joined as CategorySelect, a product held by several of the asked categories has a row
+     * for each of them: the position and the category the loop reads are those of the one
+     * with the lowest id, never a mix of two rows.
+     *
+     * @param list<int|string> $categoryIds the categories the join is limited to
+     */
+    private function keepOneCategoryRowPerProduct(ProductQuery $search, array $categoryIds): void
+    {
+        if (\count($categoryIds) < 2) {
+            return;
+        }
+
+        $search->addJoinCondition(
+            'CategorySelect',
+            \sprintf(
+                '`CategorySelect`.CATEGORY_ID = (SELECT MIN(`category_pick`.CATEGORY_ID) FROM `%s` `category_pick` WHERE `category_pick`.PRODUCT_ID = `CategorySelect`.PRODUCT_ID AND `category_pick`.CATEGORY_ID IN (%s))',
+                ProductCategoryTableMap::TABLE_NAME,
+                implode(',', array_map('intval', $categoryIds)),
+            ),
+        );
     }
 
     /**
@@ -1451,16 +1482,16 @@ class Product extends BaseI18nLoop implements PropelSearchLoopInterface, SearchL
             END';
 
             $priceToCompareAsSQL = $this->withRulePrice($priceToCompareAsSQL, $rulePriceJoined);
-            $search->withColumn($priceToCompareAsSQL, 'real_price');
-            $search->withColumn('CASE WHEN ISNULL(`price`.PRICE) OR `price`.FROM_DEFAULT_CURRENCY = 1 THEN `price'.$defaultCurrencySuffix.'`.PRICE * '.$factorAsSql.' ELSE `price`.PRICE END', 'price');
-            $search->withColumn('CASE WHEN ISNULL(`price`.PRICE) OR `price`.FROM_DEFAULT_CURRENCY = 1 THEN `price'.$defaultCurrencySuffix.'`.PROMO_PRICE * '.$factorAsSql.' ELSE `price`.PROMO_PRICE END', 'promo_price');
+            $search->withColumn('MIN('.$priceToCompareAsSQL.')', 'real_price');
+            $search->withColumn('MIN(CASE WHEN ISNULL(`price`.PRICE) OR `price`.FROM_DEFAULT_CURRENCY = 1 THEN `price'.$defaultCurrencySuffix.'`.PRICE * '.$factorAsSql.' ELSE `price`.PRICE END)', 'price');
+            $search->withColumn('MIN(CASE WHEN ISNULL(`price`.PRICE) OR `price`.FROM_DEFAULT_CURRENCY = 1 THEN `price'.$defaultCurrencySuffix.'`.PROMO_PRICE * '.$factorAsSql.' ELSE `price`.PROMO_PRICE END)', 'promo_price');
         } else {
             $priceToCompareAsSQL = 'CASE WHEN `pse`.PROMO=1 THEN `price`.PROMO_PRICE ELSE `price`.PRICE END';
 
             $priceToCompareAsSQL = $this->withRulePrice($priceToCompareAsSQL, $rulePriceJoined);
-            $search->withColumn($priceToCompareAsSQL, 'real_price');
-            $search->withColumn('`price`.PRICE', 'price');
-            $search->withColumn('`price`.PROMO_PRICE', 'promo_price');
+            $search->withColumn('MIN('.$priceToCompareAsSQL.')', 'real_price');
+            $search->withColumn('MIN(`price`.PRICE)', 'price');
+            $search->withColumn('MIN(`price`.PROMO_PRICE)', 'promo_price');
         }
 
         return $priceToCompareAsSQL;
@@ -1537,7 +1568,7 @@ class Product extends BaseI18nLoop implements PropelSearchLoopInterface, SearchL
                         // A product whose price the visitor is not shown ranks as one in no
                         // promotion, as its row and the promo filter tell it.
                         $search
-                            ->withColumn('CASE WHEN '.$shownPriceClause.' THEN '.$promoAsSql.' ELSE 0 END', 'shown_promo')
+                            ->withColumn('CASE WHEN '.$shownPriceClause.' THEN MAX('.$promoAsSql.') ELSE 0 END', 'shown_promo')
                             ->addDescendingOrderByColumn('shown_promo');
                     } elseif ($complex) {
                         $search->addDescendingOrderByColumn('main_product_is_promo');

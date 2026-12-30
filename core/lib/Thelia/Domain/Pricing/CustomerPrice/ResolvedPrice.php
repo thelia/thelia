@@ -30,13 +30,13 @@ use Thelia\Domain\Pricing\PriceList\PriceListTierPolicy;
 final readonly class ResolvedPrice
 {
     /** The catalog price and promo price, less the discount of the group. */
-    public const SOURCE_BASE = 'base';
+    public const string SOURCE_BASE = 'base';
 
     /** A price the group has of its own. */
-    public const SOURCE_CUSTOMER_GROUP = 'customer_group';
+    public const string SOURCE_CUSTOMER_GROUP = 'customer_group';
 
     /** A price list line, priced as the shop policy says. */
-    public const SOURCE_PRICE_LIST = 'price_list';
+    public const string SOURCE_PRICE_LIST = 'price_list';
 
     public function __construct(
         /** The untaxed price retained, discounts included, not rounded. */
@@ -82,6 +82,26 @@ final readonly class ResolvedPrice
             $this->customerDiscountRate,
             false,
             $priceListId,
+        );
+    }
+
+    /**
+     * The same price with an untaxed amount added to one unit, on promotion or not.
+     */
+    public function withSupplement(float $untaxedSupplement): self
+    {
+        return new self(
+            $this->untaxedPrice + $untaxedSupplement,
+            $this->untaxedPromoPrice + $untaxedSupplement,
+            $this->isPromo,
+            $this->displayInitialPrice,
+            $this->source,
+            $this->customerGroupId,
+            $this->customerGroupDiscountRate,
+            $this->customerDiscountRate,
+            $this->purchasable,
+            $this->priceListId,
+            $this->tiers,
         );
     }
 

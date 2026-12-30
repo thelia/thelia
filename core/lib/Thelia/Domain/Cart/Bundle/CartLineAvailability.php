@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Cart\Bundle;
 
+use Thelia\Domain\Cart\Service\UnpaidOrderUnitSharer;
 use Thelia\Domain\Catalog\Bundle\BundleAvailability;
 use Thelia\Domain\Catalog\Bundle\BundleComposition;
 use Thelia\Domain\Catalog\Stock\SellableStock;
@@ -45,6 +46,7 @@ final readonly class CartLineAvailability
         private BundleAvailability $bundleAvailability,
         private ?SaleUnitAvailableStock $saleUnitAvailableStock = null,
         private ?SellableStock $sellableStock = null,
+        private ?UnpaidOrderUnitSharer $unpaidOrderUnitSharer = null,
     ) {
     }
 
@@ -78,6 +80,57 @@ final readonly class CartLineAvailability
             $cart?->getSaleUnitId(),
             $cartId > 0 ? $cartId : null,
         ) ?? (float) self::UNLIMITED;
+    }
+
+    /**
+     * {@see forLine()} for a cart that asks for a quantity: when the stock does not cover it, the units
+     * the unpaid order of this very cart took are added ({@see SellableStock::forPseAskedBy()}), those
+     * of its components for a bundle.
+     *
+     * @param int|null $lineId the line the quantity is asked for, as {@see SellableStock::forPseAskedBy()} takes it
+     */
+    public function forLineAskedBy(Cart $cart, ProductSaleElements $productSaleElements, float $askedQuantity, ?BundleComposition $composition = null, ?int $lineId = null): float
+    {
+        if (!ConfigQuery::checkAvailableStock()) {
+            return (float) self::UNLIMITED;
+        }
+
+        if (null === $composition) {
+            return 0 !== (int) $productSaleElements->getProduct()->getVirtual()
+                ? (float) self::UNLIMITED
+                : ($this->sellableStock ?? SellableStock::withoutReservations())->forPseAskedBy(
+                    $cart,
+                    $productSaleElements,
+                    $askedQuantity,
+                    $this->saleUnitAvailableStock?->availableQuantity($productSaleElements),
+                    $lineId,
+                ) ?? (float) self::UNLIMITED;
+        }
+
+        $available = $this->forLine($productSaleElements, $composition);
+
+        $units = $this->unpaidOrderUnitSharer?->unitsFor($cart, $askedQuantity <= $available, $lineId ?? UnpaidOrderUnitSharer::NEW_LINE, true) ?? [];
+
+        return [] === $units
+            ? $available
+            : (float) $this->bundleAvailability->forCompositionOf($cart, (int) $productSaleElements->getProductId(), $composition, $units);
+    }
+
+    /**
+     * What the shop can supply of a pack in its default composition, for a cart that asks for a
+     * quantity: the answer the caller has read (BundleDisplayedStock, BundleAvailability::forBundles()),
+     * or, when it does not cover the quantity, the one that counts the units of the components the
+     * unpaid order of this very cart took.
+     */
+    public function forDefaultPackAskedBy(Cart $cart, int $bundleProductId, float $askedQuantity, int $available, int $lineId = UnpaidOrderUnitSharer::NEW_LINE): int
+    {
+        if ($askedQuantity <= $available || !ConfigQuery::checkAvailableStock()) {
+            return $available;
+        }
+
+        $units = $this->unpaidOrderUnitSharer?->unitsFor($cart, false, $lineId, true) ?? [];
+
+        return [] === $units ? $available : $this->bundleAvailability->forDefaultCompositionOf($cart, $bundleProductId, $units);
     }
 
     /**

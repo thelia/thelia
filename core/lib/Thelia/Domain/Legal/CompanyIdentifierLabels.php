@@ -25,10 +25,10 @@ use Thelia\Domain\Localization\Service\EuropeanUnionCountries;
  */
 final class CompanyIdentifierLabels
 {
-    public const SIRET_FRANCE = 'SIRET number';
-    public const SIRET_ELSEWHERE = 'Company registration number';
-    public const VAT_EUROPEAN_UNION = 'Intra-community VAT number';
-    public const VAT_ELSEWHERE = 'VAT number';
+    public const string SIRET_FRANCE = 'SIRET number';
+    public const string SIRET_ELSEWHERE = 'Company registration number';
+    public const string VAT_EUROPEAN_UNION = 'Intra-community VAT number';
+    public const string VAT_ELSEWHERE = 'VAT number';
 
     public static function siret(?string $isoAlpha2): string
     {

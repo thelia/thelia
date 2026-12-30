@@ -149,7 +149,7 @@ class Feature extends BaseI18nLoop implements PropelSearchLoopInterface
                     Criteria::IN,
                 )
                 ->endUse()
-                ->withColumn(FeatureTemplateTableMap::COL_POSITION, 'position');
+                ->withColumn(FeatureTemplateTableMap::COL_POSITION, 'template_position');
             $this->useFeaturePosition = false;
         }
 
@@ -231,7 +231,7 @@ class Feature extends BaseI18nLoop implements PropelSearchLoopInterface
                 ->set('CHAPO', $feature->getVirtualColumn('i18n_CHAPO'))
                 ->set('DESCRIPTION', $feature->getVirtualColumn('i18n_DESCRIPTION'))
                 ->set('POSTSCRIPTUM', $feature->getVirtualColumn('i18n_POSTSCRIPTUM'))
-                ->set('POSITION', $this->useFeaturePosition ? $feature->getPosition() : $feature->getVirtualColumn('position'));
+                ->set('POSITION', $this->useFeaturePosition ? $feature->getPosition() : $feature->getVirtualColumn('template_position'));
             $this->addOutputFields($loopResultRow, $feature);
 
             $loopResult->addRow($loopResultRow);

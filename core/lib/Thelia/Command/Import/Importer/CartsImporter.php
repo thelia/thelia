@@ -29,7 +29,7 @@ use Thelia\Model\ProductSaleElementsQuery;
  */
 final class CartsImporter extends AbstractDemoImporter
 {
-    private const ABANDONED_CART_COUNT = 10;
+    private const int ABANDONED_CART_COUNT = 10;
 
     public function priority(): int
     {

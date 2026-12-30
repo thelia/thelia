@@ -20,7 +20,7 @@ use Thelia\Domain\DataTransfer\Export\ExportStorage;
 
 class ExportCachePurger
 {
-    private const EXPORT_CACHE_MAX_AGE_DAYS = 1;
+    private const int EXPORT_CACHE_MAX_AGE_DAYS = 1;
 
     /**
      * Deletes the export files older than a day, and tells how many went. A link in the

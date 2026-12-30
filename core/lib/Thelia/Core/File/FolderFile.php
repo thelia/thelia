@@ -34,14 +34,14 @@ final class FolderFile
      * A file of the shop: read by its owner and its group, the accounts the web server
      * and the workers run under.
      */
-    public const FILE_MODE = 0o640;
+    public const int FILE_MODE = 0o640;
 
     /**
      * A folder of the shop: the web server writes the import a worker deletes, a worker
      * writes the export the web server serves, and the purge removes what either left.
      * Under one group, each must write where the other did.
      */
-    public const FOLDER_MODE = 0o770;
+    public const int FOLDER_MODE = 0o770;
 
     private function __construct()
     {

@@ -42,6 +42,7 @@ final class ReplenishmentApiTest extends ApiTestCase
         foreach ([$first, $second] as $item) {
             $item->setQuantity(0.0)->setLowStockThreshold(2.0)->setOutOfStockPolicy(OutOfStockPolicy::Refuse->value)->save($this->getPropelConnection());
         }
+        $second->setQuantityDecimals(1)->save($this->getPropelConnection());
         $firstSupplier = $this->supplier(['leadTimeDays' => 3]);
         $secondSupplier = $this->supplier();
         $this->link($firstSupplier, $first, ['isMain' => 1, 'price' => '4.5'])->setPackQuantity(6.0)->save($this->getPropelConnection());

@@ -33,6 +33,7 @@ final readonly class BundleComponent
         public bool $virtual,
         public float $availableQuantity,
         public bool $unlimited = false,
+        public int $quantityDecimals = 0,
     ) {
     }
 }

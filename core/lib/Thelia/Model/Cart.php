@@ -113,8 +113,16 @@ class Cart extends BaseCart
         $heldLines = $stockReservation?->heldLinesOf((int) $this->getId()) ?? [];
 
         $cart = new self();
-        $cart->setAddressDeliveryId($this->getAddressDeliveryId());
-        $cart->setAddressInvoiceId($this->getAddressInvoiceId());
+
+        // The addresses and the gift choices belong to who made them: another customer taking the cart over makes
+        // their own. A visitor who signs in keeps the ones of the cart they filled before the shop knew them.
+        if (null === $this->getCustomerId() || $this->getCustomerId() === $customer?->getId()) {
+            $cart->setAddressDeliveryId($this->getAddressDeliveryId());
+            $cart->setAddressInvoiceId($this->getAddressInvoiceId());
+            $cart->setGiftWrappingId($this->getGiftWrappingId());
+            $cart->setGiftMessage($this->getGiftMessage());
+        }
+
         $cart->setToken($token);
         // The copy belongs to the sale unit of the cart it copies: moving to another
         // unit is the job of the session, which checks the copy again if needed.
@@ -562,7 +570,7 @@ class Cart extends BaseCart
      */
     public function getUntaxedGiftWrapping(): float
     {
-        return $this->getGiftWrapping()?->getUntaxedPrice() ?? 0.0;
+        return $this->getGiftWrapping()?->getUntaxedPrice($this->getCurrency()) ?? 0.0;
     }
 
     /**
@@ -584,7 +592,7 @@ class Cart extends BaseCart
             return 0.0;
         }
 
-        $untaxedPrice = (float) $giftWrapping->getPrice();
+        $untaxedPrice = $giftWrapping->getPriceIn($this->getCurrency());
         $taxRule = $giftWrapping->getTaxRule();
 
         // No country to tax against — a cart with no delivery address yet — and the service

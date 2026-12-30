@@ -44,6 +44,17 @@ final class RefreshTokenServiceTest extends TestCase
         self::assertNull($service->consume($token), 'A refresh token is single use.');
     }
 
+    public function testTheCredentialMarkIsHandedBackWithTheToken(): void
+    {
+        $service = new RefreshTokenService(new ArrayAdapter(), 3600);
+
+        $marked = $service->consume($service->issue('admin', RefreshTokenService::SCOPE_ADMIN, null, 'credential'));
+        $unmarked = $service->consume($service->issue('admin', RefreshTokenService::SCOPE_ADMIN));
+
+        self::assertSame('credential', $marked['credential'] ?? null);
+        self::assertArrayNotHasKey('credential', $unmarked ?? [], 'A caller that gives no mark gets a token without one.');
+    }
+
     public function testTheFingerprintReadInTheCacheIsNotAToken(): void
     {
         $cache = new ArrayAdapter();

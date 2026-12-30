@@ -101,6 +101,9 @@ final readonly class LowStockThreshold
         return $thresholds;
     }
 
+    /**
+     * @internal one row of forManySaleUnits(), which answers a whole list in one query
+     */
     public function forSaleUnit(int $saleUnitId, int $productSaleElementsId): float
     {
         return $this->forManySaleUnits([[$saleUnitId, $productSaleElementsId]])[$saleUnitId.':'.$productSaleElementsId]

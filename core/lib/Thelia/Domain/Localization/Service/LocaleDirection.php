@@ -24,9 +24,9 @@ namespace Thelia\Domain\Localization\Service;
  */
 final class LocaleDirection
 {
-    public const LEFT_TO_RIGHT = 'ltr';
+    public const string LEFT_TO_RIGHT = 'ltr';
 
-    public const RIGHT_TO_LEFT = 'rtl';
+    public const string RIGHT_TO_LEFT = 'rtl';
 
     /**
      * Language codes written right to left, as ISO 639 codes: Arabic, Aramaic, Central
@@ -40,7 +40,7 @@ final class LocaleDirection
      *
      * @var list<string>
      */
-    public const RIGHT_TO_LEFT_LANGUAGES = [
+    public const array RIGHT_TO_LEFT_LANGUAGES = [
         'ar', 'arc', 'ckb', 'dv', 'fa', 'he', 'ps', 'sd', 'ug', 'ur', 'yi',
     ];
 

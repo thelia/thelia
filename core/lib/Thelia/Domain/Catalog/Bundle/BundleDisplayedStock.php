@@ -31,7 +31,7 @@ use Thelia\Model\ProductSaleElements;
  */
 final readonly class BundleDisplayedStock
 {
-    public const DISPLAY_LIMIT = 2147483647;
+    public const int DISPLAY_LIMIT = 2147483647;
 
     public function __construct(
         private BundleCatalogState $bundleCatalogState,

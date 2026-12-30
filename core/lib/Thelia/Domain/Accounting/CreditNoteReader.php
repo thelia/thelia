@@ -22,7 +22,7 @@ use Thelia\Model\ModuleQuery;
 
 /**
  * The numbered credit notes of the CreditNote module, read from its tables: the core does not
- * depend on the module, so it reads the columns of CreditNote 4.4.0 while the module is active.
+ * depend on the module, so it reads the columns of CreditNote 5.1.0 while the module is active.
  *
  * A credit note is in the journal once it has an invoice reference and a status the module
  * marks invoiced (accepted, used); the module also sets an invoice date at creation, so the
@@ -32,11 +32,13 @@ use Thelia\Model\ModuleQuery;
  */
 final class CreditNoteReader
 {
-    public const MODULE_CODE = 'CreditNote';
+    public const string MODULE_CODE = 'CreditNote';
 
-    private const TABLES = ['credit_note', 'credit_note_detail', 'credit_note_status', 'credit_note_type', 'credit_note_address'];
+    private const array TABLES = ['credit_note', 'credit_note_detail', 'credit_note_status', 'credit_note_type', 'credit_note_address'];
 
-    private const BATCH_SIZE = 200;
+    private const int BATCH_SIZE = 200;
+
+    private const float SAME_STORED_PRICE = 0.0000015;
 
     public function isModuleActive(): bool
     {
@@ -55,33 +57,21 @@ final class CreditNoteReader
     }
 
     /**
-     * @param int|null $portfolioOfAdminId the administrator whose customer portfolio bounds the notes, none: every note
+     * @param int|null       $portfolioOfAdminId the administrator whose customer portfolio bounds the notes, none: every note
+     * @param list<int>|null $saleUnitIds        the sale units whose orders bound the notes, null: every note
      *
      * @return \Generator<int, CreditNoteRecord> by invoice date, then id
      */
-    public function invoiced(?\DateTimeInterface $from, ?\DateTimeInterface $to, ?int $portfolioOfAdminId = null): \Generator
+    public function invoiced(?\DateTimeInterface $from, ?\DateTimeInterface $to, ?int $portfolioOfAdminId = null, ?array $saleUnitIds = null): \Generator
     {
         $after = null;
 
         do {
-            $notes = $this->batch($from, $to, $after, $portfolioOfAdminId);
+            $notes = $this->batch($from, $to, $after, $portfolioOfAdminId, $saleUnitIds);
             $lines = $this->linesOf(array_keys($notes));
 
             foreach ($notes as $id => $note) {
-                yield new CreditNoteRecord(
-                    $id,
-                    (string) $note['invoice_ref'],
-                    new \DateTimeImmutable((string) $note['invoice_date']),
-                    (string) $note['type_code'],
-                    (string) $note['customer_ref'],
-                    trim((string) $note['company']) ?: trim($note['firstname'].' '.$note['lastname']),
-                    (int) $note['currency_id'],
-                    null !== $note['currency_code'] ? (string) $note['currency_code'] : null,
-                    (float) $note['currency_rate'],
-                    (float) $note['total_price_with_tax'],
-                    (float) $note['discount_with_tax'],
-                    $lines[$id] ?? [],
-                );
+                yield self::recordOf($id, $note, $lines[$id] ?? []);
 
                 $after = [(string) $note['invoice_date'], $id];
             }
@@ -93,9 +83,9 @@ final class CreditNoteReader
      *
      * @return array<int, array<string, mixed>> by id
      */
-    private function batch(?\DateTimeInterface $from, ?\DateTimeInterface $to, ?array $after, ?int $portfolioOfAdminId): array
+    private function batch(?\DateTimeInterface $from, ?\DateTimeInterface $to, ?array $after, ?int $portfolioOfAdminId, ?array $saleUnitIds): array
     {
-        $conditions = ['cn.invoice_ref IS NOT NULL', "cn.invoice_ref <> ''", 'cn.invoice_date IS NOT NULL'];
+        $conditions = ['s.invoiced = 1', 'cn.invoice_ref IS NOT NULL', "cn.invoice_ref <> ''", 'cn.invoice_date IS NOT NULL'];
         $parameters = [];
 
         if (null !== $from) {
@@ -118,11 +108,61 @@ final class CreditNoteReader
             $conditions[] = ReportQuery::portfolioCondition('cn.customer_id', $portfolioOfAdminId);
         }
 
+        if (null !== $saleUnitIds) {
+            $conditions[] = ReportQuery::inList('o.sale_unit_id', $saleUnitIds);
+        }
+
+        return $this->select($conditions, $parameters);
+    }
+
+    /**
+     * One credit note whatever its status, for the document that prints it; null when it does not exist.
+     */
+    public function ofId(int $creditNoteId): ?CreditNoteRecord
+    {
+        $note = $this->select(['cn.id = ?'], [$creditNoteId])[$creditNoteId] ?? null;
+
+        return null === $note ? null : self::recordOf($creditNoteId, $note, $this->linesOf([$creditNoteId])[$creditNoteId] ?? []);
+    }
+
+    /**
+     * @param array<string, mixed> $note
+     * @param list<CreditNoteLine> $lines
+     */
+    private static function recordOf(int $id, array $note, array $lines): CreditNoteRecord
+    {
+        return new CreditNoteRecord(
+            $id,
+            (string) $note['invoice_ref'],
+            new \DateTimeImmutable((string) ($note['invoice_date'] ?? $note['created_at'])),
+            (string) $note['type_code'],
+            (string) $note['customer_ref'],
+            trim((string) $note['company']) ?: trim($note['firstname'].' '.$note['lastname']),
+            (int) $note['currency_id'],
+            null !== $note['currency_code'] ? (string) $note['currency_code'] : null,
+            (float) $note['currency_rate'],
+            (float) $note['total_price_with_tax'],
+            (float) $note['discount_with_tax'],
+            $lines,
+            null !== $note['order_id'] ? (int) $note['order_id'] : null,
+            null !== $note['total_price'] ? (float) $note['total_price'] : null,
+            null !== $note['discount_without_tax'] ? (float) $note['discount_without_tax'] : null,
+        );
+    }
+
+    /**
+     * @param list<string> $conditions
+     * @param list<mixed>  $parameters
+     *
+     * @return array<int, array<string, mixed>> by id, at most a batch
+     */
+    private function select(array $conditions, array $parameters): array
+    {
         $statement = $this->connection()->prepare(
-            'SELECT cn.id, cn.invoice_ref, cn.invoice_date, cn.currency_id, CASE WHEN cn.currency_rate > 0 THEN cn.currency_rate ELSE o.currency_rate END AS currency_rate, cn.total_price_with_tax, cn.discount_with_tax,
+            'SELECT cn.id, cn.invoice_ref, cn.invoice_date, cn.created_at, cn.order_id, cn.total_price, cn.discount_without_tax, cn.currency_id, CASE WHEN cn.currency_rate > 0 THEN cn.currency_rate ELSE o.currency_rate END AS currency_rate, cn.total_price_with_tax, cn.discount_with_tax,
                     t.code AS type_code, c.ref AS customer_ref, a.company, a.firstname, a.lastname, cur.code AS currency_code
              FROM credit_note cn
-             INNER JOIN credit_note_status s ON s.id = cn.status_id AND s.invoiced = 1
+             INNER JOIN credit_note_status s ON s.id = cn.status_id
              INNER JOIN credit_note_type t ON t.id = cn.type_id
              LEFT JOIN customer c ON c.id = cn.customer_id
              LEFT JOIN credit_note_address a ON a.id = cn.invoice_address_id
@@ -157,18 +197,49 @@ final class CreditNoteReader
         }
 
         $statement = $this->connection()->prepare(\sprintf(
-            'SELECT credit_note_id, type, price, price_with_tax, quantity FROM credit_note_detail WHERE credit_note_id IN (%s) ORDER BY credit_note_id, id',
+            'SELECT id, credit_note_id, type, price, price_with_tax, quantity, order_product_id FROM credit_note_detail WHERE credit_note_id IN (%s) ORDER BY credit_note_id, id',
             implode(', ', array_fill(0, \count($creditNoteIds), '?')),
         ));
         $statement->execute($creditNoteIds);
 
+        $rows = $statement->fetchAll(\PDO::FETCH_ASSOC);
+        $orderLines = FrozenOrderAmounts::ofLines(array_values(array_unique(array_filter(array_map(static fn (array $row): int => (int) $row['order_product_id'], $rows)))));
         $lines = [];
 
-        foreach ($statement->fetchAll(\PDO::FETCH_ASSOC) as $row) {
-            $lines[(int) $row['credit_note_id']][] = new CreditNoteLine((string) $row['type'], (float) $row['price'], (float) $row['price_with_tax'], (int) $row['quantity']);
+        foreach ($rows as $row) {
+            $orderLine = $orderLines[(int) $row['order_product_id']] ?? null;
+            [$rate, $fixedTaxShare] = self::keptRateOf($orderLine);
+            $lines[(int) $row['credit_note_id']][] = new CreditNoteLine((string) $row['type'], (float) $row['price'], (float) $row['price_with_tax'], (float) $row['quantity'], $rate, $fixedTaxShare, (int) $row['id'], self::isAtThePriceSold($row, $orderLine) ? $orderLine : null, null !== $orderLine);
         }
 
         return $lines;
+    }
+
+    /**
+     * @param array{unitPrice: float, unitTaxes: list<float>, unitTaxRates: list<?float>}|null $orderLine
+     *
+     * @return array{?float, float} the percentage of the line and its fixed taxes for one unit of price
+     */
+    private static function keptRateOf(?array $orderLine): array
+    {
+        $rates = array_filter($orderLine['unitTaxRates'] ?? [], static fn (?float $rate): bool => null !== $rate);
+
+        if (null === $orderLine || 1 !== \count($rates) || $orderLine['unitPrice'] <= 0.0) {
+            return [null, 0.0];
+        }
+
+        return [reset($rates), (array_sum($orderLine['unitTaxes']) - $orderLine['unitTaxes'][array_key_first($rates)]) / $orderLine['unitPrice']];
+    }
+
+    /**
+     * @param array<string, mixed>                                                             $row
+     * @param array{unitPrice: float, unitTaxes: list<float>, unitTaxRates: list<?float>}|null $orderLine
+     */
+    private static function isAtThePriceSold(array $row, ?array $orderLine): bool
+    {
+        return null !== $orderLine
+            && abs((float) $row['price'] - $orderLine['unitPrice']) < self::SAME_STORED_PRICE
+            && abs((float) $row['price_with_tax'] - $orderLine['unitPrice'] - array_sum($orderLine['unitTaxes'])) < self::SAME_STORED_PRICE;
     }
 
     /**

@@ -122,6 +122,7 @@ return [
     'Curency selection page' => 'Halaman untuk pemilihan mata uang',
     'Current Password' => 'Password saat ini',
     'Customer is %op% <strong>%customer_list%</strong>' => 'Daftar pelanggan %op% <strong>%customer_list%</strong>',
+    '%count% customer(s) outside your portfolio' => '%count% pelanggan di luar portofolio Anda',
     "Date '%date' is invalid, please enter a valid date using %fmt format" => "Format tanggal '%date' tidak benar, tolong masukan tanggal dengan format %fmt",
     'Debug' => 'Debug',
     'Decimal places' => 'Jumlah desimal',

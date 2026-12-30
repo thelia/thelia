@@ -95,6 +95,28 @@ final class PriceListItemApiTest extends PriceListApiTestCase
         }
     }
 
+    public function testAnAmountThatIsNotANumberIsRefused(): void
+    {
+        $list = $this->priceList();
+        $saleElement = $this->saleElement();
+        $token = $this->pricingAdminToken();
+
+        foreach (['89,90', '1 250.00', '', 'abc'] as $price) {
+            $response = $this->jsonRequest('POST', '/api/admin/price_list_items', $this->payload($list->getId(), $saleElement->getId(), ['price' => $price]), $token);
+            self::assertContains('price', $this->violationPaths($response), 'refused: '.$price);
+        }
+
+        $discount = $this->jsonRequest('POST', '/api/admin/price_list_items', $this->payload($list->getId(), $saleElement->getId(), ['discountPercent' => '12,5']), $token);
+        self::assertContains('discountPercent', $this->violationPaths($discount));
+        self::assertSame(0, PriceListItemQuery::create()->filterByPriceListId($list->getId())->count());
+
+        $created = $this->decode($this->jsonRequest('POST', '/api/admin/price_list_items', $this->payload($list->getId(), $saleElement->getId(), ['price' => '89.90']), $token), 201);
+
+        $patched = $this->jsonRequest('PATCH', '/api/admin/price_list_items/'.$created['id'], ['price' => '89,90'], $token, 'merge-patch+json');
+        self::assertContains('price', $this->violationPaths($patched));
+        self::assertSame(89.9, (float) PriceListItemQuery::create()->findPk($created['id'])?->getPrice());
+    }
+
     public function testAMinimumQuantityBelowOneIsRefused(): void
     {
         $list = $this->priceList();

@@ -14,6 +14,9 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Quote\Exception;
 
+use Thelia\Domain\Catalog\Quantity\QuantityRefusedException;
+use Thelia\Domain\Catalog\Quantity\UnreadableQuantityException;
+
 /**
  * What the shop wrote on a revision cannot be kept or sent.
  */
@@ -25,6 +28,7 @@ final class QuoteDraftRefusedException extends QuoteException
     public const string UNKNOWN_SALE_ELEMENT = 'draft_unknown_sale_element';
     public const string NO_CATALOG_PRICE = 'draft_no_catalog_price';
     public const string INVALID_QUANTITY = 'draft_invalid_quantity';
+    public const string QUANTITY_DECIMALS = 'draft_quantity_decimals';
     public const string INVALID_PRICE = 'draft_invalid_price';
     public const string INVALID_DISCOUNT = 'draft_invalid_discount';
     public const string INVALID_POSTAGE = 'draft_invalid_postage';
@@ -37,9 +41,9 @@ final class QuoteDraftRefusedException extends QuoteException
     public const string LINE_UNAVAILABLE = 'line_unavailable';
     public const string VALIDITY_NOT_EXTENDED = 'validity_not_extended';
 
-    private function __construct(private readonly string $reason, string $message)
+    private function __construct(private readonly string $reason, string $message, ?\Throwable $previous = null)
     {
-        parent::__construct($message);
+        parent::__construct($message, previous: $previous);
     }
 
     public static function revisionLocked(): self
@@ -70,6 +74,12 @@ final class QuoteDraftRefusedException extends QuoteException
     public static function invalidQuantity(): self
     {
         return new self(self::INVALID_QUANTITY, 'The quantity of a line must be a positive number.');
+    }
+
+    /** 2.5 of a combination sold by the piece: the message is the one the product sheet gives. */
+    public static function quantityDoesNotFit(QuantityRefusedException|UnreadableQuantityException $refusal): self
+    {
+        return new self(self::QUANTITY_DECIMALS, $refusal->getMessage(), $refusal);
     }
 
     public static function invalidPrice(): self

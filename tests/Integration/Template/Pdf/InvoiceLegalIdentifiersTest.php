@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Template\Pdf;
 
+use CreditNote\Service\CreditNoteCreator;
 use Thelia\Core\Template\Parser\ParserResolver;
 use Thelia\Core\Template\TemplateHelperInterface;
 use Thelia\Model\ConfigQuery;
@@ -25,7 +26,8 @@ use Thelia\Test\IntegrationTestCase;
 /**
  * The legal identifiers of the shop are printed by the invoice in the page footer, on one line, and
  * in the imprint, one per line, in a fixed order, escaped, with the reverse charge of a buyer who
- * owes the VAT between the identifiers of the shop and its legal mentions.
+ * owes the VAT between the identifiers of the shop and its legal mentions. The credit note of that
+ * buyer carries the same mention.
  */
 final class InvoiceLegalIdentifiersTest extends IntegrationTestCase
 {
@@ -64,12 +66,57 @@ final class InvoiceLegalIdentifiersTest extends IntegrationTestCase
         self::assertStringNotContainsString('<p>', preg_replace('#<p class="store-imprint-name">.*?</p>#s', '', $imprint) ?? '');
     }
 
+    public function testTheCreditNoteOfABuyerWhoOwesTheVatCarriesTheMentionAndTheirNumber(): void
+    {
+        if (!class_exists(CreditNoteCreator::class)) {
+            self::markTestSkipped('The credit note module is not installed.');
+        }
+
+        $file = $this->getService(TemplateHelperInterface::class)->getActivePdfTemplate()->getAbsolutePath()
+            .\DIRECTORY_SEPARATOR.'credit-note.html.twig';
+
+        if (!file_exists($file) || !str_contains((string) file_get_contents($file), 'legal_identifiers.html.twig')) {
+            self::markTestSkipped('The installed PDF theme prints no reverse charge on the credit note.');
+        }
+
+        [$footer, $imprint] = $this->render(['store_siret' => '123 456'], true, 'credit-note');
+
+        self::assertStringContainsString('- SIRET : 123 456 - TVA du client : DE777 - Autoliquidation : TVA due par le preneur', $footer);
+        self::assertStringContainsString('<p>SIRET : 123 456</p><p>TVA du client : DE777</p><p>Autoliquidation : TVA due par le preneur</p>', $imprint);
+    }
+
+    public function testTheCreditNoteNamesTheIdentifiersOfTheBuyerUnderTheirAddress(): void
+    {
+        if (!class_exists(CreditNoteCreator::class)) {
+            self::markTestSkipped('The credit note module is not installed.');
+        }
+
+        $pdfTemplate = $this->getService(TemplateHelperInterface::class)->getActivePdfTemplate();
+        $file = $pdfTemplate->getAbsolutePath().\DIRECTORY_SEPARATOR.'credit-note.html.twig';
+
+        if (!file_exists($file) || !str_contains((string) file_get_contents($file), 'invoiceAddress.SIRET')) {
+            self::markTestSkipped('The installed PDF theme prints no identifier of the buyer on the credit note.');
+        }
+
+        $factory = new FixtureFactory($this->getPropelConnection());
+        $order = $factory->order($factory->customer($factory->customerTitle()), ['statusCode' => OrderStatus::CODE_PAID]);
+        OrderAddressQuery::create()->findPk($order->getInvoiceOrderAddressId())?->setSiret('98765432100011')->setVatNumber('DE777')->save($this->getPropelConnection());
+        $factory->orderProduct($order);
+        $creditNote = $this->getService(CreditNoteCreator::class)->fromOrder((int) $order->getId(), 'order_full_refund', [], 'accepted');
+
+        $parser = $this->getService(ParserResolver::class)->getParser($pdfTemplate->getAbsolutePath(), 'credit-note');
+        $parser->setTemplateDefinition($pdfTemplate, true);
+        $html = $parser->render('credit-note', ['credit_note_id' => $creditNote->getId()]);
+
+        self::assertMatchesRegularExpression('#<table class="table-address">.*98765432100011.*DE777.*</table>#s', $html);
+    }
+
     /**
      * @param array<string, string> $values
      *
      * @return array{string, string} the footer and the imprint, on one line
      */
-    private function render(array $values, bool $reverseCharge): array
+    private function render(array $values, bool $reverseCharge, string $document = 'invoice'): array
     {
         foreach (self::KEYS as $key) {
             ConfigQuery::write($key, $values[$key] ?? '');
@@ -82,16 +129,24 @@ final class InvoiceLegalIdentifiersTest extends IntegrationTestCase
             OrderAddressQuery::create()->findPk($order->getInvoiceOrderAddressId())?->setVatExempted(1)->setVatNumber('DE777')->save($this->getPropelConnection());
         }
 
+        $parameters = ['order_id' => $order->getId()];
+
+        if ('credit-note' === $document) {
+            $factory->orderProduct($order);
+            $creditNote = $this->getService(CreditNoteCreator::class)->fromOrder((int) $order->getId(), 'order_full_refund', [], 'accepted');
+            $parameters = ['credit_note_id' => $creditNote->getId()];
+        }
+
         $pdfTemplate = $this->getService(TemplateHelperInterface::class)->getActivePdfTemplate();
-        $parser = $this->getService(ParserResolver::class)->getParser($pdfTemplate->getAbsolutePath(), 'invoice');
+        $parser = $this->getService(ParserResolver::class)->getParser($pdfTemplate->getAbsolutePath(), $document);
         $parser->setTemplateDefinition($pdfTemplate, true);
-        $html = $parser->render('invoice', ['order_id' => $order->getId()]);
+        $html = $parser->render($document, $parameters);
 
         preg_match('#<div class="pdf-footer">.*?</div>#s', $html, $footer);
         preg_match('#<td class="store-imprint align-right">.*?</td>#s', $html, $imprint);
 
-        self::assertNotEmpty($footer, 'The footer is not in the invoice.');
-        self::assertNotEmpty($imprint, 'The imprint is not in the invoice.');
+        self::assertNotEmpty($footer, 'The footer is not in the document.');
+        self::assertNotEmpty($imprint, 'The imprint is not in the document.');
 
         return [(string) preg_replace('/\s+/', ' ', $footer[0]), (string) preg_replace('/\s+/', ' ', $imprint[0])];
     }

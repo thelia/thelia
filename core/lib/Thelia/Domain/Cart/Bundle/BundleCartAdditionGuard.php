@@ -21,6 +21,7 @@ use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Cart\Exception\NotEnoughStockException;
 use Thelia\Domain\Catalog\Bundle\BundleCatalogState;
 use Thelia\Domain\Catalog\Bundle\Exception\InvalidBundleCompositionException;
+use Thelia\Model\CartItem;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\ProductSaleElementsQuery;
 
@@ -87,10 +88,12 @@ final readonly class BundleCartAdditionGuard implements EventSubscriberInterface
         }
 
         // Asked once: the cart takes the answer from the event.
-        $available = $this->cartLineAvailability->forLine($saleElements, $composition);
+        $joined = $this->lineJoined($event, $productId, $dispatcher);
+        $asked = $quantity + (float) ($joined?->getQuantity() ?? 0.0);
+        $available = $this->cartLineAvailability->forLineAskedBy($event->getCart(), $saleElements, $asked, $composition, (int) $joined?->getId());
         $event->setBundleAvailability($available);
 
-        if ($quantity + $this->quantityOfTheLineJoined($event, $productId, $dispatcher) > $available) {
+        if ($asked > $available) {
             throw new NotEnoughStockException(\sprintf('Not enough stock for product %s', $saleElements->getProduct()->getRef()));
         }
     }
@@ -98,16 +101,16 @@ final readonly class BundleCartAdditionGuard implements EventSubscriberInterface
     /**
      * Asked the way the cart asks it (CART_FINDITEM), so that a module picking the line is heard.
      */
-    private function quantityOfTheLineJoined(CartEvent $event, int $productId, EventDispatcherInterface $dispatcher): float
+    private function lineJoined(CartEvent $event, int $productId, EventDispatcherInterface $dispatcher): ?CartItem
     {
         if (!$event->getAppend()) {
-            return 0.0;
+            return null;
         }
 
         $lookup = clone $event;
         $lookup->setProductId($productId)->clearCartItem();
         $dispatcher->dispatch($lookup, TheliaEvents::CART_FINDITEM);
 
-        return (float) ($lookup->getCartItem()?->getQuantity() ?? 0.0);
+        return $lookup->getCartItem();
     }
 }

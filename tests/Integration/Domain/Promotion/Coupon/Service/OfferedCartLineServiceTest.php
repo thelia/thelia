@@ -602,6 +602,33 @@ final class OfferedCartLineServiceTest extends ActionIntegrationPromotionTestCas
         self::assertCount(1, $service->getUnavailablePromotions());
     }
 
+    /** The components a pack of the cart uses are not there for an offered one, nor for one of them offered alone. */
+    public function testAGiftIsNotSuppliedByTheComponentsAPackOfTheCartUses(): void
+    {
+        ConfigQuery::write('check-available-stock', '1');
+        $promotion = $this->factory->coupon();
+        $example = $this->exampleBundle($this->factory, $this->getService(BundleCompositionService::class));
+        $this->saleElementsOf($example['bikeProduct'])->setQuantity(3)->save();
+        $this->saleElementsOf($example['helmetProduct'])->setQuantity(10)->save();
+        $cart = $this->factory->cart();
+        (new CartItem())
+            ->setCartId($cart->getId())
+            ->setProductId($example['bundle']->getId())
+            ->setProductSaleElementsId($this->defaultPseFor($example['bundle'])->getId())
+            ->setQuantity(2)
+            ->setPrice('10')
+            ->setPromoPrice('10')
+            ->setBundleCompositionLines([['bundleItemId' => $example['bike']->getId(), 'quantity' => 1], ['bundleItemId' => $example['helmet']->getId(), 'quantity' => 1]])
+            ->save();
+        $service = $this->getService(OfferedCartLineService::class);
+
+        self::assertTrue($service->reconcile([$this->offer($promotion, $example['bundle'], 5)], $cart));
+        self::assertSame(1.0, (float) $this->offeredLines($cart)[0]->getQuantity(), 'Three bikes, two in the packs bought.');
+
+        self::assertTrue($service->reconcile([$this->offer($promotion, $example['bikeProduct'], 5)], $cart));
+        self::assertSame([1.0], array_map(static fn (CartItem $line): float => (float) $line->getQuantity(), $this->offeredLines($cart)));
+    }
+
     public function testACouponThatOffersNothingDoesNotStopTheOffersKeptAfterIt(): void
     {
         $promotion = $this->factory->coupon();

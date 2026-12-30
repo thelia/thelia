@@ -29,7 +29,7 @@ use Thelia\Model\ImportJob;
  */
 final readonly class ImportStorage
 {
-    public const DIRECTORY = 'var/data-transfer/import';
+    public const string DIRECTORY = 'var/data-transfer/import';
 
     public function __construct(
         #[Autowire('%kernel.project_dir%')]

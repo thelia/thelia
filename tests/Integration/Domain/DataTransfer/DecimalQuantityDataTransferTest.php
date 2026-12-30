@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Domain\DataTransfer;
 
+use Propel\Runtime\Propel;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Translation\TranslatableMessage;
 use Thelia\Core\Translation\StoredMessage;
@@ -79,6 +80,56 @@ final class DecimalQuantityDataTransferTest extends IntegrationTestCase
         self::assertSame(10.0, (float) $this->reloaded($byTheHundredth)->getQuantity());
     }
 
+    /**
+     * The file exported the day before a combination holding 37.75 is sold by the piece is
+     * imported back: the stock does not change, so it is not judged on the new decimals.
+     */
+    public function testAStockLeftAsItIsStoredIsImportedWhateverTheDecimalsOfTheCombination(): void
+    {
+        $combination = $this->combinationSoldByThePieceHolding(37.75);
+
+        $import = new ProductStockImport();
+
+        self::assertNull($import->importData(['id' => $combination->getId(), 'stock' => '37.75', 'mpn' => 'CHEESE-01']));
+        self::assertSame(1, $import->getImportedRows());
+        self::assertSame(37.75, (float) $this->reloaded($combination)->getQuantity());
+        self::assertSame('CHEESE-01', $this->reloaded($combination)->getMpn());
+    }
+
+    public function testAStockThatChangesIsStillJudgedOnTheDecimalsOfTheCombination(): void
+    {
+        $combination = $this->combinationSoldByThePieceHolding(37.75);
+
+        self::assertInstanceOf(TranslatableMessage::class, (new ProductStockImport())->importData(['id' => $combination->getId(), 'stock' => '12.5']));
+        self::assertSame(37.75, (float) $this->reloaded($combination)->getQuantity());
+    }
+
+    /**
+     * A process that imports keeps its instances: one read before another write holds a
+     * stock the table no longer has.
+     */
+    public function testAnImportedStockIsComparedWithTheOneInTheTable(): void
+    {
+        $combination = $this->combinationSoldByThePieceHolding(37.75);
+        // Turned off by the test case, which turns it back on when the test ends.
+        Propel::enableInstancePooling();
+        self::assertSame(37.75, (float) ProductSaleElementsQuery::create()->findPk($combination->getId())?->getQuantity());
+        $this->getPropelConnection()->exec('UPDATE product_sale_elements SET quantity = 12 WHERE id = '.(int) $combination->getId());
+
+        self::assertInstanceOf(TranslatableMessage::class, (new ProductStockImport())->importData(['id' => $combination->getId(), 'stock' => '37.75']));
+        self::assertSame(12.0, (float) $this->reloaded($combination)->getQuantity());
+    }
+
+    public function testAStockAnEarlierRowOfTheFileReplacedIsJudged(): void
+    {
+        $combination = $this->combinationSoldByThePieceHolding(37.75);
+        $import = new ProductStockImport();
+
+        self::assertNull($import->importData(['id' => $combination->getId(), 'stock' => '12']));
+        self::assertInstanceOf(TranslatableMessage::class, $import->importData(['id' => $combination->getId(), 'stock' => '37.75']));
+        self::assertSame(12.0, (float) $this->reloaded($combination)->getQuantity());
+    }
+
     public function testTheOrderLineExportWritesTheQuantityWithItsDecimalsAndItsUnit(): void
     {
         // A single precision column gave six significant digits back: 1234.57.
@@ -99,6 +150,14 @@ final class DecimalQuantityDataTransferTest extends IntegrationTestCase
         $combination = $this->factory->productSaleElement($product, ['quantity' => 10]);
         $rule->applyTo($combination);
         $combination->save($this->getPropelConnection());
+
+        return $combination;
+    }
+
+    private function combinationSoldByThePieceHolding(float $stock): ProductSaleElements
+    {
+        $combination = $this->combination(new QuantityRule());
+        $combination->setQuantity($stock)->save($this->getPropelConnection());
 
         return $combination;
     }

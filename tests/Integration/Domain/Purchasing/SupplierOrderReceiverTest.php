@@ -85,6 +85,7 @@ final class SupplierOrderReceiverTest extends IntegrationTestCase
     public function testReceivingTwoLinesOfThreeRaisesTheirStockThenCancellingPutsItAllBack(): void
     {
         [$first, $second, $third] = $this->stocked([5.0, 0.0, 2.0]);
+        $second->setQuantityDecimals(1)->save($this->getPropelConnection());
         [$order, $lines] = $this->sentOrderOf([[$first, 6.0], [$second, 4.0], [$third, 3.0]]);
         $admin = $this->factory->admin();
 
@@ -181,6 +182,7 @@ final class SupplierOrderReceiverTest extends IntegrationTestCase
     public function testAStockSoldByWeightIsAddedWithoutRounding(): void
     {
         [$saleElements] = $this->stocked([1.125]);
+        $saleElements->setQuantityDecimals(3)->save($this->getPropelConnection());
         [$order, $lines] = $this->sentOrderOf([[$saleElements, 2.5]]);
 
         $this->receiver->receive($order->getId(), [$lines[0]->getId() => 0.333], null);
@@ -188,6 +190,37 @@ final class SupplierOrderReceiverTest extends IntegrationTestCase
 
         self::assertEqualsWithDelta(1.5, $this->stockOf($saleElements), 0.0000001);
         self::assertSame(SupplierOrderState::PartiallyReceived->value, $this->freshOrder($order)->getState());
+    }
+
+    public function testHalfAPieceIsNotReceived(): void
+    {
+        [$saleElements] = $this->stocked([43.0]);
+        [$order, $lines] = $this->sentOrderOf([[$saleElements, 6.0]]);
+
+        try {
+            $this->receiver->receive($order->getId(), [$lines[0]->getId() => 2.5], null);
+            self::fail('Two and a half of an article sold by the piece came in.');
+        } catch (SupplierOrderRefusedException $refused) {
+            self::assertSame(SupplierOrderRefusedException::TOO_MANY_DECIMALS, $refused->getReason());
+            self::assertSame('The quantity must be a whole number.', $refused->getMessage());
+        }
+
+        self::assertSame(43.0, $this->stockOf($saleElements));
+        self::assertSame(0.0, $this->freshLine($lines[0])->getReceivedQuantity());
+        self::assertSame(0, SupplierOrderReceptionQuery::create()->filterBySupplierOrderId($order->getId())->count());
+    }
+
+    public function testAnOlderLineOfTwoAndAHalfIsReceivedForExactlyWhatItStillExpects(): void
+    {
+        [$saleElements] = $this->stocked([0.5]);
+        [$order, $lines] = $this->sentOrderOf([[$saleElements, 3.0]]);
+        $this->freshLine($lines[0])->setQuantity(2.5)->save($this->getPropelConnection());
+
+        $this->receiver->receive($order->getId(), [$lines[0]->getId() => 1.0], null);
+        $this->receiver->receive($order->getId(), [$lines[0]->getId() => 1.5], null);
+
+        self::assertSame(3.0, $this->stockOf($saleElements));
+        self::assertSame(SupplierOrderState::Received->value, $this->freshOrder($order)->getState());
     }
 
     public function testASurplusIsAcceptedAndShown(): void

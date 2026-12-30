@@ -94,9 +94,9 @@ class Update
 
             $this->connection = $connection;
         } catch (ParseException $ex) {
-            throw new UpdateException('database.yml is not a valid file : '.$ex->getMessage());
+            throw new UpdateException('database.yml is not a valid file : '.$ex->getMessage(), previous: $ex);
         } catch (\PDOException $ex) {
-            throw new UpdateException('Wrong connection information'.$ex->getMessage());
+            throw new UpdateException('Wrong connection information'.$ex->getMessage(), previous: $ex);
         }
 
         $this->version = $this->getVersionList();
@@ -370,6 +370,7 @@ class Update
             }
 
             $database->backupDb($this->backupFile);
+            $this->reportWarnings($database);
         } catch (\Exception $exception) {
             $this->log('error', \sprintf('error during backup process with message : %s', $exception->getMessage()));
 
@@ -398,6 +399,7 @@ class Update
             }
 
             $database->restoreDb($this->backupFile);
+            $this->reportWarnings($database);
         } catch (\Exception $exception) {
             // Kept for the caller to print: it names the table the restore stopped on,
             // and what the database holds now. Written on the object rather than echoed,
@@ -471,7 +473,8 @@ class Update
 
         if (file_exists($filename)) {
             $this->log('debug', \sprintf('inserting file %s', $version.'.sql'));
-            $database->insertSql(null, [$filename]);
+            $database->applyUpdateScript($filename);
+            $this->reportWarnings($database);
             $this->log('debug', \sprintf('end inserting file %s', $version.'.sql'));
         }
 
@@ -502,6 +505,14 @@ class Update
         }
 
         $this->setCurrentVersion($version);
+    }
+
+    private function reportWarnings(Database $database): void
+    {
+        foreach ($database->getWarnings() as $warning) {
+            $this->log('warning', $warning);
+            $this->setMessage($warning, 'warning');
+        }
     }
 
     public function getCurrentVersion()

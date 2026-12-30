@@ -23,6 +23,7 @@ use Thelia\Domain\Credit\Checkout\Exception\CreditAccountBlockedException;
 use Thelia\Domain\Credit\Checkout\Exception\CreditLimitExceededException;
 use Thelia\Domain\Credit\Checkout\OnAccountCreditStepProvider;
 use Thelia\Domain\Order\OrderFacade;
+use Thelia\Domain\Payment\Service\OrderPaymentPartSettlement;
 use Thelia\Model\Cart;
 use Thelia\Model\ConsentQuery;
 use Thelia\Model\Customer;
@@ -219,6 +220,63 @@ final class OnAccountPlacementTest extends OnAccountCheckoutTestCase
 
         self::assertSame($giftCard->getId(), $order->getPaymentModuleId());
         self::assertSame(0, $order->getOutstanding());
+    }
+
+    public function testACartWithNothingLeftToPayIsNotJudgedOnALimitAlreadyExceeded(): void
+    {
+        $buyer = $this->creditCustomer('1000');
+        $this->outstandingOrder($buyer, '1200');
+        $this->installPaymentModule(InstantTestPaymentModule::class, static::getContainer(), $this->getPropelConnection());
+        InstantTestPaymentModule::$appliedAmount = '1500';
+        $cart = $this->readyCart($buyer, '1500');
+
+        self::assertSame([], $this->getService(OnAccountCreditStepProvider::class)->collectRefusals($cart));
+
+        $order = $this->placeOnAccount($cart, $buyer);
+        self::assertNotNull($this->stored($order)->getRef());
+
+        CustomerQuery::create()->findPk($buyer->getId())->setCreditBlocked(1)->save($this->getPropelConnection());
+        self::assertCount(1, $this->getService(OnAccountCreditStepProvider::class)->collectRefusals($cart), 'A blocked account stays refused.');
+    }
+
+    public function testACartThatCostsNothingIsPlacedOnAnAccountOverItsLimit(): void
+    {
+        $buyer = $this->creditCustomer('1000');
+        $this->outstandingOrder($buyer, '1200');
+        $cart = $this->readyCart($buyer, '0');
+
+        self::assertSame([], $this->getService(OnAccountCreditStepProvider::class)->collectRefusals($cart));
+        self::assertNotNull($this->stored($this->placeOnAccount($cart, $buyer))->getRef());
+    }
+
+    public function testTheShareOfAGiftCardIsNotJudgedAgainstTheLimitNorCounted(): void
+    {
+        $buyer = $this->creditCustomer('1000');
+        $this->installPaymentModule(InstantTestPaymentModule::class, static::getContainer(), $this->getPropelConnection());
+        InstantTestPaymentModule::$appliedAmount = '500';
+        $cart = $this->readyCart($buyer, '1500');
+
+        self::assertSame([], $this->getService(OnAccountCreditStepProvider::class)->collectRefusals($cart));
+
+        $order = $this->placeOnAccount($cart, $buyer);
+
+        self::assertSame(1, $this->stored($order)->getOutstanding());
+
+        $this->getService(OrderPaymentPartSettlement::class)->settleInstantPartsOf($order);
+        self::assertSame('1000.000000', $this->getService(\Thelia\Domain\Credit\Service\OutstandingCalculator::class)->outstandingWithoutMemo((int) $buyer->getId()));
+    }
+
+    public function testWhatAGiftCardLeavesOverTheLimitIsRefusedByTheStepAndAtThePlacement(): void
+    {
+        $buyer = $this->creditCustomer('1000');
+        $this->installPaymentModule(InstantTestPaymentModule::class, static::getContainer(), $this->getPropelConnection());
+        InstantTestPaymentModule::$appliedAmount = '499.99';
+        $cart = $this->readyCart($buyer, '1500');
+
+        self::assertCount(1, $this->getService(OnAccountCreditStepProvider::class)->collectRefusals($cart));
+
+        $this->expectException(CreditLimitExceededException::class);
+        $this->placeOnAccount($cart, $buyer);
     }
 
     private function placeOnAccount(Cart $cart, Customer $buyer, bool $atTheKeyboard = true): Order

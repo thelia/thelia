@@ -35,7 +35,7 @@ class PostageHandler
             $this->clearCartPostage($cart);
 
             Tlog::getInstance()->error(\sprintf('Failed to set postage : %s', $e->getMessage()));
-            throw new \RuntimeException('Failed to set postage');
+            throw new \RuntimeException('Failed to set postage', previous: $e);
         }
     }
 

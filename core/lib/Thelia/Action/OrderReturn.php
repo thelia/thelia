@@ -21,6 +21,7 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Thelia\Core\Event\OrderReturn\OrderReturnEvent;
 use Thelia\Core\Event\ProductSaleElement\StockLevelChange;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Domain\Catalog\Quantity\QuantityScale;
 use Thelia\Domain\Catalog\Stock\CallerTransaction;
 use Thelia\Domain\Catalog\Stock\StockLevelAnnouncer;
 use Thelia\Domain\OrderReturn\EventListener\SendOrderReturnStatusEmailListener;
@@ -36,11 +37,13 @@ use Thelia\Domain\Pricing\MoneyRounding;
 use Thelia\Mailer\MailerFactory;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Customer;
+use Thelia\Model\Map\OrderProductTableMap;
 use Thelia\Model\Map\OrderReturnLineTableMap;
 use Thelia\Model\Map\OrderReturnTableMap;
 use Thelia\Model\MessageQuery;
 use Thelia\Model\Order;
 use Thelia\Model\OrderProduct;
+use Thelia\Model\OrderProductQuery;
 use Thelia\Model\OrderQuery;
 use Thelia\Model\OrderReturn as OrderReturnModel;
 use Thelia\Model\OrderReturnLineQuery;
@@ -166,16 +169,16 @@ class OrderReturn extends BaseAction implements EventSubscriberInterface
                 throw new ReturnNotAllowedException('A return must carry at least one line.');
             }
 
-            $refunds = $this->composer->priceRequestedLines($order, $customer, $requested);
+            // Each line is rounded to the cent, the return as a whole is not the sum of
+            // these: the order rounded the sum of its lines, and that is what was paid.
+            $priced = $this->composer->priceRequestedReturn($order, $customer, $requested);
 
             foreach ($lines as $index => [$line, $orderProduct]) {
                 $line->setProductSaleElementsId($orderProduct->getProductSaleElementsId());
-                $line->setRefundAmount(number_format($refunds[$index], 6, '.', ''));
+                $line->setRefundAmount(number_format($priced['lines'][$index], 6, '.', ''));
             }
 
-            // Each line is rounded to the cent, the return as a whole is not the sum of
-            // these: the order rounded the sum of its lines, and that is what was paid.
-            $total = $this->refundCalculator->linesRefund($order, $requested);
+            $total = $priced['total'];
 
             $reason = $return->getOrderReturnReason();
 
@@ -226,7 +229,7 @@ class OrderReturn extends BaseAction implements EventSubscriberInterface
             $fromCode = $return->getStatusCode();
 
             if (null === $fromCode || !$this->stateMachine->canTransition($fromCode, OrderReturnStatus::CODE_RECEIVED)) {
-                throw new ReturnNotAllowedException(\sprintf('The return cannot move from "%s" to "%s".', $fromCode ?? 'none', OrderReturnStatus::CODE_RECEIVED));
+                throw new ReturnNotAllowedException('The return cannot move from "%from" to "%to".', parameters: ['%from' => $fromCode ?? 'none', '%to' => OrderReturnStatus::CODE_RECEIVED]);
             }
 
             foreach ($return->getOrderReturnLines() as $line) {
@@ -238,13 +241,7 @@ class OrderReturn extends BaseAction implements EventSubscriberInterface
 
                 $quantity = (float) $declared['quantity'];
 
-                if ($quantity < 0) {
-                    throw new ReturnNotAllowedException('The received quantity cannot be negative.');
-                }
-
-                if ($quantity > (float) $line->getQuantity() + ReturnEligibilityChecker::QUANTITY_TOLERANCE) {
-                    throw new ReturnNotAllowedException(\sprintf('The received quantity (%s) cannot exceed the returned quantity (%s) of this line.', $quantity, $line->getQuantity()));
-                }
+                $this->eligibility->assertReceivable($line->getOrderProduct($connection), $quantity, (float) $line->getQuantity(), (float) $line->getQuantityReceived());
 
                 $line->setQuantityReceived($quantity);
 
@@ -262,7 +259,7 @@ class OrderReturn extends BaseAction implements EventSubscriberInterface
             $changes = $this->restockReceivedLines($return, $connection);
 
             $return
-                ->setRefundAmount(number_format(MoneyRounding::toTheCent($this->refundCalculator->compute($return, true)), 2, '.', ''))
+                ->setRefundAmount(number_format(MoneyRounding::toTheCent($this->repriceOnTheReceivedQuantities($return, $connection)), 2, '.', ''))
                 ->setStatusId((int) $receivedStatus->getId())
                 ->save($connection);
 
@@ -300,20 +297,20 @@ class OrderReturn extends BaseAction implements EventSubscriberInterface
             $fromCode = $return->getStatusCode();
 
             if (null === $fromCode || !$this->stateMachine->canTransition($fromCode, $toCode)) {
-                throw new ReturnNotAllowedException(\sprintf('The return cannot move from "%s" to "%s".', $fromCode ?? 'none', $toCode));
+                throw new ReturnNotAllowedException('The return cannot move from "%from" to "%to".', parameters: ['%from' => $fromCode ?? 'none', '%to' => $toCode]);
             }
 
             $expectedCode = $event->getExpectedStatusCode();
 
             if (null !== $expectedCode && $expectedCode !== $fromCode) {
-                throw new ReturnNotAllowedException(\sprintf('The return is no longer "%s" but "%s".', $expectedCode, $fromCode));
+                throw new ReturnNotAllowedException('The return is no longer "%expected" but "%actual".', parameters: ['%expected' => $expectedCode, '%actual' => $fromCode]);
             }
 
             $changes = [];
 
             if (OrderReturnStatus::CODE_RECEIVED === $toCode) {
                 $changes = $this->restockReceivedLines($return, $connection);
-                $return->setRefundAmount(number_format(MoneyRounding::toTheCent($this->refundCalculator->compute($return, true)), 2, '.', ''));
+                $return->setRefundAmount(number_format(MoneyRounding::toTheCent($this->repriceOnTheReceivedQuantities($return, $connection)), 2, '.', ''));
             }
 
             if (OrderReturnStatus::CODE_REFUSED === $toCode && null !== $event->getRefusalReason()) {
@@ -363,6 +360,22 @@ class OrderReturn extends BaseAction implements EventSubscriberInterface
             'refusal_reason' => $return->getRefusalReason(),
             'previous_status_code' => $event->getPreviousStatusCode(),
         ]);
+    }
+
+    /**
+     * What the return refunds once received, its lines priced again on what came
+     * back: a line keeps the amount it refunds, which is what the next return on
+     * the same order product is capped by.
+     */
+    private function repriceOnTheReceivedQuantities(OrderReturnModel $return, ConnectionInterface $connection): float
+    {
+        $total = $this->composer->repriceReturn($return, true, $connection);
+
+        foreach ($return->getOrderReturnLines(null, $connection) as $line) {
+            $line->save($connection);
+        }
+
+        return $total;
     }
 
     /**
@@ -517,8 +530,11 @@ class OrderReturn extends BaseAction implements EventSubscriberInterface
                 continue;
             }
 
-            if (self::RESTOCK_MODE_RESELLABLE === $mode && !$line->getResellable()) {
-                continue;
+            $fitForSale = self::RESTOCK_MODE_RESELLABLE !== $mode || (bool) $line->getResellable();
+
+            // What goes back to the stock is sold again: the margins read on the line whether its cost came back.
+            if ($fitForSale && !$line->getResellable()) {
+                $line->setResellable(true)->save($connection);
             }
 
             // A pack goes back as its components: the sale element of the pack holds no stock.
@@ -526,19 +542,68 @@ class OrderReturn extends BaseAction implements EventSubscriberInterface
             $orderProduct = $line->getOrderProduct();
 
             if ($orderProduct instanceof OrderProduct && $orderProduct->isBundleLine()) {
-                array_push($quantities, ...$this->stockIncrementer->componentsOfBundle($orderProduct, $quantity, $connection));
+                foreach ($this->stockIncrementer->componentLinesOfBundle($orderProduct, $quantity, $connection) as [$componentLine, $componentQuantity]) {
+                    $quantities[] = [(int) $componentLine->getProductSaleElementsId(), $this->bringBack($componentLine, $componentQuantity, $fitForSale, $connection)];
+                }
 
                 continue;
             }
 
             $productSaleElementsId = $line->getProductSaleElementsId();
 
-            if (null !== $productSaleElementsId) {
-                $quantities[] = [(int) $productSaleElementsId, $quantity];
+            if (null !== $productSaleElementsId && $orderProduct instanceof OrderProduct) {
+                $quantities[] = [(int) $productSaleElementsId, $this->bringBack($orderProduct, $quantity, $fitForSale, $connection)];
             }
         }
 
-        return $this->stockIncrementer->incrementInAscendingId($quantities, $connection, $saleUnitId);
+        $quantities = array_values(array_filter($quantities, static fn (array $move): bool => 0.0 !== $move[1]));
+
+        return $this->stockIncrementer->moveInAscendingId($quantities, $connection, $saleUnitId);
+    }
+
+    /**
+     * Writes a returned quantity on the line of the order and answers what it moves in stock,
+     * once what a change of order status gave back and the earlier returns are counted: what
+     * goes back when it is fit for sale, and, below zero, what leaves the stock when it is not
+     * and the status had put it back already.
+     * The line is read again with a lock: a status change writes it too.
+     *
+     * Units the status gave back are the return's from now on: an order paid again does not
+     * take them a second time, and given up again does not give them back.
+     */
+    private function bringBack(OrderProduct $orderProduct, float $quantity, bool $fitForSale, ConnectionInterface $connection): float
+    {
+        OrderProductTableMap::removeInstanceFromPool((string) $orderProduct->getId());
+
+        $line = OrderProductQuery::create()->filterById($orderProduct->getId())->lockForUpdate()->findOne($connection);
+
+        if (null === $line) {
+            return 0.0;
+        }
+
+        $released = (float) $line->getQuantityReleased();
+        $notReturned = $line->getQuantityNotReturned();
+        $returned = round(min($quantity, $notReturned), QuantityScale::MAXIMUM_DECIMALS);
+        $stillOut = round(max(0.0, min($returned, $notReturned - $released)), QuantityScale::MAXIMUM_DECIMALS);
+        $alreadyBack = round($returned - $stillOut, QuantityScale::MAXIMUM_DECIMALS);
+
+        if ($returned > 0.0) {
+            $fitForSale
+                ? $line->setQuantityRestocked(round((float) $line->getQuantityRestocked() + $returned, QuantityScale::MAXIMUM_DECIMALS))
+                : $line->setQuantityWrittenOff(round((float) $line->getQuantityWrittenOff() + $returned, QuantityScale::MAXIMUM_DECIMALS));
+
+            $line
+                ->setQuantityReleased(round(max(0.0, $released - $alreadyBack), QuantityScale::MAXIMUM_DECIMALS))
+                ->save($connection);
+        }
+
+        if (!$fitForSale) {
+            return -$alreadyBack;
+        }
+
+        // Beyond what the line sold, the units replaced a returned one (order_return_cumulative_quantity
+        // turned off): neither the status nor an earlier return gave them back.
+        return round($stillOut + ($quantity - $returned), QuantityScale::MAXIMUM_DECIMALS);
     }
 
     public static function getSubscribedEvents(): array

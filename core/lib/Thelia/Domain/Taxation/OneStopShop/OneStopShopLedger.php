@@ -42,7 +42,8 @@ use Thelia\Model\TaxQuery;
  *
  * The country of a line is the one its order kept when it was placed. An order placed before
  * that was kept falls back on its delivery country, the country Thelia taxed it in, and is
- * counted as reconstituted. A credit note follows the country of its order.
+ * counted as reconstituted. An exempt sale is declared where it was sent, whatever the regime.
+ * A credit note follows the country of its order.
  *
  * The threshold counts, excluding VAT, what was sold to consumers of other member states by
  * where the goods went (the invoice address for a product that is not shipped), whatever
@@ -51,7 +52,7 @@ use Thelia\Model\TaxQuery;
  */
 final readonly class OneStopShopLedger
 {
-    private const BATCH_SIZE = 200;
+    private const int BATCH_SIZE = 200;
 
     public function __construct(
         private EuropeanUnionCountries $europeanUnion = new EuropeanUnionCountries(),
@@ -59,9 +60,10 @@ final readonly class OneStopShopLedger
     }
 
     /**
-     * @param ExportReport|null $report where what the journal left out is said, a new one when not given
+     * @param ExportReport|null $report                 where what the journal left out is said, a new one when not given
+     * @param bool              $withUnnumberedInvoices the paid orders without invoice reference too, which the journal leaves out
      */
-    public function read(?\DateTimeInterface $from, ?\DateTimeInterface $to, string $locale, ?ExportReport $report = null): OneStopShopReport
+    public function read(?\DateTimeInterface $from, ?\DateTimeInterface $to, string $locale, ?ExportReport $report = null, bool $withUnnumberedInvoices = false): OneStopShopReport
     {
         $report ??= new ExportReport();
         $shopCountry = self::shopCountry();
@@ -71,7 +73,7 @@ final readonly class OneStopShopLedger
         $reconstituted = [];
         $batch = [];
 
-        foreach ((new SalesJournal())->pieces($chart, $from, $to, $report, $locale) as $piece) {
+        foreach ((new SalesJournal(withUnnumberedInvoices: $withUnnumberedInvoices))->pieces($chart, $from, $to, $report, $locale) as $piece) {
             $batch[] = $piece;
 
             if (self::BATCH_SIZE === \count($batch)) {
@@ -87,13 +89,23 @@ final readonly class OneStopShopLedger
 
     /**
      * The sales of the calendar year to consumers of other member states, against the
-     * threshold the shop configured.
+     * threshold the shop configured, with those of the year before: a threshold crossed one
+     * year holds the next one too.
      */
     public function threshold(int $year, string $locale): OneStopShopThreshold
     {
-        $report = $this->read(new \DateTimeImmutable($year.'-01-01 00:00:00'), new \DateTimeImmutable($year.'-12-31 23:59:59'), $locale);
+        $report = $this->ofYear($year, $locale);
 
-        return new OneStopShopThreshold($year, $report->crossBorderCents, OneStopShopThreshold::configuredCents(), $report->reconstitutedCount);
+        return new OneStopShopThreshold($year, $report->crossBorderCents, OneStopShopThreshold::configuredCents(), $report->reconstitutedCount, $this->ofYear($year - 1, $locale)->crossBorderCents);
+    }
+
+    /**
+     * The sales the threshold counts for a calendar year. An order paid is a sale whether or
+     * not the shop numbers its invoices.
+     */
+    public function ofYear(int $year, string $locale): OneStopShopReport
+    {
+        return $this->read(new \DateTimeImmutable($year.'-01-01 00:00:00'), new \DateTimeImmutable($year.'-12-31 23:59:59'), $locale, withUnnumberedInvoices: true);
     }
 
     /**
@@ -144,7 +156,7 @@ final readonly class OneStopShopLedger
                     : self::sharesOfInvoice($piece, $order, $frozen[$piece->sourceId] ?? new FrozenOrderAmounts([], []), $chart);
             }
 
-            $pieceKey = $piece->kind.'|'.$piece->invoiceRef;
+            $pieceKey = $piece->kind.'|'.$piece->sourceId;
 
             foreach ($shares as ['taxCountry' => $taxCountry, 'destination' => $destination, 'exempted' => $exempted, 'reconstituted' => $isReconstituted, 'role' => $role, 'rate' => $rate, 'cents' => $cents]) {
                 $scope = $this->scopeOf($taxCountry, $exempted, $shopCountry);
@@ -182,7 +194,8 @@ final readonly class OneStopShopLedger
     private static function sharesOfInvoice(AccountingPiece $piece, array $order, FrozenOrderAmounts $frozen, AccountingChart $chart): array
     {
         $reconstituted = null === $order['taxCountry'];
-        $orderPlace = ($order['taxCountry'] ?? $order['delivery']).'|'.$order['delivery'];
+        // An exempt sale is declared where the business that bought it accounts for the tax.
+        $orderPlace = ($order['exempted'] ? $order['delivery'] : $order['taxCountry'] ?? $order['delivery']).'|'.$order['delivery'];
         $weights = [AccountingEntry::ROLE_PRODUCT => [], AccountingEntry::ROLE_SHIPPING => [], AccountingEntry::ROLE_TAX => []];
 
         foreach ($frozen->lines as $line) {
@@ -193,16 +206,21 @@ final readonly class OneStopShopLedger
                 continue;
             }
 
-            $rate = PieceAmounts::rateOf($chart, $line['unitPrice'], $unitTax);
+            ['rate' => $rate, 'fixedTaxRate' => $fixedTaxRate, 'fixedTax' => $fixedTax] = PieceAmounts::lineFiling($chart, $line['unitPrice'], $line['unitTaxes'], $line['unitTaxRates']);
             $destination = $line['virtual'] ? $order['invoice'] : $order['delivery'];
-            $place = ($reconstituted ? $order['delivery'] : $line['taxCountry'] ?? $order['taxCountry']).'|'.$destination;
+            $place = match (true) {
+                $order['exempted'] => $destination,
+                $reconstituted => $order['delivery'],
+                default => $line['taxCountry'] ?? $order['taxCountry'],
+            }.'|'.$destination;
             $weights[AccountingEntry::ROLE_PRODUCT][$rate][$place] = ($weights[AccountingEntry::ROLE_PRODUCT][$rate][$place] ?? 0.0) + $line['quantity'] * $line['unitPrice'];
-            $weights[AccountingEntry::ROLE_TAX][$rate][$place] = ($weights[AccountingEntry::ROLE_TAX][$rate][$place] ?? 0.0) + $line['quantity'] * $unitTax;
+            $weights[AccountingEntry::ROLE_PRODUCT][$fixedTaxRate][$place] = ($weights[AccountingEntry::ROLE_PRODUCT][$fixedTaxRate][$place] ?? 0.0) + $line['quantity'] * $fixedTax;
+            $weights[AccountingEntry::ROLE_TAX][$rate][$place] = ($weights[AccountingEntry::ROLE_TAX][$rate][$place] ?? 0.0) + $line['quantity'] * ($unitTax - $fixedTax);
         }
 
         foreach ($frozen->postageShares as $share) {
-            $rate = PieceAmounts::rateOf($chart, $share['untaxed'], $share['tax']);
-            $place = ($reconstituted ? $order['delivery'] : $share['taxCountry'] ?? $order['taxCountry']).'|'.$order['delivery'];
+            $rate = PieceAmounts::postageRateOf($chart, $share['untaxed'], $share['tax'], [$share['rate']]);
+            $place = ($order['exempted'] || $reconstituted ? $order['delivery'] : $share['taxCountry'] ?? $order['taxCountry']).'|'.$order['delivery'];
             $weights[AccountingEntry::ROLE_SHIPPING][$rate][$place] = ($weights[AccountingEntry::ROLE_SHIPPING][$rate][$place] ?? 0.0) + $share['untaxed'];
             $weights[AccountingEntry::ROLE_TAX][$rate][$place] = ($weights[AccountingEntry::ROLE_TAX][$rate][$place] ?? 0.0) + $share['tax'];
         }
@@ -263,10 +281,10 @@ final readonly class OneStopShopLedger
             }
 
             $shares[] = [
-                'taxCountry' => $order['taxCountry'] ?? $order['delivery'] ?? $countryWithoutOrder,
+                'taxCountry' => (true === ($order['exempted'] ?? false) ? $order['delivery'] : $order['taxCountry'] ?? $order['delivery'] ?? null) ?? $countryWithoutOrder,
                 'destination' => $order['delivery'] ?? $countryWithoutOrder,
                 'exempted' => $order['exempted'] ?? false,
-                'reconstituted' => null === ($order['taxCountry'] ?? null),
+                'reconstituted' => null !== $order && null === $order['taxCountry'],
                 'role' => $entry->role,
                 'rate' => $entry->rateKey,
                 'cents' => $entry->creditCents - $entry->debitCents,

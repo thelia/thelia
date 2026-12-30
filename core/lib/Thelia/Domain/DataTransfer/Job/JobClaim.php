@@ -37,7 +37,7 @@ use Thelia\Config\DatabaseConfiguration;
 final readonly class JobClaim
 {
     /** The default redeliver timeout of the Doctrine transport. */
-    public const STALE_AFTER_SECONDS = 3600;
+    public const int STALE_AFTER_SECONDS = 3600;
 
     /**
      * @param bool $allowFailed false for a message looking again at a job that was

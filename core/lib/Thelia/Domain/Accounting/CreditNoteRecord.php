@@ -24,10 +24,12 @@ final readonly class CreditNoteRecord
      * The types of the module that give money back without taking a sale back: a rebate,
      * a discount, a refund of a difference.
      */
-    public const COMMERCIAL_TYPES = ['rebate', 'discount', 'difference_refund'];
+    public const array COMMERCIAL_TYPES = ['rebate', 'discount', 'difference_refund'];
 
     /**
      * @param list<CreditNoteLine> $lines
+     * @param float|null           $totalWithoutTax    null when it is not known
+     * @param float|null           $discountWithoutTax null when it is not known
      */
     public function __construct(
         public int $id,
@@ -42,6 +44,9 @@ final readonly class CreditNoteRecord
         public float $totalWithTax,
         public float $discountWithTax,
         public array $lines,
+        public ?int $orderId = null,
+        public ?float $totalWithoutTax = null,
+        public ?float $discountWithoutTax = null,
     ) {
     }
 

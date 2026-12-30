@@ -44,7 +44,7 @@ final readonly class OrderReturnHydrator
      * a line that got past it (or never went through it, on the administration),
      * so no request that works as intended can tell the two apart.
      */
-    public const EXISTING_LINE_MESSAGE = 'A return line must be a new line: this one already exists.';
+    public const string EXISTING_LINE_MESSAGE = 'A return line must be a new line: this one already exists.';
 
     public function __construct(
         private ReturnEligibilityChecker $eligibility,
@@ -154,14 +154,15 @@ final readonly class OrderReturnHydrator
             $requested[] = ['order_product' => $orderProduct, 'quantity' => $line->getQuantity()];
         }
 
-        $refunds = $this->composer->priceRequestedLines($order, $customer, $requested);
-
-        $total = 0.0;
+        // Priced as a return opened by ORDER_RETURN_CREATE is: the return refunds the
+        // rounding of the sum of its lines, which the order charged, not the sum of
+        // the rounded lines.
+        $priced = $this->composer->priceRequestedReturn($order, $customer, $requested);
+        $total = $priced['total'];
 
         foreach ($resourceLines as $index => [$line, $orderProduct]) {
             $line->setProductSaleElementsId($orderProduct->getProductSaleElementsId());
-            $line->setRefundAmount($refunds[$index]);
-            $total += $refunds[$index];
+            $line->setRefundAmount($priced['lines'][$index]);
         }
 
         if (null !== $data->getOrderReturnReason()) {

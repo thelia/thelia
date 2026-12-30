@@ -20,6 +20,7 @@ use Thelia\Core\Event\Order\OrderRefundedEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\Security\SecurityContext;
 use Thelia\Domain\Order\Enum\OrderHistoryActorType;
+use Thelia\Domain\Payment\Enum\OrderPaymentPartState;
 use Thelia\Domain\Payment\Enum\PaymentTransactionState;
 use Thelia\Domain\Payment\Enum\PaymentTransactionType;
 use Thelia\Domain\Payment\EventListener\RecordImmediateCaptureListener;
@@ -28,6 +29,9 @@ use Thelia\Domain\Payment\Service\PaymentTransactionTotalsReader;
 use Thelia\Model\Map\OrderTableMap;
 use Thelia\Model\Module;
 use Thelia\Model\ModuleQuery;
+use Thelia\Model\Order;
+use Thelia\Model\OrderPaymentPart;
+use Thelia\Model\OrderPaymentPartQuery;
 use Thelia\Model\OrderPaymentTransaction;
 use Thelia\Model\OrderPaymentTransactionQuery;
 use Thelia\Model\OrderQuery;
@@ -63,6 +67,61 @@ final class ImmediateCaptureTest extends ActionIntegrationTestCase
         self::assertSame(OrderHistoryActorType::MODULE->value, $line->getActorType());
         self::assertSame('Cheque', $line->getActorLabel());
         self::assertSame($order->getPaymentModuleId(), $line->getPaymentModuleId());
+    }
+
+    public function testAnOrderPartlyPaidWithAGiftCardIsCapturedForWhatItsProviderTook(): void
+    {
+        $order = $this->factory->order(null, ['postage' => 120, 'paymentModuleCode' => 'Cheque']);
+        $this->paymentPart($order, '30', OrderPaymentPartState::SETTLED, false);
+        $this->paymentPart($order, '90', OrderPaymentPartState::PENDING, true);
+
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+
+        self::assertSame('90.000000', OrderPaymentTransactionQuery::create()->findJournal($order->getId())[0]->getAmount());
+        self::assertSame('90.000000', $this->getService(PaymentTransactionTotalsReader::class)->forOrder((int) $order->getId())->refundable(), 'No more than what the provider took can be given back through it.');
+    }
+
+    public function testAnOrderStaysPaidWhileAGiftCardStillPaysPartOfIt(): void
+    {
+        $order = $this->orderPartlyPaidWithAGiftCard();
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+
+        $this->getService(PaymentTransactionRecorder::class)->recordRefund($order, 90, 'REFUND-1', moduleCode: 'Cheque');
+
+        self::assertSame('0.000000', $this->getService(PaymentTransactionTotalsReader::class)->forOrder((int) $order->getId())->netCaptured());
+        self::assertSame(OrderStatus::CODE_PAID, OrderQuery::create()->findPk($order->getId())?->getOrderStatus()->getCode(), 'The gift card still pays 30 of the goods.');
+    }
+
+    public function testAnOrderWhoseModuleWritesItsOwnCaptureStaysPaidWhileAGiftCardStillPaysPartOfIt(): void
+    {
+        $order = $this->orderPartlyPaidWithAGiftCard();
+        $recorder = $this->getService(PaymentTransactionRecorder::class);
+        $recorder->recordCapture($order, 90, 'CAP-1', moduleCode: 'Cheque');
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+
+        $recorder->recordRefund($order, 90, 'REFUND-1', moduleCode: 'Cheque');
+
+        self::assertSame(OrderStatus::CODE_PAID, OrderQuery::create()->findPk($order->getId())?->getOrderStatus()->getCode());
+    }
+
+    public function testAnOrderWhoseGiftCardWasGivenBackIsRefundedOnceItsProviderGaveEverythingBack(): void
+    {
+        $order = $this->orderPartlyPaidWithAGiftCard();
+        $this->moveOrderTo($order, OrderStatus::CODE_PAID);
+        OrderPaymentPartQuery::create()->filterByOrderId($order->getId())->filterByIsPrimary(0)->update(['State' => OrderPaymentPartState::RELEASED->value], $this->getPropelConnection());
+
+        $this->getService(PaymentTransactionRecorder::class)->recordRefund($order, 90, 'REFUND-1', moduleCode: 'Cheque');
+
+        self::assertSame(OrderStatus::CODE_REFUNDED, OrderQuery::create()->findPk($order->getId())?->getOrderStatus()->getCode());
+    }
+
+    private function orderPartlyPaidWithAGiftCard(): Order
+    {
+        $order = $this->factory->order(null, ['postage' => 120, 'paymentModuleCode' => 'Cheque']);
+        $this->paymentPart($order, '30', OrderPaymentPartState::SETTLED, false);
+        $this->paymentPart($order, '90', OrderPaymentPartState::PENDING, true);
+
+        return $order;
     }
 
     public function testAChequeOrderAnAdministratorMarksPaidIsStillCapturedByTheModuleAndNamesTheAdministrator(): void
@@ -412,6 +471,18 @@ final class ImmediateCaptureTest extends ActionIntegrationTestCase
 
         self::assertNotNull($priority);
         self::assertLessThan(5, $priority, 'Below the status action runner, so a failure here cannot cut it off.');
+    }
+
+    private function paymentPart(Order $order, string $amount, OrderPaymentPartState $state, bool $isPrimary): void
+    {
+        (new OrderPaymentPart())
+            ->setOrderId((int) $order->getId())
+            ->setPaymentModuleId((int) $order->getPaymentModuleId())
+            ->setAmount($amount)
+            ->setState($state->value)
+            ->setIsPrimary($isPrimary ? 1 : 0)
+            ->setPosition($isPrimary ? 1 : 0)
+            ->save($this->getPropelConnection());
     }
 
     private function registerTheDeferredCaptureModule(): void

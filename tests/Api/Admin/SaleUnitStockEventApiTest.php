@@ -84,6 +84,18 @@ final class SaleUnitStockEventApiTest extends ApiTestCase
         self::assertSame([], $this->changes);
     }
 
+    public function testHalfAPieceIsNotAStock(): void
+    {
+        $stock = $this->unitStock(3.0);
+
+        $refused = $this->jsonRequest('PATCH', '/api/admin/sale_unit_product_sale_elements/'.$stock->getId(), ['quantity' => 2.5], $this->authenticateAsAdmin(), 'merge-patch+json');
+
+        self::assertSame(422, $refused->getStatusCode(), (string) $refused->getContent());
+        self::assertStringContainsString('The quantity must be a whole number.', (string) $refused->getContent());
+        self::assertSame(3.0, $this->storedQuantity($stock));
+        self::assertSame([], $this->changes);
+    }
+
     public function testTheThresholdIsWrittenReadAndClearedAndNeverNegative(): void
     {
         $stock = $this->unitStock(3.0);

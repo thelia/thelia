@@ -48,7 +48,7 @@ final class QueuedMailFiles
     /**
      * The mails the shop sends.
      */
-    private const MAILS = [
+    private const array MAILS = [
         RawMessage::class,
         Message::class,
         Email::class,
@@ -57,7 +57,7 @@ final class QueuedMailFiles
     /**
      * The templated mails, queued once rendered: the worker then renders nothing.
      */
-    private const TEMPLATED_MAILS = [
+    private const array TEMPLATED_MAILS = [
         TemplatedEmail::class,
         NotificationEmail::class,
     ];
@@ -65,7 +65,7 @@ final class QueuedMailFiles
     /**
      * The parts made of other parts that Symfony builds a mail with.
      */
-    private const MULTIPARTS = [
+    private const array MULTIPARTS = [
         AlternativePart::class,
         DigestPart::class,
         FormDataPart::class,

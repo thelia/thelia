@@ -57,6 +57,12 @@ final readonly class ProductVideoProcessor implements ProcessorInterface
             return $data;
         }
 
+        // A PUT builds a new object from the payload alone: the address is what names the
+        // video it replaces.
+        if (isset($uriVariables['id'])) {
+            $data->setId((int) $uriVariables['id']);
+        }
+
         if ($operation instanceof DeleteOperationInterface) {
             $this->mediaFacade->deleteVideo($this->model($data));
 

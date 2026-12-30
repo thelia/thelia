@@ -31,9 +31,11 @@ use Thelia\Core\Event\Sale\SaleUpdateEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Sale\Exception\InvalidSaleException;
 use Thelia\Domain\Sale\SaleDiscountCalculator;
+use Thelia\Domain\Taxation\TaxEngine\Calculator;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorFactoryInterface;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorInterface;
 use Thelia\Model\Country as CountryModel;
+use Thelia\Model\CurrencyQuery;
 use Thelia\Model\CustomerGroupQuery;
 use Thelia\Model\Map\SaleTableMap;
 use Thelia\Model\ProductPriceQuery;
@@ -118,7 +120,7 @@ class Sale extends BaseAction implements EventSubscriberInterface
                     (float) $productPrice->getPrice(),
                     $offsetType,
                     (float) $offset,
-                    $taxCalculator,
+                    Calculator::forCurrency($taxCalculator, CurrencyQuery::create()->findPk($currencyId)),
                 );
 
                 $productPrice
@@ -190,10 +192,6 @@ class Sale extends BaseAction implements EventSubscriberInterface
         if (null === $saleProducts = $selectionQuery->find()) {
             return;
         }
-        $saleOffsetByCurrency = $sale->getPriceOffsets();
-
-        $offsetType = $sale->getPriceOffsetType();
-
         $con = Propel::getWriteConnection(SaleTableMap::DATABASE_NAME);
 
         $con->beginTransaction();
@@ -211,45 +209,14 @@ class Sale extends BaseAction implements EventSubscriberInterface
                     ->update(['Promo' => 0], $con);
             }
 
-            /** @var SaleProduct $saleProduct */
-            foreach ($saleProducts as $saleProduct) {
-                $taxCalculator->load(
-                    $saleProduct->getProduct($con),
-                    CountryModel::getShopLocation(),
-                );
-
-                $attributeAvId = $saleProduct->getAttributeAvId();
-
-                $pseRequest = ProductSaleElementsQuery::create()
-                    ->filterByProductId($saleProduct->getProductId());
-
-                // If no attribute AV id is defined, consider ALL product combinations
-                if (null !== $attributeAvId) {
-                    // Find PSE attached to combination containing this attribute av :
-                    // SELECT * from product_sale_elements pse
-                    // left join attribute_combination ac on ac.product_sale_elements_id = pse.id
-                    // where pse.product_id=363
-                    // and ac.attribute_av_id = 7
-                    // group by pse.id
-
-                    $pseRequest
-                        ->useAttributeCombinationQuery(null, Criteria::LEFT_JOIN)
-                        ->filterByAttributeAvId($attributeAvId)
-                        ->endUse();
-                }
-
-                $pseList = $pseRequest->find();
-
-                if (null !== $pseList) {
-                    $this->updateProductSaleElementsPrices(
-                        $pseList->getData(),
-                        $sale->getActive(),
-                        $offsetType,
-                        $taxCalculator,
-                        $saleOffsetByCurrency,
-                        $con,
-                    );
-                }
+            // The reset also wiped what the other running operations wrote on the combinations this
+            // one does not select. On those both select, the operation being started has the last word.
+            if ($sale->getActive()) {
+                $this->restoreOtherRunningSales($sale, $saleProductIds, $dispatcher, $taxCalculator, $con);
+                $this->applyToSelection($sale, $saleProducts, $taxCalculator, $con);
+            } else {
+                $this->applyToSelection($sale, $saleProducts, $taxCalculator, $con);
+                $this->restoreOtherRunningSales($sale, $saleProductIds, $dispatcher, $taxCalculator, $con);
             }
 
             $con->commit();
@@ -257,6 +224,109 @@ class Sale extends BaseAction implements EventSubscriberInterface
             $con->rollback();
 
             throw $e;
+        }
+    }
+
+    /**
+     * Writes the discount of an operation on what it selects, without resetting anything.
+     *
+     * @param iterable<SaleProduct> $saleProducts
+     *
+     * @throws PropelException
+     */
+    private function applyToSelection(
+        SaleModel $sale,
+        iterable $saleProducts,
+        TaxCalculatorInterface $taxCalculator,
+        ConnectionInterface $con,
+    ): void {
+        $saleOffsetByCurrency = $sale->getPriceOffsets();
+        $offsetType = $sale->getPriceOffsetType();
+
+        foreach ($saleProducts as $saleProduct) {
+            $taxCalculator->load(
+                $saleProduct->getProduct($con),
+                CountryModel::getShopLocation(),
+            );
+
+            $attributeAvId = $saleProduct->getAttributeAvId();
+
+            $pseRequest = ProductSaleElementsQuery::create()
+                ->filterByProductId($saleProduct->getProductId());
+
+            // If no attribute AV id is defined, consider ALL product combinations
+            if (null !== $attributeAvId) {
+                // Find PSE attached to combination containing this attribute av :
+                // SELECT * from product_sale_elements pse
+                // left join attribute_combination ac on ac.product_sale_elements_id = pse.id
+                // where pse.product_id=363
+                // and ac.attribute_av_id = 7
+                // group by pse.id
+
+                $pseRequest
+                    ->useAttributeCombinationQuery(null, Criteria::LEFT_JOIN)
+                    ->filterByAttributeAvId($attributeAvId)
+                    ->endUse();
+            }
+
+            $pseList = $pseRequest->find();
+
+            if (null !== $pseList) {
+                $this->updateProductSaleElementsPrices(
+                    $pseList->getData(),
+                    $sale->getActive(),
+                    $offsetType,
+                    $taxCalculator,
+                    $saleOffsetByCurrency,
+                    $con,
+                );
+            }
+        }
+    }
+
+    /**
+     * Starting an operation or taking it off resets its products, which wipes what another running
+     * operation wrote on those it shares with it: that one is written again.
+     *
+     * @param list<int> $resetProductIds
+     *
+     * @throws PropelException
+     */
+    private function restoreOtherRunningSales(
+        SaleModel $sale,
+        array $resetProductIds,
+        ?EventDispatcherInterface $dispatcher,
+        TaxCalculatorInterface $taxCalculator,
+        ConnectionInterface $con,
+    ): void {
+        if ([] === $resetProductIds) {
+            return;
+        }
+
+        $others = SaleQuery::create()
+            ->filterByActive(true)
+            ->filterById($sale->getId(), Criteria::NOT_EQUAL)
+            ->useSaleProductQuery()
+                ->filterByProductId($resetProductIds, Criteria::IN)
+            ->endUse()
+            ->distinct()
+            ->orderById()
+            ->find($con);
+
+        foreach ($others as $other) {
+            if ($other->isReserved()) {
+                continue;
+            }
+
+            $selectionQuery = SaleProductQuery::create()->filterBySale($other)->orderByProductId();
+            $dispatcher?->dispatch(new SaleProductsQueryEvent($other, $selectionQuery), TheliaEvents::SALE_PRODUCTS_QUERY);
+
+            $this->applyToSelection(
+                $other,
+                $selectionQuery->filterByProductId($resetProductIds, Criteria::IN)->find($con),
+                $taxCalculator,
+                $con,
+            );
         }
     }
 
@@ -382,12 +452,15 @@ class Sale extends BaseAction implements EventSubscriberInterface
             try {
                 // Disable all promo flag on sale's currently selected products,
                 // to reset promo status of the products that may have been removed from the selection.
-                $sale->setActive(0);
+                // An inactive operation wrote nothing on them, and has nothing to take back.
+                if ($sale->getActive()) {
+                    $sale->setActive(0);
 
-                $dispatcher->dispatch(
-                    new ProductSaleStatusUpdateEvent($sale),
-                    TheliaEvents::UPDATE_PRODUCT_SALE_STATUS,
-                );
+                    $dispatcher->dispatch(
+                        new ProductSaleStatusUpdateEvent($sale),
+                        TheliaEvents::UPDATE_PRODUCT_SALE_STATUS,
+                    );
+                }
 
                 $sale
                     ->setActive($event->getActive() ? 1 : 0)

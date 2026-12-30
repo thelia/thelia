@@ -32,6 +32,7 @@ namespace Thelia\Tests\Integration\Domain\OrderReturn;
  *    row, which holds its lock until the end of the transaction;
  *  - ['return', order id, customer id, status id, include postage, [[order product id, quantity], ...]]:
  *    writes a return the way a request that passed the checks does;
+ *  - ['sql', statement]: runs the statement as it is;
  *  - ['ballast', rows]: writes that many throwaway rows, which makes this
  *    transaction the heavier one, the one the database keeps when it breaks a
  *    deadlock - the request under test is then the one it gives up on.
@@ -73,6 +74,9 @@ trait CompetingRequestTrait
                             $columns = array_keys($step[3]);
                             $pdo->prepare(sprintf('UPDATE `%s` SET %s WHERE `id` = ?', $step[1], implode(', ', array_map(static fn (string $column): string => '`'.$column.'` = ?', $columns))))
                                 ->execute([...array_values($step[3]), $step[2]]);
+                            break;
+                        case 'sql':
+                            $pdo->exec($step[1]);
                             break;
                         case 'return':
                             [, $orderId, $customerId, $statusId, $includePostage, $lines] = $step;

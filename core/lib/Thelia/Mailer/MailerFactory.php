@@ -62,8 +62,8 @@ class MailerFactory
      * is the only one passed. A message carrying neither is not about an order and
      * records nothing.
      */
-    private const ORDER_ID_PARAMETER = 'order_id';
-    private const ORDER_REF_PARAMETER = 'order_ref';
+    private const string ORDER_ID_PARAMETER = 'order_id';
+    private const string ORDER_REF_PARAMETER = 'order_ref';
 
     public function __construct(
         private readonly TemplateHelperInterface $templateHelper,
@@ -505,6 +505,17 @@ class MailerFactory
         $parser->setTemplateDefinition(
             $parser->getTemplateDefinition() ?: $this->templateHelper->getActiveMailTemplate()
         );
+
+        $build = fn (): Email => $this->renderEmailMessage($parser, $message, $locale, $from, $to, $messageParameters, $cc, $bcc, $replyTo);
+
+        // The parser is shared by every email of the process and keeps what it is assigned:
+        // what this email assigns must not reach the next one. A parser that cannot give its
+        // variables back is used as it is.
+        return method_exists($parser, 'runWithIsolatedVariables') ? $parser->runWithIsolatedVariables($build) : $build();
+    }
+
+    private function renderEmailMessage(ParserInterface $parser, Message $message, string $locale, array $from, array $to, array $messageParameters, array $cc, array $bcc, array $replyTo): Email
+    {
         // Assign parameters
         foreach ($messageParameters as $name => $value) {
             $parser->assign($name, $value);

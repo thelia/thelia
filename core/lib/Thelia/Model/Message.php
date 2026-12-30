@@ -70,7 +70,7 @@ class Message extends BaseMessage
     {
         return $this->getMessageBody(
             $parser,
-            $this->getHtmlMessage(),
+            $this->getBodyTranslation()->getHtmlMessage(),
             $this->getHtmlLayoutFileName(),
             $this->getHtmlTemplateFileName(),
         );
@@ -83,7 +83,7 @@ class Message extends BaseMessage
     {
         $message = $this->getMessageBody(
             $parser,
-            $this->getTextMessage(),
+            $this->getBodyTranslation()->getTextMessage(),
             $this->getTextLayoutFileName(),
             $this->getTextTemplateFileName(),
             true, // Do not compress the output, and keep empty lines.
@@ -104,8 +104,8 @@ class Message extends BaseMessage
      *
      * The default language of the shop comes first, being the one a merchant is the most
      * likely to have written; any other translation, in locale order so the same shop always
-     * picks the same one, comes after. The body follows the same idea one level up, in
-     * getMessageBody(): a template file first, the stored body when there is none.
+     * picks the same one, comes after. The stored body follows the same order, in
+     * getBodyTranslation().
      */
     public function getSubjectWithFallback(): string
     {
@@ -151,6 +151,42 @@ class Message extends BaseMessage
         );
 
         return $subjects[$fallbackLocale];
+    }
+
+    /**
+     * The translation the stored body is read from: the one of the locale the message is set to,
+     * or, when that locale wrote neither the HTML nor the text body, the closest one that did (the
+     * default language of the shop first, then the locale order). A message is never completed in
+     * another language when it has one of its two bodies.
+     */
+    private function getBodyTranslation(): MessageI18n
+    {
+        $current = $this->getTranslation($this->getLocale());
+
+        if ($this->hasStoredBody($current)) {
+            return $current;
+        }
+
+        $translations = [];
+
+        foreach (MessageI18nQuery::create()->filterById($this->getId())->orderByLocale()->find() as $translation) {
+            if ($this->hasStoredBody($translation)) {
+                $translations[$translation->getLocale()] = $translation;
+            }
+        }
+
+        if ([] === $translations) {
+            return $current;
+        }
+
+        $defaultLocale = LangQuery::create()->findOneByByDefault(1)?->getLocale();
+
+        return $translations[$defaultLocale ?? ''] ?? $translations[array_key_first($translations)];
+    }
+
+    private function hasStoredBody(MessageI18n $translation): bool
+    {
+        return '' !== trim((string) $translation->getHtmlMessage()) || '' !== trim((string) $translation->getTextMessage());
     }
 
     /**

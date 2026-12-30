@@ -63,7 +63,10 @@ class Request extends BaseRequest
 
     public function getProductId(): mixed
     {
-        return $this->attributes->get('product_id') ?? $this->query->get('product_id');
+        // InputBag::get() refuses an array, and PHP reads the `product.id[]` filter of the API as `product_id`.
+        $productId = $this->attributes->get('product_id') ?? $this->query->all()['product_id'] ?? null;
+
+        return \is_array($productId) ? null : $productId;
     }
 
     public function getUriAddingParameters(?array $parameters = null): string

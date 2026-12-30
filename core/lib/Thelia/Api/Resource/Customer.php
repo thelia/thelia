@@ -37,11 +37,12 @@ use Thelia\Api\Bridge\Propel\Filter\DateFilter;
 use Thelia\Api\Bridge\Propel\Filter\OrderFilter;
 use Thelia\Api\Bridge\Propel\Filter\SearchFilter;
 use Thelia\Api\Security\SaleUnitScopeVoter;
+use Thelia\Api\State\Processor\CustomerAdminCreateProcessor;
 use Thelia\Api\State\Processor\CustomerDeleteProcessor;
 use Thelia\Api\State\Processor\CustomerRegistrationProcessor;
 use Thelia\Api\State\Processor\CustomerUpdateProcessor;
 use Thelia\Core\Translation\Translator;
-use Thelia\Model\ConfigQuery;
+use Thelia\Domain\Customer\Validator\CustomerPassword;
 use Thelia\Model\CustomerQuery;
 use Thelia\Model\Map\CustomerTableMap;
 
@@ -49,6 +50,7 @@ use Thelia\Model\Map\CustomerTableMap;
     operations: [
         new Post(
             uriTemplate: '/admin/customers',
+            processor: CustomerAdminCreateProcessor::class,
             securityPostDenormalize: self::SECURITY_NO_GROUP_CHANGE_FOR_A_NEW_CUSTOMER,
         ),
         new GetCollection(
@@ -207,6 +209,7 @@ class Customer implements PropelResourceInterface
         self::GROUP_FRONT_WRITE,
     ])]
     #[NotBlank(groups: [self::GROUP_ADMIN_WRITE, self::GROUP_FRONT_WRITE])]
+    #[Length(max: 255, groups: [self::GROUP_ADMIN_WRITE, self::GROUP_FRONT_WRITE])]
     public string $firstname;
 
     #[Groups([self::GROUP_ADMIN_READ,
@@ -218,6 +221,7 @@ class Customer implements PropelResourceInterface
         self::GROUP_FRONT_WRITE,
     ])]
     #[NotBlank(groups: [self::GROUP_ADMIN_WRITE, self::GROUP_FRONT_WRITE])]
+    #[Length(max: 255, groups: [self::GROUP_ADMIN_WRITE, self::GROUP_FRONT_WRITE])]
     public string $lastname;
 
     #[Groups([self::GROUP_ADMIN_READ_SINGLE,
@@ -228,10 +232,12 @@ class Customer implements PropelResourceInterface
     ])]
     #[NotBlank(groups: [self::GROUP_ADMIN_WRITE])]
     #[Email(groups: [self::GROUP_ADMIN_WRITE])]
+    #[Length(max: 255, groups: [self::GROUP_ADMIN_WRITE])]
     public ?string $email = null;
 
     #[Groups([self::GROUP_ADMIN_WRITE])]
     #[NotBlank(groups: [self::GROUP_ADMIN_WRITE])]
+    #[CustomerPassword(groups: [self::GROUP_ADMIN_WRITE])]
     public ?string $password = null;
 
     public ?string $algo = null;
@@ -545,16 +551,6 @@ class Customer implements PropelResourceInterface
     public static function getPropelRelatedTableMap(): ?TableMap
     {
         return new CustomerTableMap();
-    }
-
-    #[Callback(groups: [self::GROUP_ADMIN_WRITE])]
-    public function verifyPasswordLength(ExecutionContextInterface $context): void
-    {
-        $resource = $context->getRoot();
-
-        if (isset($resource->password) && \strlen($resource->password) < ConfigQuery::read('password.length', 4)) {
-            $context->addViolation(Translator::getInstance()->trans('The password size is too small.', [], null, 'en_US'));
-        }
     }
 
     #[Callback(groups: [self::GROUP_ADMIN_WRITE])]

@@ -16,6 +16,7 @@ namespace Thelia\Domain\Company\Checkout\Service;
 
 use Thelia\Domain\Addressing\Service\AddressAccess;
 use Thelia\Domain\Cart\Service\CartAddressService;
+use Thelia\Domain\Quote\Cart\QuoteCartDiscountSettler;
 use Thelia\Model\Cart;
 
 /**
@@ -32,6 +33,7 @@ final readonly class CompanyBillingAddressImposer
     public function __construct(
         private AddressAccess $addressAccess,
         private CartAddressService $cartAddressService,
+        private QuoteCartDiscountSettler $quoteDiscount = new QuoteCartDiscountSettler(),
     ) {
     }
 
@@ -53,5 +55,8 @@ final readonly class CompanyBillingAddressImposer
         $cart
             ->setAddressInvoiceId($this->cartAddressService->getOrCreateCartAddressFromAddress($address, $current)->getId())
             ->save();
+
+        // That address may change whether the VAT is due, and with it what the discount of a quote is worth.
+        $this->quoteDiscount->settle($cart);
     }
 }

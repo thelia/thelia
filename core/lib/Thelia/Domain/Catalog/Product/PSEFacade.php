@@ -184,8 +184,8 @@ final readonly class PSEFacade
         }
 
         $before = (float) $pse->getQuantity();
-        // A stock holds the decimals the combination is sold with.
-        $pse->setQuantity((new QuantityPolicy())->assertStockFits($quantity, $pse))->save();
+        // A stock that changes holds the decimals the combination is sold with.
+        $pse->setQuantity((new QuantityPolicy())->assertStockWriteFits($quantity, $before, $pse))->save();
         $this->stockLevelAnnouncer->announce($pseId, $before, (float) $pse->getQuantity());
     }
 

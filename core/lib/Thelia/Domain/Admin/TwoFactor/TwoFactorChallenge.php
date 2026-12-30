@@ -20,9 +20,9 @@ use Thelia\Model\AdminQuery;
 
 final readonly class TwoFactorChallenge
 {
-    public const SESSION_KEY = 'thelia.admin_two_factor_challenge';
-    public const LIFETIME_SECONDS = 300;
-    public const MAX_ATTEMPTS = 5;
+    public const string SESSION_KEY = 'thelia.admin_two_factor_challenge';
+    public const int LIFETIME_SECONDS = 300;
+    public const int MAX_ATTEMPTS = 5;
 
     public function start(
         SessionInterface $session,

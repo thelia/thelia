@@ -221,6 +221,7 @@ Through the admin API, a restricted administrator reaches:
 | `order_products`, `order_product_taxes`, `order_addresses`, `order_coupons`, `order_shipments`, `order_shipment_items`, `order_returns`, `order_return_lines`, `/api/admin/orders/{id}/history` | those of the orders of its units |
 | `/api/admin/carts`, `cart_items` | the carts of its units and their lines |
 | `/api/admin/sale_unit_product_prices`, `sale_unit_product_sale_elements` | the prices and stocks of its units |
+| `/api/admin/sale_unit_configs`, `sale_unit_module_configs` | the store and module settings of its units |
 | `/api/admin/sale_units` | its units; it can neither create nor delete one |
 
 A collection leaves the other rows out and an item answers 404, so an item out of
@@ -232,6 +233,17 @@ administrator (400), the processors that open a parcel or a return check the ord
 again (422), and the state about to be written is voted on (`SaleUnitScopeVoter`,
 403) before it is persisted. The rights of the profile still apply first: the
 restriction narrows what a right reaches, it grants nothing.
+
+The scheduled report mailings count the whole shop: the back office keeps them from
+a restricted administrator, and a mailing one of them saved is not sent until an
+administrator who is not restricted saves it again (`ReportMailingAuthorGuard`, read
+from the administration log).
+
+The exports a restricted administrator runs hold the orders of its units too: the
+orders and their lines, the sales reports, the returns, the due payments, the sales
+journal, the tax summary and the conversion funnel, carts included
+(`SaleUnitScopedExportInterface`). The VAT by country is what the whole shop
+declares: it is refused to a restricted administrator.
 
 A unit some administrator is restricted to cannot be deleted
 (`SaleUnitStillAssignedException`, 409 on the API, a `RESTRICT` key in the
@@ -351,7 +363,7 @@ final class NotificationController
 | Resource | Holds | Filters | Right |
 |---|---|---|---|
 | `/api/admin/sale_unit_configs` | one value per unit and store setting, of the names above only | `saleUnit.id`, `name` | `admin.sale-unit` |
-| `/api/admin/sale_unit_module_configs` | one value per unit, module and setting | `saleUnit.id`, `module.id`, `name` | `admin.module`, like the national module settings |
+| `/api/admin/sale_unit_module_configs` | one value per unit, module and setting | `saleUnit.id`, `module.id`, `name` | `admin.module` and the access of the profile on the module, like the national module settings |
 
 A module value written with `"secret": true` (a key, a password) is never read back:
 the API leaves its `value` out, a write that sends no value keeps the stored one, and

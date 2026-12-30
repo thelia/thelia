@@ -235,7 +235,7 @@ use Thelia\Api\State\Provider\CheckoutValidationProvider;
 )]
 final class Checkout
 {
-    public const GROUP_FRONT_WRITE = 'front:checkout:write';
+    public const string GROUP_FRONT_WRITE = 'front:checkout:write';
 
     /**
      * The two payloads the checkout answers with that are not a cart. They are written
@@ -243,7 +243,7 @@ final class Checkout
      * two keys are a published contract, and a refused placement answers with the very
      * same body a verdict does — so this is what documents them.
      */
-    private const PRICES_CHANGED_EXAMPLE = [
+    private const array PRICES_CHANGED_EXAMPLE = [
         'ready' => false,
         'violations' => [
             [
@@ -255,7 +255,7 @@ final class Checkout
         ],
     ];
 
-    private const VALIDATION_EXAMPLE = [
+    private const array VALIDATION_EXAMPLE = [
         'ready' => false,
         'violations' => [
             [
@@ -273,14 +273,15 @@ final class Checkout
      * rest — because the point of the example is that the amounts come back computed and
      * are not something a payload could have named.
      */
-    private const CART_EXAMPLE = [
+    private const array CART_EXAMPLE = [
         'id' => 886,
         'postage' => 7.5,
         'postageTax' => 1.5,
         'discount' => 0,
         'totalWithoutTax' => 100.0,
         'taxes' => 20.0,
-        'total' => 127.5,
+        'total' => 120.0,
+        'amountToPay' => 127.5,
         'virtual' => false,
     ];
 
@@ -289,7 +290,7 @@ final class Checkout
      * no input: the body is optional, and a schema generated from a class would make it
      * the shape a placement has to be posted with.
      */
-    private const CONSENTS_SCHEMA = [
+    private const array CONSENTS_SCHEMA = [
         'type' => 'object',
         'properties' => [
             'consents' => [
@@ -307,14 +308,14 @@ final class Checkout
         ],
     ];
 
-    private const CONSENTS_EXAMPLE = [
+    private const array CONSENTS_EXAMPLE = [
         'consents' => [
             ['code' => 'terms_and_conditions', 'accepted' => true],
             ['code' => 'newsletter', 'accepted' => false],
         ],
     ];
 
-    private const PLACEMENT_EXAMPLE = [
+    private const array PLACEMENT_EXAMPLE = [
         'orderId' => 42,
         'orderReference' => 'ORD123456',
         'orderStatusCode' => 'not_paid',
@@ -328,7 +329,7 @@ final class Checkout
      * rule a route is protected by must be readable on the route itself, and a prefix is
      * one refactor away from no longer covering it.
      */
-    public const FRONT_SECURITY = 'is_granted("ROLE_CUSTOMER")';
+    public const string FRONT_SECURITY = 'is_granted("ROLE_CUSTOMER")';
 
     #[ApiProperty(identifier: true, description: 'Identifier of the cart being checked out.')]
     public ?int $cartId = null;

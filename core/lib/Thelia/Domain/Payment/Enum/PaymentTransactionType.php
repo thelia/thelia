@@ -19,7 +19,8 @@ namespace Thelia\Domain\Payment\Enum;
  *
  * An authorization reserves an amount without taking it; a capture takes all or part
  * of a reserved amount, or the whole price at once when the module does not separate
- * the two; a void releases what an authorization still holds; a refund gives back
+ * the two; a void releases what an authorization still holds, or, on an order on
+ * account, takes back the capture of a settlement that was cancelled; a refund gives back
  * what was captured.
  */
 enum PaymentTransactionType: string

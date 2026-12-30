@@ -17,11 +17,13 @@ namespace Thelia\Domain\DataTransfer\Export\Type;
 use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Propel\Runtime\Connection\StatementInterface;
 use Propel\Runtime\Propel;
+use Thelia\Core\Security\Resource\AdminResources;
 use Thelia\Core\Translation\Translator;
 use Thelia\Domain\DataTransfer\Export\CustomerPortfolioScopedExportInterface;
 use Thelia\Domain\DataTransfer\Export\JsonFileAbstractExport;
 use Thelia\Domain\DataTransfer\Export\MailableReportInterface;
 use Thelia\Domain\DataTransfer\Export\ReportSummaryLine;
+use Thelia\Domain\DataTransfer\Export\ResourceRestrictedExportInterface;
 use Thelia\Domain\DataTransfer\Export\SaleUnitScopedExportInterface;
 use Thelia\Domain\Order\Sql\OrderAmountSql;
 use Thelia\Domain\Report\ReportQuery;
@@ -33,7 +35,7 @@ use Thelia\Model\OrderStatusQuery;
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
  * @author Florian Bernard <fbernard@openstudio.fr>
  */
-class OrderExport extends JsonFileAbstractExport implements MailableReportInterface, SaleUnitScopedExportInterface, CustomerPortfolioScopedExportInterface
+class OrderExport extends JsonFileAbstractExport implements MailableReportInterface, SaleUnitScopedExportInterface, CustomerPortfolioScopedExportInterface, ResourceRestrictedExportInterface
 {
     public const FILE_NAME = 'order';
     public const USE_RANGE_DATE = true;
@@ -85,6 +87,11 @@ class OrderExport extends JsonFileAbstractExport implements MailableReportInterf
     /** @var list<int>|null */
     private ?array $saleUnitIds = null;
 
+    public function requiredResource(): string
+    {
+        return AdminResources::ORDER;
+    }
+
     public function restrictToSaleUnits(?array $saleUnitIds): void
     {
         $this->saleUnitIds = null === $saleUnitIds ? null : array_values(array_unique(array_map('intval', $saleUnitIds)));
@@ -119,7 +126,7 @@ class OrderExport extends JsonFileAbstractExport implements MailableReportInterf
     {
         $paidStatuses = implode(',', array_map('intval', OrderStatusQuery::getPaidStatusIdList()));
         $isPaid = '' === $paidStatuses ? '0' : 'summarized.order_status_id IN ('.$paidStatuses.')';
-        $amount = 'CASE WHEN summarized.order_currency_rate > 0 THEN summarized.order_total_with_taxes_shipping_discount / summarized.order_currency_rate ELSE summarized.order_total_with_taxes_shipping_discount END';
+        $amount = 'CASE WHEN summarized.order_currency_rate > 0 THEN summarized.order_total_with_taxes_shipping_discount / '.OrderAmountSql::exchangeRate('summarized.order_currency_rate').' ELSE summarized.order_total_with_taxes_shipping_discount END';
 
         $stmt = $this->statement('SELECT COUNT(*) AS orders_count, COALESCE(SUM(CASE WHEN '.$isPaid.' THEN 1 ELSE 0 END), 0) AS paid_orders_count, COALESCE(SUM(CASE WHEN '.$isPaid.' THEN '.$amount.' ELSE 0 END), 0) AS revenue FROM ('.$this->rowsSql().') AS summarized');
         $stmt->execute();

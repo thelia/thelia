@@ -20,6 +20,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Lock\LockFactory;
+use Thelia\Domain\Order\UnpaidFollowup\DueUnpaidFollowup;
 use Thelia\Domain\Order\UnpaidFollowup\UnpaidFollowupOutcome;
 use Thelia\Domain\Order\UnpaidFollowup\UnpaidOrderFollowup;
 
@@ -82,7 +83,8 @@ class OrderUnpaidFollowupCommand extends ContainerAwareCommand
 
     private function followUp(OutputInterface $output, int $limit, bool $dryRun): int
     {
-        $due = $this->followup->dueFollowups($this->clock->now(), $limit);
+        $now = $this->clock->now();
+        $due = $this->followup->dueFollowups($now, $limit);
 
         if ([] === $due) {
             $output->writeln('<info>Unpaid orders</info>: no step is due.');
@@ -90,32 +92,59 @@ class OrderUnpaidFollowupCommand extends ContainerAwareCommand
             return self::SUCCESS;
         }
 
-        $counts = array_fill_keys(array_map(static fn (UnpaidFollowupOutcome $outcome): string => $outcome->value, UnpaidFollowupOutcome::cases()), 0);
-
-        foreach ($due as $followup) {
-            $step = \sprintf('%s at %dh', $followup->step->kind->value, $followup->step->delayHours);
-
-            if ($dryRun) {
-                $output->writeln(\sprintf('  Order #%d: %s (would be applied)', $followup->orderId, $step));
-
-                continue;
+        if ($dryRun) {
+            foreach ($due as $followup) {
+                $output->writeln(\sprintf('  Order #%d: %s (would be applied)', $followup->orderId, $this->stepOf($followup)));
             }
 
-            $outcome = $this->followup->apply($followup);
-            ++$counts[$outcome->value];
-            $output->writeln(\sprintf('  Order #%d: %s, %s', $followup->orderId, $step, $outcome->value));
+            $output->writeln(\sprintf('<info>Unpaid orders</info>: %d step(s) due.', \count($due)));
+
+            return self::SUCCESS;
         }
 
-        $output->writeln($dryRun
-            ? \sprintf('<info>Unpaid orders</info>: %d step(s) due.', \count($due))
-            : \sprintf(
-                '<info>Unpaid orders</info>: %d reminded, %d cancelled, %d skipped, %d failed.',
-                $counts[UnpaidFollowupOutcome::REMINDED->value],
-                $counts[UnpaidFollowupOutcome::CANCELLED->value],
-                $counts[UnpaidFollowupOutcome::SKIPPED->value],
-                $counts[UnpaidFollowupOutcome::FAILED->value],
-            ));
+        $counts = array_fill_keys(array_map(static fn (UnpaidFollowupOutcome $outcome): string => $outcome->value, UnpaidFollowupOutcome::cases()), 0);
+        $applied = 0;
+        $failuresInARow = 0;
 
-        return self::SUCCESS;
+        // A step that fails stays due on every run: it takes no place in the limit, or the first
+        // orders whose reminder cannot leave would keep the ones after them from their turn.
+        while ([] !== $due) {
+            foreach ($due as $followup) {
+                $outcome = $this->followup->apply($followup);
+                ++$counts[$outcome->value];
+                $output->writeln(\sprintf('  Order #%d: %s, %s', $followup->orderId, $this->stepOf($followup), $outcome->value));
+
+                if (UnpaidFollowupOutcome::FAILED === $outcome) {
+                    ++$failuresInARow;
+                } elseif (UnpaidFollowupOutcome::SKIPPED !== $outcome) {
+                    ++$applied;
+                    $failuresInARow = 0;
+                }
+
+                if ($failuresInARow >= $limit) {
+                    $output->writeln(\sprintf('<comment>Unpaid orders</comment>: %d steps failed in a row, the run stops.', $failuresInARow));
+
+                    break 2;
+                }
+            }
+
+            $due = $this->followup->dueFollowups($now, $limit - $applied, $followup->orderId);
+        }
+
+        $output->writeln(\sprintf(
+            '<info>Unpaid orders</info>: %d reminded, %d cancelled, %d skipped, %d failed.',
+            $counts[UnpaidFollowupOutcome::REMINDED->value],
+            $counts[UnpaidFollowupOutcome::CANCELLED->value],
+            $counts[UnpaidFollowupOutcome::SKIPPED->value],
+            $counts[UnpaidFollowupOutcome::FAILED->value],
+        ));
+
+        // The step stays due and is tried again, but the scheduler has to say that it failed.
+        return $counts[UnpaidFollowupOutcome::FAILED->value] > 0 ? self::FAILURE : self::SUCCESS;
+    }
+
+    private function stepOf(DueUnpaidFollowup $followup): string
+    {
+        return \sprintf('%s at %dh', $followup->step->kind->value, $followup->step->delayHours);
     }
 }

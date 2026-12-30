@@ -14,10 +14,19 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\Pricing\PriceList\Import;
 
+use Thelia\Domain\Shared\Translation\RefusalMessage;
+
 /**
  * The file as a whole is refused (too large, unreadable, not a CSV, columns that are not the
  * expected ones): nothing is read, nothing is written.
  */
 final class PriceListImportException extends \RuntimeException
 {
+    /**
+     * @param array<string, scalar|null> $parameters the values of the placeholders of the message
+     */
+    public function __construct(string $message = '', int $code = 0, ?\Throwable $previous = null, array $parameters = [])
+    {
+        parent::__construct(RefusalMessage::translate($message, $parameters), $code, $previous);
+    }
 }

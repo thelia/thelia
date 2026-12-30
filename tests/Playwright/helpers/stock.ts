@@ -206,18 +206,14 @@ export async function orderLines(orderRef: string): Promise<OrderLineStock[]> {
 // ---------------------------------------------------------------- e-mail templates
 
 /**
- * The shop reads its mail template from `templates/email/<name>`. `templates/email-dev` is the
- * clone the stock mails live in, reached from `templates/email/` by a relative name.
- *
- * The name cannot be switched by the `active-mail-template` setting of the dev shop: the
- * environment variable `ACTIVE_MAIL_TEMPLATE` (set in the dev environment files) wins over the
- * stored value. A rendering run from the command line can set the variable for its own process,
- * which is how a mail is checked against the clone.
+ * The stock mails live in the default e-mail theme. A shop can pin another one with the environment
+ * variable `ACTIVE_MAIL_TEMPLATE`, which wins over the `active-mail-template` setting, so a rendering
+ * run from the command line sets the variable for its own process.
  */
-export const DEV_MAIL_TEMPLATE = '../email-dev';
+export const DEV_MAIL_TEMPLATE = 'default';
 
 const PROJECT_ROOT = new URL('../../../', import.meta.url).pathname;
-/** Renders a mail message without sending it, with the template of the clone (or the shop's own when `template` is null). */
+/** Renders a mail message without sending it, with the default theme (or the shop's own when `template` is null). */
 export function renderMail(code: string, options: { order?: string; template?: string | null } = {}): { status: number; output: string } {
   const template = undefined === options.template ? DEV_MAIL_TEMPLATE : options.template;
   const mailRender = ['mail:render', code, '--locale=en_US', '--env=dev'];

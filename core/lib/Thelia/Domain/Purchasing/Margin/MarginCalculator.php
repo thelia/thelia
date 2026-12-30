@@ -44,9 +44,11 @@ use Thelia\Model\OrderStatusQuery;
  *   was given an exchange, or the whole line when the order status is refunded. So does a refund
  *   recorded in the payment journal of the order (a goodwill gesture made outside the payment
  *   provider included): its amount, taxes included, is brought back to an amount excluding taxes
- *   at the rates of the lines. Settling a return writes nothing in that journal, so the two never
- *   count the same money; a refund of a return's amount that an administrator records by hand in
- *   the journal as well is counted by both, the journal having no link to the return. A refund of
+ *   at the rates of the lines. The journal has no link to the returns, and the refund of a return
+ *   is often recorded in it: only what it gives back beyond the amounts to refund of the settled
+ *   returns lowers the revenue a second time. A gesture recorded on an order whose return was
+ *   refunded outside the journal is therefore covered by that return, up to its amount. The refunds that
+ *   had given everything back before the order was paid again count no more. A refund of
  *   the journal does not say what it gives back: it is shared between the goods and the postage in
  *   proportion to their part of the total of the order taxes included (goods after discount,
  *   postage), only the part of the goods lowers the revenue, and what it takes off the goods never
@@ -111,15 +113,17 @@ final readonly class MarginCalculator
      * The margin of the orders created in the period, both bounds included, grouped as asked,
      * largest margin first. Only the paid orders count, as in the sales forecast: an order not
      * paid, cancelled or refunded is no revenue. The sale units narrow the orders as the sales
-     * reports narrow them; null narrows nothing.
+     * reports narrow them; null narrows nothing. The portfolio narrows them to the orders of the
+     * customers of a sales representative, given by the id of their administrator; an administrator
+     * who is not a sales representative narrows nothing.
      *
      * @param list<int>|null $saleUnitIds
      *
      * @return list<MarginReportRow>
      */
-    public function report(\DateTimeImmutable $from, \DateTimeImmutable $to, MarginGrouping $by, ?array $saleUnitIds = null, string $locale = 'en_US'): array
+    public function report(\DateTimeImmutable $from, \DateTimeImmutable $to, MarginGrouping $by, ?array $saleUnitIds = null, string $locale = 'en_US', ?int $portfolioOfAdminId = null): array
     {
-        $criteria = new SalesReportCriteria($from, $to, StatusScope::Paid, saleUnitIds: $saleUnitIds);
+        $criteria = new SalesReportCriteria($from, $to, StatusScope::Paid, $saleUnitIds, $portfolioOfAdminId);
         $condition = 'o.created_at >= :from AND o.created_at <= :to'
             .ReportQuery::scopeCondition($criteria);
 
@@ -224,6 +228,9 @@ final readonly class MarginCalculator
      * One row per order line that can carry a cost (product and bundle lines), with its
      * revenue excluding taxes net of its share of the discount and of what was refunded, and
      * its cost net of what came back to the stock. `cost` is NULL when the line has none.
+     * MariaDB merges a common table expression into the query that reads it, and would compute
+     * the amounts of an order and of a line at each reading: DISTINCT, over rows their id makes
+     * unique, keeps each a table of its own.
      *
      * @param string $orderCondition a condition on the order `o`
      */
@@ -233,7 +240,7 @@ final readonly class MarginCalculator
         $refundedStatuses = ReportQuery::inList('margin_order.status_id', OrderStatusQuery::getRefundedStatusIdList());
 
         return 'margin_order AS (
-                SELECT
+                SELECT DISTINCT
                     o.id,
                     o.currency_id,
                     o.currency_rate,
@@ -243,19 +250,20 @@ final readonly class MarginCalculator
                     CAST(COALESCE(o.postage, 0) AS DECIMAL(30,6)) AS postage,
                     CAST(CASE
                         WHEN '.ReportQuery::inList('o.status_id', OrderStatusQuery::getRefundedStatusIdList()).' THEN 0
-                        ELSE COALESCE((
+                        ELSE GREATEST(0, COALESCE((
                             SELECT SUM(payment_refund.amount)
                             FROM order_payment_transaction AS payment_refund
                             WHERE payment_refund.order_id = o.id
                                 AND payment_refund.type = \''.PaymentTransactionType::REFUND->value.'\'
                                 AND payment_refund.state = \''.PaymentTransactionState::SUCCEEDED->value.'\'
-                        ), 0)
+                                AND payment_refund.id > '.self::lastRecaptureSql().'
+                        ), 0) - '.self::settledReturnsRefundSql().')
                     END AS DECIMAL(30,6)) AS payment_refund
                 FROM `order` AS o
                 WHERE '.$orderCondition.'
             ),
             margin_line AS (
-                SELECT
+                SELECT DISTINCT
                     op.id AS line_id,
                     op.order_id,
                     op.product_ref,
@@ -283,7 +291,7 @@ final readonly class MarginCalculator
                     LEAST('.$quantity.', '.self::returnedQuantitySql([OrderReturnStatus::CODE_SETTLED], 'AND return_line.resellable = 1 AND COALESCE(order_return.expected_resolution, \'\') <> \''.OrderReturn::RESOLUTION_EXCHANGE.'\'').') AS restocked_quantity,
                     CASE
                         WHEN margin_order.currency_id = :default_currency_id OR margin_order.currency_rate <= 0 THEN 1
-                        ELSE CAST(:default_currency_rate / margin_order.currency_rate AS DECIMAL(30,12))
+                        ELSE CAST(:default_currency_rate / '.OrderAmountSql::exchangeRate('margin_order.currency_rate').' AS DECIMAL(40,20))
                     END AS to_default
                 FROM margin_order
                 INNER JOIN order_product AS op ON op.order_id = margin_order.id
@@ -327,20 +335,73 @@ final readonly class MarginCalculator
      */
     private static function returnedQuantitySql(array $statusCodes, string $extraCondition): string
     {
-        $codes = implode(', ', array_map(static fn (string $code): string => "'".$code."'", $statusCodes));
-
         return '(
                         SELECT CAST(COALESCE(SUM(ROUND(return_line.quantity_received, 3)), 0) AS DECIMAL(20,3))
                         FROM order_return_line AS return_line
                         INNER JOIN order_return ON order_return.id = return_line.order_return_id
                         INNER JOIN order_return_status AS return_status ON return_status.id = order_return.status_id
                         WHERE return_line.order_product_id = op.id
-                            AND CASE
-                                WHEN return_status.protected_status = 1 OR COALESCE(return_status.equivalent_code, \'\') = \'\' THEN return_status.code
-                                ELSE return_status.equivalent_code
-                            END IN ('.$codes.')
+                            AND '.self::returnStatusSql($statusCodes).'
                             '.$extraCondition.'
                     )';
+    }
+
+    /**
+     * The amounts to refund, taxes included, of the settled returns of the order `o`, the
+     * exchanges left out: what the refunds of the journal give back a second time.
+     */
+    private static function settledReturnsRefundSql(): string
+    {
+        return '(
+                            SELECT COALESCE(SUM(order_return.refund_amount), 0)
+                            FROM order_return
+                            INNER JOIN order_return_status AS return_status ON return_status.id = order_return.status_id
+                            WHERE order_return.order_id = o.id
+                                AND '.self::returnStatusSql([OrderReturnStatus::CODE_SETTLED]).'
+                                AND COALESCE(order_return.expected_resolution, \'\') <> \''.OrderReturn::RESOLUTION_EXCHANGE.'\'
+                        )';
+    }
+
+    /**
+     * The id of the last capture of the order `o` written while the journal held nothing: the
+     * payment itself or, after a refund of everything, the one that collected the order again.
+     * Zero without any.
+     */
+    private static function lastRecaptureSql(): string
+    {
+        $succeeded = '\''.PaymentTransactionState::SUCCEEDED->value.'\'';
+
+        return 'COALESCE((
+                                    SELECT MAX(recapture.id)
+                                    FROM order_payment_transaction AS recapture
+                                    WHERE recapture.order_id = o.id
+                                        AND recapture.type = \''.PaymentTransactionType::CAPTURE->value.'\'
+                                        AND recapture.state = '.$succeeded.'
+                                        AND 0 = (
+                                            SELECT COALESCE(SUM(CASE earlier.type
+                                                WHEN \''.PaymentTransactionType::CAPTURE->value.'\' THEN earlier.amount
+                                                WHEN \''.PaymentTransactionType::REFUND->value.'\' THEN -earlier.amount
+                                                ELSE 0
+                                            END), 0)
+                                            FROM order_payment_transaction AS earlier
+                                            WHERE earlier.order_id = o.id
+                                                AND earlier.state = '.$succeeded.'
+                                                AND earlier.id < recapture.id
+                                        )
+                                ), 0)';
+    }
+
+    /**
+     * @param list<string> $statusCodes
+     */
+    private static function returnStatusSql(array $statusCodes): string
+    {
+        $codes = implode(', ', array_map(static fn (string $code): string => "'".$code."'", $statusCodes));
+
+        return 'CASE
+                                WHEN return_status.protected_status = 1 OR COALESCE(return_status.equivalent_code, \'\') = \'\' THEN return_status.code
+                                ELSE return_status.equivalent_code
+                            END IN ('.$codes.')';
     }
 
     /**

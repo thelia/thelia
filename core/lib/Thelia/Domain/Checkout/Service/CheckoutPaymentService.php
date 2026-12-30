@@ -36,10 +36,12 @@ use Thelia\Domain\Checkout\DTO\OrderPaymentRequest;
 use Thelia\Domain\Checkout\Exception\GuestCheckoutNotAllowedException;
 use Thelia\Domain\Checkout\Exception\InvalidPaymentException;
 use Thelia\Domain\Checkout\Exception\OrderApprovalRequestedException;
+use Thelia\Domain\Checkout\Exception\OrderTotalRaisedException;
 use Thelia\Domain\Checkout\Exception\QuoteDeliveryImposedException;
 use Thelia\Domain\Checkout\Exception\QuoteRequiredException;
 use Thelia\Domain\Customer\Service\CustomerGroupPaymentPolicy;
 use Thelia\Domain\Module\Payment\PaymentCartContext;
+use Thelia\Domain\Order\Enum\OrderHistoryEventType;
 use Thelia\Domain\Order\Exception\CartAlreadyOrderedException;
 use Thelia\Domain\Order\OrderFacade;
 use Thelia\Domain\Order\Service\GuestOrderAccessLimiter;
@@ -63,6 +65,7 @@ use Thelia\Model\Customer;
 use Thelia\Model\Lang;
 use Thelia\Model\ModuleQuery;
 use Thelia\Model\Order;
+use Thelia\Model\OrderHistoryQuery;
 use Thelia\Model\OrderQuery;
 use Thelia\Module\PaymentModuleInterface;
 
@@ -91,10 +94,13 @@ readonly class CheckoutPaymentService
         private ?QuoteCartDeliveryGuard $quoteDeliveryGuard = null,
         private ?CartPostageGuard $cartPostageGuard = null,
         private ?OrderApprovalGate $approvalGate = null,
+        private ?UnpaidOrderCoupons $unpaidOrderCoupons = null,
+        private ?RaisedOrderTotalGuard $raisedOrderTotalGuard = null,
     ) {
     }
 
     /**
+     * @throws OrderTotalRaisedException               when the shop raised the total of the unpaid order above what the cart shows: the same call goes through next
      * @throws CartPostageChangedException             when the free delivery a coupon offered is gone: the postage is quoted again, nothing else is written, and the same call goes through next
      * @throws GuestCheckoutNotAllowedException        when the shop stopped allowing this cart to be ordered without an account
      * @throws StoredMethodPaymentRateLimitedException when the customer already paid with a stored method too often this hour
@@ -130,7 +136,8 @@ readonly class CheckoutPaymentService
      * @throws CartLineUnavailableException            when the cart holds a product the buyer no longer sees (a restriction written since, a sign-in as a customer of another group)
      * @throws CartPostageChangedException             when the free delivery a coupon offered is gone: the postage is quoted again, nothing else is written, and the same call goes through next
      * @throws CartPricesChangedException              when a line of the cart is no longer at the price its buyer is owed: the lines are priced again, nothing else is written, and the same call goes through next
-     * @throws InvalidPaymentException                 when an unpaid order is presented again to a payment module its customer's group is now shut out of, or a subscription is paid with a module that cannot charge its installments
+     * @throws OrderTotalRaisedException               when the unpaid order would be charged above what the cart shows: nothing is charged or written, and the same call goes through next
+     * @throws InvalidPaymentException                 when an unpaid order is presented again to a payment module its customer's group is now shut out of, an order the shop edited cannot be presented again, or a subscription is paid with a module that cannot charge its installments
      * @throws StoredMethodPaymentRateLimitedException when the customer already paid with a stored method too often this hour
      * @throws PaymentCompositionRefusedException      when the instant payment means of the cart and the payment module chosen cannot make up one payment
      * @throws CartAlreadyOrderedException             when this very cart was turned into an order by another request
@@ -167,7 +174,11 @@ readonly class CheckoutPaymentService
 
         // A cart rebuilt from an accepted approval request keeps its frozen prices only while it
         // holds what was approved: one the buyer changed since is priced again below, like any other.
-        $this->approvalGate?->releaseAChangedCart($cart);
+        $lostItsApproval = $this->approvalGate?->releaseAChangedCart($cart) ?? false;
+
+        // The codes the unpaid order of the cart was placed with left the session with it: without them the
+        // same purchase would be charged at its full price.
+        $this->unpaidOrderCoupons?->giveBackTo($cart);
 
         // First of everything that reads an amount: the coupon, the postage the cart carries,
         // the fingerprint, the parts of a split payment and the order itself all start from
@@ -178,6 +189,7 @@ readonly class CheckoutPaymentService
             $cart,
             $this->currencyOf($request),
             $this->cartPriceGuard->buyerOf($cart, $this->securityContext->getCustomerUser()),
+            $lostItsApproval,
         );
 
         // The delivery a coupon offered and that expired since is not free any more: the postage is
@@ -192,14 +204,30 @@ readonly class CheckoutPaymentService
         $unpaidOrder = $this->orderFacade->findUnpaidOrderOf($cart);
 
         if ($unpaidOrder instanceof Order && $this->mayBePresentedAgain($unpaidOrder, $cart, $request, $composition)) {
-            return $this->payAgain($unpaidOrder, $cart);
+            return $this->payAgain($unpaidOrder, $cart, $composition);
+        }
+
+        if ($unpaidOrder instanceof Order && $this->wasEditedByTheShop($unpaidOrder) && $this->isTheSamePurchase($unpaidOrder, $cart, $request, $composition)) {
+            if (!$this->mayAnEditedOrderBePresentedAgain($unpaidOrder, $request)) {
+                throw new InvalidPaymentException(Translator::getInstance()->trans('The shop changed this order after it was placed, and it can no longer be paid here. Contact the shop to pay it.'));
+            }
+
+            return $this->payAgain($unpaidOrder, $cart, $composition);
         }
 
         // The company of the buyer may want an approver to see this order first: the cart, priced
         // above, is then frozen in an approval request and emptied, and nothing is placed or charged.
         // Asked after the payment retry above, whose order already exists, and before anything is
-        // cancelled or written.
-        $this->approvalGate?->stopIfApprovalIsRequired($cart);
+        // cancelled or written. The unpaid order of the cart is the one the new order replaces: it is
+        // not counted next to it, and it is taken back too when the request takes its place, as it
+        // would hold the stock, the coupon or the quote the request is about.
+        try {
+            $this->approvalGate?->stopIfApprovalIsRequired($cart, null === $unpaidOrder ? null : (int) $unpaidOrder->getId());
+        } catch (OrderApprovalRequestedException $requested) {
+            $unpaidOrder?->setCancelled($this->dispatcher);
+
+            throw $requested;
+        }
 
         $this->refuseAStoredMethodPaymentOverTheAllowance($cart, $request->paymentModuleId, $composition);
 
@@ -312,6 +340,48 @@ readonly class CheckoutPaymentService
         return !$this->orderPaymentPartSettlement->wasRefundedWhileHoldingInstantParts($unpaidOrder);
     }
 
+    private function wasEditedByTheShop(Order $order): bool
+    {
+        return OrderHistoryQuery::create()
+            ->filterByOrderId($order->getId())
+            ->filterByEventType(OrderHistoryEventType::ORDER_EDITED->value)
+            ->exists();
+    }
+
+    /**
+     * Whether the cart is still the one the order was placed from, paid another way or not.
+     */
+    private function isTheSamePurchase(Order $unpaidOrder, Cart $cart, OrderPaymentRequest $request, PaymentComposition $composition): bool
+    {
+        foreach (array_unique([$request->customerPaymentMethodId, null]) as $customerPaymentMethodId) {
+            if ($this->orderFingerprint->matches(
+                $unpaidOrder,
+                $cart,
+                $request->deliveryModuleId,
+                (int) $unpaidOrder->getPaymentModuleId(),
+                $request->currency?->getId(),
+                $customerPaymentMethodId,
+                $composition,
+            )) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * An order the shop edited is not replaced by a new one, which would take the prices of the cart
+     * and lose the edit. Its module is asked again when it wrote no reference on the order: there is
+     * then none a second attempt could overwrite, which is what supportsPaymentRetry() warns about.
+     */
+    private function mayAnEditedOrderBePresentedAgain(Order $unpaidOrder, OrderPaymentRequest $request): bool
+    {
+        return (int) $unpaidOrder->getPaymentModuleId() === $request->paymentModuleId
+            && ($unpaidOrder->getPaymentModuleInstance()->supportsPaymentRetry() || '' === (string) $unpaidOrder->getTransactionRef())
+            && !$this->orderPaymentPartSettlement->wasRefundedWhileHoldingInstantParts($unpaidOrder);
+    }
+
     /**
      * The order exists and was announced: only the payment module is asked again.
      *
@@ -320,12 +390,17 @@ readonly class CheckoutPaymentService
      * MODULE_PAY is the same event the placement raises, so a stored payment method
      * chosen on the cart pays this attempt the way it paid the first.
      */
-    private function payAgain(Order $unpaidOrder, Cart $cart): OrderPaymentOutcome
+    private function payAgain(Order $unpaidOrder, Cart $cart, PaymentComposition $composition): OrderPaymentOutcome
     {
         // ORDER_PAY is not raised, so the refusal Action\Order::create makes for a new
         // placement is not reached: a group shut out of the module since the order was
         // written is refused here, before the module is asked again.
         $this->customerGroupPaymentPolicy->refuseUnlessAllowedForCart((int) $unpaidOrder->getPaymentModuleId(), $cart);
+
+        // The order may have moved since its buyer confirmed it, while the payment step shows the cart.
+        $this->raisedOrderTotalGuard?->refuseToChargeMoreThanShown($unpaidOrder, $cart, $composition);
+
+        $this->unpaidOrderCoupons?->takeAwayFrom($cart);
 
         $payEvent = new OrderPaymentEvent($unpaidOrder);
 

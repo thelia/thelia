@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Domain\OrderApproval\Service;
 
+use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Map\TableMap;
 use Propel\Runtime\Propel;
@@ -22,6 +23,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
+use Thelia\Domain\Catalog\Stock\StockReservationService;
 use Thelia\Domain\OrderApproval\Exception\OrderApprovalInProgressException;
 use Thelia\Domain\OrderApproval\Exception\OrderApprovalLinesUnavailableException;
 use Thelia\Domain\OrderApproval\Exception\OrderApprovalResumeRefusedException;
@@ -70,6 +72,7 @@ final readonly class OrderApprovalResumer
         private RequestStack $requestStack,
         #[Autowire(service: 'limiter.order_approval_resume_per_client')]
         private ?RateLimiterFactoryInterface $perClientLimiter = null,
+        private ?StockReservationService $stockReservation = null,
     ) {
     }
 
@@ -109,9 +112,41 @@ final readonly class OrderApprovalResumer
                 throw new OrderApprovalResumeRefusedException();
             }
 
-            return $this->cartAlreadyRebuiltFrom($request) ?? $this->rebuild($request, $customer);
+            $cart = $this->cartAlreadyRebuiltFrom($request) ?? $this->rebuild($request, $customer);
+            $this->releaseTheStockTheBuyerHolds($request, $customer);
+
+            return $cart;
         } finally {
             $lock->release();
+        }
+    }
+
+    /**
+     * What the ordinary carts of the buyer hold of the approved lines would refuse them the payment.
+     */
+    private function releaseTheStockTheBuyerHolds(OrderApprovalRequest $request, Customer $customer): void
+    {
+        if (null === $this->stockReservation || !$this->stockReservation->isActive()) {
+            return;
+        }
+
+        $saleElementIds = OrderApprovalRequestItemQuery::create()
+            ->filterByOrderApprovalRequestId((int) $request->getId())
+            ->filterByProductSaleElementsId(null, Criteria::ISNOTNULL)
+            ->select(['ProductSaleElementsId'])
+            ->find()
+            ->getData();
+
+        $connection = Propel::getWriteConnection(OrderApprovalRequestTableMap::DATABASE_NAME);
+        $connection->beginTransaction();
+
+        try {
+            $this->stockReservation->releaseOrdinaryCartsOf((int) $customer->getId(), array_values(array_unique(array_map('intval', $saleElementIds))), [], $connection);
+            $connection->commit();
+        } catch (\Throwable $throwable) {
+            $connection->rollBack();
+
+            throw $throwable;
         }
     }
 
@@ -120,7 +155,7 @@ final readonly class OrderApprovalResumer
         $cart = CartQuery::create()
             ->filterByOrderApprovalRequestId((int) $request->getId())
             ->filterByCustomerId((int) $request->getCustomerId())
-            ->orderById(\Propel\Runtime\ActiveQuery\Criteria::DESC)
+            ->orderById(Criteria::DESC)
             ->findOne();
 
         if (null === $cart) {
@@ -170,6 +205,9 @@ final readonly class OrderApprovalResumer
                 ->setGiftMessage($request->getGiftMessage())
                 ->setDeliveryDate($request->getDeliveryDate())
                 ->setDeliverySlotId($this->existing($request->getDeliverySlotId(), DeliverySlotQuery::class))
+                ->setQuoteId($request->getQuoteId())
+                ->setQuoteRevision($request->getQuoteRevision())
+                ->setSaleUnitId($request->getSaleUnitId())
                 ->setOrderApprovalRequestId((int) $request->getId());
             $cart->save($connection);
 
@@ -203,7 +241,7 @@ final readonly class OrderApprovalResumer
 
         $now = $this->clock->now();
         $endOfLife = $now->modify(\sprintf('+%d seconds', (int) ConfigQuery::read('cart.priceEOF', 60 * 60 * 24 * 30)))->format('Y-m-d H:i:s');
-        $columns = ['cart_id', 'product_id', 'quantity', 'product_sale_elements_id', 'price', 'promo_price', 'price_end_of_life', 'promo', 'is_offered', 'bundle_composition', 'price_list_id', 'subscription_plan_id', 'created_at', 'updated_at'];
+        $columns = ['cart_id', 'product_id', 'quantity', 'product_sale_elements_id', 'price', 'promo_price', 'price_end_of_life', 'promo', 'is_offered', 'offered_by_coupon_id', 'bundle_composition', 'price_list_id', 'subscription_plan_id', 'quote_item_id', 'created_at', 'updated_at'];
         $row = '('.implode(', ', array_fill(0, \count($columns), '?')).')';
         $values = [];
 
@@ -218,10 +256,12 @@ final readonly class OrderApprovalResumer
                 OrderApprovalAmount::normalize($item->getPromoPrice()),
                 $endOfLife,
                 (int) $item->getPromo(),
-                0,
+                (int) $item->getIsOffered(),
+                $item->getOfferedByCouponId(),
                 $item->getBundleComposition(),
                 $item->getPriceListId(),
                 $item->getSubscriptionPlanId(),
+                $item->getQuoteItemId(),
                 $now->format('Y-m-d H:i:s'),
                 $now->format('Y-m-d H:i:s'),
             );

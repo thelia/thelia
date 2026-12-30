@@ -422,6 +422,21 @@ final class CompanyFacadeTest extends CompanyDomainTestCase
         self::assertSame(0, $handedOver->getIsDefault(), 'A customer has one default address, and it is not the one they were handed.');
     }
 
+    public function testABuyerWhoseDefaultAddressIsHandedOverKeepsADefaultAddress(): void
+    {
+        $company = $this->company();
+        $this->buyerOf($company, CompanyRoleCode::ADMINISTRATOR);
+        $leaving = $this->buyerOf($company);
+        $this->addressOf($leaving, $company, 'Depot')->makeItDefault();
+        $home = $this->addressOf($leaving, null, 'Home');
+        $this->addressOf($leaving, null, 'Seaside');
+
+        $this->facade->detach($leaving);
+
+        self::assertSame($home->getId(), $leaving->getDefaultAddress()?->getId());
+        self::assertSame(1, AddressQuery::create()->filterByCustomerId($leaving->getId())->filterByIsDefault(1)->count());
+    }
+
     public function testTheLastAdministratorCannotLeaveAndNothingChanges(): void
     {
         $company = $this->company();

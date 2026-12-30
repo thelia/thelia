@@ -25,6 +25,7 @@ use Thelia\Domain\DataTransfer\Export\ArrayAbstractExport;
 use Thelia\Domain\DataTransfer\Export\CustomerPortfolioScopedExportInterface;
 use Thelia\Domain\DataTransfer\Export\FilterableExportInterface;
 use Thelia\Domain\DataTransfer\Export\ResourceRestrictedExportInterface;
+use Thelia\Domain\DataTransfer\Export\SaleUnitScopedExportInterface;
 use Thelia\Domain\DataTransfer\Export\SpreadsheetFormulaGuard;
 
 /**
@@ -35,7 +36,7 @@ use Thelia\Domain\DataTransfer\Export\SpreadsheetFormulaGuard;
  * Launched from the due payments screen it carries the filters of the screen (customer, company,
  * bracket of lateness) and lists the same orders; launched without any, it lists them all.
  */
-class DuePaymentsExport extends ArrayAbstractExport implements ResourceRestrictedExportInterface, FilterableExportInterface, CustomerPortfolioScopedExportInterface
+class DuePaymentsExport extends ArrayAbstractExport implements ResourceRestrictedExportInterface, FilterableExportInterface, CustomerPortfolioScopedExportInterface, SaleUnitScopedExportInterface
 {
     public const FILE_NAME = 'due_payments';
 
@@ -91,6 +92,14 @@ class DuePaymentsExport extends ArrayAbstractExport implements ResourceRestricte
         $this->portfolioOfAdminId = $adminId;
     }
 
+    /** @var list<int>|null the sale units whose orders bound the file (null: every order) */
+    private ?array $saleUnitIds = null;
+
+    public function restrictToSaleUnits(?array $saleUnitIds): void
+    {
+        $this->saleUnitIds = null === $saleUnitIds ? null : array_values(array_unique(array_map('intval', $saleUnitIds)));
+    }
+
     public function beforeSerialize(array $data): array
     {
         // Names typed by customers: a value that starts like a formula is not run by a spreadsheet.
@@ -102,7 +111,7 @@ class DuePaymentsExport extends ArrayAbstractExport implements ResourceRestricte
         $rows = [];
 
         $filter = $this->filter ?? new DuePaymentsFilter();
-        $filter = new DuePaymentsFilter($filter->customerId, $filter->companyId, $filter->bracket, $this->portfolioOfAdminId);
+        $filter = new DuePaymentsFilter($filter->customerId, $filter->companyId, $filter->bracket, $this->portfolioOfAdminId, $this->saleUnitIds);
 
         foreach ((new DuePaymentsReader(new OutstandingCalculator()))->each($filter) as $due) {
             $rows[] = self::row($due);

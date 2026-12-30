@@ -19,6 +19,9 @@ use Thelia\Domain\Accounting\AccountingChart;
 use Thelia\Domain\DataTransfer\Exception\JobRefusedException;
 use Thelia\Domain\DataTransfer\Export\AbstractExport;
 use Thelia\Domain\DataTransfer\Export\Type\DuePaymentsExport;
+use Thelia\Domain\DataTransfer\Export\Type\MarginByCategoryExport;
+use Thelia\Domain\DataTransfer\Export\Type\MarginByProductExport;
+use Thelia\Domain\DataTransfer\Export\Type\MarginBySupplierExport;
 use Thelia\Domain\DataTransfer\Export\Type\SalesByProductExport;
 use Thelia\Domain\DataTransfer\Export\Type\SalesJournalExport;
 use Thelia\Domain\DataTransfer\Export\Type\TaxSummaryExport;
@@ -165,6 +168,20 @@ final class SalesRepExportScopeTest extends ActionIntegrationTestCase
     }
 
     /**
+     * The shop declares its VAT as a whole: a representative gets no figure of it, everyone else the invoices of all.
+     */
+    public function testTheVatByCountryIsRefusedToARepresentativeOnly(): void
+    {
+        foreach ([null, (int) $this->plainAdmin->getId()] as $adminId) {
+            self::assertNotEmpty($this->handlerRows('thelia.export.vat_by_country', $adminId));
+        }
+
+        $this->expectException(JobRefusedException::class);
+
+        $this->handlerRows('thelia.export.vat_by_country', (int) $this->rep->getId());
+    }
+
+    /**
      * A back office job always names its administrator: one who is not marked keeps the funnel.
      */
     public function testTheConversionFunnelJobOfAnAdministratorNotMarkedIsRun(): void
@@ -188,6 +205,27 @@ final class SalesRepExportScopeTest extends ActionIntegrationTestCase
 
         $export->restrictToPortfolioOf((int) $this->rep->getId());
         self::assertSame(['MINE'], array_values(array_intersect(array_column($this->rowsOf($export), 'reference'), ['MINE', 'THEIRS'])));
+    }
+
+    public function testTheMarginExportsOfARepresentativeCountItsPortfolioOnly(): void
+    {
+        $revenueFor = static function (MarginByProductExport|MarginByCategoryExport|MarginBySupplierExport $export, ?int $adminId): float {
+            $export->restrictToPortfolioOf($adminId);
+            $rows = (new \ReflectionMethod($export, 'getData'))->invoke($export);
+
+            return (float) end($rows)['revenue_without_cost'];
+        };
+
+        foreach ([MarginByProductExport::class, MarginByCategoryExport::class, MarginBySupplierExport::class] as $class) {
+            // The same export run for one then for the other: the rows kept for the summary never serve another portfolio.
+            $export = new $class();
+            $export->setLang(Lang::getDefaultLanguage());
+            $export->setRangeDate(['start' => new \DateTime('2026-02-01 00:00:00'), 'end' => new \DateTime('2026-02-28 23:59:59')]);
+
+            self::assertSame(200.0, $revenueFor($export, null), $class);
+            self::assertSame(100.0, $revenueFor($export, (int) $this->rep->getId()), $class);
+            self::assertSame(200.0, $revenueFor($export, (int) $this->plainAdmin->getId()), $class);
+        }
     }
 
     public function testTheSalesJournalAndTheTaxSummaryOfARepresentativeBookItsPortfolioOnly(): void

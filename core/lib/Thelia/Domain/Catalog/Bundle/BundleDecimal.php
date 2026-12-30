@@ -22,20 +22,20 @@ namespace Thelia\Domain\Catalog\Bundle;
  */
 final class BundleDecimal
 {
-    public const SCALE = 1_000_000;
+    public const int SCALE = 1_000_000;
 
     /**
      * The largest whole part a value may have: times the scale it stays under PHP_INT_MAX, so
      * no multiplication here overflows into a float whatever a caller sends.
      */
-    public const MAX_WHOLE = 1_000_000_000_000;
+    public const int MAX_WHOLE = 1_000_000_000_000;
 
     /**
      * The largest amount a DECIMAL(16,6) column holds, in millionths.
      */
-    public const MAX_STORED = 9_999_999_999_999_999;
+    public const int MAX_STORED = 9_999_999_999_999_999;
 
-    private const PATTERN = '/^(\d{1,12})(?:\.(\d{1,6}))?$/D';
+    private const string PATTERN = '/^(\d{1,12})(?:\.(\d{1,6}))?$/D';
 
     private function __construct()
     {

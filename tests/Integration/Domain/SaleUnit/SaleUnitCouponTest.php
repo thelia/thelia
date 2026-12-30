@@ -152,6 +152,39 @@ final class SaleUnitCouponTest extends ActionIntegrationPromotionTestCase
         self::assertSame([$onlyOnTheFirst], $summary[0]['removed_coupons']);
     }
 
+    public function testACodeTheOtherUnitSpellsInAnotherCaseStaysInTheCart(): void
+    {
+        $code = 'BOTH-'.uniqid();
+        $this->coupon($code, $this->first, 2.0);
+        $ofTheSecond = $this->coupon(strtolower($code), $this->second, 3.0);
+        $onlyOnTheFirst = 'FIRST-'.uniqid();
+        $this->coupon($onlyOnTheFirst, $this->first, 1.0);
+
+        $this->cartOn($this->first);
+        $this->session()->setConsumedCoupons([$code, $onlyOnTheFirst]);
+        $this->couponManager->invalidateCurrentCoupons();
+        self::assertCount(2, $this->couponManager->getCurrentCoupons());
+
+        $this->buyFrom($this->second);
+        $this->session()->getSessionCart($this->dispatcher);
+
+        self::assertSame([$ofTheSecond->getId()], $this->currentCouponIds());
+        self::assertSame([$onlyOnTheFirst], $this->switches[0]->getRemovedCouponCodes());
+    }
+
+    public function testANationalPromotionStandsBehindTheOneOfTheUnitWhateverTheCaseOfItsCode(): void
+    {
+        $code = 'AUTO-'.uniqid();
+        $ofTheUnit = $this->automatic($this->first, strtolower($code));
+        $national = $this->automatic(null, $code);
+
+        $this->cartOn($this->first);
+        $ids = $this->currentCouponIds();
+
+        self::assertContains($ofTheUnit->getId(), $ids);
+        self::assertNotContains($national->getId(), $ids);
+    }
+
     public function testACodeThatLeavesWhileALineIsBroughtBackToItsRulesIsToldToo(): void
     {
         ConfigQuery::write('check-available-stock', '1');
@@ -282,10 +315,10 @@ final class SaleUnitCouponTest extends ActionIntegrationPromotionTestCase
         ]);
     }
 
-    private function automatic(?SaleUnit $saleUnit): Coupon
+    private function automatic(?SaleUnit $saleUnit, ?string $code = null): Coupon
     {
         return $this->factory->coupon([
-            'code' => null,
+            'code' => $code,
             'triggerMode' => Coupon::TRIGGER_MODE_AUTOMATIC,
             'saleUnitId' => $saleUnit?->getId(),
             'isCumulative' => true,

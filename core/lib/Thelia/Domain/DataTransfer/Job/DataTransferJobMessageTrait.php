@@ -16,9 +16,9 @@ namespace Thelia\Domain\DataTransfer\Job;
 
 /**
  * What the messages of the export and import jobs share. A class using it declares a
- * promoted \$postponements property and a constructor taking the id of the row first
- * and the number of times the job was looked at again second, as postponed() and
- * forReplay() build it again that way.
+ * promoted \$postponements property, a promoted \$adminId one, and a constructor taking the id
+ * of the row first, the number of times the job was looked at again second and the
+ * administrator third, as postponed() and forReplay() build it again that way.
  */
 trait DataTransferJobMessageTrait
 {
@@ -36,13 +36,19 @@ trait DataTransferJobMessageTrait
         return $this->postponements;
     }
 
+    public function launchedByAdminId(): ?int
+    {
+        // A message queued by an earlier version was written without it.
+        return $this->adminId ?? null;
+    }
+
     public function postponed(): static
     {
-        return new static($this->jobId(), $this->postponements + 1);
+        return new static($this->jobId(), $this->postponements + 1, $this->launchedByAdminId());
     }
 
     public function forReplay(): static
     {
-        return new static($this->jobId());
+        return new static($this->jobId(), 0, $this->launchedByAdminId());
     }
 }

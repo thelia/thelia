@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Domain\Taxation;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\Order\OrderPaymentEvent;
@@ -21,11 +22,15 @@ use Thelia\Core\Event\TheliaEvents;
 use Thelia\Core\HttpFoundation\Session\Session;
 use Thelia\Domain\Checkout\Service\CheckoutPaymentService;
 use Thelia\Domain\Checkout\Service\GiftWrappingProvider;
+use Thelia\Domain\Order\DTO\AddedOrderLine;
+use Thelia\Domain\Order\DTO\OrderEdit;
+use Thelia\Domain\Order\Service\OrderEditor;
 use Thelia\Domain\Taxation\Enum\VatExemptionMode;
 use Thelia\Domain\Taxation\Enum\VatRegime;
 use Thelia\Domain\Taxation\TaxEngine\TaxCalculatorFactoryInterface;
 use Thelia\Model\Cart;
 use Thelia\Model\CartAddress;
+use Thelia\Model\CartAddressQuery;
 use Thelia\Model\CartItem;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Country;
@@ -35,8 +40,10 @@ use Thelia\Model\Order;
 use Thelia\Model\OrderProductQuery;
 use Thelia\Model\OrderProductTax;
 use Thelia\Model\OrderProductTaxQuery;
+use Thelia\Model\OrderQuery;
 use Thelia\Model\Product;
 use Thelia\Model\ProductSaleElementsQuery;
+use Thelia\Model\State;
 use Thelia\Model\Tax;
 use Thelia\Model\TaxRule;
 use Thelia\Model\TaxRuleCountry;
@@ -171,8 +178,8 @@ final class VatRegimeOrderTest extends ActionIntegrationTestCase
     }
 
     /**
-     * A line shipped to Germany (19 %) and a download invoiced in Spain (21 %): the
-     * discount is untaxed at the average of the rates the lines are taxed at.
+     * 10.00 shipped to Germany (19 %) and a download of 50.00 invoiced in Spain (21 %):
+     * the discount is untaxed as the lines are taxed, 72.40 for 60.00.
      */
     public function testTheDiscountOfAMixedCartIsUntaxedWhereEachLineIsTaxed(): void
     {
@@ -181,7 +188,7 @@ final class VatRegimeOrderTest extends ActionIntegrationTestCase
         $this->addLine($fixtures['cart'], $this->product(virtual: true), '50.00');
         $fixtures['cart']->setDiscount('12.00')->save($this->getPropelConnection());
 
-        self::assertEqualsWithDelta(10.00, $fixtures['cart']->getCalculatedDiscount(false, $this->countryOf('DE')), 0.0001);
+        self::assertEqualsWithDelta(9.94, $fixtures['cart']->getCalculatedDiscount(false, $this->countryOf('DE')), 0.0001);
     }
 
     public function testThePerCountryRulesTaxALineThatIsNotShippedWhereTheOrderIsDelivered(): void
@@ -210,6 +217,44 @@ final class VatRegimeOrderTest extends ActionIntegrationTestCase
         self::assertSame([['19.0000', 'DE'], ['19.0000', 'DE']], $this->taxTraceOf($order), 'The wrapping line and the product line.');
     }
 
+    /**
+     * The order is open when the shop changes its regime: its lines and its postage stay taxed in the
+     * one country it froze.
+     */
+    #[DataProvider('regimeChanges')]
+    public function testAnOrderEditedAfterTheRegimeChangedStaysTaxedInItsCountry(VatRegime $placedUnder, VatRegime $changedTo, string $rate, string $country, string $taxedPostage): void
+    {
+        $this->configure($placedUnder);
+        ConfigQuery::write('invoice_ref_auto', '0');
+        ConfigQuery::write('taxrule_id_delivery_module', (string) $this->taxRule()->getId());
+        $fixtures = $this->cartDeliveredTo('DE');
+        $this->addLine($fixtures['cart'], $this->product(virtual: false), '50.00');
+        $order = $this->checkout($fixtures);
+        self::assertSame([[$rate, $country], [$rate, $country]], $this->taxTraceOf($order));
+
+        $this->configure($changedTo);
+        $order = OrderQuery::create()->findPk($order->getId()) ?? self::fail('The order is gone.');
+        $line = OrderProductQuery::create()->filterByOrderId($order->getId())->orderByPrice()->findOne();
+        $this->getService(OrderEditor::class)->edit($order, new OrderEdit(
+            addedLines: [new AddedOrderLine((int) $this->product(virtual: false)->getDefaultSaleElements()->getId(), 1.0, '70.00')],
+            unitPrices: [(int) $line?->getId() => '9.00'],
+            untaxedPostage: '10.00',
+        ));
+
+        self::assertSame([[$rate, $country], [$rate, $country], [$rate, $country]], $this->taxTraceOf($order));
+        self::assertSame($country, $order->getTaxCountry());
+        self::assertEqualsWithDelta((float) $taxedPostage, (float) $order->getPostage(), 0.0001);
+    }
+
+    /**
+     * @return iterable<string, array{VatRegime, VatRegime, string, string, string}>
+     */
+    public static function regimeChanges(): iterable
+    {
+        yield 'from the national regime to the one-stop shop' => [VatRegime::NATIONAL, VatRegime::ONE_STOP_SHOP, '20.0000', 'FR', '12.00'];
+        yield 'from the one-stop shop to the national regime' => [VatRegime::ONE_STOP_SHOP, VatRegime::NATIONAL, '19.0000', 'DE', '11.90'];
+    }
+
     public function testARateChangedAfterTheOrderLeavesItsTraceAsItWas(): void
     {
         $this->configure(VatRegime::ONE_STOP_SHOP);
@@ -218,6 +263,53 @@ final class VatRegimeOrderTest extends ActionIntegrationTestCase
         $this->taxes['DE']->setRequirements(['percent' => '16'])->save($this->getPropelConnection());
 
         self::assertSame([['19.0000', 'DE']], $this->taxTraceOf($order));
+    }
+
+    /**
+     * The Canary Islands: 7 % where the rest of Spain pays 21 %.
+     */
+    public function testALineDeliveredToAStateIsOrderedAtTheRateOfTheStateTheCartShowed(): void
+    {
+        $this->configure(VatRegime::PER_COUNTRY_RULES);
+        $fixtures = $this->cartDeliveredTo('ES');
+        $state = $this->taxedStateOf('ES', '7');
+        CartAddressQuery::create()->findPk($fixtures['deliveryAddressId'])?->setStateId($state->getId())->save($this->getPropelConnection());
+
+        $cartTotal = $fixtures['cart']->getTaxedAmount($this->countryOf('ES'), true, $state);
+        $order = $this->checkout($fixtures);
+
+        self::assertEqualsWithDelta(10.70, $cartTotal, 0.0001);
+        self::assertSame([['7.0000', 'ES']], $this->taxTraceOf($order));
+        self::assertEqualsWithDelta($cartTotal, (float) $order->getTotalAmount(), 0.0001);
+    }
+
+    public function testALineThatIsNotShippedIsTaxedInTheStateTheOrderIsInvoicedTo(): void
+    {
+        $this->configure(VatRegime::ONE_STOP_SHOP);
+        $fixtures = $this->cartDeliveredTo('DE', 'ES');
+        $this->addLine($fixtures['cart'], $this->product(virtual: true), '50.00');
+        $state = $this->taxedStateOf('ES', '7');
+        CartAddressQuery::create()->findPk($fixtures['invoiceAddressId'])?->setStateId($state->getId())->save($this->getPropelConnection());
+
+        $order = $this->checkout($fixtures);
+
+        self::assertSame([['19.0000', 'DE'], ['7.0000', 'ES']], $this->taxTraceOf($order));
+    }
+
+    private function taxedStateOf(string $isoAlpha2, string $percent): State
+    {
+        $state = (new State())->setCountryId($this->countryOf($isoAlpha2)->getId())->setIsocode('TF')->setVisible(1);
+        $state->save($this->getPropelConnection());
+
+        (new TaxRuleCountry())
+            ->setTaxRuleId($this->taxRule()->getId())
+            ->setCountryId($this->countryOf($isoAlpha2)->getId())
+            ->setStateId($state->getId())
+            ->setTaxId($this->factory->tax(['requirements' => ['percent' => $percent], 'title' => 'State VAT'])->getId())
+            ->setPosition(1)
+            ->save($this->getPropelConnection());
+
+        return $state;
     }
 
     /**

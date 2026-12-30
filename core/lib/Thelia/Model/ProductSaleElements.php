@@ -75,17 +75,17 @@ class ProductSaleElements extends BaseProductSaleElements
     /**
      * @throws PropelException
      */
-    public function getTaxedPrice(Country $country, string $virtualColumnName = 'price_PRICE', float $discount = 0.0): float
+    public function getTaxedPrice(Country $country, string $virtualColumnName = 'price_PRICE', float $discount = 0.0, ?Currency $currency = null, ?State $state = null): float
     {
-        return $this->createTaxCalculator()->load($this->getProduct(), $country)->getTaxedPrice($this->getPrice($virtualColumnName, $discount));
+        return $this->createTaxCalculator($currency)->load($this->getProduct(), $country, $state)->getTaxedPrice($this->getPrice($virtualColumnName, $discount));
     }
 
     /**
      * @throws PropelException
      */
-    public function getTaxedPromoPrice(Country $country, string $virtualColumnName = 'price_PROMO_PRICE', float $discount = 0.0): float
+    public function getTaxedPromoPrice(Country $country, string $virtualColumnName = 'price_PROMO_PRICE', float $discount = 0.0, ?Currency $currency = null, ?State $state = null): float
     {
-        return $this->createTaxCalculator()->load($this->getProduct(), $country)->getTaxedPrice($this->getPromoPrice($virtualColumnName, $discount));
+        return $this->createTaxCalculator($currency)->load($this->getProduct(), $country, $state)->getTaxedPrice($this->getPromoPrice($virtualColumnName, $discount));
     }
 
     /**

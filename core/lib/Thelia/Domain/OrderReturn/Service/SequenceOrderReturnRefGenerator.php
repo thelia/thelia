@@ -26,7 +26,7 @@ use Thelia\Domain\Sequence\GaplessSequenceGenerator;
 #[AsAlias(OrderReturnRefGeneratorInterface::class)]
 final readonly class SequenceOrderReturnRefGenerator implements OrderReturnRefGeneratorInterface
 {
-    public const SEQUENCE_NAME = 'order_return_ref';
+    public const string SEQUENCE_NAME = 'order_return_ref';
 
     public function __construct(
         private GaplessSequenceGenerator $sequenceGenerator,

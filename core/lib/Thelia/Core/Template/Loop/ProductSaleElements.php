@@ -281,6 +281,7 @@ class ProductSaleElements extends BaseLoop implements PropelSearchLoopInterface,
     public function parseResults(LoopResult $loopResult): LoopResult
     {
         $taxCountry = $this->taxEngine->getDeliveryCountry();
+        $taxState = $this->taxEngine->getDeliveryState();
         $resolvedPrices = $this->resolvedPricesOf($loopResult);
         $hiddenPriceProductIds = $this->productsWithHiddenPrice($loopResult);
         $saleUnitQuantities = $this->saleUnitQuantitiesOf($loopResult);
@@ -314,6 +315,8 @@ class ProductSaleElements extends BaseLoop implements PropelSearchLoopInterface,
                 $taxedPrice = MoneyRounding::toTheCent($PSEValue->getTaxedPrice(
                     $taxCountry,
                     'price_PRICE',
+                    currency: $this->currency,
+                    state: $taxState,
                 ));
             } catch (TaxEngineException) {
                 $taxedPrice = null;
@@ -325,6 +328,8 @@ class ProductSaleElements extends BaseLoop implements PropelSearchLoopInterface,
                 $taxedPromoPrice = MoneyRounding::toTheCent($PSEValue->getTaxedPromoPrice(
                     $taxCountry,
                     'price_PROMO_PRICE',
+                    currency: $this->currency,
+                    state: $taxState,
                 ));
             } catch (TaxEngineException) {
                 $taxedPromoPrice = null;

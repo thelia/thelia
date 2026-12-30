@@ -51,7 +51,7 @@ final readonly class TradeTermsPaymentOfferListener
             return;
         }
 
-        if ($module instanceof OnAccountPaymentModuleInterface && !$this->onAccountEligibility->decideForCart($cart)->isAvailable()) {
+        if ($module instanceof OnAccountPaymentModuleInterface && !$this->onAccountEligibility->decideForCart($cart, paymentModuleId: (int) $module->getModuleModel()->getId())->isAvailable()) {
             $this->refuse($event);
         }
     }

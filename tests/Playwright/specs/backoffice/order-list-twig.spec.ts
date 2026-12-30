@@ -13,7 +13,13 @@ test.describe('Back-office — order list (BO Twig)', () => {
     await page.goto('/admin/orders');
     await expect(page.getByTestId('orders-page')).toBeVisible();
     await expect(page.getByTestId('order-search-form')).toBeVisible();
-    await expect(page.getByTestId('order-filter-status')).toBeVisible();
+
+    // The status filter is one of the advanced filters, folded until asked for.
+    await page.getByTestId('order-advanced-toggle').click();
+    const statuses = page
+      .getByTestId('order-advanced-panel')
+      .locator('label', { has: page.locator('input[name="status_ids[]"]') });
+    await expect(statuses.first()).toBeVisible();
   });
 
   test('order status configuration loads', async ({ page }) => {

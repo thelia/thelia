@@ -26,7 +26,7 @@ use Thelia\Core\Translation\Translator;
  */
 final class ExportReport
 {
-    public const MAX_WARNINGS = 100;
+    public const int MAX_WARNINGS = 100;
 
     private int $omittedWarnings = 0;
 

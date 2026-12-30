@@ -31,4 +31,5 @@ enum OrderEditRefusal: string
     case InvalidPostage = 'invalid_postage';
     case PostageTaxUnknown = 'postage_tax_unknown';
     case StaleState = 'stale_state';
+    case BelowInstantPayments = 'below_instant_payments';
 }

@@ -22,6 +22,7 @@ use Thelia\Api\Resource\Address;
 use Thelia\Api\Resource\Cart;
 use Thelia\Api\Resource\CartAddress;
 use Thelia\Api\Resource\CartItem;
+use Thelia\Api\Resource\CatalogRestriction;
 use Thelia\Api\Resource\CompanyCustomer;
 use Thelia\Api\Resource\Customer;
 use Thelia\Api\Resource\CustomerPaymentMethod;
@@ -36,13 +37,16 @@ use Thelia\Api\Resource\OrderReturn;
 use Thelia\Api\Resource\OrderReturnLine;
 use Thelia\Api\Resource\OrderShipment;
 use Thelia\Api\Resource\OrderShipmentItem;
+use Thelia\Api\Resource\PriceListAssignment;
 use Thelia\Api\Resource\Quote;
 use Thelia\Api\Resource\Subscription;
+use Thelia\Api\Resource\TagElement;
 use Thelia\Domain\Sales\Service\PortfolioResolver;
 use Thelia\Model\Map\AddressTableMap;
 use Thelia\Model\Map\CartAddressTableMap;
 use Thelia\Model\Map\CartItemTableMap;
 use Thelia\Model\Map\CartTableMap;
+use Thelia\Model\Map\CatalogRestrictionTableMap;
 use Thelia\Model\Map\CompanyCustomerTableMap;
 use Thelia\Model\Map\CustomerPaymentMethodTableMap;
 use Thelia\Model\Map\CustomerTableMap;
@@ -57,15 +61,18 @@ use Thelia\Model\Map\OrderReturnTableMap;
 use Thelia\Model\Map\OrderShipmentItemTableMap;
 use Thelia\Model\Map\OrderShipmentTableMap;
 use Thelia\Model\Map\OrderTableMap;
+use Thelia\Model\Map\PriceListAssignmentTableMap;
 use Thelia\Model\Map\QuoteTableMap;
 use Thelia\Model\Map\SubscriptionTableMap;
+use Thelia\Model\Map\TagElementTableMap;
 
 /**
  * Narrows the admin API of a sales representative to the customers of their portfolio: the
  * customers themselves, their addresses, orders, carts, quotes, company accounts, subscriptions and
- * stored payment methods, and everything that belongs to those orders and carts (lines and their
- * taxes, addresses, coupons, shipments and their lines, returns and their lines, payment parts and
- * transactions). Collections lose the other rows, items answer 404, and since a write loads its item
+ * stored payment methods, the price list assignments, assortment rules and tags of a customer, and
+ * everything that belongs to those orders and carts (lines and their taxes, addresses, coupons,
+ * shipments and their lines, returns and their lines, payment parts and transactions). Collections
+ * lose the other rows, items answer 404, and since a write loads its item
  * first, an item out of reach cannot be changed or deleted either.
  *
  * An administrator not marked a sales representative sees everything, and the query stays as it was.
@@ -105,6 +112,17 @@ final readonly class SalesRepPortfolioExtension implements QueryCollectionExtens
         CartItem::class => [CartItemTableMap::COL_CART_ID, 'SELECT `cart`.`id` FROM `cart` WHERE `cart`.`customer_id` IN (%1$s)'],
     ];
 
+    /**
+     * Rows that name a customer or something else (a customer group, an object of another kind): those
+     * that name no customer stay visible.
+     * Each entry is the condition a row meets, where %s stands for the customers of the portfolio.
+     */
+    private const array OWN_OR_SHARED = [
+        PriceListAssignment::class => [PriceListAssignmentTableMap::COL_ID, '(`price_list_assignment`.`customer_id` IS NULL OR `price_list_assignment`.`customer_id` IN (%1$s))'],
+        CatalogRestriction::class => [CatalogRestrictionTableMap::COL_ID, '(`catalog_restriction`.`customer_id` IS NULL OR `catalog_restriction`.`customer_id` IN (%1$s))'],
+        TagElement::class => [TagElementTableMap::COL_ID, '(`tag_element`.`element_key` <> \'customer\' OR `tag_element`.`element_id` IN (%1$s))'],
+    ];
+
     private const string ORDERS = 'SELECT `order`.`id` FROM `order` WHERE `order`.`customer_id` IN (%1$s)';
 
     public function __construct(private PortfolioResolver $portfolio)
@@ -123,7 +141,7 @@ final readonly class SalesRepPortfolioExtension implements QueryCollectionExtens
 
     private function restrict(ModelCriteria $query, string $resourceClass, ?Operation $operation): void
     {
-        if (!isset(self::CUSTOMER_COLUMNS[$resourceClass]) && !isset(self::RELATED[$resourceClass])) {
+        if (!isset(self::CUSTOMER_COLUMNS[$resourceClass]) && !isset(self::RELATED[$resourceClass]) && !isset(self::OWN_OR_SHARED[$resourceClass])) {
             return;
         }
 
@@ -140,6 +158,13 @@ final readonly class SalesRepPortfolioExtension implements QueryCollectionExtens
         $customers = $this->portfolio->customerIdsSubquery();
 
         if (null === $customers) {
+            return;
+        }
+
+        if (isset(self::OWN_OR_SHARED[$resourceClass])) {
+            [$column, $condition] = self::OWN_OR_SHARED[$resourceClass];
+            $query->addAnd($column, \sprintf($condition, $customers), Criteria::CUSTOM);
+
             return;
         }
 

@@ -87,7 +87,7 @@ abstract class AbstractFilter implements FilterInterface
     protected function denormalizePropertyName(string|int $property): string
     {
         if (!$this->nameConverter instanceof NameConverterInterface) {
-            return $property;
+            return (string) $property;
         }
 
         return implode('.', array_map($this->nameConverter->denormalize(...), explode('.', (string) $property)));
@@ -141,6 +141,24 @@ abstract class AbstractFilter implements FilterInterface
         }
 
         return $classProperties[$propertyName] ?? null;
+    }
+
+    /**
+     * A value the database cannot read as a date is the client's mistake: API Platform's
+     * own exception makes it a 400, where Propel's would surface as a server error.
+     */
+    protected function dateValue(string $parameter, mixed $value): string
+    {
+        if (\is_string($value) && '' !== trim($value)) {
+            try {
+                new \DateTimeImmutable($value);
+
+                return $value;
+            } catch (\Exception) {
+            }
+        }
+
+        throw new InvalidArgumentException(\sprintf('The "%s" filter expects a date.', $parameter));
     }
 
     protected function getPropertyQueryPath(

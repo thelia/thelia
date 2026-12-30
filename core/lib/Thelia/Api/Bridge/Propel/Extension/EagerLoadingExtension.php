@@ -109,6 +109,21 @@ final readonly class EagerLoadingExtension implements QueryCollectionExtensionIn
         );
     }
 
+    /**
+     * The properties a request filters or orders on: `order` holds its own under its key. A
+     * parameter without a name (`?0=a`) comes with an integer key.
+     *
+     * @param array<array-key, mixed> $filters
+     *
+     * @return list<string>
+     */
+    private function filterKeys(array $filters): array
+    {
+        $orders = \is_array($filters['order'] ?? null) ? $filters['order'] : [];
+
+        return array_map(strval(...), [...array_keys($filters), ...array_keys($orders)]);
+    }
+
     private function joinRelations(
         ModelCriteria $query,
         string $resourceClass,
@@ -127,6 +142,7 @@ final readonly class EagerLoadingExtension implements QueryCollectionExtensionIn
             throw new RuntimeException('The total number of joined relations has exceeded the specified maximum. Raise the limit if necessary with the "api_platform.eager_loading.max_joins" configuration key (https://api-platform.com/docs/core/performance/#eager-loading), or limit the maximum serialization depth using the "enable_max_depth" option of the Symfony serializer (https://symfony.com/doc/current/components/serializer.html#handling-serialization-depth).');
         }
 
+        $filterKeys = $this->filterKeys($context['filters'] ?? []);
         $reflector = new \ReflectionClass($resourceClass);
         $baseJoinAlias = ltrim($parentAlias ?: $parentReflector?->getShortName().'_'.$reflector->getShortName(), '_');
         $baseJoinAlias = strtolower($baseJoinAlias).'_';
@@ -137,8 +153,8 @@ final readonly class EagerLoadingExtension implements QueryCollectionExtensionIn
 
         foreach ($reflector->getProperties() as $property) {
             $isInFilters = array_reduce(
-                array_keys($context['filters'] ?? []),
-                static function (bool $carry, $filter) use ($property): bool {
+                $filterKeys,
+                static function (bool $carry, string $filter) use ($property): bool {
                     if ($carry) {
                         return true;
                     }
@@ -155,7 +171,7 @@ final readonly class EagerLoadingExtension implements QueryCollectionExtensionIn
             }
 
             if (isset($context['groups'])) {
-                $propertyGroups = $groupAttributes->getArguments()['groups'] ?? $groupAttributes->getArguments()[0] ?? null;
+                $propertyGroups = $groupAttributes?->getArguments()['groups'] ?? $groupAttributes?->getArguments()[0] ?? null;
 
                 if (!$isInFilters && [] === array_intersect($propertyGroups, $context['groups'])) {
                     continue;

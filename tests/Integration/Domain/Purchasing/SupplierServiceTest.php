@@ -93,6 +93,18 @@ final class SupplierServiceTest extends IntegrationTestCase
         }
     }
 
+    public function testALeadTimeLongerThanTenYearsIsRefused(): void
+    {
+        self::assertSame(3650, (int) $this->service->create(new SupplierData(name: 'Slow', leadTimeDays: 3650))->getLeadTimeDays());
+
+        try {
+            $this->service->create(new SupplierData(name: 'Never', leadTimeDays: 3651));
+            self::fail('The lead time should be refused.');
+        } catch (InvalidSupplierDataException $exception) {
+            self::assertSame('leadTimeDays', $exception->getField());
+        }
+    }
+
     public function testEveryFieldIsWrittenAndAmountsAreDecimals(): void
     {
         $supplier = $this->service->create(new SupplierData(
@@ -199,6 +211,16 @@ final class SupplierServiceTest extends IntegrationTestCase
         self::assertSame(0, (int) ProductSaleElementsSupplierQuery::create()->findPk($third->getId())?->getIsMain());
         self::assertSame('5.000000', (new ReferenceCostProvider(new CurrencyConverter()))->forSaleElement((int) $saleElements->getId()), 'The reference cost follows the new main supplier.');
         self::assertSame(0, ProductSaleElementsSupplierQuery::create()->filterByProductSaleElementsId($alone->getId())->count());
+    }
+
+    public function testDeletingTheOnlySupplierNamesTheCombinationOrderedAtEachSaleThatIsLeftWithNone(): void
+    {
+        [$atEachSale] = $this->saleElements($this->createFixtureFactory());
+        $atEachSale->setOutOfStockPolicy(\Thelia\Domain\Catalog\Stock\OutOfStockPolicy::OrderFromSupplier->value)->save($this->getPropelConnection());
+        $supplier = $this->supplier();
+        $this->link($supplier, $atEachSale, ['isMain' => 1]);
+
+        self::assertSame([(string) $atEachSale->getRef()], $this->service->delete($supplier->getId()));
     }
 
     public function testAnAmountTheColumnCannotHoldIsRefused(): void

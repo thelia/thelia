@@ -21,7 +21,7 @@ use Symfony\Component\Validator\Constraints\Length;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 use Thelia\Api\Validator\RegistrationAttemptBudget;
-use Thelia\Model\ConfigQuery;
+use Thelia\Domain\Customer\Validator\CustomerPassword;
 use Thelia\Model\CustomerQuery;
 use Thelia\Model\LangQuery;
 
@@ -53,6 +53,7 @@ class CustomerRegistrationInput
 
     #[Groups([Customer::GROUP_FRONT_REGISTER])]
     #[NotBlank(groups: [Customer::GROUP_FRONT_REGISTER])]
+    #[CustomerPassword(groups: [Customer::GROUP_FRONT_REGISTER])]
     public ?string $password = null;
 
     #[Groups([Customer::GROUP_FRONT_REGISTER])]
@@ -76,19 +77,6 @@ class CustomerRegistrationInput
         if (null !== $this->email && '' !== $this->email && null !== CustomerQuery::getCustomerByEmail($this->email)) {
             $context->buildViolation('This email already exists.')
                 ->atPath('email')
-                ->addViolation();
-        }
-    }
-
-    #[Callback(groups: [Customer::GROUP_FRONT_REGISTER])]
-    public function validatePasswordLength(ExecutionContextInterface $context): void
-    {
-        $minimum = (int) ConfigQuery::read('password.length', 4);
-
-        if (null !== $this->password && '' !== $this->password && mb_strlen($this->password) < $minimum) {
-            $context->buildViolation('This value is too short. It should have {{ limit }} characters or more.')
-                ->setParameter('{{ limit }}', (string) $minimum)
-                ->atPath('password')
                 ->addViolation();
         }
     }

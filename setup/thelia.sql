@@ -1142,6 +1142,7 @@ CREATE TABLE `order_approval_request`
     `postage_tax` DECIMAL(16,6) DEFAULT 0.000000 NOT NULL,
     `postage_tax_rule_title` VARCHAR(255),
     `discount` DECIMAL(16,6) DEFAULT 0.000000 NOT NULL,
+    `vat_exempted` TINYINT DEFAULT 0 NOT NULL COMMENT '1 when the buyer was exempted of VAT when the cart was frozen: the request is approved for that regime alone',
     `delivery_address` TEXT COMMENT 'JSON copy of the delivery address of the cart; emptied when the buyer is anonymized',
     `invoice_address` TEXT COMMENT 'JSON copy of the invoice address of the cart; emptied when the buyer is anonymized',
     `delivery_module_id` INTEGER,
@@ -1152,6 +1153,9 @@ CREATE TABLE `order_approval_request`
     `gift_wrapping` TEXT COMMENT 'JSON copy of the gift wrapping line as frozen: code, title, description, price without taxes, tax rule, taxes',
     `delivery_date` DATE,
     `delivery_slot_id` INTEGER COMMENT 'the delivery slot the cart named, a plain column',
+    `quote_id` INTEGER COMMENT 'the quote the cart carried, which the order is the order of; NULL for an ordinary cart',
+    `quote_revision` INTEGER COMMENT 'the number of the accepted revision of the quote',
+    `sale_unit_id` INTEGER COMMENT 'the sale unit the cart was priced and stocked for, NULL for a national cart',
     `expires_at` DATETIME NOT NULL COMMENT 'a pending request is expired from this moment on, whether or not the expiry command ran',
     `reminded_at` DATETIME COMMENT 'when the approvers were reminded, NULL while they were not',
     `decided_at` DATETIME,
@@ -1171,6 +1175,8 @@ CREATE TABLE `order_approval_request`
     INDEX `idx_order_approval_request_payment_module_id` (`payment_module_id`),
     INDEX `idx_order_approval_request_decided_by_customer_id` (`decided_by_customer_id`),
     INDEX `idx_order_approval_request_decided_by_admin_id` (`decided_by_admin_id`),
+    INDEX `idx_order_approval_request_quote_id` (`quote_id`),
+    INDEX `idx_order_approval_request_sale_unit_id` (`sale_unit_id`),
     CONSTRAINT `fk_order_approval_request_company_id`
         FOREIGN KEY (`company_id`)
         REFERENCES `company` (`id`)
@@ -1210,6 +1216,16 @@ CREATE TABLE `order_approval_request`
         FOREIGN KEY (`order_id`)
         REFERENCES `order` (`id`)
         ON UPDATE RESTRICT
+        ON DELETE SET NULL,
+    CONSTRAINT `fk_order_approval_request_quote_id`
+        FOREIGN KEY (`quote_id`)
+        REFERENCES `quote` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE SET NULL,
+    CONSTRAINT `fk_order_approval_request_sale_unit_id`
+        FOREIGN KEY (`sale_unit_id`)
+        REFERENCES `sale_unit` (`id`)
+        ON UPDATE RESTRICT
         ON DELETE SET NULL
 ) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
 -- ---------------------------------------------------------------------
@@ -1236,11 +1252,15 @@ CREATE TABLE `order_approval_request_item`
     `bundle_composition` TEXT,
     `price_list_id` INTEGER COMMENT 'the price list the cart line was priced by, a plain column',
     `subscription_plan_id` INTEGER COMMENT 'the subscription plan of the cart line, a plain column',
+    `quote_item_id` INTEGER COMMENT 'the line of the quote the cart line carried the price of; NULL for an ordinary line',
+    `is_offered` TINYINT DEFAULT 0 NOT NULL COMMENT '1 when a promotion offers the line, which the frozen discount pays for',
+    `offered_by_coupon_id` INTEGER COMMENT 'the coupon that offers the line, a plain column as on the cart line',
     `position` INTEGER DEFAULT 0 NOT NULL,
     PRIMARY KEY (`id`),
     INDEX `idx_order_approval_request_item_request_id` (`order_approval_request_id`),
     INDEX `idx_order_approval_request_item_product_id` (`product_id`),
     INDEX `idx_order_approval_request_item_pse_id` (`product_sale_elements_id`),
+    INDEX `idx_order_approval_request_item_quote_item_id` (`quote_item_id`),
     CONSTRAINT `fk_order_approval_request_item_request_id`
         FOREIGN KEY (`order_approval_request_id`)
         REFERENCES `order_approval_request` (`id`)
@@ -1254,6 +1274,11 @@ CREATE TABLE `order_approval_request_item`
     CONSTRAINT `fk_order_approval_request_item_pse_id`
         FOREIGN KEY (`product_sale_elements_id`)
         REFERENCES `product_sale_elements` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE SET NULL,
+    CONSTRAINT `fk_order_approval_request_item_quote_item_id`
+        FOREIGN KEY (`quote_item_id`)
+        REFERENCES `quote_item` (`id`)
         ON UPDATE RESTRICT
         ON DELETE SET NULL
 ) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
@@ -1435,6 +1460,8 @@ CREATE TABLE `trade_terms`
     `credit_limit` DECIMAL(16,6) COMMENT 'the outstanding the customers of these terms may reach by paying on account, in the currency of the shop; NULL for no right to pay on account',
     `priority` INTEGER DEFAULT 100 NOT NULL COMMENT 'the order in which the sets are looked up for a customer, lowest first, a tie goes to the set assigned to the customer, then to their company, then to their group, then to the oldest set',
     `active` TINYINT DEFAULT 1 NOT NULL COMMENT 'a set turned off applies to nobody, and is kept with its assignments',
+    `restricts_payment_modules` TINYINT DEFAULT 0 NOT NULL COMMENT '1 once the last payment module these terms allowed was deleted: every payment module they do not allow stays closed; back to 0 when one is allowed again',
+    `restricts_delivery_modules` TINYINT DEFAULT 0 NOT NULL COMMENT '1 once the last delivery module these terms allowed was deleted: every delivery module they do not allow stays closed; back to 0 when one is allowed again',
     `created_at` TIMESTAMP NULL,
     `updated_at` TIMESTAMP NULL,
     PRIMARY KEY (`id`),
@@ -2015,6 +2042,9 @@ CREATE TABLE `order_product`
     `unit_cost` DECIMAL(16,6) COMMENT 'unit cost excluding taxes of the line in the default currency, frozen when the order is placed; NULL: unknown, never zero; set on product and bundle lines only',
     `unit_code` VARCHAR(16) COMMENT 'the unit of measure of the combination, copied when the order is placed so the documents keep the unit sold',
     `quantity_decimals` TINYINT DEFAULT 0 NOT NULL COMMENT 'the decimals the quantity of the combination carried when the order was placed',
+    `quantity_restocked` DOUBLE DEFAULT 0 NOT NULL COMMENT 'how much of the line the returns received on the order put back in stock',
+    `quantity_released` DOUBLE DEFAULT 0 NOT NULL COMMENT 'how much of the line a change of order status put back in stock and has not taken again',
+    `quantity_written_off` DOUBLE DEFAULT 0 NOT NULL COMMENT 'how much of the line came back unfit for sale: it never goes back in stock',
     `tax_rule_title` VARCHAR(255),
     `tax_rule_description` LONGTEXT,
     `parent` INTEGER COMMENT 'on the line of a bundle component, the id of the bundle line (line_type bundle) that brought it; null on every other line. A component line carries the stock and the weight of one component, never a price',
@@ -7217,7 +7247,7 @@ CREATE TABLE `supplier_order`
     `message` TEXT COMMENT 'the message sent with the order',
     `updates_restock_date` TINYINT DEFAULT 1 NOT NULL COMMENT '1: its expected dates update the restock date of preorder combinations',
     `resend_needed` TINYINT DEFAULT 0 NOT NULL COMMENT '1: changed after it was sent, offer to send it again',
-    `alert` VARCHAR(32) COMMENT 'what the merchant must look at: send_failed, supplier_inactive, source_order_cancelled; NULL: nothing',
+    `alert` VARCHAR(32) COMMENT 'what the merchant must look at: send_failed, supplier_inactive, source_order_cancelled, source_order_reduced; NULL: nothing',
     `created_at` TIMESTAMP NULL,
     `updated_at` TIMESTAMP NULL,
     PRIMARY KEY (`id`),
