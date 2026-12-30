@@ -202,9 +202,51 @@ class RegisterHookListenersPass implements CompilerPassInterface
                 $method,
             ));
             $moduleHook->setHookActive(false)->save();
-        } elseif ($moduleHook->getClassname() !== $id) {
-            $moduleHook->setClassname($id)->save();
+        } else {
+            $moduleHook->setClassname($id);
+
+            if ($this->asksForAMissingTemplate($moduleHook, $module, $type, $templates)) {
+                $moduleHook->setTemplates($templates);
+            }
+
+            if ($moduleHook->isModified()) {
+                $moduleHook->save();
+            }
         }
+    }
+
+    /**
+     * The templates of a row can be written in the back office, so a declaration that changed does not
+     * overwrite them, unless one of the files of the row is gone: a module that renames its template
+     * would otherwise be asked for the old one for ever.
+     */
+    private function asksForAMissingTemplate(ModuleHook $moduleHook, Module $module, int $type, string $declaredTemplates): bool
+    {
+        if ('' === $declaredTemplates || $declaredTemplates === $moduleHook->getTemplates()) {
+            return false;
+        }
+
+        $subdirectory = TemplateDefinition::getStandardTemplatesSubdirsIterator()[$type];
+        $directories = [
+            ...(glob($module->getAbsoluteTemplateBasePath().DS.$subdirectory.DS.'*', \GLOB_ONLYDIR) ?: []),
+            ...(glob(THELIA_TEMPLATE_DIR.$subdirectory.DS.'*'.DS.'modules'.DS.$module->getCode(), \GLOB_ONLYDIR) ?: []),
+        ];
+
+        foreach (array_filter(explode(';', (string) $moduleHook->getTemplates())) as $template) {
+            // The formats BaseHook::insertTemplate() reads: `file`, `render:file`, `css:file`...
+            $parts = explode(':', $template);
+            [$kind, $file] = \count($parts) > 1 ? $parts : ['render', $template];
+
+            if (!\in_array($kind, ['render', 'dump', 'css', 'js'], true)) {
+                continue;
+            }
+
+            if ([] === array_filter($directories, static fn (string $directory): bool => is_file($directory.DS.$file))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
