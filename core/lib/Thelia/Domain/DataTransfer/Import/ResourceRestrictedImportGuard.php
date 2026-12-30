@@ -36,11 +36,14 @@ final readonly class ResourceRestrictedImportGuard
     {
         $import = $event->getImport();
 
-        if (!$import instanceof ResourceRestrictedImportInterface || !$import instanceof AdminScopedImportInterface) {
+        if (!$import instanceof ResourceRestrictedImportInterface) {
             return;
         }
 
-        $admin = $import->getAdmin();
+        // The administrator the job names, or the one signed in when the caller names nobody.
+        $admin = $event->getAdmin()
+            ?? ($import instanceof AdminScopedImportInterface ? $import->getAdmin() : null)
+            ?? $this->securityContext->getAdminUser();
 
         if (null !== $admin && !$this->securityContext->isUserGranted(['ADMIN'], [$import->requiredResource()], [], [AccessManager::UPDATE], $admin)) {
             throw new JobRefusedException(\sprintf('This import needs the right to update "%s".', $import->requiredResource()));
