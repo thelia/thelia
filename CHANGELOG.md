@@ -492,6 +492,22 @@ Not released yet.
 - A coupon code no longer names a single row: `CouponQuery::findOneByCode()` and `filterByCode()` may match the promotions of several sale units once a shop creates some. A module that looks a coupon up by its code calls `CouponQuery::findOneByCodeForSaleUnit($code, CouponSaleUnitScope::current())`, or goes through `FacadeInterface::findOneCouponByCode()`. The 3.5.0 update replaces the index `code_UNIQUE` of `coupon` by `uk_coupon_code_sale_unit_id` and leaves every existing promotion national: a shop with no sale unit sees nothing change.
 - `Thelia\Api\State\Processor\OrderReturnLineAdminPatchProcessor::__construct()` takes `Thelia\Domain\OrderReturn\Service\OrderReturnComposer` last, without a default, to price the return again when a patch changes the quantity of a line. A class that builds it passes the service; one that autowires it has nothing to do.
 
+# 3.4.9
+
+Security release of the 3.4 line, every shop should install it, and first of all a shop that sells downloadable products. The update records the version with `setup/update/sql/3.4.9.sql`, then `setup/update/php/3.4.9.php` removes from the public cache every file that serves no shown document: the copies of the hidden documents, and those of the files replaced since.
+
+## Before and after the update
+
+- Before you update, move any file that you placed yourself in `public/cache/documents/product/`, or in the folder of another type. This directory is a cache, so a file that serves no document is removed from it.
+- Read the warnings of the update. When the public cache and the storage of the documents are the same directory, Thelia removes nothing there and says so, and the hidden documents stay public until the two are separated.
+- Empty the cache of your CDN or reverse proxy if it keeps `/cache/documents/`.
+- A page or an e-mail that links to the file of a hidden document no longer works. Show the document again if it has to be public.
+- An application that reads the images or the documents of the shop on the front API no longer receives the hidden ones. The admin API still gives them.
+
+## Security
+
+- [GHSA-p292-4fxh-g8xq](https://github.com/thelia/thelia/security/advisories/GHSA-p292-4fxh-g8xq): the front API no longer returns a hidden image or document, and the file of a hidden document is never copied to the public cache of the shop. The files of the downloadable products are hidden documents. An administrator opens such a file at `/admin/document/{type}/{id}/file`, which needs a session in the back office and the right to view the item.
+
 # 3.4.8
 
 Security release of the 3.4 line, every shop should install it. Update the default-twig back office to 1.4.5 and the TwigEngine module to 1.1.9 at the same time, as each of them carries a part of the fixes. The update records the version with `setup/update/sql/3.4.8.sql`.
@@ -921,6 +937,22 @@ Fourth minor of the 3.x line. 435 commits since 3.3.0. The version number follow
 ## Deprecations
 
 - `Thelia\Domain\Shipping\ZipCode\ZipCodePattern::normalize()` is deprecated and keeps its 3.3 behaviour (spaces and dashes removed, ASCII letters in upper case, always a string). Use `ZipCodePattern::normalForm()`, which folds compatibility characters and returns `null` for a code that has no normal form: empty once its spaces and dashes are removed, keeping a character outside `A` to `Z` and `0` to `9` once folded, or not valid UTF-8. A caller that uses it checks for `null`, or calls `matches()`, which judges such a code itself. See `UPGRADE-3.4.md`.
+
+# 3.3.8
+
+Security release of the 3.3 line, every shop should install it, and first of all a shop that sells downloadable products. The update records the version with `setup/update/sql/3.3.8.sql`, then `setup/update/php/3.3.8.php` removes from the public cache every file that serves no shown document: the copies of the hidden documents, and those of the files replaced since.
+
+## Before and after the update
+
+- Before you update, move any file that you placed yourself in `public/cache/documents/product/`, or in the folder of another type. This directory is a cache, so a file that serves no document is removed from it.
+- Read the warnings of the update. When the public cache and the storage of the documents are the same directory, Thelia removes nothing there and says so, and the hidden documents stay public until the two are separated.
+- Empty the cache of your CDN or reverse proxy if it keeps `/cache/documents/`.
+- A page or an e-mail that links to the file of a hidden document no longer works. Show the document again if it has to be public.
+- An application that reads the images or the documents of the shop on the front API no longer receives the hidden ones. The admin API still gives them.
+
+## Security
+
+- [GHSA-p292-4fxh-g8xq](https://github.com/thelia/thelia/security/advisories/GHSA-p292-4fxh-g8xq): the front API no longer returns a hidden image or document, and the file of a hidden document is never copied to the public cache of the shop. The files of the downloadable products are hidden documents. An administrator opens such a file at `/admin/document/{type}/{id}/file`, which needs a session in the back office and the right to view the item.
 
 # 3.3.7
 
