@@ -22,9 +22,10 @@ use Thelia\Model\Map\ConfigTableMap;
 use Thelia\Test\IntegrationTestCase;
 
 /**
- * The delay after which an unanswered return request expires is seeded at 30 and labelled,
- * on a fresh install and on a shop updated from 3.4.x alike. 3.4.0 is published: a shop
- * already on it never replays 3.4.0.sql, so the setting arrives with 3.5.0.sql.
+ * The delay after which an unanswered return request expires is seeded and labelled on a fresh
+ * install, at 30, and on a shop updated from 3.4.x, at 0: that shop left every request open and
+ * keeps doing so until its merchant sets a delay. 3.4.0 is published: a shop already on it never
+ * replays 3.4.0.sql, so the setting arrives with 3.5.0.sql.
  */
 final class UnansweredReturnRequestDaysSeedTest extends IntegrationTestCase
 {
@@ -32,10 +33,10 @@ final class UnansweredReturnRequestDaysSeedTest extends IntegrationTestCase
 
     public function testAFreshInstallSeedsTheDelayAtThirtyAndLabelled(): void
     {
-        $this->assertSeeded();
+        $this->assertSeededAt('30');
     }
 
-    public function testTheUpdateFromThePublished340SeedsItOnAShopThatHasNoneAndCanBeReplayed(): void
+    public function testTheUpdateFromThePublished340SeedsItOffOnAShopThatHasNoneAndCanBeReplayed(): void
     {
         self::assertStringNotContainsString(self::KEY, $this->updateScript('3.4.0.sql'), '3.4.0.sql is published: a shop already on 3.4.0 never runs it again.');
 
@@ -46,7 +47,7 @@ final class UnansweredReturnRequestDaysSeedTest extends IntegrationTestCase
         $this->runTheBlockOf350();
         $this->runTheBlockOf350();
 
-        $this->assertSeeded();
+        $this->assertSeededAt('0');
     }
 
     public function testTheUpdateKeepsTheDelayAMerchantAlreadySet(): void
@@ -66,14 +67,14 @@ final class UnansweredReturnRequestDaysSeedTest extends IntegrationTestCase
         parent::tearDown();
     }
 
-    private function assertSeeded(): void
+    private function assertSeededAt(string $days): void
     {
         ConfigTableMap::clearInstancePool();
         ConfigQuery::resetCache();
         $config = ConfigQuery::create()->findOneByName(self::KEY);
 
         self::assertNotNull($config);
-        self::assertSame('30', $config->getValue());
+        self::assertSame($days, $config->getValue());
 
         $titles = [];
         foreach (ConfigI18nQuery::create()->filterById($config->getId())->find() as $translation) {
