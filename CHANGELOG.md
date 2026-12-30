@@ -458,6 +458,7 @@ Not released yet.
 - A module can listen to 47 more hooks that the themes call: those of the background jobs, customer groups and sale units screens, `supplier.delete-form`, and those of the quote, supplier order, return and credit note PDF documents. No setup file declared them, so the listener was dropped with "Hook … is unknown." in the log. The install and the 3.5.0 update now add them (#4638).
 - A module that renames the template it declares for a hook is followed on a shop where the hook was already registered: the row takes the declared template when the file it asks for no longer exists. The invoice of a shop migrated from Thelia 2 printed "ERR: Unknown template delivery-address.html" that way. A template written in the back office stays as long as its file exists, and the position and the activation of the row are never changed.
 - A hook whose template or file cannot be found prints nothing on a live shop and writes an error in the log. The message "ERR: Unknown template …" could reach a page, an e-mail or an invoice. It is still shown in debug mode.
+- An attribute or a feature created without "Add to all product templates" no longer joins every product template. The box left unticked, or an event on which nobody called `setAddToAllTemplates()`, now adds it to none.
 
 ## Deprecations
 

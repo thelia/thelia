@@ -45,7 +45,7 @@ class Attribute extends BaseAction implements EventSubscriberInterface
         $event->setAttribute($attribute);
 
         // Add atribute to all product templates if required
-        if (0 !== $event->getAddToAllTemplates()) {
+        if ($event->getAddToAllTemplates()) {
             $this->doAddToAllTemplates($attribute);
         }
     }
