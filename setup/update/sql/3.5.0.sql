@@ -867,11 +867,11 @@ INSERT IGNORE INTO `config_title_seed` (`name`, `locale`, `title`) VALUES
 INSERT IGNORE INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `postscriptum`)
 SELECT `config`.`id`, `config_title_seed`.`locale`, `config_title_seed`.`title`, NULL, NULL, NULL
 FROM `config`
-INNER JOIN `config_title_seed` ON `config_title_seed`.`name` = `config`.`name`;
+INNER JOIN `config_title_seed` ON `config_title_seed`.`name` COLLATE utf8mb4_general_ci = `config`.`name`;
 
 UPDATE `config_i18n`
 INNER JOIN `config` ON `config`.`id` = `config_i18n`.`id`
-INNER JOIN `config_title_seed` ON `config_title_seed`.`name` = `config`.`name` AND `config_title_seed`.`locale` = `config_i18n`.`locale`
+INNER JOIN `config_title_seed` ON `config_title_seed`.`name` COLLATE utf8mb4_general_ci = `config`.`name` AND `config_title_seed`.`locale` COLLATE utf8mb4_general_ci = `config_i18n`.`locale`
 SET `config_i18n`.`title` = `config_title_seed`.`title`
 WHERE `config_i18n`.`title` IS NULL OR `config_i18n`.`title` = '';
 
