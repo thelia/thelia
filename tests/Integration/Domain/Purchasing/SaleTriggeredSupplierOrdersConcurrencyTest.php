@@ -23,6 +23,7 @@ use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Catalog\Stock\OutOfStockPolicy;
 use Thelia\Domain\Purchasing\Enum\SupplierSendingMode;
 use Thelia\Domain\Purchasing\SupplierOrder\SaleTriggeredSupplierOrders;
+use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
 use Thelia\Model\CategoryQuery;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Currency;
@@ -115,6 +116,7 @@ final class SaleTriggeredSupplierOrdersConcurrencyTest extends IntegrationTestCa
 
             $this->mainConnection->exec('SET SESSION innodb_lock_wait_timeout = '.(int) $this->previousLockWaitTimeout);
             SupplierOrderQuery::create()->filterBySupplierId($this->supplier->getId())->delete();
+            $this->mainConnection->exec("DELETE FROM `order_sequence` WHERE `name` = '".$this->turnOfTheSupplier()."'");
 
             foreach ($this->orders as $order) {
                 OrderQuery::create()->filterById($order->getId())->delete();
@@ -200,20 +202,26 @@ final class SaleTriggeredSupplierOrdersConcurrencyTest extends IntegrationTestCa
     public function testTheSamePaymentHandledTwiceAtOnceOrdersOnce(): void
     {
         $order = $this->paidOrder(2.0);
-        $this->compete(
-            [['lock', 'supplier', $this->supplier->getId()]],
-            [
-                ['sql', 'INSERT INTO `supplier_order` (`ref`, `supplier_id`, `currency_id`, `state`, `sale_triggered`, `updates_restock_date`, `resend_needed`, `created_at`, `updated_at`) VALUES (\'CONCURRENT-1\', '.$this->supplier->getId().', '.$this->supplier->getCurrencyId().", 'draft', 1, 1, 0, NOW(), NOW())"],
-                ['sql', $this->lineOn('LAST_INSERT_ID()', 2.0)],
-                ['sql', 'INSERT INTO `supplier_order_line_order` (`supplier_order_line_id`, `order_id`, `quantity`) VALUES (LAST_INSERT_ID(), '.$order->getId().', 2)'],
-            ],
-        );
+        $this->competeWithTheSaleOf($order, 2.0);
 
         $created = $this->createFor($order);
 
         $this->finishCompetingRequest();
         self::assertSame([], $created);
         self::assertSame([2.0], $this->quantitiesFor($order));
+    }
+
+    public function testTwoSalesPaidAtOnceOpenOneDraft(): void
+    {
+        $other = $this->paidOrder(2.0);
+        $order = $this->paidOrder(1.0);
+        $this->competeWithTheSaleOf($other, 2.0);
+
+        [$draft] = $this->createFor($order);
+
+        $this->finishCompetingRequest();
+        self::assertSame('CONCURRENT-1', $draft->getRef(), 'The sale joins the draft the other one has just opened.');
+        self::assertSame([3.0], $this->quantitiesFor($order));
     }
 
     public function testAPaymentConfirmedTwiceTakesTheStockAndOrdersOnce(): void
@@ -297,6 +305,24 @@ final class SaleTriggeredSupplierOrdersConcurrencyTest extends IntegrationTestCa
     private function quantitiesFor(Order $order): array
     {
         return array_map(floatval(...), $this->mainConnection->query('SELECT `line`.`quantity` FROM `supplier_order_line` `line` INNER JOIN `supplier_order_line_order` `asked` ON `asked`.`supplier_order_line_id` = `line`.`id` WHERE `asked`.`order_id` = '.(int) $order->getId().' ORDER BY `line`.`id`')->fetchAll(\PDO::FETCH_COLUMN));
+    }
+
+    /** Another request in the turn of the supplier: it opens the draft for an order while the request under test waits. */
+    private function competeWithTheSaleOf(Order $order, float $quantity): void
+    {
+        $this->compete(
+            [['sql', "INSERT INTO `order_sequence` (`name`, `current_value`) VALUES ('".$this->turnOfTheSupplier()."', 1)"]],
+            [
+                ['sql', 'INSERT INTO `supplier_order` (`ref`, `supplier_id`, `currency_id`, `state`, `sale_triggered`, `updates_restock_date`, `resend_needed`, `created_at`, `updated_at`) VALUES (\'CONCURRENT-1\', '.$this->supplier->getId().', '.$this->supplier->getCurrencyId().", 'draft', 1, 1, 0, NOW(), NOW())"],
+                ['sql', $this->lineOn('LAST_INSERT_ID()', $quantity)],
+                ['sql', 'INSERT INTO `supplier_order_line_order` (`supplier_order_line_id`, `order_id`, `quantity`) VALUES (LAST_INSERT_ID(), '.$order->getId().', '.$quantity.')'],
+            ],
+        );
+    }
+
+    private function turnOfTheSupplier(): string
+    {
+        return SupplierOrderService::SALE_DRAFT_SEQUENCE.$this->supplier->getId();
     }
 
     private function lineOn(string $supplierOrderId, float $quantity): string

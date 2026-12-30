@@ -33,6 +33,7 @@ use Thelia\Domain\Purchasing\Replenishment\ReplenishmentSettings;
 use Thelia\Domain\Purchasing\Supplier\LeadTime;
 use Thelia\Domain\Purchasing\Supplier\SupplierCalendar;
 use Thelia\Domain\Purchasing\SupplierOrder\Exception\SupplierOrderRefusedException;
+use Thelia\Domain\Sequence\GaplessSequenceGenerator;
 use Thelia\Log\Tlog;
 use Thelia\Model\AttributeCombinationQuery;
 use Thelia\Model\Map\SupplierOrderTableMap;
@@ -57,6 +58,9 @@ use Thelia\Model\SupplierQuery;
  */
 final readonly class SupplierOrderService
 {
+    /** The counter the sales of a supplier take in turn, followed by its id. */
+    public const string SALE_DRAFT_SEQUENCE = 'supplier_sale_draft_';
+
     public function __construct(
         private SupplierOrderRefAllocator $refAllocator,
         private SupplierCalendar $calendar,
@@ -64,6 +68,7 @@ final readonly class SupplierOrderService
         private EventDispatcherInterface $dispatcher,
         private ReplenishmentSettings $settings = new ReplenishmentSettings(),
         private QuantityPolicy $quantityPolicy = new QuantityPolicy(),
+        private GaplessSequenceGenerator $sequenceGenerator = new GaplessSequenceGenerator(),
     ) {
     }
 
@@ -124,8 +129,8 @@ final readonly class SupplierOrderService
      * supplier, or to a new one: one draft per supplier gathers the sales until it is sent. A draft
      * the merchant made by hand is left to him, and an order already sent never gets a new line.
      *
-     * Decided in the transaction that writes, under the lock of the supplier (two sales paid at the
-     * same time never open two drafts) and of the draft, read again under its lock: the merchant
+     * Decided in the transaction that writes, each sale of the supplier in its turn (two sales paid
+     * at the same time never open two drafts) and under the lock of the draft, read again under its lock: the merchant
      * may have sent or cancelled it between two sales. The closure is given the connection and
      * answers what the sale asks of each product sale element, by id, under the locks it takes.
      * Each line keeps what each customer order asked of it; its quantity is what they ask together
@@ -140,9 +145,9 @@ final readonly class SupplierOrderService
         $supplier = SupplierQuery::create()->findPk($supplierId) ?? throw SupplierOrderRefusedException::supplierNotFound($supplierId);
 
         return $this->write(function (ConnectionInterface $connection) use ($supplier, $customerOrderId, $askedUnderLock, $locale, $alert): array {
-            $lockSupplier = $connection->prepare('SELECT `id` FROM `supplier` WHERE `id` = :id FOR UPDATE');
-            $lockSupplier->bindValue(':id', (int) $supplier->getId(), \PDO::PARAM_INT);
-            $lockSupplier->execute();
+            // Not the row of the supplier: moving an order to sent holds it, through the index of its
+            // foreign key, for as long as the e-mail takes, and the sale would wait for the mail server.
+            $this->sequenceGenerator->next(self::SALE_DRAFT_SEQUENCE.$supplier->getId(), $connection);
 
             $draft = $this->openSaleDraft((int) $supplier->getId(), $connection);
             $asked = array_filter($askedUnderLock($connection), static fn (float $quantity): bool => $quantity > ExpectedQuantityReader::NOTHING);

@@ -140,9 +140,9 @@ final class SaleDraftLockingTest extends IntegrationTestCase
         $other = $this->orderedFrom($supplier);
         $order = $this->paidOrder();
 
-        // The e-mail of the draft is leaving: another transaction holds it.
+        // The e-mail of the draft is leaving: another transaction wrote it as sent and holds it.
         $this->otherSession?->beginTransaction();
-        $this->otherSession?->query('SELECT `id` FROM `supplier_order` WHERE `id` = '.(int) $beingSent->getId().' FOR UPDATE')?->fetchAll();
+        $this->otherSession?->exec("UPDATE `supplier_order` SET `state` = 'sent' WHERE `id` = ".(int) $beingSent->getId());
         $this->connection?->exec('SET SESSION innodb_lock_wait_timeout = 3');
 
         try {
