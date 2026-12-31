@@ -171,6 +171,23 @@ are locked out.
 
 ## Release notes
 
+### Moving from 3.5.x to 3.6.0
+
+Follow the steps above: `composer update`, the themes included, `php local/setup/update.php`, then `php Thelia module:refresh`. Read `UPGRADE-3.6.md` for the deprecations. `CHANGELOG.md` holds the full detail.
+
+#### Scheduled tasks
+
+One task is new.
+
+`supplier-order:send-due` runs every five minutes. It sends the draft the sales opened at each supplier in the automatic sending mode, once a day, at the sending hour of the supplier (17:00 by default). Without it, nothing is sent to these suppliers: a sale no longer sends its supplier order at once.
+
+- If a worker consumes the Thelia scheduler (`messenger:consume scheduler_thelia`), there is nothing to do: it runs every five minutes (`THELIA_SCHEDULE_SUPPLIER_ORDER_SENDING`).
+- If the shop runs its tasks from a crontab, add one line. Use one mode or the other, never both.
+
+```
+*/5 * * * * php /path/to/shop/Thelia supplier-order:send-due
+```
+
 ### Moving from 3.4.x to 3.5.0
 
 Follow the steps above: `composer update`, the themes included, `php local/setup/update.php`, then `php Thelia module:refresh`. Without the module refresh, a screen of a module that gained a column can answer 500. Read `UPGRADE-3.5.md` for what to check in your shop and for the breaking changes, including the encryption key to declare before the update. `CHANGELOG.md` holds the full detail.
@@ -186,7 +203,7 @@ Until the index is rebuilt, the database answers in its place, so the search wor
 
 #### Scheduled tasks
 
-Five tasks are new.
+Four tasks are new.
 
 `order:unpaid-followup` runs every hour. It does nothing until the merchant fills the `unpaid_order_followup_schedule` setting with the reminders and the cancellation of unpaid orders.
 
@@ -218,15 +235,6 @@ Once you have set a delay in the return settings screen, `php Thelia order-retur
 ```
 10 * * * * php /path/to/shop/Thelia order-approval:process
 50 3 * * * php /path/to/shop/Thelia quote:expire
-```
-
-`supplier-order:send-due` runs every five minutes. It sends the draft the sales opened at each supplier in the automatic sending mode, once a day, at the sending hour of the supplier (17:00 by default). Without it, nothing is sent to these suppliers: a sale no longer sends its supplier order at once.
-
-- If a worker consumes the Thelia scheduler (`messenger:consume scheduler_thelia`), there is nothing to do: it runs every five minutes (`THELIA_SCHEDULE_SUPPLIER_ORDER_SENDING`).
-- If the shop runs its tasks from a crontab, add one line. Use one mode or the other, never both.
-
-```
-*/5 * * * * php /path/to/shop/Thelia supplier-order:send-due
 ```
 
 ### Moving from 3.3.x to 3.4.0
