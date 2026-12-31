@@ -66,12 +66,13 @@ through GitHub for vulnerabilities affecting released versions.
 
 | Series | Branch | Supported | End of support |
 |--------|--------|-----------|----------------|
-| 3.4 | `3.4` | Yes — security fixes | — |
-| 3.3 | `3.3` | Critical security fixes only — update to 3.4 | With the 3.5.0 release |
-| 3.2 | `3.2` | No — update to 3.4 | 19 November 2026, with the 3.4.0 release |
-| 3.1 | `3.1` | No — update to 3.4 | 29 October 2026, with the 3.3.0 release |
-| 3.0 | — | No — update to 3.4 | 16 September 2026, with the 3.1.0 release |
-| 2.6 | `2.6` | No — update to 3.4 | 6 October 2026, with the 3.2.1 release |
+| 3.5 | `3.5` | Yes — security fixes | — |
+| 3.4 | `3.4` | Critical security fixes only — update to 3.5 | With the 3.6.0 release |
+| 3.3 | `3.3` | No — update to 3.5 | With the 3.5.0 release |
+| 3.2 | `3.2` | No — update to 3.5 | 19 November 2026, with the 3.4.0 release |
+| 3.1 | `3.1` | No — update to 3.5 | 29 October 2026, with the 3.3.0 release |
+| 3.0 | — | No — update to 3.5 | 16 September 2026, with the 3.1.0 release |
+| 2.6 | `2.6` | No — update to 3.5 | 6 October 2026, with the 3.2.1 release |
 | 2.5 and older | — | No | Ended |
 
 Only the two latest minor series are supported. The latest one gets every security fix, the

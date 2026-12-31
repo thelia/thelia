@@ -113,7 +113,7 @@ class TheliaKernel extends Kernel
 {
     use MicroKernelTrait;
 
-    public const THELIA_VERSION = '3.5.0';
+    public const THELIA_VERSION = '3.6.0';
 
     /** Not imported: the package is optional, and the class is named whether it is installed or not. */
     private const SHOWCASE_BUNDLE = 'OpenStudio\\UxShowcaseBundle\\OpenStudioUxShowcaseBundle';
