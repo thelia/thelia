@@ -23,8 +23,9 @@ use Thelia\Model\ConfigQuery;
  * of sales an order covers once delivered, each from 1 to MAXIMUM_DAYS days. A stored value
  * outside of them, or not a whole number, reads as the default; writing one is refused. The lead
  * time counted for a supplier link when neither the link nor the supplier has one, from 0 to
- * MAXIMUM_DAYS days: zero is the delivery the same day. And how the sales are forecast, simply or
- * by season: any other stored value reads as simple.
+ * MAXIMUM_DAYS days: zero is the delivery the same day. The safety days, from 0 to MAXIMUM_DAYS
+ * days, zero by default. And how the sales are forecast, simply or by season: any other stored
+ * value reads as simple.
  */
 final readonly class ReplenishmentSettings
 {
@@ -33,6 +34,7 @@ final readonly class ReplenishmentSettings
     public const string FORECAST_MODE = 'sales_forecast_mode';
     public const string OVERSTOCK_COVERAGE_DAYS = 'overstock_coverage_days';
     public const string DEFAULT_LEAD_TIME_DAYS = 'replenishment_default_lead_time_days';
+    public const string SAFETY_DAYS = 'replenishment_safety_days';
 
     public const int DEFAULT_FORECAST_DAYS = 90;
     public const int DEFAULT_COVERAGE_DAYS = 30;
@@ -70,6 +72,12 @@ final readonly class ReplenishmentSettings
         return self::read(self::DEFAULT_LEAD_TIME_DAYS, self::STANDARD_DEFAULT_LEAD_TIME_DAYS, 0);
     }
 
+    /** 0 to MAXIMUM_DAYS; a stored value outside of that reads as 0. */
+    public function safetyDays(): int
+    {
+        return self::read(self::SAFETY_DAYS, 0, 0);
+    }
+
     public function forecastMode(): SalesForecastMode
     {
         $stored = ConfigQuery::read(self::FORECAST_MODE, SalesForecastMode::Simple->value);
@@ -84,10 +92,11 @@ final readonly class ReplenishmentSettings
 
     /**
      * @param int|null $defaultLeadTimeDays null: left as it is
+     * @param int|null $safetyDays          null: left as it is
      *
-     * @throws InvalidReplenishmentSettingException a duration under 1 or over MAXIMUM_DAYS days, or a default lead time under 0 or over MAXIMUM_DAYS days; nothing is written then
+     * @throws InvalidReplenishmentSettingException a duration under 1 or over MAXIMUM_DAYS days, or a default lead time or safety days under 0 or over MAXIMUM_DAYS days; nothing is written then
      */
-    public function save(int $forecastDays, int $coverageDays, ?int $defaultLeadTimeDays = null): void
+    public function save(int $forecastDays, int $coverageDays, ?int $defaultLeadTimeDays = null, ?int $safetyDays = null): void
     {
         self::assertDuration(self::FORECAST_DAYS, $forecastDays);
         self::assertDuration(self::COVERAGE_DAYS, $coverageDays);
@@ -96,11 +105,19 @@ final readonly class ReplenishmentSettings
             self::assertDuration(self::DEFAULT_LEAD_TIME_DAYS, $defaultLeadTimeDays, 0);
         }
 
+        if (null !== $safetyDays) {
+            self::assertDuration(self::SAFETY_DAYS, $safetyDays, 0);
+        }
+
         ConfigQuery::write(self::FORECAST_DAYS, (string) $forecastDays);
         ConfigQuery::write(self::COVERAGE_DAYS, (string) $coverageDays);
 
         if (null !== $defaultLeadTimeDays) {
             ConfigQuery::write(self::DEFAULT_LEAD_TIME_DAYS, (string) $defaultLeadTimeDays);
+        }
+
+        if (null !== $safetyDays) {
+            ConfigQuery::write(self::SAFETY_DAYS, (string) $safetyDays);
         }
     }
 

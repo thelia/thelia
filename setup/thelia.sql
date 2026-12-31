@@ -7117,6 +7117,7 @@ CREATE TABLE `supplier`
     `phone` VARCHAR(20),
     `currency_id` INTEGER NOT NULL COMMENT 'the currency the prices of the supplier are in, the default currency of the shop when created',
     `lead_time_days` INTEGER COMMENT 'calendar days from sending an order to its delivery, closures not counted; NULL: unknown',
+    `safety_days` INTEGER COMMENT 'days of sales kept on top of the lead time, 0 to 3650; NULL: the shop setting (0 is none)',
     `minimum_order_amount` DECIMAL(16,6) COMMENT 'minimum amount of an order excluding taxes, in the currency of the supplier; NULL: none',
     `free_shipping_amount` DECIMAL(16,6) COMMENT 'amount excluding taxes from which delivery is free, in the currency of the supplier; NULL: none',
     `payment_terms` VARCHAR(255),

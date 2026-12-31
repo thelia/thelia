@@ -4408,6 +4408,7 @@
     <column defaultValue="NULL" name="phone" size="20" type="VARCHAR" />
     <column description="the currency the prices of the supplier are in, the default currency of the shop when created" name="currency_id" required="true" type="INTEGER" />
     <column defaultValue="NULL" description="calendar days from sending an order to its delivery, closures not counted; NULL: unknown" name="lead_time_days" type="INTEGER" />
+    <column defaultValue="NULL" description="days of sales kept on top of the lead time, 0 to 3650; NULL: the shop setting (0 is none)" name="safety_days" type="INTEGER" />
     <column defaultValue="NULL" description="minimum amount of an order excluding taxes, in the currency of the supplier; NULL: none" name="minimum_order_amount" scale="6" size="16" type="DECIMAL" />
     <column defaultValue="NULL" description="amount excluding taxes from which delivery is free, in the currency of the supplier; NULL: none" name="free_shipping_amount" scale="6" size="16" type="DECIMAL" />
     <column defaultValue="NULL" name="payment_terms" size="255" type="VARCHAR" />

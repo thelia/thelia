@@ -128,6 +128,7 @@ final readonly class SupplierProcessor implements ProcessorInterface
             paymentTerms: $data->getPaymentTerms(),
             note: $data->getNote(),
             sendingMode: self::sendingMode($data->getSendingMode()),
+            safetyDays: $data->getSafetyDays(),
         );
     }
 }

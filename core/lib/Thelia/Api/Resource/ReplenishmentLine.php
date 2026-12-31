@@ -138,6 +138,10 @@ final class ReplenishmentLine
     #[Groups([self::GROUP_ADMIN_READ])]
     public bool $leadTimeEstimated = false;
 
+    #[ApiProperty(description: 'The safety margin retained, in days of sales: of the supplier, else of the shop.', writable: false)]
+    #[Groups([self::GROUP_ADMIN_READ])]
+    public int $safetyDays = 0;
+
     #[ApiProperty(description: 'The day an order placed today arrives, the closures of the supplier skipped (Y-m-d).')]
     #[Groups([self::GROUP_ADMIN_READ])]
     public string $arrivalOn = '';
@@ -146,7 +150,7 @@ final class ReplenishmentLine
     #[Groups([self::GROUP_ADMIN_READ])]
     public ?string $orderBefore = null;
 
-    #[ApiProperty(description: 'The sales forecast until the arrival and over the coverage days after it.')]
+    #[ApiProperty(description: 'The sales forecast until the arrival and over the safety days and the coverage days after it.')]
     #[Groups([self::GROUP_ADMIN_READ])]
     public float $neededQuantity = 0.0;
 

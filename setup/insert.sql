@@ -167,7 +167,8 @@ INSERT INTO `config` (`id`, `name`, `value`, `secured`, `hidden`, `created_at`, 
 (156, 'unpaid_order_followup_excluded_payment_modules', '', 0, 0, NOW(), NOW()),
 (157, 'order_return_unanswered_request_days', '30', 0, 0, NOW(), NOW()),
 (158, 'password.length', '12', 0, 0, NOW(), NOW()),
-(159, 'order_rounding_mode', '2', 0, 0, NOW(), NOW())
+(159, 'order_rounding_mode', '2', 0, 0, NOW(), NOW()),
+(160, 'replenishment_safety_days', '0', 0, 0, NOW(), NOW())
 
 ;
 
@@ -2555,6 +2556,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (157, 'cs_CZ', NULL, NULL, NULL, NULL),
     (158, 'cs_CZ', NULL, NULL, NULL, NULL),
     (159, 'cs_CZ', NULL, NULL, NULL, NULL),
+    (160, 'cs_CZ', 'Počet dní prodejů držených jako bezpečnostní rezerva nad dodací lhůtu, když ji dodavatel nestanoví, 0 pro žádnou rezervu (0, pokud je neplatný)', NULL, NULL, NULL),
     (1, 'de_DE', 'Verfügbaren Lagerbestand prüfen (1) oder ignorieren (0) beim Anzeigen und Änderung der bestellte Menge', NULL, NULL, NULL),
     (2, 'de_DE', 'Name der aktiven Front Office Template', NULL, NULL, NULL),
     (3, 'de_DE', 'Name der aktiven Back Office Template', NULL, NULL, NULL),
@@ -2690,6 +2692,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (157, 'de_DE', 'Tage, die eine Rücksendeanfrage auf die Antwort des Händlers wartet, bevor sie von selbst abläuft, gezählt ab ihrer letzten Änderung (0 = nie)', NULL, NULL, NULL),
     (158, 'de_DE', NULL, NULL, NULL, NULL),
     (159, 'de_DE', 'Rundung des Gesamtbetrags einer Bestellzeile (1 = der Preis einer Einheit multipliziert mit der Menge, 2 = der Gesamtbetrag der Zeile)', NULL, NULL, NULL),
+    (160, 'de_DE', 'Verkaufstage, die als Sicherheitsreserve zusätzlich zur Lieferzeit vorgehalten werden, wenn der Lieferant keine festlegt, 0 für keine Reserve (0, wenn ungültig)', NULL, NULL, NULL),
     (1, 'en_US', 'Check available product stock (1) or ignore it (0) when displaying and changing ordered quantity', NULL, NULL, NULL),
     (2, 'en_US', 'Name of the active front-office template', NULL, NULL, NULL),
     (3, 'en_US', 'Name of the active back-office template', NULL, NULL, NULL),
@@ -2825,6 +2828,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (157, 'en_US', 'Days a return request waits for an answer of the merchant before it expires by itself, counted from its last change (0 = never)', NULL, NULL, NULL),
     (158, 'en_US', 'Minimum number of characters of a customer password', NULL, NULL, NULL),
     (159, 'en_US', 'How the total of an order line is rounded (1 = the price of one unit multiplied by the quantity, 2 = the total of the line)', NULL, NULL, NULL),
+    (160, 'en_US', 'Days of sales kept as a safety margin on top of the lead time when the supplier sets none, 0 for no margin (0 when invalid)', NULL, NULL, NULL),
     (1, 'es_ES', 'Comprobar disponibilidad de stock de producto (1) o ignorar (0) cuando se muestra o cambia cantidad en pedido', NULL, NULL, NULL),
     (2, 'es_ES', 'Nombre de la plantilla activa de recepción', NULL, NULL, NULL),
     (3, 'es_ES', 'Nombe de la plantilla del administrador activo', NULL, NULL, NULL),
@@ -2960,6 +2964,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (157, 'es_ES', 'Días que una solicitud de devolución espera la respuesta del comerciante antes de caducar por sí sola, contados desde su último cambio (0 = nunca)', NULL, NULL, NULL),
     (158, 'es_ES', NULL, NULL, NULL, NULL),
     (159, 'es_ES', 'Redondeo del total de una línea de pedido (1 = el precio de una unidad multiplicado por la cantidad, 2 = el total de la línea)', NULL, NULL, NULL),
+    (160, 'es_ES', 'Días de ventas que se guardan como margen de seguridad además del plazo de entrega cuando el proveedor no fija ninguno, 0 para no tener margen (0 si no es válido)', NULL, NULL, NULL),
     (1, 'fr_FR', 'Vérifier la présence de produits en stock (1) ou l\'ignorer (0) lors de l\'affichage et la modification des quantités commandées', NULL, NULL, NULL),
     (2, 'fr_FR', 'Nom du modèle de front-office actif', NULL, NULL, NULL),
     (3, 'fr_FR', 'Nom du modèle de back-office actif', NULL, NULL, NULL),
@@ -3095,6 +3100,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (157, 'fr_FR', 'Jours pendant lesquels une demande de retour attend la réponse du marchand avant d\'expirer d\'elle-même, comptés depuis sa dernière modification (0 = jamais)', NULL, NULL, NULL),
     (158, 'fr_FR', 'Nombre minimal de caractères d\'un mot de passe client', NULL, NULL, NULL),
     (159, 'fr_FR', 'Arrondi du total d\'une ligne de commande (1 = le prix d\'une unité multiplié par la quantité, 2 = le total de la ligne)', NULL, NULL, NULL),
+    (160, 'fr_FR', 'Jours de ventes gardés en marge de sécurité en plus du délai quand le fournisseur n\'en fixe pas, 0 pour aucune marge (0 si invalide)', NULL, NULL, NULL),
     (1, 'it_IT', NULL, NULL, NULL, NULL),
     (2, 'it_IT', NULL, NULL, NULL, NULL),
     (3, 'it_IT', NULL, NULL, NULL, NULL),
@@ -3230,6 +3236,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (157, 'it_IT', 'Giorni in cui una richiesta di reso attende la risposta del commerciante prima di scadere da sola, contati dalla sua ultima modifica (0 = mai)', NULL, NULL, NULL),
     (158, 'it_IT', NULL, NULL, NULL, NULL),
     (159, 'it_IT', 'Arrotondamento del totale di una riga d\'ordine (1 = il prezzo di un\'unità moltiplicato per la quantità, 2 = il totale della riga)', NULL, NULL, NULL),
+    (160, 'it_IT', 'Giorni di vendite tenuti come margine di sicurezza oltre al tempo di consegna quando il fornitore non ne fissa, 0 per nessun margine (0 se non valido)', NULL, NULL, NULL),
     (1, 'nl_NL', NULL, NULL, NULL, NULL),
     (2, 'nl_NL', NULL, NULL, NULL, NULL),
     (3, 'nl_NL', NULL, NULL, NULL, NULL),
@@ -3365,6 +3372,7 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (157, 'nl_NL', 'Dagen dat een retourverzoek op het antwoord van de handelaar wacht voordat het vanzelf verloopt, geteld vanaf de laatste wijziging (0 = nooit)', NULL, NULL, NULL),
     (158, 'nl_NL', NULL, NULL, NULL, NULL),
     (159, 'nl_NL', 'Afronding van het totaal van een bestelregel (1 = de prijs van één stuk vermenigvuldigd met het aantal, 2 = het totaal van de regel)', NULL, NULL, NULL),
+    (160, 'nl_NL', 'Dagen aan verkopen die als veiligheidsmarge bovenop de levertijd worden aangehouden wanneer de leverancier er geen instelt, 0 voor geen marge (0 indien ongeldig)', NULL, NULL, NULL),
     (1, 'ru_RU', 'Проверять доступный запас товара (1) или игнорировать его (0) при отображении и изменении количества в заказе', NULL, NULL, NULL),
     (2, 'ru_RU', 'Имя активного шаблона магазина', NULL, NULL, NULL),
     (3, 'ru_RU', 'Имя активного шаблона админки', NULL, NULL, NULL),
@@ -3499,7 +3507,8 @@ INSERT INTO `config_i18n` (`id`, `locale`, `title`, `chapo`, `description`, `pos
     (156, 'ru_RU', 'Платёжные модули, по неоплаченным заказам которых напоминания не отправляются, коды через запятую (банковский перевод, чек)', NULL, NULL, NULL),
     (157, 'ru_RU', 'Сколько дней запрос на возврат ждёт ответа продавца, прежде чем истечь сам, считая с последнего изменения (0 = никогда)', NULL, NULL, NULL),
     (158, 'ru_RU', NULL, NULL, NULL, NULL),
-    (159, 'ru_RU', 'Округление суммы строки заказа (1 = цена единицы, умноженная на количество, 2 = сумма строки)', NULL, NULL, NULL)
+    (159, 'ru_RU', 'Округление суммы строки заказа (1 = цена единицы, умноженная на количество, 2 = сумма строки)', NULL, NULL, NULL),
+    (160, 'ru_RU', 'Число дней продаж, которые держатся как страховой запас сверх срока поставки, если поставщик не задаёт своего; 0 — без запаса (0, если значение недопустимо)', NULL, NULL, NULL)
 ;
 
 -- Insert I18n front hooks

@@ -30,6 +30,7 @@ use Symfony\Component\Validator\Constraints\Length;
 use Symfony\Component\Validator\Constraints\LessThanOrEqual;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\PositiveOrZero;
+use Symfony\Component\Validator\Constraints\Range;
 use Thelia\Api\Bridge\Propel\Filter\BooleanFilter;
 use Thelia\Api\Bridge\Propel\Filter\OrderFilter;
 use Thelia\Api\Bridge\Propel\Filter\SearchFilter;
@@ -126,6 +127,11 @@ class Supplier implements PropelResourceInterface
     #[PositiveOrZero(groups: [self::GROUP_ADMIN_WRITE])]
     #[LessThanOrEqual(value: ReplenishmentSettings::MAXIMUM_DAYS, groups: [self::GROUP_ADMIN_WRITE])]
     public ?int $leadTimeDays = null;
+
+    #[Groups([self::GROUP_ADMIN_READ, self::GROUP_ADMIN_WRITE])]
+    #[ApiProperty(description: 'Days of sales kept as a safety margin on top of the lead time, 0 for none. Null: the setting of the shop.')]
+    #[Range(min: 0, max: 3650, groups: [self::GROUP_ADMIN_WRITE])]
+    public ?int $safetyDays = null;
 
     #[Groups([self::GROUP_ADMIN_READ_SINGLE, self::GROUP_ADMIN_WRITE])]
     #[ApiProperty(
@@ -308,6 +314,18 @@ class Supplier implements PropelResourceInterface
     public function setLeadTimeDays(?int $leadTimeDays): self
     {
         $this->leadTimeDays = $leadTimeDays;
+
+        return $this;
+    }
+
+    public function getSafetyDays(): ?int
+    {
+        return $this->safetyDays;
+    }
+
+    public function setSafetyDays(?int $safetyDays): self
+    {
+        $this->safetyDays = $safetyDays;
 
         return $this;
     }

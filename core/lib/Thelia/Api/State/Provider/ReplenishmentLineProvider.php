@@ -99,6 +99,7 @@ final readonly class ReplenishmentLineProvider implements ProviderInterface
         $line->salesPerDay = $item->forecast->perDay;
         $line->leadTimeDays = $item->leadTime->known || $item->leadTime->isEstimated() ? $item->leadTime->days : null;
         $line->leadTimeEstimated = $item->leadTime->isEstimated();
+        $line->safetyDays = $item->safetyDays;
         $line->arrivalOn = $item->arrivalOn->format('Y-m-d');
         $line->orderBefore = $group->orderBefore?->format('Y-m-d');
         $line->neededQuantity = $item->need;
