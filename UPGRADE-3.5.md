@@ -36,9 +36,10 @@ These changes ship in a minor release, which departs from `BC-PROMISE.md`. Each 
 
 ### Before the update
 
-- **Staying on 3.4.** A plain `composer update` moves a 3.4 shop to 3.5. To keep receiving the fixes of 3.4 only, pin `"thelia/core": "~3.4.0"` in the `composer.json` of the project. The setup scripts and the themes follow the core, while a pin on `thelia/thelia-skeleton` lets it through.
+- **Staying on 3.4.** A plain `composer update` moves a 3.4 shop to 3.5. To keep receiving the fixes of 3.4 only, pin `"thelia/core": "~3.4.0"` in the `composer.json` of the project. The setup scripts and the themes follow the core.
 - **Encryption key.** Generate a key with `openssl rand -base64 32`, declare it as `THELIA_ENCRYPTION_KEY`, update, then run `php Thelia thelia:secrets:encrypt` once. The `thelia:secrets:*` commands arrive with 3.5 and cannot run before the update. Without the key the shop runs and reads the secrets stored in clear, but saving a secret raises `EncryptionKeyException` and no payment method can be stored.
 - **Themes.** A 3.5 core needs the back-office theme 2.0: the product sheet of the 1.4 theme fails on it. Update `thelia/backoffice-default-twig-template` (`^2.0`), `thelia/flexy`, `thelia/email-default-template` and `thelia/pdf-default-template` with the core, in the same `composer update`.
+- **Packages your project requires itself.** The skeleton of 3.5 takes new major versions of four packages. A project whose own `composer.json` still asks for an older one stays on 3.4, and `composer update` reports no error. Raise `thelia/backoffice-default-twig-template` to `^2.0`, `thelia/tnt-search-module` to `^5.0`, `thelia/wire-transfer-module` to `^3.0` and `thelia/paypal-module` to `^7.0`, or remove the line if you do not need it. Then check the result with `composer show thelia/core`.
 - **LiipImagineBundle.** A project created before 3.5 sets `templating: false` under `liip_imagine` in `config/packages/liip_imagine.yaml`, or runs `composer recipes:update liip/imagine-bundle`.
 
 - **API Platform.** `thelia/core` requires `api-platform/symfony` `^4.4.13`. A project that pins an older version in its own `composer.json` raises it.
