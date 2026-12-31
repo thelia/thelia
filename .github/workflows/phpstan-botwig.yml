@@ -61,6 +61,12 @@ jobs:
           composer require --no-update --no-scripts --no-audit \
             "thelia/backoffice-default-twig-template:2.0.x-dev"
 
+      - name: Mount the companion branches
+        if: github.event_name == 'workflow_dispatch' && inputs.companions != ''
+        env:
+          COMPANIONS: ${{ inputs.companions }}
+        run: .github/scripts/companions.sh mount
+
       - name: Install Composer dependencies
         run: composer update --no-progress --prefer-dist --optimize-autoloader
 
@@ -71,6 +77,12 @@ jobs:
           reference=$(php -r '$p = json_decode(stream_get_contents(STDIN), true); echo $p["source"]["reference"] ?? $p["dist"]["reference"] ?? "unknown";' <<< "$info")
           echo "thelia/backoffice-default-twig-template -> $version ($reference)"
           [ "$version" = '2.0.x-dev' ] || { echo "::error::the theme resolved to $version, expected 2.0.x-dev"; exit 1; }
+
+      - name: Check that the companions under test are their branch tips
+        if: github.event_name == 'workflow_dispatch' && inputs.companions != ''
+        env:
+          COMPANIONS: ${{ inputs.companions }}
+        run: .github/scripts/companions.sh check
 
       - name: Prepare test env (builds the Propel models via App\Kernel)
         run: |
