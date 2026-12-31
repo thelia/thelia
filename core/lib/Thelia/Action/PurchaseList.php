@@ -103,7 +103,7 @@ class PurchaseList extends BaseAction implements EventSubscriberInterface
             (new CustomerListItem())
                 ->setCustomerListId((int) $list->getId())
                 ->setRef($line->reference)
-                ->setProductSaleElementsId(isset($existing[$line->productSaleElementsId]) ? $line->productSaleElementsId : null)
+                ->setProductSaleElementsId(isset($existing[$line->productSaleElementsId ?? 0]) ? $line->productSaleElementsId : null)
                 ->setQuantity($line->quantity)
                 ->setPosition($position + 1)
                 ->save($connection);
