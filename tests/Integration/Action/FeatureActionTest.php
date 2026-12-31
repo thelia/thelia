@@ -14,11 +14,13 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Action;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Thelia\Core\Event\Feature\FeatureCreateEvent;
 use Thelia\Core\Event\Feature\FeatureDeleteEvent;
 use Thelia\Core\Event\Feature\FeatureUpdateEvent;
 use Thelia\Core\Event\TheliaEvents;
 use Thelia\Model\FeatureQuery;
+use Thelia\Model\FeatureTemplateQuery;
 use Thelia\Test\ActionIntegrationTestCase;
 
 final class FeatureActionTest extends ActionIntegrationTestCase
@@ -33,6 +35,30 @@ final class FeatureActionTest extends ActionIntegrationTestCase
         $feature = $event->getFeature();
         self::assertNotNull($feature);
         self::assertSame('Material', $feature->setLocale('en_US')->getTitle());
+    }
+
+    /**
+     * @return iterable<string, array{mixed, bool}>
+     */
+    public static function answers(): iterable
+    {
+        yield 'the box left unticked' => [false, false];
+        yield 'nothing said' => [null, false];
+        yield 'the former integer, no' => [0, false];
+        yield 'the box ticked' => [true, true];
+        yield 'the former integer, yes' => [1, true];
+    }
+
+    #[DataProvider('answers')]
+    public function testItJoinsTheProductTemplatesOnlyWhenAsked(mixed $answer, bool $joins): void
+    {
+        $template = $this->factory->template();
+        $event = new FeatureCreateEvent();
+        $event->setTitle('Material')->setLocale('en_US')->setAddToAllTemplates($answer);
+
+        $this->dispatch($event, TheliaEvents::FEATURE_CREATE);
+
+        self::assertSame($joins ? 1 : 0, FeatureTemplateQuery::create()->filterByFeatureId($event->getFeature()->getId())->filterByTemplateId($template->getId())->count());
     }
 
     public function testUpdateReplacesTitle(): void

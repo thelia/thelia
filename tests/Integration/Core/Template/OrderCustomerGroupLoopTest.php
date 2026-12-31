@@ -48,6 +48,28 @@ final class OrderCustomerGroupLoopTest extends IntegrationTestCase
         self::assertSame(7.5, $byId[$withoutGroup->getId()]['CUSTOMER_GROUP_DISCOUNT_RATE']);
     }
 
+    public function testAnOrderWithoutAGroupRaisesNoDeprecation(): void
+    {
+        $factory = $this->createFixtureFactory();
+        $order = $factory->order($factory->customer($factory->customerTitle()));
+
+        $deprecations = [];
+        set_error_handler(static function (int $level, string $message, string $file, int $line) use (&$deprecations): bool {
+            $deprecations[] = \sprintf('%s (%s:%d)', $message, $file, $line);
+
+            return true;
+        }, \E_DEPRECATED);
+
+        try {
+            $row = $this->rows(['id' => $order->getId()])[0];
+        } finally {
+            restore_error_handler();
+        }
+
+        self::assertEmpty($row['CUSTOMER_GROUP_CODE']);
+        self::assertSame([], $deprecations);
+    }
+
     /**
      * Frozen on the order: the group id, the rate and the taxed or untaxed display. The
      * code is not: it is read on the group as it is now, as the documentation says.

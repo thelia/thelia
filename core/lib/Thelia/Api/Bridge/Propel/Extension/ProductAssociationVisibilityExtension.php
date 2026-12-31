@@ -30,10 +30,9 @@ use Thelia\Model\ProductAssociationTypeQuery;
  * Keeps the front relation endpoints to what the shop actually offers.
  *
  * A relation carries the id and, through its relation, the title of the product
- * it points at. Leaving the filtering to the caller — which is what
- * `/front/products` does today, the theme passing `visible=true` itself — would
- * let anyone read the products a shop has taken offline by walking the relations
- * of a product that is still online.
+ * it points at. Leaving the filtering to the caller would let anyone read the
+ * products a shop has taken offline by walking the relations of a product that is
+ * still online.
  *
  * Three rules, because there are three ways for a block not to be offered: one of
  * the two products is offline, the merchant has hidden the type, or one of the two

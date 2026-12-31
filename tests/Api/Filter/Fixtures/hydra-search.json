@@ -5403,6 +5403,52 @@
             ]
         }
     },
+    "/api/front/brand_documents": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "brand.id",
+                    "property": "brand.id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
+    "/api/front/brand_images": {
+        "status": 200,
+        "search": {
+            "variableRepresentation": "BasicRepresentation",
+            "mapping": [
+                {
+                    "variable": "brand.id",
+                    "property": "brand.id",
+                    "required": false
+                },
+                {
+                    "variable": "order[position]",
+                    "property": "position",
+                    "required": false
+                },
+                {
+                    "variable": "visible",
+                    "property": "visible",
+                    "required": false
+                }
+            ]
+        }
+    },
     "/api/front/brands": {
         "status": 200,
         "search": {

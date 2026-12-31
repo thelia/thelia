@@ -18,7 +18,7 @@ use Thelia\Core\Event\ActionEvent;
 use Thelia\Model\ProductAssociatedContent;
 
 /**
- * @deprecated since 2.4, please use \Thelia\Model\Event\ProductAssociatedContent
+ * @deprecated since 2.4, please use \Thelia\Model\Event\ProductAssociatedContentEvent
  */
 class ProductAssociatedContentEvent extends ActionEvent
 {

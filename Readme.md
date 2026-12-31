@@ -14,7 +14,7 @@ Thelia is an open source framework for building online stores and managing web c
 
 - PHP 8.3, 8.4 or 8.5
 - Symfony 7.4 LTS
-- API Platform 4.3 (standalone)
+- API Platform 4.4 (standalone)
 - Propel ORM
 - A Twig front office (the Flexy theme) and a Twig back office (the default-twig theme)
 - Lexik JWT for API authentication
@@ -102,4 +102,3 @@ Pull requests go to this repository. See [CONTRIBUTING.md](CONTRIBUTING.md) for 
 - Documentation: <https://doc.thelia.net>
 - Website: <https://thelia.net>
 - Discord: <https://discord.gg/YgwpYEE3y3>
-- Forum: <https://forum.thelia.net/>

@@ -32,7 +32,7 @@ interface DeliveryModuleInterface extends BaseModuleInterface
     public function isValidDelivery(Country $country): bool;
 
     /**
-     * Calculate and return delivery price in the shop's default currency.
+     * Calculate and return delivery price in the currency of the cart. The core does not convert it.
      *
      * @param Country $country the country to deliver to
      *

@@ -106,4 +106,3 @@ Keep user-facing strings in English in your pull request. Translations into othe
 
 - Documentation: <https://doc.thelia.net>
 - Discord: <https://discord.gg/YgwpYEE3y3>
-- Forum: <https://forum.thelia.net/>

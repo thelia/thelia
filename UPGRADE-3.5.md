@@ -28,6 +28,7 @@ WHERE `pse`.`promo` = 1 AND `price`.`promo_price` = 0 AND `price`.`price` > 0;
 - **Sales representatives and modules.** AdminOrderCreation 3.1.6, CreditNote 5.1.2, EasyCustomerManager 3.0.2, EasyOrderManager 3.1.1, PayzenEmbedded 3.9.2 and ProductQuestion 1.3.1 keep a sales representative inside their portfolio. With an older version of one of them, a sales representative still reaches every customer through it.
 - **Lines and amounts of an order.** An integration that writes them needs `admin.order.edit` with the update access, so grant it to its profile. One that only moves the status or the references needs nothing more. When it sends `orderProducts`, it sends every line back, because a line left out is a deletion and now answers 403.
 - **Product page.** Flexy no longer promises free delivery, shipping within 24 hours, card or PayPal payment or 30-day returns. It shows the delivery and payment methods of the shop and its return delay. A child theme that overrides the page keeps its own text.
+- **Files placed by hand in the public document cache.** On a shop older than 3.4.9, the update removes from `public/cache/documents/<type>/` every file that serves no visible document. Move your own files out of it before the update, then empty the cache of your CDN if it keeps `/cache/documents/`.
 - **New rights and scheduled tasks.** See the two sections below.
 
 ## Breaking changes
@@ -36,9 +37,13 @@ These changes ship in a minor release, which departs from `BC-PROMISE.md`. Each 
 
 ### Before the update
 
-- **Staying on 3.4.** A plain `composer update` moves a 3.4 shop to 3.5. To keep receiving the fixes of 3.4 only, pin `"thelia/core": "~3.4.0"` in the `composer.json` of the project. The setup scripts and the themes follow the core, while a pin on `thelia/thelia-skeleton` lets it through.
+- **Staying on 3.4.** A plain `composer update` moves a 3.4 shop to 3.5. To keep receiving the fixes of 3.4 only, pin `"thelia/core": "~3.4.0"` in the `composer.json` of the project. The setup scripts and the themes follow the core.
 - **Encryption key.** Generate a key with `openssl rand -base64 32`, declare it as `THELIA_ENCRYPTION_KEY`, update, then run `php Thelia thelia:secrets:encrypt` once. The `thelia:secrets:*` commands arrive with 3.5 and cannot run before the update. Without the key the shop runs and reads the secrets stored in clear, but saving a secret raises `EncryptionKeyException` and no payment method can be stored.
 - **Themes.** A 3.5 core needs the back-office theme 2.0: the product sheet of the 1.4 theme fails on it. Update `thelia/backoffice-default-twig-template` (`^2.0`), `thelia/flexy`, `thelia/email-default-template` and `thelia/pdf-default-template` with the core, in the same `composer update`.
+- **Packages your project requires itself.** The skeleton of 3.5 takes new major versions of three packages. A project whose own `composer.json` still asks for an older one stays on 3.4, and `composer update` reports no error. Raise `thelia/backoffice-default-twig-template` to `^2.0`, `thelia/wire-transfer-module` to `^3.0` and `thelia/paypal-module` to `^7.0`, or remove the line if you do not need it. Then check the result with `composer show thelia/core`.
+- **TntSearch.** The skeleton of 3.5 accepts TntSearch 4.3.4 and 5.0, and the update installs 5.0. Run `php bin/console thelia:search:reindex` after it, because 5.0 answers in a language only once its index is rebuilt. 5.0 no longer has `TntSearch\Index\{Product,Category,Brand,Content,Folder}`, `Search\FlexyProductSearchEngine`, `Service\Synonym`, `Form\SynonymForm` and `Tokenizer\SynonymResolverTrait`, so a project whose code uses one of them no longer starts and the update stops on "Cannot autowire service". Such a project requires `thelia/tnt-search-module` `^4.3.4` in its own `composer.json` before the update, and moves later to the search of the core, with `Thelia\Domain\Search\SearchService` to run a search and `Thelia\Domain\Search\Contract\SearchEngineInterface` to provide an engine. In 5.0, `WeightEvent` and `ExtendQueryEvent` only apply to the indexes of the customers and the orders, so a listener that tunes the search of the catalog no longer has any effect. A project that does not install the skeleton stays on 4.3 without a warning, because 4.3 sets no condition on the core: it requires `^5.0` itself.
+- **PHP 8.3.** 3.5 is the last minor that supports it, and the next one needs PHP 8.4. Plan the move of your server before you leave 3.5.
+- **Session cookie over HTTPS.** It is now `Secure`, so a visitor who goes from HTTPS to HTTP loses the session. Redirect HTTP to HTTPS. Behind a proxy that ends TLS, declare the proxy in `framework.trusted_proxies`, otherwise the shop takes the request for HTTP and the cookie is not `Secure`.
 - **LiipImagineBundle.** A project created before 3.5 sets `templating: false` under `liip_imagine` in `config/packages/liip_imagine.yaml`, or runs `composer recipes:update liip/imagine-bundle`.
 
 - **API Platform.** `thelia/core` requires `api-platform/symfony` `^4.4.13`. A project that pins an older version in its own `composer.json` raises it.
@@ -54,9 +59,13 @@ These changes ship in a minor release, which departs from `BC-PROMISE.md`. Each 
 - **Messages edited in the back office.** Their subject and their body use an allow list of Twig tags, filters, functions and objects since TwigEngine 1.1.9. Run `php Thelia mail:check-messages` after the update, because a message it refuses is no longer sent and only the logs of the shop say so.
 - **CSRF token in the URL.** The token is read from the `_token` body field or the `X-CSRF-Token` header only. A module that builds `?_token=` links answers 403 or 400: send the token in the body. While you update it, `thelia.token.accept_query_string: true` under `parameters` in `config/services.yaml` accepts it again.
 - **Web installation wizard removed.** `THELIA_SETUP_WIZARD_DIRECTORY` is no longer defined: drop any use of it, and install with `bin/install`.
+- **Delivery block of the order page.** The hook `order-edit.delivery-module-bottom` loses its `module` argument and calls every module that listens to it, where it called only the carrier of the order. A module that relied on it shows its block on the orders of other carriers: compare `module_id` with the id of the module.
+- **Product sheet of `default-twig`.** An overridden sheet that still posts `price[]`, `quantity[]`, `reference[]`, `weight[]`, `sale_price[]` or `ean_code[]` is not saved, and the back office says so. Name each field by the id of its combination (`price[12]`), and drop `price_with_tax` and `sale_price_with_tax`. The hooks `product.details-pricing-form`, `product.details-details-form` and `product.details-promotion-form` move into the unfolded line of the grid and receive the id of the combination in `pse`: a script of a module that looks for the old form around its block is adapted.
 - **Translation domain of `default-twig`.** The back-office theme (2.0.0) translates in the `backoffice` domain (`translations/backoffice.<locale>.php`). A project that overrides a back-office text in `translations/messages.<locale>.*` moves it to `translations/backoffice.<locale>.*`, and code that translates such a text outside `/admin` names the domain.
 - **Search log classes of `default-twig` removed.** The search tab of the conversion report gives way to the new search screens. `SearchLogReportBuilder`, the classes of `Service\Report\SearchLog`, `DTO\Report\{SearchLogAvailability,SearchLogReport,SearchTerm}` and `reports/_search_log.html.twig` no longer exist: a project that extends or overrides one of them drops it.
 - **Access on each module.** A profile that manages modules needs the access on each module it works on, on top of `admin.module` (since 3.4.6). Give it in the Modules tab of the profile; until then the back office and the admin API answer 403 for that module.
+- **Attributes and features added to the templates.** A module that creates one with `AttributeCreateEvent` or `FeatureCreateEvent` and wants it in every product template calls `setAddToAllTemplates(true)`: without it, the attribute joined them all until now.
+- **Invokable admin controllers.** A controller with `__invoke()` that extends `BaseAdminController` now needs a signed-in administrator. Set the route default `not-logged` to `'1'` when it has to stay open.
 
 ### New rights
 
@@ -88,6 +97,7 @@ The first two do nothing until you save a schedule or a delay in their settings.
 ### Constructors and method signatures
 
 - **Copies of core classes.** A project that replaces a class of the core with its own copy, such as `Thelia\Model\Order` or `OrderAmountSql`, makes the copy again from the 3.5 sources. The core calls methods an older copy does not have, and the back office answers 500 on its first page.
+
 A class built by the container, and a module that only reads a service from it, needs nothing. A project or a module that extends, decorates or builds one of these classes by hand declares the new arguments and passes them to `parent::__construct()`.
 
 - **Core.** `Action\Customer`, `OrderFactory`, `PdfRender`, `PriceTierPublisher` (second argument), `PriceListLineImport`, `ReservedSalePriceResolver` (second argument, a `TaxCalculatorLoader`), `ReachableOrder`, the admin API processors of company customers, order returns, order shipments and quotes, `EffectivePriceListener`, `ProductSaleElementsAccessService`, and the final services listed under "Breaking changes" in the CHANGELOG.
@@ -111,6 +121,14 @@ A theme that overrides the invoice or the credit note of the CreditNote module h
 - `order_line_totals(order_id)` gives the total without tax of each line, by order line id. They add up to the total of the items in both rounding modes.
 - `credit_note_amounts(credit_note_id)` gives `lines` (by credit note line id: `rate`, `untaxed`, `taxed`), `rates` (`rate`, `base`, `tax`), `rates_before_discount`, `fixed_taxes`, `gross`, `untaxed_discount`, `untaxed`, `tax` and `taxed`, or `null` for an unknown credit note. `rates_before_discount` is true for a credit note issued before CreditNote 5.1.1 on a discounted order: the amounts are the original ones and the rates come before the discount, so print them above it. A `credit-note.html.twig` that computes the taxes from the lines gives them before the discount.
 
+### Loops
+
+The `customer`, `address` and `order` loops return no row when nobody is signed in and the template does not say whose rows it wants. Check the templates rendered without a signed-in customer, such as e-mails, PDF documents and back-office pages.
+
+- `customer` takes `current="false"`.
+- `order` takes `customer="*"` or the id of a customer.
+- `address` takes the id of a customer.
+
 ### Delivery modules
 
 `getAllDeliveryData()` and `clearDeliveryData()` now read the session. What a module stores with `setDeliveryData()` is erased once the order is placed, where it used to stay.
@@ -130,6 +148,9 @@ A theme that overrides the invoice or the credit note of the CreditNote module h
 - **Purchase price.** A client without the right `admin.purchase-price` that sends `purchasePrice` inside a product answers 403: it drops the property.
 - **Another customer's order or address** answers 404 instead of 403 on `/api/front/account/orders/{id}` and `/api/front/account/addresses/{id}`.
 - **Stock refusal.** A status change refused for lack of stock answers 409 on `PATCH /api/admin/orders/{id}` instead of 500.
+- **Offline catalog.** `/api/front` serves the products, the categories and the brands that are online, with what belongs to them. The address of an offline one answers 404. If your application lists the products of an offline category, for a selection on its home page for example, put this category online or read it through the admin API from your server. If it shows past orders, take the title, the reference and the price from the order line, and expect a 404 for a product that is offline and for its images. A theme that uses `resources()` has nothing to change.
+- **Hidden images and documents.** `/api/front` no longer serves an image or a document set as not visible. If your application shows one, make it visible or read it through the admin API from your server. A theme that uses `resources()` has nothing to change.
+- **Files of hidden documents.** A document set as not visible is no longer copied to the public document cache, and the update removes the copies already there. A page or an e-mail that links to the file of a hidden document stops working, so make the document visible if your customers need it. If your code hides documents with a bulk query (`->update(['Visible' => 0])`) or in SQL, the copy stays because no model is saved. Save each document instead.
 
 ### Prices, stock and orders
 
@@ -149,7 +170,7 @@ A theme that overrides the invoice or the credit note of the CreditNote module h
 
 - **Address reads** by the checkout, the delivery, the cart and the account go through `AddressAccess`: with a customer in context, an address of another customer is not found.
 - **Stored tokens.** Remember-me and administrator password renewal tokens are stored as fingerprints. Code that writes `remember_me_token` or `password_renew_token` itself writes `TokenFingerprint::of($token)`. Administrators who relied on "remember me" sign in once more.
-- **API refresh tokens** issued before the update are refused, so each API client logs in once more. Code that calls `RefreshTokenService::issue()` passes `CredentialMark::of($user)` as fourth argument.
+- **API refresh tokens** issued before 3.4.7, or before 3.3.6 on the 3.3 line, are refused, so an API client that holds one logs in once more. Code that calls `RefreshTokenService::issue()` passes `CredentialMark::of($user)` as fourth argument.
 - **Browser sessions** end when the password changes, except in the browser that changes it. Sessions open during the update are kept: empty them once if you suspect an intruder.
 
 ### Imports and exports

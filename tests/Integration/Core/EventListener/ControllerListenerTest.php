@@ -20,6 +20,7 @@ use Thelia\Controller\Admin\BaseAdminController;
 use Thelia\Core\EventListener\ControllerListener;
 use Thelia\Core\HttpFoundation\Request as TheliaRequest;
 use Thelia\Core\Security\SecurityContext;
+use Thelia\Core\TheliaHttpKernel;
 use Thelia\Exception\AdminAccessDenied;
 use Thelia\Test\IntegrationTestCase;
 
@@ -114,5 +115,58 @@ final class ControllerListenerTest extends IntegrationTestCase
 
         $this->listener->adminFirewall($event);
         self::assertTrue(true);
+    }
+
+    public function testAnInvokableAdminControllerNeedsAnAdministratorToo(): void
+    {
+        $this->securityContext->clearAdminUser();
+
+        $this->expectException(AdminAccessDenied::class);
+        $this->listener->adminFirewall($this->eventFor($this->invokableAdminController(), TheliaRequest::create('/admin/catalog')));
+    }
+
+    public function testAnInvokableAdminControllerIsOpenToAnAdministratorAndToTheRoutesLeftOpen(): void
+    {
+        $notLogged = TheliaRequest::create('/admin/login');
+        $notLogged->attributes->set('not-logged', '1');
+        $ignored = TheliaRequest::create('/admin/login');
+        $ignored->attributes->set(TheliaHttpKernel::IGNORE_THELIA_VIEW, true);
+
+        $this->securityContext->clearAdminUser();
+        $this->listener->adminFirewall($this->eventFor($this->invokableAdminController(), $notLogged));
+        $this->listener->adminFirewall($this->eventFor($this->invokableAdminController(), $ignored));
+
+        $this->securityContext->setAdminUser($this->createFixtureFactory()->admin());
+        $this->listener->adminFirewall($this->eventFor($this->invokableAdminController(), TheliaRequest::create('/admin/catalog')));
+
+        $this->expectNotToPerformAssertions();
+    }
+
+    public function testAnInvokableControllerOfTheShopStaysOpen(): void
+    {
+        $this->securityContext->clearAdminUser();
+        $controller = new class {
+            public function __invoke(): void
+            {
+            }
+        };
+
+        $this->listener->adminFirewall($this->eventFor($controller, TheliaRequest::create('/some/route')));
+
+        $this->expectNotToPerformAssertions();
+    }
+
+    private function invokableAdminController(): callable
+    {
+        return new class extends BaseAdminController {
+            public function __invoke(): void
+            {
+            }
+        };
+    }
+
+    private function eventFor(callable $controller, TheliaRequest $request): ControllerEvent
+    {
+        return new ControllerEvent(self::$kernel, $controller, $request, HttpKernelInterface::MAIN_REQUEST);
     }
 }

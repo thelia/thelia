@@ -218,7 +218,8 @@ class Order extends BaseLoop implements SearchLoopInterface, PropelSearchLoopInt
             $currentCustomer = $this->securityContext->getCustomerUser();
 
             if (null === $currentCustomer) {
-                return $search;
+                // Nobody is logged in: there is no current customer to read.
+                return $search->where('1 <> 1');
             }
 
             $search->filterByCustomerId($currentCustomer->getId(), Criteria::EQUAL);
@@ -440,7 +441,7 @@ class Order extends BaseLoop implements SearchLoopInterface, PropelSearchLoopInt
                 // the group is deleted. The code is read on the group as it is now: NULL once it is deleted,
                 // another one if the group was renamed.
                 ->set('CUSTOMER_GROUP_ID', $order->getCustomerGroupId())
-                ->set('CUSTOMER_GROUP_CODE', $customerGroupCodes[$order->getCustomerGroupId()] ?? null)
+                ->set('CUSTOMER_GROUP_CODE', $customerGroupCodes[$order->getCustomerGroupId() ?? 0] ?? null)
                 ->set('CUSTOMER_GROUP_DISCOUNT_RATE', (float) $order->getCustomerGroupDiscountRate())
                 ->set('CUSTOMER_GROUP_DISPLAY_TAXED_PRICE', (bool) $order->getCustomerGroupDisplayTaxedPrice())
                 // The administrator who placed the order on behalf of the customer, none when the customer placed it.

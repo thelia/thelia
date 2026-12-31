@@ -197,9 +197,10 @@ events could not finish.
 A public rule prices everyone the same, so `/api/front/products` and
 `/api/front/product_sale_elements` stay cacheable while one runs; a segment
 boundary inside the TTL is the same class of staleness as a flash sale today. A
-rule reserved for named customers makes the answer depend on who is asking: those
-two prefixes bypass the cache while one runs, exactly as for a reserved sale
-(`PricingActivityChecker::hasVisitorDependentPricing()`). The cache is flushed on
+rule reserved for named customers makes the answer depend on who is asking. While
+one is on, a signed-in customer reads those two prefixes past the cache, exactly
+as for a reserved sale, and a visitor with no account is still served from it. The
+cache is flushed on
 every `CATALOG_PRICE_RULE_*` event and by the recompute command.
 
 ## Extension points

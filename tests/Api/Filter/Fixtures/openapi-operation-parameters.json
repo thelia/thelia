@@ -2576,7 +2576,7 @@
     ],
     "get /api/admin/brand_documents/{id}": [
         {
-            "description": "BrandDocument2 identifier",
+            "description": "BrandDocument identifier",
             "explode": false,
             "in": "path",
             "name": "id",
@@ -2589,7 +2589,7 @@
     ],
     "get /api/admin/brand_documents/{id}/file": [
         {
-            "description": "BrandDocument2 identifier",
+            "description": "BrandDocument identifier",
             "explode": false,
             "in": "path",
             "name": "id",
@@ -2667,7 +2667,7 @@
     ],
     "get /api/admin/brand_images/{id}": [
         {
-            "description": "BrandImage2 identifier",
+            "description": "BrandImage identifier",
             "explode": false,
             "in": "path",
             "name": "id",
@@ -2680,7 +2680,7 @@
     ],
     "get /api/admin/brand_images/{id}/file": [
         {
-            "description": "BrandImage2 identifier",
+            "description": "BrandImage identifier",
             "explode": false,
             "in": "path",
             "name": "id",
@@ -18044,6 +18044,188 @@
     "get /api/front/block_groups/{id}": [
         {
             "description": "BlockGroup2 identifier",
+            "explode": false,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+                "type": "string"
+            },
+            "style": "simple"
+        }
+    ],
+    "get /api/front/brand_documents": [
+        {
+            "description": "The collection page number",
+            "explode": true,
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+                "default": 1,
+                "type": "integer"
+            },
+            "style": "form"
+        },
+        {
+            "description": "The number of items per page",
+            "explode": true,
+            "in": "query",
+            "name": "itemsPerPage",
+            "required": false,
+            "schema": {
+                "default": 30,
+                "maximum": 100,
+                "minimum": 0,
+                "type": "integer"
+            },
+            "style": "form"
+        },
+        {
+            "description": "",
+            "explode": false,
+            "in": "query",
+            "name": "order[position]",
+            "required": false,
+            "schema": {
+                "enum": [
+                    "asc",
+                    "desc"
+                ],
+                "type": "string"
+            },
+            "style": "form"
+        },
+        {
+            "description": "",
+            "explode": false,
+            "in": "query",
+            "name": "visible",
+            "required": false,
+            "schema": {
+                "type": "boolean"
+            },
+            "style": "form"
+        },
+        {
+            "description": "",
+            "explode": false,
+            "in": "query",
+            "name": "brand.id",
+            "required": false,
+            "schema": {
+                "type": "integer"
+            },
+            "style": "form"
+        }
+    ],
+    "get /api/front/brand_documents/{id}": [
+        {
+            "description": "BrandDocument2 identifier",
+            "explode": false,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+                "type": "string"
+            },
+            "style": "simple"
+        }
+    ],
+    "get /api/front/brand_documents/{id}/file": [
+        {
+            "description": "BrandDocument2 identifier",
+            "explode": false,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+                "type": "string"
+            },
+            "style": "simple"
+        }
+    ],
+    "get /api/front/brand_images": [
+        {
+            "description": "The collection page number",
+            "explode": true,
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+                "default": 1,
+                "type": "integer"
+            },
+            "style": "form"
+        },
+        {
+            "description": "The number of items per page",
+            "explode": true,
+            "in": "query",
+            "name": "itemsPerPage",
+            "required": false,
+            "schema": {
+                "default": 30,
+                "maximum": 100,
+                "minimum": 0,
+                "type": "integer"
+            },
+            "style": "form"
+        },
+        {
+            "description": "",
+            "explode": false,
+            "in": "query",
+            "name": "order[position]",
+            "required": false,
+            "schema": {
+                "enum": [
+                    "asc",
+                    "desc"
+                ],
+                "type": "string"
+            },
+            "style": "form"
+        },
+        {
+            "description": "",
+            "explode": false,
+            "in": "query",
+            "name": "visible",
+            "required": false,
+            "schema": {
+                "type": "boolean"
+            },
+            "style": "form"
+        },
+        {
+            "description": "",
+            "explode": false,
+            "in": "query",
+            "name": "brand.id",
+            "required": false,
+            "schema": {
+                "type": "integer"
+            },
+            "style": "form"
+        }
+    ],
+    "get /api/front/brand_images/{id}": [
+        {
+            "description": "BrandImage2 identifier",
+            "explode": false,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+                "type": "string"
+            },
+            "style": "simple"
+        }
+    ],
+    "get /api/front/brand_images/{id}/file": [
+        {
+            "description": "BrandImage2 identifier",
             "explode": false,
             "in": "path",
             "name": "id",

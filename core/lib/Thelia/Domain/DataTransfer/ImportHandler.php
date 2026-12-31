@@ -162,7 +162,7 @@ class ImportHandler
         }
 
         // Process import
-        $event = new ImportEvent($instance, $serializer);
+        $event = new ImportEvent($instance, $serializer, $admin);
 
         $this->eventDispatcher->dispatch($event, TheliaEvents::IMPORT_BEGIN);
 

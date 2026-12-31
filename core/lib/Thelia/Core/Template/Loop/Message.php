@@ -31,7 +31,7 @@ use Thelia\Type\BooleanOrBothType;
  *
  * - id is the message id
  * - name is the message name
- * - hidden filters by hidden status (yes, no, both)
+ * - hidden is accepted for compatibility and filters nothing: a message has no hidden status
  * - secured filters by secured status (yes, no, both)
  * - exclude is a comma separated list of message IDs that will be excluded from output
  *

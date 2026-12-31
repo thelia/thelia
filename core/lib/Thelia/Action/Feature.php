@@ -46,7 +46,7 @@ class Feature extends BaseAction implements EventSubscriberInterface
         $event->setFeature($feature);
 
         // Add atribute to all product templates if required
-        if (0 !== $event->getAddToAllTemplates()) {
+        if ($event->getAddToAllTemplates()) {
             $this->doAddToAllTemplates($feature);
         }
     }

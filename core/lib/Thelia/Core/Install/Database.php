@@ -42,6 +42,12 @@ class Database
     private const SHIPPED_TRIGGER = 'remove_free_text_feature_av';
     private const SHIPPED_TRIGGER_TABLE = 'feature_product';
 
+    /**
+     * How a server refuses a trigger to a user without the privilege: no TRIGGER on the table (1142),
+     * no other privilege it asks for (1227), no SUPER while the binary log is on (1419).
+     */
+    private const MISSING_PRIVILEGE_CODES = [1142, 1227, 1419];
+
     protected ConnectionInterface|\PDO $connection;
 
     /** @var list<string> */
@@ -113,12 +119,31 @@ class Database
     }
 
     /**
+     * Creates the tables of the core and fills them. The schema goes on past a trigger this
+     * user may not create, see getWarnings(), and stops on any other error.
+     */
+    public function installSchema(?string $dbName = null): void
+    {
+        if (null !== $dbName) {
+            $this->connection->query(\sprintf('use `%s`', $dbName));
+        }
+
+        $this->runScript(THELIA_SETUP_DIRECTORY.'thelia.sql', true);
+        $this->insertSql(null, [THELIA_SETUP_DIRECTORY.'insert.sql']);
+    }
+
+    /**
      * Runs a script of setup/update/sql. A trigger needs a privilege not every host
      * grants, so one that cannot be created is reported and the script goes on. One
      * the database already holds is left as it is: dropping it first would lose it
      * where it cannot be created again.
      */
     public function applyUpdateScript(string $path): void
+    {
+        $this->runScript($path, false);
+    }
+
+    private function runScript(string $path, bool $installing): void
     {
         $this->warnings = [];
         $statements = $this->prepareSql(file_get_contents($path));
@@ -133,7 +158,7 @@ class Database
 
             if (null !== $trigger) {
                 if (!$this->hasTrigger($trigger)) {
-                    $this->createTrigger($trigger, $statement);
+                    $this->createTrigger($trigger, $statement, $installing);
                 }
 
                 continue;
@@ -177,18 +202,38 @@ class Database
         return 0 < $count;
     }
 
-    private function createTrigger(string $name, string $sql): void
+    /**
+     * @param bool $installing an install stops on anything but a missing privilege; an update or a
+     *                         restore has the data of a shop in hand, and goes on whatever happens
+     */
+    private function createTrigger(string $name, string $sql, bool $installing = false): void
     {
         try {
             $this->execute($sql);
         } catch (\Throwable $throwable) {
+            if ($installing && !$this->isAMissingPrivilege($throwable)) {
+                throw $throwable;
+            }
+
             $this->warnings[] = \sprintf(
-                "The trigger %s could not be created: %s\nAsk whoever administers the database to run:\n%s",
+                "The trigger %s could not be created: %s\n%sAsk whoever administers the database to run:\n%s",
                 $name,
                 $throwable->getMessage(),
+                $installing && self::SHIPPED_TRIGGER === $name ? "Without it, a free text taken off a product stays in the table feature_av.\n" : '',
                 trim($this->withoutLeadingComments($sql)),
             );
         }
+    }
+
+    private function isAMissingPrivilege(\Throwable $throwable): bool
+    {
+        for ($cause = $throwable; null !== $cause; $cause = $cause->getPrevious()) {
+            if ($cause instanceof \PDOException && \in_array((int) ($cause->errorInfo[1] ?? 0), self::MISSING_PRIVILEGE_CODES, true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

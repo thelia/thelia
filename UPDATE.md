@@ -25,15 +25,33 @@ of your project:
 composer update thelia/thelia-skeleton --with-all-dependencies
 ```
 
-This takes the shop to the latest 3.x release. To receive only the fixes of your current
-series, pin the core in the `require` section of your `composer.json`, here on 3.4:
+This takes the shop to the latest 3.x release. Check the version you got:
+
+```bash
+composer show thelia/core
+```
+
+If it is still the old one, your own `composer.json` probably requires a package in a version
+that the new release no longer accepts. Composer then keeps the shop on its current version,
+answers `Nothing to modify` and exits without an error. To see which packages hold it back,
+here for 3.5.0:
+
+```bash
+composer why-not thelia/thelia-skeleton 3.5.0 --locked
+```
+
+Raise the constraint of the ones your `composer.json` names, or remove the line, then run the
+update again. `UPGRADE-3.5.md` lists the constraints to raise for 3.5.
+
+To receive only the fixes of your current series, pin the core in the `require` section of
+your `composer.json`, here on 3.4:
 
 ```json
 "thelia/core": "~3.4.0"
 ```
 
-The setup scripts and the themes follow the core. Pinning `thelia/thelia-skeleton` is not
-enough, because the skeleton accepts any later 3.x core.
+The setup scripts and the themes follow the core. Pin the core and not only
+`thelia/thelia-skeleton`, whose own constraint accepts any later 3.x core.
 
 Check the release notes for the version you move to: a module or a template you depend
 on may need its own bump in `composer.json`.
@@ -156,6 +174,15 @@ are locked out.
 ### Moving from 3.4.x to 3.5.0
 
 Follow the steps above: `composer update`, the themes included, `php local/setup/update.php`, then `php Thelia module:refresh`. Without the module refresh, a screen of a module that gained a column can answer 500. Read `UPGRADE-3.5.md` for what to check in your shop and for the breaking changes, including the encryption key to declare before the update. `CHANGELOG.md` holds the full detail.
+
+A shop with TntSearch 5.0 then rebuilds its search index:
+
+```bash
+php Thelia thelia:search:reindex
+php Thelia tntsearch:status
+```
+
+Until the index is rebuilt, the database answers in its place, so the search works but finds fewer products, sometimes none. The second command shows whether the index is complete.
 
 #### Scheduled tasks
 

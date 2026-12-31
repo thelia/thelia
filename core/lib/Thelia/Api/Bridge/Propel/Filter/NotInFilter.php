@@ -19,6 +19,10 @@ use ApiPlatform\Metadata\Operation;
 use Propel\Runtime\ActiveQuery\Criteria;
 use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Api\Bridge\Propel\Attribute\Relation;
+use Thelia\Api\Bridge\Propel\FrontOperation;
+use Thelia\Model\BrandQuery;
+use Thelia\Model\CategoryQuery;
+use Thelia\Model\ProductQuery;
 
 class NotInFilter extends AbstractFilter
 {
@@ -62,7 +66,7 @@ class NotInFilter extends AbstractFilter
         }
 
         if (str_contains($property, '.')) {
-            $this->excludeByRelation($query, $property, array_values($value), $resourceClass);
+            $this->excludeByRelation($query, $property, array_values($value), $resourceClass, FrontOperation::isPublicRead($operation, $context));
 
             return;
         }
@@ -91,11 +95,12 @@ class NotInFilter extends AbstractFilter
 
     /**
      * Leaves out the rows with at least one related row holding a value: a product of the
-     * categories 1 and 2 is out when 1 is excluded, whatever the other filters join.
+     * categories 1 and 2 is out when 1 is excluded, whatever the other filters join. On a
+     * public read only an online category, brand or product counts, as in OfflineCatalogExtension.
      *
      * @param list<mixed> $values
      */
-    private function excludeByRelation(ModelCriteria $query, string $property, array $values, string $resourceClass): void
+    private function excludeByRelation(ModelCriteria $query, string $property, array $values, string $resourceClass, bool $onlineOnly): void
     {
         $relations = explode('.', $property);
         $field = ucfirst(array_pop($relations));
@@ -116,6 +121,10 @@ class NotInFilter extends AbstractFilter
         }
 
         $related->filterBy($field, $values, Criteria::IN);
+
+        if ($onlineOnly && ($related instanceof CategoryQuery || $related instanceof BrandQuery || $related instanceof ProductQuery)) {
+            $related->filterByVisible(1);
+        }
 
         foreach (array_reverse($joined) as $relatedQuery) {
             $relatedQuery->endUse();

@@ -43,10 +43,11 @@ class ControllerListener
             return;
         }
         $controller = $event->getController();
+        // An invokable controller is the object itself, not an [object, method] pair.
+        $controllerObject = \is_array($controller) ? $controller[0] : $controller;
 
         // check if an admin is logged in
-        if (\is_array($controller)
-            && $controller[0] instanceof BaseAdminController
+        if ($controllerObject instanceof BaseAdminController
             && (false === $this->securityContext->hasAdminUser()
                 && '1' !== $event->getRequest()->attributes->get('not-logged'))
         ) {

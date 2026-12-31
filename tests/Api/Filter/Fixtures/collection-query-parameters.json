@@ -946,6 +946,14 @@
         },
         "status": 200
     },
+    "/api/front/brand_documents": {
+        "all_parameters": 200,
+        "status": 200
+    },
+    "/api/front/brand_images": {
+        "all_parameters": 200,
+        "status": 200
+    },
     "/api/front/brands": {
         "all_parameters": 400,
         "parameters": {
