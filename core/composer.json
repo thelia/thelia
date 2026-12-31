@@ -145,7 +145,7 @@
         "symfony/validator": "<7.4.26",
         "symfony/web-profiler-bundle": "<7.4.12",
         "symfony/yaml": "<7.4.23",
-        "thelia/backoffice-default-twig-template": "<1.2",
+        "thelia/backoffice-default-twig-template": "<1.5",
         "thelia/flexy": "<1.2",
         "thelia/twig-engine-module": "<1.1.9",
         "twig/html-extra": "<3.31.1",
