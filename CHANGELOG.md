@@ -2,6 +2,10 @@
 
 Not released yet.
 
+## Back-office lists
+
+- In the product list and in the products of a category, the image of a product opens its sheet, as its title does. So does the icon of a product without image.
+
 # 3.5.0
 
 ## Feature flags
