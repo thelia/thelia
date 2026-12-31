@@ -169,6 +169,8 @@ final readonly class SupplierOrderService
                     ->setCurrencyId((int) $supplier->getCurrencyId())
                     ->setState(SupplierOrderState::Draft->value)
                     ->setSaleTriggered(1)
+                    // Deprecated, kept for what reads the single customer order of 3.5: the first one to ask.
+                    ->setOrderId($customerOrderId)
                     // At the second: MySQL rounds a fraction up, and a draft opened at 16:59:59.6
                     // would be stored at 17:00:00, after the hour it should leave at.
                     ->setCreatedAt(self::atTheSecond(new \DateTimeImmutable()))

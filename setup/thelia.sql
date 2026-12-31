@@ -7239,6 +7239,7 @@ CREATE TABLE `supplier_order`
     `supplier_id` INTEGER NOT NULL,
     `currency_id` INTEGER NOT NULL,
     `state` VARCHAR(20) DEFAULT 'draft' NOT NULL COMMENT 'draft, sent, partially_received, received, closed or cancelled',
+    `order_id` INTEGER COMMENT 'deprecated since 3.6: the customer order whose sale opened the supplier order, NULL otherwise; what every customer order asked is on supplier_order_line_order',
     `sale_triggered` TINYINT DEFAULT 0 NOT NULL COMMENT '1: opened by the sales, completed by the next ones while a draft; the customer orders are on its lines',
     `sent_at` DATETIME,
     `expected_on` DATE COMMENT 'the expected delivery of the order: the latest line date when sent, editable',
@@ -7252,6 +7253,7 @@ CREATE TABLE `supplier_order`
     `updated_at` TIMESTAMP NULL,
     PRIMARY KEY (`id`),
     UNIQUE INDEX `uk_supplier_order_ref` (`ref`),
+    INDEX `idx_supplier_order_order_id_supplier_id` (`order_id`, `supplier_id`),
     INDEX `idx_supplier_order_supplier_id_state` (`supplier_id`, `state`),
     INDEX `idx_supplier_order_state` (`state`),
     INDEX `idx_supplier_order_currency_id` (`currency_id`),
@@ -7264,7 +7266,12 @@ CREATE TABLE `supplier_order`
         FOREIGN KEY (`currency_id`)
         REFERENCES `currency` (`id`)
         ON UPDATE RESTRICT
-        ON DELETE RESTRICT
+        ON DELETE RESTRICT,
+    CONSTRAINT `fk_supplier_order_order_id`
+        FOREIGN KEY (`order_id`)
+        REFERENCES `order` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE SET NULL
 ) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
 
 -- ---------------------------------------------------------------------

@@ -4478,6 +4478,7 @@
     <column name="supplier_id" required="true" type="INTEGER" />
     <column name="currency_id" required="true" type="INTEGER" />
     <column defaultValue="draft" description="draft, sent, partially_received, received, closed or cancelled" name="state" required="true" size="20" type="VARCHAR" />
+    <column defaultValue="NULL" description="deprecated since 3.6: the customer order whose sale opened the supplier order, NULL otherwise; what every customer order asked is on supplier_order_line_order" name="order_id" type="INTEGER" />
     <column defaultValue="0" description="1: opened by the sales, completed by the next ones while a draft; the customer orders are on its lines" name="sale_triggered" required="true" type="TINYINT" />
     <column defaultValue="NULL" name="sent_at" type="DATETIME" />
     <column defaultValue="NULL" description="the expected delivery of the order: the latest line date when sent, editable" name="expected_on" type="DATE" />
@@ -4493,7 +4494,11 @@
     <foreign-key foreignTable="currency" name="fk_supplier_order_currency_id" onDelete="RESTRICT" onUpdate="RESTRICT">
       <reference foreign="id" local="currency_id" />
     </foreign-key>
+    <foreign-key foreignTable="order" name="fk_supplier_order_order_id" onDelete="SET NULL" onUpdate="RESTRICT">
+      <reference foreign="id" local="order_id" />
+    </foreign-key>
     <unique name="uk_supplier_order_ref"><unique-column name="ref" /></unique>
+    <index name="idx_supplier_order_order_id_supplier_id"><index-column name="order_id" /><index-column name="supplier_id" /></index>
     <index name="idx_supplier_order_supplier_id_state"><index-column name="supplier_id" /><index-column name="state" /></index>
     <index name="idx_supplier_order_state"><index-column name="state" /></index>
     <index name="idx_supplier_order_currency_id"><index-column name="currency_id" /></index>

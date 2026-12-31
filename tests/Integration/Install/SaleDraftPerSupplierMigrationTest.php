@@ -21,15 +21,15 @@ use Thelia\Model\Order;
 use Thelia\Test\IntegrationTestCase;
 
 /**
- * The block of the pending update script that gathers the sales in one draft per supplier, played
- * on a shop that ran a build where a supplier order kept a single customer order
- * (`supplier_order.order_id`): the database is taken back to that build, the block read from the
- * shipped script runs (twice for the replay), and the schema is compared with the fresh install it
- * was taken from. A schema change commits on its own, so no transaction wraps the cases.
+ * The block of 3.6.0.sql that gathers the sales in one draft per supplier, played on a shop in 3.5,
+ * where a supplier order kept a single customer order (`supplier_order.order_id`): the database is
+ * taken back to the released schema, the block read from the shipped script runs (twice for the
+ * replay), and the schema is compared with the fresh install it was taken from. A schema change
+ * commits on its own, so no transaction wraps the cases.
  */
 final class SaleDraftPerSupplierMigrationTest extends IntegrationTestCase
 {
-    private const string PENDING_SCRIPT = '3.5.0.sql';
+    private const string SCRIPT = '3.6.0.sql';
     private const string BLOCK_TITLE = '-- Supplier orders opened by the sales, one draft per supplier';
 
     protected bool $useTransaction = false;
@@ -48,7 +48,7 @@ final class SaleDraftPerSupplierMigrationTest extends IntegrationTestCase
 
         $this->freshInstall = $this->schema();
         self::assertNotEmpty($this->freshInstall['supplier_order_line_order'], 'A fresh install has the table of what each sale asked.');
-        $this->backToTheBuildWithOneCustomerOrder();
+        $this->backToTheReleasedSchema();
     }
 
     protected function tearDown(): void
@@ -98,21 +98,33 @@ final class SaleDraftPerSupplierMigrationTest extends IntegrationTestCase
         self::assertSame([], $this->askedOn($byHand));
         self::assertSame('1', (string) $this->connection()->query('SELECT `sale_triggered` FROM `supplier_order` WHERE `id` = '.$sold)->fetchColumn());
         self::assertSame('0', (string) $this->connection()->query('SELECT `sale_triggered` FROM `supplier_order` WHERE `id` = '.$byHand)->fetchColumn());
+        self::assertSame($customerOrderId, (int) $this->connection()->query('SELECT `order_id` FROM `supplier_order` WHERE `id` = '.$sold)->fetchColumn(), 'What still reads the deprecated column finds the customer order.');
     }
 
-    private function backToTheBuildWithOneCustomerOrder(): void
+    public function testAReplayLeavesTheDraftsTheSalesHaveChangedSince(): void
+    {
+        $this->customerOrder = $this->createFixtureFactory()->order();
+        $sold = $this->supplierOrder((int) $this->customerOrder->getId(), [3.0]);
+        $this->runBlock();
+        // The customer order gave its units up; the line stays for what the merchant added.
+        $this->connection()->exec('DELETE `asked` FROM `supplier_order_line_order` `asked` INNER JOIN `supplier_order_line` `line` ON `line`.`id` = `asked`.`supplier_order_line_id` WHERE `line`.`supplier_order_id` = '.$sold);
+
+        $this->runBlock();
+
+        self::assertSame([], $this->askedOn($sold));
+    }
+
+    private function backToTheReleasedSchema(): void
     {
         $this->connection()->exec('DROP TABLE `supplier_order_line_order`');
         $this->connection()->exec('ALTER TABLE `supplier_order` DROP COLUMN `sale_triggered`');
         $this->connection()->exec('ALTER TABLE `supplier` DROP COLUMN `sending_time`');
         $this->connection()->exec('ALTER TABLE `supplier_order_line` DROP COLUMN `merchant_quantity`');
-        $this->connection()->exec("ALTER TABLE `supplier_order` ADD COLUMN `order_id` INTEGER COMMENT 'the customer order the supplier order was created for (sale-triggered), NULL otherwise' AFTER `state`");
-        $this->connection()->exec('ALTER TABLE `supplier_order` ADD INDEX `idx_supplier_order_order_id_supplier_id` (`order_id`, `supplier_id`)');
-        $this->connection()->exec('ALTER TABLE `supplier_order` ADD CONSTRAINT `fk_supplier_order_order_id` FOREIGN KEY (`order_id`) REFERENCES `order` (`id`) ON UPDATE RESTRICT ON DELETE SET NULL');
+        $this->connection()->exec("ALTER TABLE `supplier_order` MODIFY `order_id` INTEGER COMMENT 'the customer order the supplier order was created for (sale-triggered), NULL otherwise'");
     }
 
     /**
-     * A supplier order written as the old build wrote it, with its lines.
+     * A supplier order written as 3.5 wrote it, with its lines.
      *
      * @param list<float> $quantities
      */
@@ -194,13 +206,13 @@ final class SaleDraftPerSupplierMigrationTest extends IntegrationTestCase
 
     private function runBlock(): void
     {
-        $script = (string) file_get_contents(THELIA_SETUP_DIRECTORY.'update'.\DIRECTORY_SEPARATOR.'sql'.\DIRECTORY_SEPARATOR.self::PENDING_SCRIPT);
+        $script = (string) file_get_contents(THELIA_SETUP_DIRECTORY.'update'.\DIRECTORY_SEPARATOR.'sql'.\DIRECTORY_SEPARATOR.self::SCRIPT);
         $start = strpos($script, self::BLOCK_TITLE);
-        self::assertIsInt($start, 'The pending update script has no such block.');
+        self::assertIsInt($start, 'The update script has no such block.');
         $headerEnd = strpos($script, "\n-- ----", $start);
         self::assertIsInt($headerEnd);
-        $end = strpos($script, "\n-- ----", $headerEnd + 1);
-        self::assertIsInt($end);
+        // The last block runs to the end of the script.
+        $end = strpos($script, "\n-- ----", $headerEnd + 1) ?: \strlen($script);
 
         $ran = 0;
         foreach (explode(";\n", substr($script, $headerEnd + 1, $end - $headerEnd - 1)) as $chunk) {

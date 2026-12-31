@@ -46,7 +46,7 @@ final class SaleTriggeredSupplierOrderApiTest extends ApiTestCase
         self::assertSame(200, $single->getStatusCode());
         $read = json_decode((string) $single->getContent(), true, flags: \JSON_THROW_ON_ERROR);
         self::assertTrue($read['saleTriggered']);
-        self::assertArrayNotHasKey('orderId', $read);
+        self::assertSame((int) $first->getId(), $read['orderId'], 'Deprecated: the customer order that opened the draft.');
         self::assertSame(3.0, (float) $read['lines'][0]['quantity'], 'One line for the two sales.');
         self::assertSame([
             ['orderId' => (int) $first->getId(), 'orderRef' => (string) $first->getRef(), 'quantity' => 1.0],
@@ -55,5 +55,22 @@ final class SaleTriggeredSupplierOrderApiTest extends ApiTestCase
         $flaggedIds = array_column(json_decode((string) $flagged->getContent(), true, flags: \JSON_THROW_ON_ERROR), 'id');
         self::assertContains((int) $draft?->getId(), $flaggedIds);
         self::assertNotContains((int) $unflagged->getId(), $flaggedIds);
+
+        $byOrder = $this->jsonRequest('GET', '/api/admin/supplier_orders?orderId='.$first->getId(), token: $token, format: 'json');
+        self::assertSame([(int) $draft?->getId()], array_column(json_decode((string) $byOrder->getContent(), true, flags: \JSON_THROW_ON_ERROR), 'id'));
+    }
+
+    public function testTheSingleCustomerOrderIsDocumentedAsDeprecated(): void
+    {
+        $this->client->request('GET', '/api/docs.jsonopenapi', server: ['HTTP_ACCEPT' => 'application/vnd.openapi+json']);
+        $response = $this->client->getResponse();
+
+        self::assertSame(200, $response->getStatusCode());
+        $documentation = json_decode((string) $response->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        $deprecated = array_column(
+            array_filter($documentation['paths']['/api/admin/supplier_orders']['get']['parameters'], static fn (array $parameter): bool => $parameter['deprecated'] ?? false),
+            'name',
+        );
+        self::assertSame(['orderId', 'orderId[]'], array_values($deprecated));
     }
 }

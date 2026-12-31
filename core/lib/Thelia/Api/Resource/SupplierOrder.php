@@ -22,6 +22,7 @@ use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\OpenApi\Model\Operation as OpenApiOperation;
+use ApiPlatform\OpenApi\Model\Parameter as OpenApiParameter;
 use ApiPlatform\OpenApi\Model\RequestBody as OpenApiRequestBody;
 use ApiPlatform\OpenApi\Model\Response as OpenApiResponse;
 use Propel\Runtime\Map\TableMap;
@@ -212,6 +213,9 @@ use Thelia\Model\SupplierOrderLineQuery;
 #[QueryParameter(key: 'supplier.id', filter: SearchFilter::class, property: 'supplier.id', filterContext: ['strategy' => 'exact', 'fieldPath' => 'supplier_order.supplier_id'], openApi: false, hydra: false)]
 #[QueryParameter(key: 'state', filter: SearchFilter::class, property: 'state')]
 #[QueryParameter(key: 'state[]', filter: SearchFilter::class, property: 'state')]
+// Deprecated since 3.6 with the property: the customer order whose sale opened the supplier order.
+#[QueryParameter(key: 'orderId', filter: SearchFilter::class, property: 'orderId', openApi: new OpenApiParameter(name: 'orderId', in: 'query', deprecated: true, schema: ['type' => 'integer'], style: 'form', explode: false))]
+#[QueryParameter(key: 'orderId[]', filter: SearchFilter::class, property: 'orderId', openApi: new OpenApiParameter(name: 'orderId[]', in: 'query', deprecated: true, schema: ['type' => 'array', 'items' => ['type' => 'integer']], style: 'form', explode: true))]
 #[QueryParameter(key: 'alert', filter: SearchFilter::class, property: 'alert')]
 #[QueryParameter(key: 'alert[]', filter: SearchFilter::class, property: 'alert')]
 #[QueryParameter(key: 'order[id]', filter: OrderFilter::class, property: 'id')]
@@ -254,6 +258,14 @@ class SupplierOrder implements PropelResourceInterface
     #[ApiProperty(description: 'draft, sent, partially_received, received, closed or cancelled')]
     #[Groups([self::GROUP_ADMIN_READ])]
     public ?string $state = null;
+
+    /** @deprecated since 3.6, use the customerOrders of the lines instead */
+    #[ApiProperty(
+        description: 'The customer order whose sale opened the supplier order, if any. The next sales complete it: the customerOrders of each line name them all.',
+        deprecationReason: 'Since 3.6, use the customerOrders of the lines instead.',
+    )]
+    #[Groups([self::GROUP_ADMIN_READ])]
+    public ?int $orderId = null;
 
     #[ApiProperty(description: 'Opened by the sales: the next sales complete it while it is a draft, and each line gives the customer orders that asked for it.')]
     #[Groups([self::GROUP_ADMIN_READ])]
@@ -368,6 +380,20 @@ class SupplierOrder implements PropelResourceInterface
     public function setState(?string $state): self
     {
         $this->state = $state;
+
+        return $this;
+    }
+
+    /** @deprecated since 3.6, use the customerOrders of the lines instead */
+    public function getOrderId(): ?int
+    {
+        return $this->orderId;
+    }
+
+    /** @deprecated since 3.6, use the customerOrders of the lines instead */
+    public function setOrderId(?int $orderId): self
+    {
+        $this->orderId = $orderId;
 
         return $this;
     }
