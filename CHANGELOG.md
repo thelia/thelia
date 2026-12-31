@@ -469,6 +469,7 @@ Not released yet.
 - `bin/install`, `thelia:install` and `thelia:dev:reloadDB` go on when the database user lacks the privilege to create the trigger of the schema, as the update script does. They print the statement to give to whoever administers the database.
 - `bin/install` reads the e-mail theme from `ACTIVE_MAIL_TEMPLATE`, the variable that `template:set` and the shop use. `ACTIVE_EMAIL_TEMPLATE` is still read when the first one is not set.
 - The demo shop has a postal code and a country, so its store configuration can be saved as it is.
+- PHP 8.5 no longer reports a deprecation when the `order` loop reads an order without a customer group, or when a purchase list is written with a line that names no sale element.
 
 ## Deprecations
 
