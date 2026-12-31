@@ -175,6 +175,15 @@ are locked out.
 
 Follow the steps above: `composer update`, the themes included, `php local/setup/update.php`, then `php Thelia module:refresh`. Without the module refresh, a screen of a module that gained a column can answer 500. Read `UPGRADE-3.5.md` for what to check in your shop and for the breaking changes, including the encryption key to declare before the update. `CHANGELOG.md` holds the full detail.
 
+A shop with TntSearch 5.0 then rebuilds its search index:
+
+```bash
+php Thelia thelia:search:reindex
+php Thelia tntsearch:status
+```
+
+Until the index is rebuilt, the database answers in its place, so the search works but finds fewer products, sometimes none. The second command shows whether the index is complete.
+
 #### Scheduled tasks
 
 Four tasks are new.
