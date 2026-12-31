@@ -2,6 +2,12 @@
 
 Not released yet.
 
+## Back-office menu
+
+- A shop chooses the entries of the side menu of the back office, under Configuration > Back-office menu: every section, and every entry a module adds, has a switch. An entry switched off leaves the menu of every administrator, with everything under it. Everything is shown by default, an entry a new module brings included, and the Configuration section cannot be switched off.
+- Only the menu changes. The rights stay as the profiles set them: a screen whose entry is hidden still opens from its address, and an entry that is shown stays hidden from an administrator who may not open it.
+- The choice is kept in the store setting `back_office_hidden_menu_entries`, a JSON list of the hidden entries. The link of a module is named by the code of the module and the `id` it gives in its `main.top-menu-*` hook, or the path of its link when it gives none: a module that changes that `id` brings its link back. The entry of a module that is deactivated then activated again stays hidden.
+
 # 3.5.0
 
 ## Feature flags
