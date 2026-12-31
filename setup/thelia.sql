@@ -7121,7 +7121,8 @@ CREATE TABLE `supplier`
     `free_shipping_amount` DECIMAL(16,6) COMMENT 'amount excluding taxes from which delivery is free, in the currency of the supplier; NULL: none',
     `payment_terms` VARCHAR(255),
     `note` TEXT COMMENT 'a note for the shop administrators, never sent to the supplier',
-    `sending_mode` VARCHAR(16) DEFAULT 'manual' NOT NULL COMMENT 'orders created at a sale: manual (left as drafts) or automatic (sent at once)',
+    `sending_mode` VARCHAR(16) DEFAULT 'manual' NOT NULL COMMENT 'orders created at a sale: manual (left as drafts) or automatic (sent once a day at sending_time)',
+    `sending_time` TIME DEFAULT '17:00:00' NOT NULL COMMENT 'the local hour the draft opened by the sales is sent at, in the automatic mode',
     `created_at` TIMESTAMP NULL,
     `updated_at` TIMESTAMP NULL,
     PRIMARY KEY (`id`),
@@ -7238,7 +7239,8 @@ CREATE TABLE `supplier_order`
     `supplier_id` INTEGER NOT NULL,
     `currency_id` INTEGER NOT NULL,
     `state` VARCHAR(20) DEFAULT 'draft' NOT NULL COMMENT 'draft, sent, partially_received, received, closed or cancelled',
-    `order_id` INTEGER COMMENT 'the customer order the supplier order was created for (sale-triggered), NULL otherwise',
+    `order_id` INTEGER COMMENT 'deprecated since 3.6: the customer order whose sale opened the supplier order, NULL otherwise; what every customer order asked is on supplier_order_line_order',
+    `sale_triggered` TINYINT DEFAULT 0 NOT NULL COMMENT '1: opened by the sales, completed by the next ones while a draft; the customer orders are on its lines',
     `sent_at` DATETIME,
     `expected_on` DATE COMMENT 'the expected delivery of the order: the latest line date when sent, editable',
     `acknowledged_on` DATE COMMENT 'date of the acknowledgement of the supplier',
@@ -7288,6 +7290,7 @@ CREATE TABLE `supplier_order_line`
     `title` VARCHAR(255) NOT NULL COMMENT 'title frozen when the line is added',
     `unit_price` DECIMAL(16,6) COMMENT 'unit price excluding taxes in the currency of the order, frozen; NULL: unknown',
     `quantity` DOUBLE NOT NULL,
+    `merchant_quantity` DOUBLE DEFAULT 0 NOT NULL COMMENT 'what the merchant added by hand to a line of a draft the sales opened, on top of what they ask',
     `confirmed_quantity` DOUBLE COMMENT 'quantity the supplier confirmed; NULL: not confirmed',
     `received_quantity` DOUBLE DEFAULT 0 NOT NULL,
     `expected_on` DATE COMMENT 'expected delivery computed when the order is sent',
@@ -7308,6 +7311,33 @@ CREATE TABLE `supplier_order_line`
         REFERENCES `product_sale_elements` (`id`)
         ON UPDATE RESTRICT
         ON DELETE SET NULL
+) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
+
+-- ---------------------------------------------------------------------
+-- supplier_order_line_order
+-- ---------------------------------------------------------------------
+
+DROP TABLE IF EXISTS `supplier_order_line_order`;
+
+CREATE TABLE `supplier_order_line_order`
+(
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `supplier_order_line_id` INTEGER NOT NULL,
+    `order_id` INTEGER NOT NULL COMMENT 'the customer order whose sale asked for the line',
+    `quantity` DOUBLE NOT NULL COMMENT 'what the sale asked of the line, before the minimum and the pack of the supplier',
+    PRIMARY KEY (`id`),
+    UNIQUE INDEX `uk_supplier_order_line_order` (`supplier_order_line_id`, `order_id`),
+    INDEX `idx_supplier_order_line_order_order_id` (`order_id`),
+    CONSTRAINT `fk_supplier_order_line_order_supplier_order_line_id`
+        FOREIGN KEY (`supplier_order_line_id`)
+        REFERENCES `supplier_order_line` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_supplier_order_line_order_order_id`
+        FOREIGN KEY (`order_id`)
+        REFERENCES `order` (`id`)
+        ON UPDATE RESTRICT
+        ON DELETE CASCADE
 ) ENGINE=InnoDB CHARACTER SET='utf8mb4' COLLATE='utf8mb4_general_ci' ROW_FORMAT=DYNAMIC;
 
 -- ---------------------------------------------------------------------

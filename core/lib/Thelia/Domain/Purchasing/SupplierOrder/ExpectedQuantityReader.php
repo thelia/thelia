@@ -17,7 +17,6 @@ namespace Thelia\Domain\Purchasing\SupplierOrder;
 use Propel\Runtime\Connection\ConnectionInterface;
 use Propel\Runtime\Propel;
 use Thelia\Domain\Purchasing\Enum\SupplierOrderState;
-use Thelia\Domain\Purchasing\Enum\SupplierSendingMode;
 use Thelia\Model\Map\SupplierOrderTableMap;
 
 /**
@@ -84,13 +83,16 @@ final readonly class ExpectedQuantityReader
     }
 
     /**
-     * What the drafts of one customer order still expect, per product sale element.
+     * What the sales asked of the drafts they opened, per product sale element: the part asked by
+     * one customer order, and the part asked by all the others. A draft the merchant made by hand
+     * counts for nothing here.
      *
      * @param list<int> $ids
+     * @param int       $exceptSupplierOrderId a draft left out of the count; 0: none
      *
-     * @return array<int, float> by product sale element id, zero when the order has no draft line for it
+     * @return array<int, array{own: float, others: float}> by product sale element id, zeros when no sale asked for it
      */
-    public function draftsOfOrder(int $orderId, array $ids, ?ConnectionInterface $connection = null): array
+    public function askedOfSaleDrafts(int $orderId, array $ids, ?ConnectionInterface $connection = null, int $exceptSupplierOrderId = 0): array
     {
         $ids = array_values(array_unique(array_map(intval(...), $ids)));
 
@@ -100,72 +102,29 @@ final readonly class ExpectedQuantityReader
 
         $connection ??= Propel::getServiceContainer()->getReadConnection(SupplierOrderTableMap::DATABASE_NAME);
         $statement = $connection->prepare(\sprintf(
-            'SELECT `line`.`product_sale_elements_id`, SUM(%s)
-            FROM `supplier_order_line` `line`
+            'SELECT `line`.`product_sale_elements_id`,
+                SUM(CASE WHEN `asked`.`order_id` = %1$d THEN `asked`.`quantity` ELSE 0 END),
+                SUM(CASE WHEN `asked`.`order_id` <> %1$d THEN `asked`.`quantity` ELSE 0 END)
+            FROM `supplier_order_line_order` `asked`
+            INNER JOIN `supplier_order_line` `line` ON `line`.`id` = `asked`.`supplier_order_line_id`
             INNER JOIN `supplier_order` ON `supplier_order`.`id` = `line`.`supplier_order_id`
-            WHERE `supplier_order`.`order_id` = %d AND `supplier_order`.`state` = \'%s\'
-                AND `line`.`product_sale_elements_id` IN (%s)
+            WHERE `supplier_order`.`sale_triggered` = 1 AND `supplier_order`.`state` = \'%2$s\'
+                AND `line`.`product_sale_elements_id` IN (%3$s) AND `supplier_order`.`id` <> %4$d
             GROUP BY `line`.`product_sale_elements_id`',
-            self::STILL_EXPECTED_SQL,
             $orderId,
             SupplierOrderState::Draft->value,
             implode(', ', $ids),
+            $exceptSupplierOrderId,
         ));
         $statement->execute();
 
-        $drafts = array_fill_keys($ids, 0.0);
+        $asked = array_fill_keys($ids, ['own' => 0.0, 'others' => 0.0]);
 
-        foreach ($statement->fetchAll(\PDO::FETCH_NUM) as [$id, $quantity]) {
-            $drafts[(int) $id] = (float) $quantity;
+        foreach ($statement->fetchAll(\PDO::FETCH_NUM) as [$id, $own, $others]) {
+            $asked[(int) $id] = ['own' => (float) $own, 'others' => (float) $others];
         }
 
-        return $drafts;
-    }
-
-    /**
-     * What the drafts of the other customer orders about to leave still expect, per product sale element:
-     * those of an active supplier in the automatic mode, with no alert, created since the given time. They
-     * leave right after their creation, and stay drafts as long as their e-mail takes.
-     *
-     * @param list<int> $ids
-     *
-     * @return array<int, float> by product sale element id, zero when none is leaving with it
-     */
-    public function draftsAboutToLeave(int $exceptOrderId, array $ids, \DateTimeInterface $createdSince, ?ConnectionInterface $connection = null): array
-    {
-        $ids = array_values(array_unique(array_map(intval(...), $ids)));
-
-        if ([] === $ids) {
-            return [];
-        }
-
-        $connection ??= Propel::getServiceContainer()->getReadConnection(SupplierOrderTableMap::DATABASE_NAME);
-        $statement = $connection->prepare(\sprintf(
-            'SELECT `line`.`product_sale_elements_id`, SUM(%s)
-            FROM `supplier_order_line` `line`
-            INNER JOIN `supplier_order` ON `supplier_order`.`id` = `line`.`supplier_order_id`
-            INNER JOIN `supplier` ON `supplier`.`id` = `supplier_order`.`supplier_id`
-            WHERE `supplier_order`.`order_id` <> %d AND `supplier_order`.`state` = \'%s\'
-                AND `supplier_order`.`alert` IS NULL AND `supplier_order`.`created_at` >= :since
-                AND `supplier`.`active` = 1 AND `supplier`.`sending_mode` = \'%s\'
-                AND `line`.`product_sale_elements_id` IN (%s)
-            GROUP BY `line`.`product_sale_elements_id`',
-            self::STILL_EXPECTED_SQL,
-            $exceptOrderId,
-            SupplierOrderState::Draft->value,
-            SupplierSendingMode::Automatic->value,
-            implode(', ', $ids),
-        ));
-        $statement->bindValue(':since', $createdSince->format('Y-m-d H:i:s'));
-        $statement->execute();
-
-        $leaving = array_fill_keys($ids, 0.0);
-
-        foreach ($statement->fetchAll(\PDO::FETCH_NUM) as [$id, $quantity]) {
-            $leaving[(int) $id] = (float) $quantity;
-        }
-
-        return $leaving;
+        return $asked;
     }
 
     public function forSaleElement(int $id): ExpectedQuantity

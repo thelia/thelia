@@ -348,11 +348,12 @@ final class SupplierOrderReceptionConcurrencyTest extends IntegrationTestCase
 
     public function testACustomerOrderCancelledWhileItsSupplierOrderIsBeingSentFlagsIt(): void
     {
-        [, $orderId, , $saleElementsId] = $this->committedOrder();
+        [, $orderId, $lineId, $saleElementsId] = $this->committedOrder();
         $factory = $this->createFixtureFactory();
         $source = $factory->order(null, ['statusCode' => OrderStatus::CODE_CANCELED]);
         $factory->orderProduct($source, ['productSaleElementsId' => $saleElementsId, 'quantity' => 5.0, 'lineType' => OrderProduct::LINE_TYPE_PRODUCT]);
-        $this->otherSession->exec('UPDATE `supplier_order` SET `order_id` = '.(int) $source->getId().' WHERE `id` = '.$orderId);
+        $this->otherSession->exec('UPDATE `supplier_order` SET `sale_triggered` = 1 WHERE `id` = '.$orderId);
+        $this->otherSession->exec('INSERT INTO `supplier_order_line_order` (`supplier_order_line_id`, `order_id`, `quantity`) VALUES ('.$lineId.', '.(int) $source->getId().', 5)');
         SupplierOrderTableMap::clearInstancePool();
 
         try {

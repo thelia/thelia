@@ -77,6 +77,8 @@ final readonly class TheliaSchedule implements ScheduleProviderInterface
         private string $orderApproval = '',
         #[Autowire(env: 'THELIA_SCHEDULE_QUOTE_EXPIRY')]
         private string $quoteExpiry = '',
+        #[Autowire(env: 'THELIA_SCHEDULE_SUPPLIER_ORDER_SENDING')]
+        private string $supplierOrderSending = '',
     ) {
     }
 
@@ -114,6 +116,7 @@ final readonly class TheliaSchedule implements ScheduleProviderInterface
             [$this->orderReturnExpiry, 'order-return:expire-unanswered'],
             [$this->orderApproval, 'order-approval:process'],
             [$this->quoteExpiry, 'quote:expire'],
+            [$this->supplierOrderSending, 'supplier-order:send-due'],
         ];
     }
 }

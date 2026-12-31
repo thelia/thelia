@@ -23,6 +23,7 @@ use Thelia\Core\Event\TheliaEvents;
 use Thelia\Domain\Catalog\Stock\OutOfStockPolicy;
 use Thelia\Domain\Purchasing\Enum\SupplierSendingMode;
 use Thelia\Domain\Purchasing\SupplierOrder\SaleTriggeredSupplierOrders;
+use Thelia\Domain\Purchasing\SupplierOrder\SupplierOrderService;
 use Thelia\Model\CategoryQuery;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Currency;
@@ -115,6 +116,7 @@ final class SaleTriggeredSupplierOrdersConcurrencyTest extends IntegrationTestCa
 
             $this->mainConnection->exec('SET SESSION innodb_lock_wait_timeout = '.(int) $this->previousLockWaitTimeout);
             SupplierOrderQuery::create()->filterBySupplierId($this->supplier->getId())->delete();
+            $this->mainConnection->exec("DELETE FROM `order_sequence` WHERE `name` = '".$this->turnOfTheSupplier()."'");
 
             foreach ($this->orders as $order) {
                 OrderQuery::create()->filterById($order->getId())->delete();
@@ -147,19 +149,20 @@ final class SaleTriggeredSupplierOrdersConcurrencyTest extends IntegrationTestCa
         self::assertSame([1.0], $this->quantitiesFor($second), 'Two sold, two ordered.');
     }
 
-    public function testADraftThatNeverLeftDoesNotCoverALaterSale(): void
+    public function testADraftThatNeverLeftTakesTheLaterSaleToo(): void
     {
         $this->supplier->setSendingMode(SupplierSendingMode::Automatic->value)->save();
         [$stuck] = $this->createFor($this->paidOrder(1.0));
         $this->otherSession->exec("UPDATE `supplier_order` SET `created_at` = '".(new \DateTimeImmutable('-1 hour'))->format('Y-m-d H:i:s')."' WHERE `id` = ".(int) $stuck->getId());
         $second = $this->paidOrder(1.0);
 
-        $this->createFor($second);
+        [$draft] = $this->createFor($second);
 
+        self::assertSame($stuck->getId(), $draft->getId());
         self::assertSame([2.0], $this->quantitiesFor($second));
     }
 
-    public function testADraftCancelledBeforeItIsSentIsNotToldAsAFailedSending(): void
+    public function testADraftCancelledWhileItsHourComesIsNotToldAsAFailedSending(): void
     {
         $storeEmail = ConfigQuery::read('store_email');
         ConfigQuery::write('store_email', 'shop@acme.example');
@@ -169,14 +172,18 @@ final class SaleTriggeredSupplierOrdersConcurrencyTest extends IntegrationTestCa
 
         try {
             [$draft] = $this->createFor($this->paidOrder(1.0));
-            $this->otherSession->exec("UPDATE `supplier_order` SET `state` = 'cancelled' WHERE `id` = ".(int) $draft->getId());
+            $draft->setCreatedAt(new \DateTimeImmutable('-2 days'))->save();
+            $this->compete([['lock', 'supplier_order', $draft->getId()]], [['update', 'supplier_order', $draft->getId(), ['state' => 'cancelled']]]);
 
-            $this->getService(SaleTriggeredSupplierOrders::class)->sendAutomatically([(int) $draft->getId()]);
+            $sent = $this->getService(SaleTriggeredSupplierOrders::class)->sendDue();
+
+            $this->finishCompetingRequest();
         } finally {
             $pooling || Propel::disableInstancePooling();
             ConfigQuery::write('store_email', $storeEmail);
         }
 
+        self::assertSame([], $sent);
         self::assertSame(['state' => 'cancelled', 'alert' => null], $this->otherSession->query('SELECT `state`, `alert` FROM `supplier_order` WHERE `id` = '.(int) $draft->getId())->fetch(\PDO::FETCH_ASSOC));
     }
 
@@ -195,19 +202,26 @@ final class SaleTriggeredSupplierOrdersConcurrencyTest extends IntegrationTestCa
     public function testTheSamePaymentHandledTwiceAtOnceOrdersOnce(): void
     {
         $order = $this->paidOrder(2.0);
-        $this->compete(
-            [['lock', 'order', $order->getId()]],
-            [
-                ['sql', 'INSERT INTO `supplier_order` (`ref`, `supplier_id`, `currency_id`, `state`, `order_id`, `updates_restock_date`, `resend_needed`, `created_at`, `updated_at`) VALUES (\'CONCURRENT-1\', '.$this->supplier->getId().', '.$this->supplier->getCurrencyId().", 'draft', ".$order->getId().', 1, 0, NOW(), NOW())'],
-                ['sql', $this->lineOn('LAST_INSERT_ID()', 2.0)],
-            ],
-        );
+        $this->competeWithTheSaleOf($order, 2.0);
 
         $created = $this->createFor($order);
 
         $this->finishCompetingRequest();
         self::assertSame([], $created);
         self::assertSame([2.0], $this->quantitiesFor($order));
+    }
+
+    public function testTwoSalesPaidAtOnceOpenOneDraft(): void
+    {
+        $other = $this->paidOrder(2.0);
+        $order = $this->paidOrder(1.0);
+        $this->competeWithTheSaleOf($other, 2.0);
+
+        [$draft] = $this->createFor($order);
+
+        $this->finishCompetingRequest();
+        self::assertSame('CONCURRENT-1', $draft->getRef(), 'The sale joins the draft the other one has just opened.');
+        self::assertSame([3.0], $this->quantitiesFor($order));
     }
 
     public function testAPaymentConfirmedTwiceTakesTheStockAndOrdersOnce(): void
@@ -247,12 +261,14 @@ final class SaleTriggeredSupplierOrdersConcurrencyTest extends IntegrationTestCa
     {
         $order = $this->paidOrder(5.0);
         [$draft] = $this->createFor($order);
+        $this->otherSession->exec('UPDATE `order_product` SET `quantity` = 7 WHERE `order_id` = '.(int) $order->getId());
         $this->otherSession->exec('UPDATE `product_sale_elements` SET `quantity` = `quantity` - 2 WHERE `id` = '.$this->saleElementsId);
-        $this->compete([['lock', 'supplier_order', $draft->getId()]], [['update', 'supplier_order', $draft->getId(), ['state' => 'sent']]]);
+        $this->otherSession->beginTransaction();
+        $this->otherSession->exec("UPDATE `supplier_order` SET `state` = 'sent' WHERE `id` = ".(int) $draft->getId());
 
         $this->createFor($order);
+        $this->otherSession->commit();
 
-        $this->finishCompetingRequest();
         self::assertSame([5.0, 2.0], $this->quantitiesFor($order), 'The supplier was sent five: the two more go in a new order.');
     }
 
@@ -284,11 +300,29 @@ final class SaleTriggeredSupplierOrdersConcurrencyTest extends IntegrationTestCa
     }
 
     /**
-     * @return list<float>
+     * @return list<float> the quantity of each supplier order line the order asked for
      */
     private function quantitiesFor(Order $order): array
     {
-        return array_map(floatval(...), $this->mainConnection->query('SELECT `line`.`quantity` FROM `supplier_order_line` `line` INNER JOIN `supplier_order` ON `supplier_order`.`id` = `line`.`supplier_order_id` WHERE `supplier_order`.`order_id` = '.(int) $order->getId().' ORDER BY `line`.`id`')->fetchAll(\PDO::FETCH_COLUMN));
+        return array_map(floatval(...), $this->mainConnection->query('SELECT `line`.`quantity` FROM `supplier_order_line` `line` INNER JOIN `supplier_order_line_order` `asked` ON `asked`.`supplier_order_line_id` = `line`.`id` WHERE `asked`.`order_id` = '.(int) $order->getId().' ORDER BY `line`.`id`')->fetchAll(\PDO::FETCH_COLUMN));
+    }
+
+    /** Another request in the turn of the supplier: it opens the draft for an order while the request under test waits. */
+    private function competeWithTheSaleOf(Order $order, float $quantity): void
+    {
+        $this->compete(
+            [['sql', "INSERT INTO `order_sequence` (`name`, `current_value`) VALUES ('".$this->turnOfTheSupplier()."', 1)"]],
+            [
+                ['sql', 'INSERT INTO `supplier_order` (`ref`, `supplier_id`, `currency_id`, `state`, `sale_triggered`, `updates_restock_date`, `resend_needed`, `created_at`, `updated_at`) VALUES (\'CONCURRENT-1\', '.$this->supplier->getId().', '.$this->supplier->getCurrencyId().", 'draft', 1, 1, 0, NOW(), NOW())"],
+                ['sql', $this->lineOn('LAST_INSERT_ID()', $quantity)],
+                ['sql', 'INSERT INTO `supplier_order_line_order` (`supplier_order_line_id`, `order_id`, `quantity`) VALUES (LAST_INSERT_ID(), '.$order->getId().', '.$quantity.')'],
+            ],
+        );
+    }
+
+    private function turnOfTheSupplier(): string
+    {
+        return SupplierOrderService::SALE_DRAFT_SEQUENCE.$this->supplier->getId();
     }
 
     private function lineOn(string $supplierOrderId, float $quantity): string

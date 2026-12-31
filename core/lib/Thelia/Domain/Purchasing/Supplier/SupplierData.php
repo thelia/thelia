@@ -39,6 +39,8 @@ final readonly class SupplierData
         public ?string $paymentTerms = null,
         public ?string $note = null,
         public SupplierSendingMode $sendingMode = SupplierSendingMode::Manual,
+        /** The hour, "17:00", the draft of the sales leaves in the automatic mode; null keeps the stored one. */
+        public ?string $sendingTime = null,
     ) {
     }
 }
