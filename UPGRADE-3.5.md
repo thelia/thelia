@@ -90,6 +90,7 @@ The first two do nothing until you save a schedule or a delay in their settings.
 ### Constructors and method signatures
 
 - **Copies of core classes.** A project that replaces a class of the core with its own copy, such as `Thelia\Model\Order` or `OrderAmountSql`, makes the copy again from the 3.5 sources. The core calls methods an older copy does not have, and the back office answers 500 on its first page.
+
 A class built by the container, and a module that only reads a service from it, needs nothing. A project or a module that extends, decorates or builds one of these classes by hand declares the new arguments and passes them to `parent::__construct()`.
 
 - **Core.** `Action\Customer`, `OrderFactory`, `PdfRender`, `PriceTierPublisher` (second argument), `PriceListLineImport`, `ReservedSalePriceResolver` (second argument, a `TaxCalculatorLoader`), `ReachableOrder`, the admin API processors of company customers, order returns, order shipments and quotes, `EffectivePriceListener`, `ProductSaleElementsAccessService`, and the final services listed under "Breaking changes" in the CHANGELOG.
