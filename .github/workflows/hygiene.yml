@@ -55,8 +55,15 @@ jobs:
 
       - name: Resolve the dependencies
         # No composer.lock is committed: the audit needs the versions the CI would
-        # install today, so they are resolved here without installing anything.
-        run: composer update --no-install --no-scripts --no-plugins --no-audit --no-progress
+        # install today, so they are resolved here without installing anything. Like the CI, it takes
+        # the themes from their main branch: those of the next release are not published yet.
+        run: |
+          composer require --no-update --no-scripts --no-plugins --no-audit \
+            "thelia/flexy:dev-main as 1.99.0" \
+            "thelia/backoffice-default-twig-template:dev-main as 1.99.0" \
+            "thelia/email-default-template:dev-main as 1.99.0" \
+            "thelia/pdf-default-template:dev-main as 1.99.0"
+          composer update --no-install --no-scripts --no-plugins --no-audit --no-progress
 
       - name: Audit the resolved versions
         run: |

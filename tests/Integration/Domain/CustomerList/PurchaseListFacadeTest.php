@@ -354,6 +354,28 @@ final class PurchaseListFacadeTest extends IntegrationTestCase
         self::assertSame([['KNOWN', 1.0], ['GHOST', 2.0]], $this->storedLines($list));
     }
 
+    public function testALineWithoutASaleElementRaisesNoDeprecation(): void
+    {
+        $customer = $this->customer();
+
+        $deprecations = [];
+        set_error_handler(static function (int $level, string $message, string $file, int $line) use (&$deprecations): bool {
+            $deprecations[] = \sprintf('%s (%s:%d)', $message, $file, $line);
+
+            return true;
+        }, \E_DEPRECATED);
+
+        try {
+            $list = $this->facade->create($customer, 'By reference', self::lines(['A-1' => 2]));
+        } finally {
+            restore_error_handler();
+        }
+
+        self::assertSame([['A-1', 2.0]], $this->storedLines($list));
+        self::assertNull(CustomerListItemQuery::create()->filterByCustomerListId($list->getId())->findOne()?->getProductSaleElementsId());
+        self::assertSame([], $deprecations);
+    }
+
     public function testALineWhoseSaleElementLeftTheCatalogStaysWithItsReference(): void
     {
         $customer = $this->customer();
