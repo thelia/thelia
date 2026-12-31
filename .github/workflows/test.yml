@@ -2,11 +2,9 @@ name: test
 
 on:
   push:
-    branches: [ main ]
+    branches: [ '3.5' ]
   pull_request:
-    branches: [ main ]
-  # Required by a merge queue: it runs the checks on the queued merge commit.
-  merge_group:
+    branches: [ '3.5' ]
   # A run by hand on a branch, for a change that spans the core and other
   # packages: `companions` names the branches of those packages (a theme, a
   # module, a fork's included), mounted instead of their released versions by
