@@ -2,6 +2,10 @@
 
 Not released yet.
 
+## Back-office lists
+
+- In the category list of the back office, the counters next to a category title are links: the subcategories open the category page, the products open the same page at its products. A counter at zero stays a text.
+
 # 3.5.0
 
 ## Feature flags
