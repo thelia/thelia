@@ -1,7 +1,5 @@
 # 3.5.0
 
-Not released yet.
-
 ## Feature flags
 
 - A feature of the core or of a module can ship behind a feature flag (`Thelia\Domain\FeatureFlag\FeatureFlag`): a key, a description, a default, the version it appears in and the version it is removed in, which is required. The core lists its flags in `CoreFeatureFlags`, a module in a class of its own implementing `FeatureFlagProviderInterface`. The core declares none yet. A flag of the core kept past its removal version fails `FeatureFlagRegistryTest`: the flag and the code it guards are removed in that version, and announced here.
