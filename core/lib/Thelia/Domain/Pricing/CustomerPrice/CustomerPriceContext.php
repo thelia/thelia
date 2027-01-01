@@ -74,7 +74,7 @@ final class CustomerPriceContext implements CustomerPriceContextInterface, Reset
 
     public function resolve(array $productSaleElementsIds, Currency $currency, ?Customer $customer, array $quantities = []): array
     {
-        $productSaleElementsIds = array_values(array_unique(array_map('intval', $productSaleElementsIds)));
+        $productSaleElementsIds = array_values(array_unique(array_map(intval(...), $productSaleElementsIds)));
 
         if ([] === $productSaleElementsIds) {
             return [];

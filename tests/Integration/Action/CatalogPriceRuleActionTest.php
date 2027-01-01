@@ -112,7 +112,7 @@ final class CatalogPriceRuleActionTest extends ActionIntegrationTestCase
         ]), TheliaEvents::CATALOG_PRICE_RULE_CREATE)->getCatalogPriceRule();
 
         self::assertSame('12.500000', CatalogPriceRuleEffectCurrencyQuery::create()->filterByCatalogPriceRuleId($rule->getId())->findOne()->getValue());
-        self::assertSame([$customer->getId()], array_map('intval', CatalogPriceRuleCustomerQuery::create()->filterByCatalogPriceRuleId($rule->getId())->select('CustomerId')->find()->getData()));
+        self::assertSame([$customer->getId()], array_map(intval(...), CatalogPriceRuleCustomerQuery::create()->filterByCatalogPriceRuleId($rule->getId())->select('CustomerId')->find()->getData()));
         self::assertSame([$this->defaultPseFor($product)->getId()], $this->scopeOf($rule));
         self::assertSame(0, CatalogPriceRulePriceQuery::create()->filterByCatalogPriceRuleId($rule->getId())->count());
     }
@@ -419,7 +419,7 @@ final class CatalogPriceRuleActionTest extends ActionIntegrationTestCase
      */
     private function groupsOf(CatalogPriceRule $rule): array
     {
-        return array_map('intval', CatalogPriceRuleCustomerGroupQuery::create()
+        return array_map(intval(...), CatalogPriceRuleCustomerGroupQuery::create()
             ->filterByCatalogPriceRuleId($rule->getId())
             ->orderByCustomerGroupId()
             ->select('CustomerGroupId')
@@ -432,7 +432,7 @@ final class CatalogPriceRuleActionTest extends ActionIntegrationTestCase
      */
     private function scopeOf(CatalogPriceRule $rule): array
     {
-        return array_map('intval', CatalogPriceRuleProductSaleElementsQuery::create()
+        return array_map(intval(...), CatalogPriceRuleProductSaleElementsQuery::create()
             ->filterByCatalogPriceRuleId($rule->getId())
             ->select('ProductSaleElementsId')
             ->find()

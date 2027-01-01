@@ -121,7 +121,7 @@ final class AdminLogIndexesUpdateTest extends IntegrationTestCase
         )->fetchAll(\PDO::FETCH_KEY_PAIR);
         ksort($rows);
 
-        return array_map('strval', $rows);
+        return array_map(strval(...), $rows);
     }
 
     /**

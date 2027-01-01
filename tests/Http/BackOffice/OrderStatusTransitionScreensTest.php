@@ -88,7 +88,7 @@ final class OrderStatusTransitionScreensTest extends WebIntegrationTestCase
         self::assertSame(302, $this->client->getResponse()->getStatusCode());
 
         $targets = OrderStatusTransitionQuery::create()->filterByFromStatusId($sent->getId())->select('ToStatusId')->find()->getData();
-        self::assertSame([$refunded->getId()], array_map('intval', $targets));
+        self::assertSame([$refunded->getId()], array_map(intval(...), $targets));
 
         $crawler = $this->client->followRedirect();
         self::assertCount(1, $crawler->filter('[data-testid="order-status-transitions-restricted"]'));

@@ -144,7 +144,7 @@ final class PriceFilter implements TheliaFilterInterface, TheliaAggregatedFilter
             return [];
         }
 
-        $prices = $this->displayedPrices(array_values(array_unique(array_map('intval', $resourceIds))));
+        $prices = $this->displayedPrices(array_values(array_unique(array_map(intval(...), $resourceIds))));
 
         if ($prices === []) {
             return [];
@@ -214,7 +214,7 @@ final class PriceFilter implements TheliaFilterInterface, TheliaAggregatedFilter
      */
     private function idsOf(ModelCriteria $query): array
     {
-        return array_values(array_unique(array_map('intval', (clone $query)->clearSelectColumns()->clearOrderByColumns()->select('Id')->find()->getData())));
+        return array_values(array_unique(array_map(intval(...), (clone $query)->clearSelectColumns()->clearOrderByColumns()->select('Id')->find()->getData())));
     }
 
     /**
@@ -281,7 +281,7 @@ final class PriceFilter implements TheliaFilterInterface, TheliaAggregatedFilter
             return [];
         }
 
-        $resolvedPrices = $this->visitorPriceReader->resolve(array_map('intval', array_column($rows, 'Id')), $currency, true);
+        $resolvedPrices = $this->visitorPriceReader->resolve(array_map(intval(...), array_column($rows, 'Id')), $currency, true);
         $untaxedByProduct = [];
 
         foreach ($rows as $row) {

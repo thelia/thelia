@@ -212,7 +212,7 @@ final class Paths
                     }
                 }
             }
-            $this->templateIndex = array_map('array_values', $this->templateIndex);
+            $this->templateIndex = array_map(array_values(...), $this->templateIndex);
         }
 
         return $this->templateIndex;

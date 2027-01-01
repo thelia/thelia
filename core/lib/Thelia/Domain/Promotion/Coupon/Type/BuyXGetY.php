@@ -309,7 +309,7 @@ class BuyXGetY extends CouponAbstract implements OfferedLineProviderInterface
         }
 
         return array_map(
-            '\intval',
+            \intval(...),
             ProductCategoryQuery::create()
                 ->filterByCategoryId($this->triggerIds, Criteria::IN)
                 ->filterByProductId(array_unique($productIds), Criteria::IN)
@@ -570,7 +570,7 @@ class BuyXGetY extends CouponAbstract implements OfferedLineProviderInterface
             return [];
         }
 
-        return array_values(array_filter(array_map('\intval', $ids), static fn (int $id): bool => $id > 0));
+        return array_values(array_filter(array_map(\intval(...), $ids), static fn (int $id): bool => $id > 0));
     }
 
     /**

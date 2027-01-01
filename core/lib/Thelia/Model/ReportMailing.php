@@ -83,6 +83,6 @@ class ReportMailing extends BaseReportMailing
      */
     private static function splitAddresses(string $addresses): array
     {
-        return array_values(array_filter(array_map('trim', explode(',', $addresses)), static fn (string $address): bool => '' !== $address));
+        return array_values(array_filter(array_map(trim(...), explode(',', $addresses)), static fn (string $address): bool => '' !== $address));
     }
 }

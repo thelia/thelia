@@ -253,7 +253,7 @@ final readonly class BundleOrderPlanner
             return [];
         }
 
-        $bundleProductIds = array_flip(array_map('intval', ProductQuery::create()
+        $bundleProductIds = array_flip(array_map(intval(...), ProductQuery::create()
             ->filterById(array_keys($candidates), Criteria::IN)
             ->filterByIsBundle(1)
             ->select('Id')

@@ -756,7 +756,7 @@ final readonly class OrderPaymentPartSettlement
 
         // A plain read, current since the order is locked: see the class comment.
         $ids = array_map(
-            'intval',
+            intval(...),
             OrderPaymentPartQuery::create()
                 ->filterByOrderId($orderId)
                 ->select('Id')

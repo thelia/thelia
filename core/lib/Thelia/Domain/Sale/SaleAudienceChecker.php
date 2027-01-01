@@ -133,7 +133,7 @@ class SaleAudienceChecker implements ResetInterface
         $this->filterByRunningDates($query);
 
         /** @var list<int> $saleIds */
-        $saleIds = array_map('intval', $query->select(SaleTableMap::COL_ID)->find()->getData());
+        $saleIds = array_map(intval(...), $query->select(SaleTableMap::COL_ID)->find()->getData());
 
         return $this->entitledReservedSaleIdsByCustomer[$customerId] = $saleIds;
     }
@@ -179,7 +179,7 @@ class SaleAudienceChecker implements ResetInterface
 
         /** @var list<int> $saleIds */
         $saleIds = array_map(
-            'intval',
+            intval(...),
             SaleCustomerQuery::create()
                 ->filterByCustomerId($customerId)
                 ->select('SaleId')
@@ -191,7 +191,7 @@ class SaleAudienceChecker implements ResetInterface
         // behind by a change of audience must not open a named operation to a group.
         /** @var list<int> $groupSaleIds */
         $groupSaleIds = array_map(
-            'intval',
+            intval(...),
             SaleCustomerGroupQuery::create()
                 ->filterByCustomerGroupId($this->audienceGroupIdOf($customer))
                 ->useSaleQuery()

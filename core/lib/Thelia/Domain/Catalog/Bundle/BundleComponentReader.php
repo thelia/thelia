@@ -61,7 +61,7 @@ final readonly class BundleComponentReader
      */
     public function hiddenFromVisitor(array $productSaleElementsIds): array
     {
-        $productSaleElementsIds = array_values(array_unique(array_map('intval', array_filter($productSaleElementsIds, static fn (?int $id): bool => null !== $id))));
+        $productSaleElementsIds = array_values(array_unique(array_map(intval(...), array_filter($productSaleElementsIds, static fn (?int $id): bool => null !== $id))));
         $clause = $this->productVisibility->visibleProductClause(ProductSaleElementsTableMap::COL_PRODUCT_ID);
 
         if (null === $clause || [] === $productSaleElementsIds) {
@@ -75,7 +75,7 @@ final readonly class BundleComponentReader
             ->find()
             ->toArray();
 
-        return array_values(array_diff($productSaleElementsIds, array_map('intval', $visible)));
+        return array_values(array_diff($productSaleElementsIds, array_map(intval(...), $visible)));
     }
 
     /**
@@ -116,7 +116,7 @@ final readonly class BundleComponentReader
      */
     private function components(array $productSaleElementsIds, ?int $excludedCartId, ?int $saleUnitId, array $addedUnits): array
     {
-        $productSaleElementsIds = array_values(array_unique(array_map('intval', array_filter($productSaleElementsIds, static fn (?int $id): bool => null !== $id))));
+        $productSaleElementsIds = array_values(array_unique(array_map(intval(...), array_filter($productSaleElementsIds, static fn (?int $id): bool => null !== $id))));
 
         if ([] === $productSaleElementsIds) {
             return [];

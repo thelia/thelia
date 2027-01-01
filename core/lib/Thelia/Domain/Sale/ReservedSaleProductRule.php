@@ -146,7 +146,7 @@ class ReservedSaleProductRule implements ResetInterface
         $this->saleAudienceChecker->filterByRunningDates($query);
 
         /** @var list<int> $hidingSaleIds */
-        $hidingSaleIds = array_map('intval', $query->select(SaleTableMap::COL_ID)->find()->getData());
+        $hidingSaleIds = array_map(intval(...), $query->select(SaleTableMap::COL_ID)->find()->getData());
 
         $entitledSaleIds = $this->saleAudienceChecker->getEntitledReservedSaleIds($customer);
 

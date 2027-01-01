@@ -108,7 +108,7 @@ final class OrderReturnStatusEmailTest extends ApiTestCase
             $this->announced[] = [
                 'nested' => $this->getPropelConnection()->getNestedTransactionCount(),
                 'history' => array_map(
-                    'strval',
+                    strval(...),
                     OrderHistoryQuery::create()
                         ->filterByOrderId($orderId)
                         ->orderById()

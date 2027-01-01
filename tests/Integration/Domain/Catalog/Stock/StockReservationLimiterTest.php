@@ -153,7 +153,7 @@ final class StockReservationLimiterTest extends ActionIntegrationTestCase
         $service->holdForCheckout($cart);
 
         self::assertNotSame([], $seen, 'The hold of a new line spends the budget.');
-        self::assertSame(array_fill(0, \count($seen), 0), array_map('intval', $seen), 'Spent while the line was not held yet.');
+        self::assertSame(array_fill(0, \count($seen), 0), array_map(intval(...), $seen), 'Spent while the line was not held yet.');
         self::assertTrue($this->isHeld($line));
     }
 

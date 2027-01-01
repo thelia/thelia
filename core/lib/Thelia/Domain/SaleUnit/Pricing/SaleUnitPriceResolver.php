@@ -86,7 +86,7 @@ class SaleUnitPriceResolver
 
         $prices = [];
 
-        foreach (array_unique(array_map('intval', $productSaleElementsIds)) as $pseId) {
+        foreach (array_unique(array_map(intval(...), $productSaleElementsIds)) as $pseId) {
             $row = $asked[$pseId] ?? null;
             $isPromo = $promoFlags[$pseId] ?? false;
 

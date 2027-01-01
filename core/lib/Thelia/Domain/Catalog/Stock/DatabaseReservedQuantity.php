@@ -66,7 +66,7 @@ final readonly class DatabaseReservedQuantity implements ReservedQuantityProvide
      */
     public function reservedByOtherCartsOf(array $productSaleElementsIds, ?int $saleUnitId, ?int $excludedCartId, ?ConnectionInterface $connection = null): array
     {
-        $productSaleElementsIds = array_values(array_unique(array_map('intval', $productSaleElementsIds)));
+        $productSaleElementsIds = array_values(array_unique(array_map(intval(...), $productSaleElementsIds)));
 
         if ([] === $productSaleElementsIds || !$this->stockSettings->reservationEnabled()) {
             return [];

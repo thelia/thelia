@@ -160,7 +160,7 @@ final class OrderStatusPatchApiTest extends ApiTestCase
             }
         }
 
-        self::assertSame([(int) $sessionAdmin->getId()], array_map('intval', $seenInSession), 'The session admin was not visible to the request: the test proves nothing.');
+        self::assertSame([(int) $sessionAdmin->getId()], array_map(intval(...), $seenInSession), 'The session admin was not visible to the request: the test proves nothing.');
         self::assertJsonResponseSuccessful($response);
 
         $lines = OrderHistoryQuery::create()

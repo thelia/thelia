@@ -66,7 +66,7 @@ class ReservedSalePriceResolver
         }
 
         $rows = $this->fetchCandidateRows(
-            array_values(array_unique(array_map('intval', $productSaleElementsIds))),
+            array_values(array_unique(array_map(intval(...), $productSaleElementsIds))),
             $currency,
             $customer,
             $now ?? new \DateTime(),

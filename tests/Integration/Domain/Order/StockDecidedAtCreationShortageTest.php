@@ -201,7 +201,7 @@ final class StockDecidedAtCreationShortageTest extends ActionIntegrationTestCase
             $connection->exec("DELETE FROM product WHERE id = $productId");
 
             if ([] !== $categoryIds) {
-                $connection->exec('DELETE FROM category WHERE id IN ('.implode(',', array_map('intval', $categoryIds)).')');
+                $connection->exec('DELETE FROM category WHERE id IN ('.implode(',', array_map(intval(...), $categoryIds)).')');
             }
         }
 

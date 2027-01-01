@@ -35,7 +35,7 @@ final readonly class StockRowLocker
      */
     public function lock(array $productSaleElementsIds, ConnectionInterface $connection): void
     {
-        $productSaleElementsIds = array_values(array_unique(array_map('intval', $productSaleElementsIds)));
+        $productSaleElementsIds = array_values(array_unique(array_map(intval(...), $productSaleElementsIds)));
 
         if ([] === $productSaleElementsIds) {
             return;

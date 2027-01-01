@@ -570,7 +570,7 @@ final class BundleReviewRulesTest extends ActionIntegrationTestCase
     {
         CartItemTableMap::clearInstancePool();
 
-        return array_map('intval', CartItemQuery::create()->filterByCartId($cart->getId())->orderById()->select('ProductId')->find()->toArray());
+        return array_map(intval(...), CartItemQuery::create()->filterByCartId($cart->getId())->orderById()->select('ProductId')->find()->toArray());
     }
 
     /**

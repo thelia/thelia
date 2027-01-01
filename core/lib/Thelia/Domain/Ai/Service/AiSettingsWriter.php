@@ -341,7 +341,7 @@ final readonly class AiSettingsWriter
             $pinned = AiUsageSettingQuery::create()
                 ->filterByPinnedConnectionId($connection->getId())
                 ->_or()
-                ->filterByPinnedModelId(array_map('intval', $boundModels), Criteria::IN)
+                ->filterByPinnedModelId(array_map(intval(...), $boundModels), Criteria::IN)
                 ->orderByUsageId()
                 ->findOne();
 

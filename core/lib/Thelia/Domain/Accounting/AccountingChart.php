@@ -147,7 +147,7 @@ final readonly class AccountingChart
                 continue;
             }
 
-            $parts = array_map('trim', explode(':', $rawRate));
+            $parts = array_map(trim(...), explode(':', $rawRate));
 
             if (!is_numeric($parts[0]) || (float) $parts[0] < 0 || !isset($parts[1]) || 1 !== preg_match(self::ACCOUNT_PATTERN, $parts[1])) {
                 throw new InvalidAccountingChartException(self::trans('"%rate" is not the accounts of a tax rate: write the rate in percent, the product account, then the tax account, as in "20:706200:445720".', ['%rate' => $rawRate]));

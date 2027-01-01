@@ -471,7 +471,7 @@ final class CategoryVisibilityTest extends IntegrationTestCase
         $query = ProductQuery::create();
         $this->getService(ProductVisibility::class)->applyTo($query, ProductTableMap::COL_ID);
 
-        return array_map('intval', $query->select('Id')->find()->toArray());
+        return array_map(intval(...), $query->select('Id')->find()->toArray());
     }
 
     private function resourceCache(?ProductVisibility $productVisibility = null): ResourceCache

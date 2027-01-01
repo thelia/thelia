@@ -46,7 +46,7 @@ final readonly class VolumeDatasetShop
         $statement = $this->connection->prepare('SELECT locale FROM lang WHERE active = 1 ORDER BY by_default DESC, id');
         $statement->execute();
 
-        return array_map('strval', $statement->fetchAll(\PDO::FETCH_COLUMN));
+        return array_map(strval(...), $statement->fetchAll(\PDO::FETCH_COLUMN));
     }
 
     /**

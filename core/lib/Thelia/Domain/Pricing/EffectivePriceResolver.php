@@ -60,7 +60,7 @@ class EffectivePriceResolver
         ?Customer $customer,
         ?\DateTimeInterface $now = null,
     ): array {
-        $productSaleElementsIds = array_values(array_unique(array_map('intval', $productSaleElementsIds)));
+        $productSaleElementsIds = array_values(array_unique(array_map(intval(...), $productSaleElementsIds)));
 
         if ([] === $productSaleElementsIds) {
             return [];

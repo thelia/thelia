@@ -67,7 +67,7 @@ final readonly class QuoteRequestBody
      */
     public static function fromFields(array $fields, array $allowed, string $path = ''): self
     {
-        $unknown = array_values(array_diff(array_map('strval', array_keys($fields)), $allowed));
+        $unknown = array_values(array_diff(array_map(strval(...), array_keys($fields)), $allowed));
 
         if ([] !== $unknown) {
             throw new UnprocessableEntityHttpException(\sprintf('"%s%s" is not a field of this operation.', $path, $unknown[0]));

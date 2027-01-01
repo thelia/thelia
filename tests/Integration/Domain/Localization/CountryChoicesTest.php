@@ -55,7 +55,7 @@ final class CountryChoicesTest extends IntegrationTestCase
         $service = $this->getService(CountryService::class);
         $locale = $this->getService('request_stack')->getSession()->getLang()->getLocale();
 
-        $titles = array_map('strval', array_keys($service->getAllCountriesChoiceType()));
+        $titles = array_map(strval(...), array_keys($service->getAllCountriesChoiceType()));
         $collator = new \Collator($locale);
 
         $expected = $titles;

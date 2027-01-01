@@ -356,6 +356,6 @@ final class SubscriptionApiTest extends ApiTestCase
         $response = $this->jsonRequest('GET', $uri, token: $token);
         self::assertJsonResponseSuccessful($response);
 
-        return array_map('intval', array_column(json_decode((string) $response->getContent(), true, flags: \JSON_THROW_ON_ERROR)['hydra:member'] ?? [], 'id'));
+        return array_map(intval(...), array_column(json_decode((string) $response->getContent(), true, flags: \JSON_THROW_ON_ERROR)['hydra:member'] ?? [], 'id'));
     }
 }

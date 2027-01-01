@@ -274,7 +274,7 @@ final class CatalogRestrictionApiTest extends ApiTestCase
         $clause = $this->getService(ProductVisibility::class)->visibleProductClauseForDefaultVisitor('product.id');
 
         self::assertNotNull($clause);
-        $ids = array_map('intval', ProductQuery::create()->where($clause)->select('Id')->find()->toArray());
+        $ids = array_map(intval(...), ProductQuery::create()->where($clause)->select('Id')->find()->toArray());
         self::assertSame($this->idsOf('inCat2'), array_values(array_intersect($ids, $this->idsOf(...array_keys($this->products)))));
     }
 

@@ -207,11 +207,11 @@ final class CustomerGroupApiTest extends ApiTestCase
         self::assertSame(['/api/admin/modules/'.$moduleB->getId()], $put['paymentModules']);
         self::assertSame(
             [(int) $moduleB->getId()],
-            array_map('intval', CustomerGroupPaymentModuleQuery::create()->filterByCustomerGroupId($created['id'])->select('ModuleId')->find()->toArray()),
+            array_map(intval(...), CustomerGroupPaymentModuleQuery::create()->filterByCustomerGroupId($created['id'])->select('ModuleId')->find()->toArray()),
         );
         self::assertSame(
             [(int) $categoryB->getId()],
-            array_map('intval', CustomerGroupCategoryQuery::create()->filterByCustomerGroupId($created['id'])->select('CategoryId')->find()->toArray()),
+            array_map(intval(...), CustomerGroupCategoryQuery::create()->filterByCustomerGroupId($created['id'])->select('CategoryId')->find()->toArray()),
         );
 
         // An empty list clears the links: the group sees the whole catalog and every module again.

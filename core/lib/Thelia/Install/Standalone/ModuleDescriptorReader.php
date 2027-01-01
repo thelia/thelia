@@ -53,7 +53,7 @@ final readonly class ModuleDescriptorReader
     {
         $records = [];
 
-        foreach (array_filter($moduleDirectories, 'is_dir') as $baseDir) {
+        foreach (array_filter($moduleDirectories, is_dir(...)) as $baseDir) {
             foreach (new \DirectoryIterator($baseDir) as $entry) {
                 if (!$entry->isDir() || $entry->isDot()) {
                     continue;

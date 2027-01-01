@@ -52,7 +52,7 @@ use Thelia\Model\OrderStatusQuery;
 require dirname(__DIR__, 3).'/tests/bootstrap.php';
 
 $mode = $argv[1] ?? '';
-[$cartId, $customerId, $deliveryAddressId, $invoiceAddressId] = array_map('intval', array_pad(array_slice($argv, 2, 4), 4, '0'));
+[$cartId, $customerId, $deliveryAddressId, $invoiceAddressId] = array_map(intval(...), array_pad(array_slice($argv, 2, 4), 4, '0'));
 
 $kernel = new Kernel('test', false);
 $kernel->boot();

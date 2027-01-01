@@ -484,7 +484,7 @@ final class FeatureProductApiTest extends ApiTestCase
      */
     private function listedValueIds(int $productId, int $featureId): array
     {
-        return array_map('intval', FeatureProductQuery::create()
+        return array_map(intval(...), FeatureProductQuery::create()
             ->filterByProductId($productId)
             ->filterByFeatureId($featureId)
             ->orderByFeatureAvId()

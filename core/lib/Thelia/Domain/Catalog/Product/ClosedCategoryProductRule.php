@@ -57,7 +57,7 @@ final readonly class ClosedCategoryProductRule
             'NOT EXISTS (SELECT 1 FROM product_category filed_product_category WHERE filed_product_category.product_id = %1$s)'
             .' OR EXISTS (SELECT 1 FROM product_category open_product_category WHERE open_product_category.product_id = %1$s AND open_product_category.category_id IN (%2$s))',
             $productIdColumn,
-            implode(', ', array_map('intval', $openCategoryIds)),
+            implode(', ', array_map(intval(...), $openCategoryIds)),
         );
     }
 

@@ -139,7 +139,7 @@ final class PriceFacetRestrictedSetTest extends IntegrationTestCase
         foreach ($statements as $sql) {
             if (str_contains($sql, 'customer_group_product_price') && 1 === preg_match_all('/product_sale_elements_id IN \(([\d, ]+)\)/', $sql, $lists)) {
                 foreach ($lists[1] as $list) {
-                    array_push($pricedSaleElementIds, ...array_map('intval', explode(',', $list)));
+                    array_push($pricedSaleElementIds, ...array_map(intval(...), explode(',', $list)));
                 }
             }
         }

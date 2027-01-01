@@ -166,6 +166,6 @@ final class GenerateVolumeDatasetCommand extends Command
             return null;
         }
 
-        return array_values(array_filter(array_map('trim', explode(',', $value)), static fn (string $item): bool => '' !== $item));
+        return array_values(array_filter(array_map(trim(...), explode(',', $value)), static fn (string $item): bool => '' !== $item));
     }
 }

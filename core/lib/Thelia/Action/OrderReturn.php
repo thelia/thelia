@@ -396,7 +396,7 @@ class OrderReturn extends BaseAction implements EventSubscriberInterface
     private function inReturnTransaction(OrderReturnModel $return, callable $work): array
     {
         /** @var list<int> $orderProductIds */
-        $orderProductIds = array_map('intval', OrderReturnLineQuery::create()
+        $orderProductIds = array_map(intval(...), OrderReturnLineQuery::create()
             ->filterByOrderReturnId((int) $return->getId())
             ->select([OrderReturnLineTableMap::COL_ORDER_PRODUCT_ID])
             ->find()
@@ -489,7 +489,7 @@ class OrderReturn extends BaseAction implements EventSubscriberInterface
         $return->hydrate($row, 0, true, $dataFetcher->getIndexType());
 
         /** @var list<int> $lineIds */
-        $lineIds = array_map('intval', OrderReturnLineQuery::create()
+        $lineIds = array_map(intval(...), OrderReturnLineQuery::create()
             ->filterByOrderReturnId((int) $return->getId())
             ->orderById()
             ->select([OrderReturnLineTableMap::COL_ID])

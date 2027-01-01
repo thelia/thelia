@@ -760,7 +760,7 @@ final readonly class QuoteFacade
             $select->bindValue(':quoted', QuoteState::Quoted->value);
             $select->bindValue(':today', $today->format('Y-m-d'));
             $select->execute();
-            $ids = array_map('intval', $select->fetchAll(\PDO::FETCH_COLUMN));
+            $ids = array_map(intval(...), $select->fetchAll(\PDO::FETCH_COLUMN));
 
             if ([] === $ids) {
                 return [];

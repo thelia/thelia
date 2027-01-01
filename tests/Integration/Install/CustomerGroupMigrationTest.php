@@ -246,7 +246,7 @@ final class CustomerGroupMigrationTest extends IntegrationTestCase
     {
         $row = $this->connection()->query(\sprintf("SELECT `restricts_categories`, `restricts_payment_modules` FROM `customer_group` WHERE `code` = '%s'", $code))->fetch(\PDO::FETCH_NUM);
 
-        return array_map('strval', $row);
+        return array_map(strval(...), $row);
     }
 
     private function groupId(string $code): int
@@ -413,7 +413,7 @@ final class CustomerGroupMigrationTest extends IntegrationTestCase
      */
     private function column(string $sql): array
     {
-        return array_map('strval', $this->connection()->query($sql)->fetchAll(\PDO::FETCH_COLUMN));
+        return array_map(strval(...), $this->connection()->query($sql)->fetchAll(\PDO::FETCH_COLUMN));
     }
 
     private function connection(): ConnectionInterface

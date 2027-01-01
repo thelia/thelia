@@ -164,7 +164,7 @@ final readonly class FeatureProductProcessor implements ProcessorInterface
 
         /** @var list<int> $siblingValueIds */
         $siblingValueIds = $isFreeText ? [] : array_map(
-            'intval',
+            intval(...),
             FeatureProductQuery::create()
                 ->filterByProductId($productId)
                 ->filterByFeatureId($featureId)

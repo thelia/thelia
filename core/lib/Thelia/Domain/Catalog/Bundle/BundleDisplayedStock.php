@@ -52,7 +52,7 @@ final readonly class BundleDisplayedStock
             return [];
         }
 
-        $bundleProductIds = $this->bundleItemRepository->bundleProductIds(array_values(array_unique(array_map('intval', $productIds))));
+        $bundleProductIds = $this->bundleItemRepository->bundleProductIds(array_values(array_unique(array_map(intval(...), $productIds))));
 
         if ([] === $bundleProductIds) {
             return [];

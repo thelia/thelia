@@ -106,7 +106,7 @@ class Administrator extends BaseAction implements EventSubscriberInterface
 
         $saleUnitIds = [] === $event->getSaleUnitIds()
             ? []
-            : array_map('intval', SaleUnitQuery::create()
+            : array_map(intval(...), SaleUnitQuery::create()
                 ->filterById($event->getSaleUnitIds())
                 ->select(['Id'])
                 ->find()

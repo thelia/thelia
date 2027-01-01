@@ -109,7 +109,7 @@ final class StockReleaseTransactionTest extends ActionIntegrationTestCase
                 $connection->exec('DELETE FROM product WHERE id = '.$this->productId);
 
                 if ([] !== $categoryIds) {
-                    $connection->exec('DELETE FROM category WHERE id IN ('.implode(',', array_map('intval', $categoryIds)).')');
+                    $connection->exec('DELETE FROM category WHERE id IN ('.implode(',', array_map(intval(...), $categoryIds)).')');
                 }
             }
         } finally {

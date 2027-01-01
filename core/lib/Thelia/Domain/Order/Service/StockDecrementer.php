@@ -256,7 +256,7 @@ readonly class StockDecrementer
                 continue;
             }
 
-            $in = implode(',', array_map('intval', $productSaleElementsIds));
+            $in = implode(',', array_map(intval(...), $productSaleElementsIds));
             $statement = $ownStock
                 ? $connection->prepare('SELECT `product_sale_elements_id`, `quantity` FROM `'.self::SALE_UNIT_TABLE."` WHERE `sale_unit_id` = :saleUnitId AND `product_sale_elements_id` IN ($in)")
                 : $connection->prepare("SELECT `id`, `quantity` FROM `product_sale_elements` WHERE `id` IN ($in)");
@@ -369,7 +369,7 @@ readonly class StockDecrementer
                 continue;
             }
 
-            $in = implode(',', array_unique(array_map('intval', $productSaleElementsIds)));
+            $in = implode(',', array_unique(array_map(intval(...), $productSaleElementsIds)));
             $statement = $ownStock
                 ? $connection->prepare(
                     'SELECT `own`.`product_sale_elements_id`, `own`.`quantity`, `pse`.`out_of_stock_policy`, `pse`.`restock_date` '

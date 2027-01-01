@@ -172,11 +172,11 @@ final class SaleUnitCatalogApiTest extends ApiTestCase
 
         $ofTheSecondUnit = $this->jsonRequest('GET', '/api/admin/sale_unit_product_prices?saleUnit.id='.$second->getId(), token: $token);
         self::assertJsonResponseSuccessful($ofTheSecondUnit);
-        self::assertSame([3.0], array_map('floatval', array_column($this->decode($ofTheSecondUnit)['hydra:member'], 'price')));
+        self::assertSame([3.0], array_map(floatval(...), array_column($this->decode($ofTheSecondUnit)['hydra:member'], 'price')));
 
         $ofTheSecondSaleElement = $this->jsonRequest('GET', '/api/admin/sale_unit_product_prices?productSaleElements.id='.$two->getId(), token: $token);
         self::assertJsonResponseSuccessful($ofTheSecondSaleElement);
-        self::assertSame([2.0], array_map('floatval', array_column($this->decode($ofTheSecondSaleElement)['hydra:member'], 'price')));
+        self::assertSame([2.0], array_map(floatval(...), array_column($this->decode($ofTheSecondSaleElement)['hydra:member'], 'price')));
     }
 
     public function testASecondStockForTheSameUnitAndSaleElementIsRefused(): void
@@ -257,7 +257,7 @@ final class SaleUnitCatalogApiTest extends ApiTestCase
      */
     private function quantities(Response $response): array
     {
-        return array_map('floatval', array_column($this->decode($response)['hydra:member'], 'quantity'));
+        return array_map(floatval(...), array_column($this->decode($response)['hydra:member'], 'quantity'));
     }
 
     /**

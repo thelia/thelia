@@ -142,7 +142,7 @@ final readonly class ReplenishmentOrdersProcessor implements ProcessorInterface
             throw new BadRequestHttpException('The body is a JSON object.');
         }
 
-        $unknown = array_diff(array_map('strval', array_keys($decoded)), ['orders', 'locale']);
+        $unknown = array_diff(array_map(strval(...), array_keys($decoded)), ['orders', 'locale']);
 
         if ([] !== $unknown) {
             throw new UnprocessableEntityHttpException(\sprintf('"%s" is not a field of this operation.', reset($unknown)));

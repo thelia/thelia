@@ -89,7 +89,7 @@ class RuleRepricer
         $changes = $this->scopeMaterializer->materializeProduct($productId);
 
         /** @var list<int> $productSaleElementsIds */
-        $productSaleElementsIds = array_map('intval', ProductSaleElementsQuery::create()
+        $productSaleElementsIds = array_map(intval(...), ProductSaleElementsQuery::create()
             ->filterByProductId($productId)
             ->select('Id')
             ->find()
@@ -119,7 +119,7 @@ class RuleRepricer
         /** @var list<int|string> $ruleIds */
         $ruleIds = $query->select('CatalogPriceRuleId')->distinct()->find()->getData();
 
-        foreach (CatalogPriceRuleQuery::create()->filterById(array_map('intval', $ruleIds), \Propel\Runtime\ActiveQuery\Criteria::IN)->find() as $rule) {
+        foreach (CatalogPriceRuleQuery::create()->filterById(array_map(intval(...), $ruleIds), \Propel\Runtime\ActiveQuery\Criteria::IN)->find() as $rule) {
             $this->afterRuleChanged($rule);
         }
     }

@@ -146,7 +146,7 @@ class ScopeMaterializer
                 continue;
             }
 
-            $predicates[] = $resolver->predicate(array_values(array_map('intval', $targetIds)), $rule);
+            $predicates[] = $resolver->predicate(array_values(array_map(intval(...), $targetIds)), $rule);
         }
 
         if ([] !== $unknown) {
@@ -208,6 +208,6 @@ class ScopeMaterializer
             null === $productId ? '' : \sprintf(' AND pse.product_id = %d', $productId),
         ));
 
-        return array_map('intval', $statement->fetchAll(\PDO::FETCH_COLUMN) ?: []);
+        return array_map(intval(...), $statement->fetchAll(\PDO::FETCH_COLUMN) ?: []);
     }
 }

@@ -40,7 +40,7 @@ final readonly class ReservationDetailReader
      */
     public function detailOf(array $productSaleElementsIds): array
     {
-        $productSaleElementsIds = array_values(array_unique(array_map('intval', $productSaleElementsIds)));
+        $productSaleElementsIds = array_values(array_unique(array_map(intval(...), $productSaleElementsIds)));
 
         if ([] === $productSaleElementsIds || !$this->stockSettings->reservationEnabled()) {
             return [];

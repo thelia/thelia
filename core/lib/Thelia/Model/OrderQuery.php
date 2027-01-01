@@ -113,7 +113,7 @@ class OrderQuery extends BaseOrderQuery
      */
     public static function getSaleStats(\DateTime $startDate, \DateTime $endDate, bool $includeShipping, bool $withTaxes = true): float|int
     {
-        $paidStatusIds = array_map('intval', OrderStatusQuery::getPaidStatusIdList());
+        $paidStatusIds = array_map(intval(...), OrderStatusQuery::getPaidStatusIdList());
 
         // The months the clock has left are kept between requests, and a period is summed once a
         // request whether the postage is included or not (the dashboard asks for both).
@@ -166,7 +166,7 @@ class OrderQuery extends BaseOrderQuery
         // The sales are considered at invoice date, not order creation date
         $paidOrders = \sprintf(
             '`order`.`invoice_date` >= :first%%1$d AND `order`.`invoice_date` <= :last%%1$d AND `order`.`status_id` IN (%s)',
-            implode(',', array_map('intval', $paidStatusIds)),
+            implode(',', array_map(intval(...), $paidStatusIds)),
         );
         $month = $byMonth ? "DATE_FORMAT(`order`.`invoice_date`, '%Y-%m')" : "''";
 

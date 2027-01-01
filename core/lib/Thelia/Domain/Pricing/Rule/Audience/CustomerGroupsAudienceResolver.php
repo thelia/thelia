@@ -51,6 +51,6 @@ final readonly class CustomerGroupsAudienceResolver implements AudienceResolverI
             ->find()
             ->getData();
 
-        return array_values(array_unique(array_map('intval', $ids)));
+        return array_values(array_unique(array_map(intval(...), $ids)));
     }
 }

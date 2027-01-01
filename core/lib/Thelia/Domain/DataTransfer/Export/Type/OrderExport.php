@@ -94,7 +94,7 @@ class OrderExport extends JsonFileAbstractExport implements MailableReportInterf
 
     public function restrictToSaleUnits(?array $saleUnitIds): void
     {
-        $this->saleUnitIds = null === $saleUnitIds ? null : array_values(array_unique(array_map('intval', $saleUnitIds)));
+        $this->saleUnitIds = null === $saleUnitIds ? null : array_values(array_unique(array_map(intval(...), $saleUnitIds)));
     }
 
     /** The administrator whose customer portfolio bounds the file (none: every order). */
@@ -124,7 +124,7 @@ class OrderExport extends JsonFileAbstractExport implements MailableReportInterf
      */
     public function summarize(): array
     {
-        $paidStatuses = implode(',', array_map('intval', OrderStatusQuery::getPaidStatusIdList()));
+        $paidStatuses = implode(',', array_map(intval(...), OrderStatusQuery::getPaidStatusIdList()));
         $isPaid = '' === $paidStatuses ? '0' : 'summarized.order_status_id IN ('.$paidStatuses.')';
         $amount = 'CASE WHEN summarized.order_currency_rate > 0 THEN summarized.order_total_with_taxes_shipping_discount / '.OrderAmountSql::exchangeRate('summarized.order_currency_rate').' ELSE summarized.order_total_with_taxes_shipping_discount END';
 

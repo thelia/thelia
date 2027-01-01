@@ -140,7 +140,7 @@ class ReservedSalePriceCatalog implements ResetInterface
         }
 
         /** @var list<int> $productIds */
-        $productIds = array_map('intval', SaleProductQuery::create()
+        $productIds = array_map(intval(...), SaleProductQuery::create()
             ->filterBySaleId($saleIds, Criteria::IN)
             ->groupByProductId()
             ->select('ProductId')

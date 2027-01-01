@@ -127,7 +127,7 @@ final class PieceAmounts
             return [];
         }
 
-        $sum = array_sum(array_map('abs', $weights));
+        $sum = array_sum(array_map(abs(...), $weights));
 
         if ([] === $weights || $sum <= 0.0) {
             return [array_key_first($weights) ?? AccountingChart::rateKey(0.0) => $cents];

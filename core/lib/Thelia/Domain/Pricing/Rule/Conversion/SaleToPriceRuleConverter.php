@@ -68,7 +68,7 @@ class SaleToPriceRuleConverter
         }
 
         /** @var list<int> $customerIds */
-        $customerIds = array_map('intval', SaleCustomerQuery::create()
+        $customerIds = array_map(intval(...), SaleCustomerQuery::create()
             ->filterBySaleId($sale->getId())
             ->select('CustomerId')
             ->find()
@@ -88,7 +88,7 @@ class SaleToPriceRuleConverter
             }
 
             if ('' !== (string) $attributeAvIds) {
-                $criteria[CatalogPriceRule::CRITERION_ATTRIBUTE_AV] = array_map('intval', explode(',', (string) $attributeAvIds));
+                $criteria[CatalogPriceRule::CRITERION_ATTRIBUTE_AV] = array_map(intval(...), explode(',', (string) $attributeAvIds));
             }
 
             $event = (new CatalogPriceRuleCreateEvent())

@@ -1173,7 +1173,7 @@ class TheliaKernel extends Kernel
 
         if ($container->hasParameter('kernel.trusted_proxies') && $container->hasParameter('kernel.trusted_headers') && $trustedProxies = $container->getParameter('kernel.trusted_proxies')) {
             Request::setTrustedProxies(
-                \is_array($trustedProxies) ? $trustedProxies : array_map('trim', explode(',', (string) $trustedProxies)),
+                \is_array($trustedProxies) ? $trustedProxies : array_map(trim(...), explode(',', (string) $trustedProxies)),
                 self::trustedHeaderSet($container->getParameter('kernel.trusted_headers')),
             );
         }
@@ -1186,7 +1186,7 @@ class TheliaKernel extends Kernel
         }
 
         if (\is_string($trustedHeaders)) {
-            $trustedHeaders = array_map('trim', explode(',', $trustedHeaders));
+            $trustedHeaders = array_map(trim(...), explode(',', $trustedHeaders));
         }
 
         if (!\is_array($trustedHeaders)) {

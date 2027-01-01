@@ -85,7 +85,7 @@ final class OrderLineRoundingAgreementTest extends IntegrationTestCase
         $bookedTax = 0.0;
         foreach ($lines as $line) {
             [$quantity, $price, $taxes] = [$line[0], $line[3] ?? $line[1], $line[4] ?? $line[2]];
-            [$amount, $tax] = $order->getLineAmounts((float) $quantity, (float) $price, array_map('floatval', $taxes));
+            [$amount, $tax] = $order->getLineAmounts((float) $quantity, (float) $price, array_map(floatval(...), $taxes));
             $booked += $amount;
             $bookedTax += $tax;
         }

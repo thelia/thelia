@@ -1028,7 +1028,7 @@ final class OrderPaymentPartReleaseConcurrencyTest extends IntegrationTestCase
         self::assertNotNull($statement);
         $statement->execute([(int) $order->getId()]);
 
-        return array_map('intval', $statement->fetchAll(\PDO::FETCH_COLUMN));
+        return array_map(intval(...), $statement->fetchAll(\PDO::FETCH_COLUMN));
     }
 
     private function reread(Order $order): Order

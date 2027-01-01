@@ -222,7 +222,7 @@ final class SubscriptionSchemaMigrationTest extends IntegrationTestCase
      */
     private function column(string $sql): array
     {
-        return array_map('strval', $this->connection()->query($sql)->fetchAll(\PDO::FETCH_COLUMN));
+        return array_map(strval(...), $this->connection()->query($sql)->fetchAll(\PDO::FETCH_COLUMN));
     }
 
     private function connection(): ConnectionInterface

@@ -138,7 +138,7 @@ final class ReturnEligibilityChecker
      */
     public function openingStatusCodes(): array
     {
-        $codes = array_map('trim', explode(',', (string) ConfigQuery::read(self::ORDER_STATUSES_CONFIG_KEY, '')));
+        $codes = array_map(trim(...), explode(',', (string) ConfigQuery::read(self::ORDER_STATUSES_CONFIG_KEY, '')));
 
         return array_values(array_filter($codes, static fn (string $code): bool => '' !== $code));
     }

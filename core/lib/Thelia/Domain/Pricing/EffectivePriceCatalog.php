@@ -55,7 +55,7 @@ class EffectivePriceCatalog implements ResetInterface
      */
     public function warm(array $productSaleElementsIds, Currency $currency, ?Customer $customer): array
     {
-        $productSaleElementsIds = array_values(array_unique(array_map('intval', $productSaleElementsIds)));
+        $productSaleElementsIds = array_values(array_unique(array_map(intval(...), $productSaleElementsIds)));
 
         if ([] === $productSaleElementsIds || !$this->activityChecker->mayResolveEffectivePriceFor($customer)) {
             return [];
@@ -112,7 +112,7 @@ class EffectivePriceCatalog implements ResetInterface
      */
     public function lowestForProducts(array $productIds, Currency $currency, ?Customer $customer): array
     {
-        $productIds = array_values(array_unique(array_map('intval', $productIds)));
+        $productIds = array_values(array_unique(array_map(intval(...), $productIds)));
 
         if ([] === $productIds || !$this->activityChecker->mayResolveEffectivePriceFor($customer)) {
             return [];

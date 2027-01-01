@@ -32,8 +32,8 @@ class ScopeReader
      */
     public function coveringRules(array $productSaleElementsIds, array $ruleIds): array
     {
-        $productSaleElementsIds = array_values(array_unique(array_map('intval', $productSaleElementsIds)));
-        $ruleIds = array_values(array_unique(array_map('intval', $ruleIds)));
+        $productSaleElementsIds = array_values(array_unique(array_map(intval(...), $productSaleElementsIds)));
+        $ruleIds = array_values(array_unique(array_map(intval(...), $ruleIds)));
 
         if ([] === $productSaleElementsIds || [] === $ruleIds) {
             return [];
@@ -66,7 +66,7 @@ class ScopeReader
             $ruleId,
         ));
 
-        return array_map('intval', $statement->fetchAll(\PDO::FETCH_COLUMN) ?: []);
+        return array_map(intval(...), $statement->fetchAll(\PDO::FETCH_COLUMN) ?: []);
     }
 
     /**
@@ -79,6 +79,6 @@ class ScopeReader
             ScopeMaterializer::TABLE,
         ));
 
-        return array_map('intval', $statement->fetchAll(\PDO::FETCH_COLUMN) ?: []);
+        return array_map(intval(...), $statement->fetchAll(\PDO::FETCH_COLUMN) ?: []);
     }
 }

@@ -66,7 +66,7 @@ class Sale extends BaseSale
             return [];
         }
 
-        return array_map('intval', SaleCustomerGroupQuery::create()
+        return array_map(intval(...), SaleCustomerGroupQuery::create()
             ->filterBySaleId($this->getId())
             ->orderByCustomerGroupId()
             ->select('CustomerGroupId')

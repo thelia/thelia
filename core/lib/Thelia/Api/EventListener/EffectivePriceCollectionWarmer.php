@@ -94,7 +94,7 @@ class EffectivePriceCollectionWarmer implements EventSubscriberInterface
                 ->find()
                 ->getData();
 
-            $productSaleElementsIds = [...$productSaleElementsIds, ...array_map('intval', $ids)];
+            $productSaleElementsIds = [...$productSaleElementsIds, ...array_map(intval(...), $ids)];
         }
 
         $this->visitorPriceReader->resolve($productSaleElementsIds, $this->productPriceCurrencyListener->currentCurrency());

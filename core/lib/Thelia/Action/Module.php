@@ -444,7 +444,7 @@ class Module extends BaseAction implements EventSubscriberInterface
         );
         $statement->execute(['module' => $moduleId]);
 
-        foreach (array_chunk(array_map('intval', $statement->fetchAll(\PDO::FETCH_COLUMN)), 500) as $orderIds) {
+        foreach (array_chunk(array_map(intval(...), $statement->fetchAll(\PDO::FETCH_COLUMN)), 500) as $orderIds) {
             $con
                 ->query('SELECT `id` FROM `order` WHERE `id` IN ('.implode(',', $orderIds).') ORDER BY `id` FOR UPDATE')
                 ->close();

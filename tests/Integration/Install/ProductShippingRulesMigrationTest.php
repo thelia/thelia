@@ -226,7 +226,7 @@ final class ProductShippingRulesMigrationTest extends IntegrationTestCase
         $statement = $this->connection()->prepare("SELECT `COLUMN_NAME` FROM `information_schema`.`STATISTICS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'product_excluded_delivery_module' AND `INDEX_NAME` = :index AND `NON_UNIQUE` = 0 ORDER BY `SEQ_IN_INDEX`");
         $statement->execute(['index' => $index]);
 
-        return array_map('strval', $statement->fetchAll(\PDO::FETCH_COLUMN));
+        return array_map(strval(...), $statement->fetchAll(\PDO::FETCH_COLUMN));
     }
 
     /**

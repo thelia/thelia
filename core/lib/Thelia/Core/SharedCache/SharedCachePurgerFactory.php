@@ -47,7 +47,7 @@ final class SharedCachePurgerFactory
         }
 
         $entries = array_values(array_filter(
-            array_map('trim', explode(',', $urls)),
+            array_map(trim(...), explode(',', $urls)),
             static fn (string $uri): bool => '' !== $uri,
         ));
 

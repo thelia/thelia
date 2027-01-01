@@ -31,7 +31,7 @@ final class PurgeExportCacheListenerTest extends TestCase
 
     protected function tearDown(): void
     {
-        array_map('unlink', glob($this->directory.'/*') ?: []);
+        array_map(unlink(...), glob($this->directory.'/*') ?: []);
         rmdir($this->directory);
     }
 

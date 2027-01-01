@@ -313,7 +313,7 @@ final readonly class SupplierOrderProcessor implements ProcessorInterface
             throw new BadRequestHttpException('The body is a JSON object.');
         }
 
-        $unknown = array_diff(array_map('strval', array_keys($decoded)), $allowed);
+        $unknown = array_diff(array_map(strval(...), array_keys($decoded)), $allowed);
 
         if ([] !== $unknown) {
             throw new UnprocessableEntityHttpException(\sprintf('"%s" is not a field of this operation.', reset($unknown)));
@@ -407,7 +407,7 @@ final readonly class SupplierOrderProcessor implements ProcessorInterface
         }
 
         foreach ($value as $index => $object) {
-            if (!\is_array($object) || ([] !== $object && array_is_list($object)) || [] !== array_diff(array_map('strval', array_keys($object)), $allowed)) {
+            if (!\is_array($object) || ([] !== $object && array_is_list($object)) || [] !== array_diff(array_map(strval(...), array_keys($object)), $allowed)) {
                 throw new UnprocessableEntityHttpException(\sprintf('"%s[%d]" is an object with the fields %s.', $field, $index, implode(', ', $allowed)));
             }
         }

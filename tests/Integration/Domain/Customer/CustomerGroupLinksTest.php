@@ -161,7 +161,7 @@ final class CustomerGroupLinksTest extends IntegrationTestCase
      */
     private function categoryIdsOf(int $groupId): array
     {
-        $ids = array_map('intval', CustomerGroupCategoryQuery::create()->filterByCustomerGroupId($groupId)->select('CategoryId')->find()->toArray());
+        $ids = array_map(intval(...), CustomerGroupCategoryQuery::create()->filterByCustomerGroupId($groupId)->select('CategoryId')->find()->toArray());
         sort($ids);
 
         return $ids;
@@ -172,7 +172,7 @@ final class CustomerGroupLinksTest extends IntegrationTestCase
      */
     private function paymentModuleIdsOf(int $groupId): array
     {
-        $ids = array_map('intval', CustomerGroupPaymentModuleQuery::create()->filterByCustomerGroupId($groupId)->select('ModuleId')->find()->toArray());
+        $ids = array_map(intval(...), CustomerGroupPaymentModuleQuery::create()->filterByCustomerGroupId($groupId)->select('ModuleId')->find()->toArray());
         sort($ids);
 
         return $ids;
