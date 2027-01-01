@@ -77,7 +77,7 @@ final class ImportJobAtomicityTest extends IntegrationTestCase
     public function testAnImportThatFailsAfterWritingItsRowsLeavesNothingBehind(): void
     {
         $dispatcher = $this->getService(EventDispatcherInterface::class);
-        $failAtTheEnd = static function (): void {
+        $failAtTheEnd = static function (): never {
             throw new \RuntimeException('The worker was stopped.');
         };
         $dispatcher->addListener(TheliaEvents::IMPORT_FINISHED, $failAtTheEnd);

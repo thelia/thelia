@@ -21,6 +21,7 @@ use Thelia\Domain\Purchasing\Exception\SupplierAlreadyLinkedException;
 use Thelia\Domain\Purchasing\Supplier\SupplierLinkData;
 use Thelia\Domain\Purchasing\Supplier\SupplierLinkService;
 use Thelia\Model\ProductSaleElementsQuery;
+use Thelia\Model\ProductSaleElementsSupplier;
 use Thelia\Model\ProductSaleElementsSupplierQuery;
 use Thelia\Test\IntegrationTestCase;
 
@@ -149,7 +150,7 @@ final class SupplierLinkServiceTest extends IntegrationTestCase
         $link = $this->service->attach($supplier->getId(), $saleElements->getId(), new SupplierLinkData(packQuantity: 6.0));
 
         foreach (['packQuantity' => new SupplierLinkData(packQuantity: 2.5), 'minimumQuantity' => new SupplierLinkData(minimumQuantity: 2.5)] as $field => $data) {
-            foreach (['an edit' => fn () => $this->service->update($link->getId(), $data), 'an import' => fn () => $this->service->attachOrUpdate($supplier->getId(), $saleElements->getId(), $data)] as $case => $gesture) {
+            foreach (['an edit' => fn (): ProductSaleElementsSupplier => $this->service->update($link->getId(), $data), 'an import' => fn (): ProductSaleElementsSupplier => $this->service->attachOrUpdate($supplier->getId(), $saleElements->getId(), $data)] as $case => $gesture) {
                 try {
                     $gesture();
                     self::fail($case.': '.$field.' of two and a half pieces was accepted.');

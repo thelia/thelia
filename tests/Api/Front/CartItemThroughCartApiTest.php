@@ -80,7 +80,7 @@ final class CartItemThroughCartApiTest extends ApiTestCase
     public function testAQuantityChangeTheCartRefusesLeavesTheLineAsItWas(): void
     {
         [$customer, , $cartItem] = $this->cartLine(stock: 100);
-        $this->listen(TheliaEvents::CART_UPDATEITEM, static function (): void {
+        $this->listen(TheliaEvents::CART_UPDATEITEM, static function (): never {
             throw new InvalidCartException('Sold by 6 only.');
         });
 
@@ -153,7 +153,7 @@ final class CartItemThroughCartApiTest extends ApiTestCase
         $customer = $factory->customer($factory->customerTitle(), ['password' => 'password']);
         $cart = $factory->cart($customer);
         $product = $this->product($factory, stock: 100);
-        $this->listen(TheliaEvents::CART_ADDITEM, static function (): void {
+        $this->listen(TheliaEvents::CART_ADDITEM, static function (): never {
             throw new InvalidCartException('Not open to this customer.');
         });
 

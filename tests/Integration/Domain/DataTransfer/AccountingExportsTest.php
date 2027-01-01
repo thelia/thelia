@@ -229,13 +229,13 @@ final class AccountingExportsTest extends ActionIntegrationTestCase
             $invoice();
         }
 
-        $tenOrders = $this->queriesOf(fn () => $this->rows(new SalesJournalExport(), '2031-05'));
+        $tenOrders = $this->queriesOf(fn (): array => $this->rows(new SalesJournalExport(), '2031-05'));
 
         for ($i = 0; $i < 10; ++$i) {
             $invoice();
         }
 
-        $twentyOrders = $this->queriesOf(fn () => $this->rows(new SalesJournalExport(), '2031-05'));
+        $twentyOrders = $this->queriesOf(fn (): array => $this->rows(new SalesJournalExport(), '2031-05'));
 
         // Order::getTotalAmount() reads the totals of the invoice, once per order, and keeps them.
         self::assertLessThanOrEqual(10, $twentyOrders - $tenOrders, 'Lines, taxes, postage, address and customer are read by batch.');

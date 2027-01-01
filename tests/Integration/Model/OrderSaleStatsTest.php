@@ -162,7 +162,7 @@ final class OrderSaleStatsTest extends ActionIntegrationTestCase
         $this->amountsBetween('2011-01-01', '2011-05-31');
         $this->forgetWhatWasReadInThisRequest();
 
-        $statements = $this->recordSqlQueries(fn () => $this->amountsBetween('2011-01-01', '2011-05-31'));
+        $statements = $this->recordSqlQueries(fn (): array => $this->amountsBetween('2011-01-01', '2011-05-31'));
 
         self::assertSame([], $this->saleSums($statements), 'January to May has nothing left to read once each month is kept.');
     }

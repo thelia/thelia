@@ -44,6 +44,7 @@ use Thelia\Exception\TheliaProcessException;
 use Thelia\Model\Cart;
 use Thelia\Model\CartItem;
 use Thelia\Model\ConfigQuery;
+use Thelia\Model\Order;
 use Thelia\Model\OrderStatusQuery;
 use Thelia\Model\Product;
 use Thelia\Model\ProductQuery;
@@ -603,7 +604,7 @@ final class StockReservationTest extends ActionIntegrationTestCase
         self::assertSame([], $this->statementsDuring(fn () => $this->checkout()->holdStock($cart)));
         self::assertSame([], $this->statementsDuring(fn () => $this->getService(SellableStock::class)->forPse($productSaleElements, null, null, (int) $cart->getId())));
 
-        $statements = $this->statementsDuring(fn () => $this->placeOrder($cart, $customer, $currency, $lang));
+        $statements = $this->statementsDuring(fn (): Order => $this->placeOrder($cart, $customer, $currency, $lang));
 
         // Propel lists the column in every read of a line: only a statement that filters on it or writes it is the feature.
         self::assertSame([], array_values(array_filter($statements, static fn (string $statement): bool => 1 === preg_match('/reserved_until`? (>|<|=|IS)|SET `reserved_until`/', $statement) || (str_contains($statement, 'FOR UPDATE') && str_contains($statement, 'product_sale_elements')))));
@@ -629,13 +630,13 @@ final class StockReservationTest extends ActionIntegrationTestCase
 
         $cartOff = $this->aCart($customer, $currency);
         $this->factory->cartItem($cartOff, $this->product(2), null, ['quantity' => 1.0]);
-        $off = $this->statementsDuring(fn () => $this->placeOrder($cartOff, $customer, $currency, $lang));
+        $off = $this->statementsDuring(fn (): Order => $this->placeOrder($cartOff, $customer, $currency, $lang));
 
         $this->reserve(true);
         $cartOn = $this->aCart($customer, $currency);
         $this->factory->cartItem($cartOn, $this->product(2), null, ['quantity' => 1.0]);
         $this->checkout()->holdStock($cartOn);
-        $on = $this->statementsDuring(fn () => $this->placeOrder($cartOn, $customer, $currency, $lang));
+        $on = $this->statementsDuring(fn (): Order => $this->placeOrder($cartOn, $customer, $currency, $lang));
 
         self::assertSame(\count($off) + 6, \count($on), 'Lock, two reads of the reservations, the lines of the cart found, locked and read, and the held ones released.');
     }
@@ -653,7 +654,7 @@ final class StockReservationTest extends ActionIntegrationTestCase
         $this->factory->cartItem($cart, $this->product(2), null, ['quantity' => 1.0]);
         $this->checkout()->holdStock($cart);
 
-        $statements = $this->statementsDuring(fn () => $this->placeOrder($cart, $customer, $currency, $lang));
+        $statements = $this->statementsDuring(fn (): Order => $this->placeOrder($cart, $customer, $currency, $lang));
 
         $lock = array_key_first(array_filter($statements, static fn (string $statement): bool => str_contains($statement, 'FROM `product_sale_elements`') && str_contains($statement, 'FOR UPDATE')));
         self::assertIsInt($lock);
@@ -681,7 +682,7 @@ final class StockReservationTest extends ActionIntegrationTestCase
     private function manageStockOnCreation(bool $onCreation = true): void
     {
         $eventName = TheliaEvents::getModuleEvent(TheliaEvents::MODULE_PAYMENT_MANAGE_STOCK, 'Cheque');
-        $listener = static fn (ManageStockOnCreationEvent $event) => $event->setManageStock($onCreation);
+        $listener = static fn (ManageStockOnCreationEvent $event): ManageStockOnCreationEvent => $event->setManageStock($onCreation);
         $this->dispatcher->addListener($eventName, $listener, 512);
         $this->registeredListeners[] = [$eventName, $listener];
     }

@@ -55,7 +55,7 @@ class TaxFacadeTest extends TestCase
             ->expects($this->once())
             ->method('dispatch')
             ->with(
-                $this->callback(static function (TaxEvent $event) use ($tax) {
+                $this->callback(static function (TaxEvent $event) use ($tax): true {
                     self::assertSame('TVA 20%', $event->getTitle());
                     self::assertSame('fr_FR', $event->getLocale());
                     self::assertSame('Thelia\\TaxEngine\\TaxType\\FixAmountTaxType', $event->getType());
@@ -88,7 +88,7 @@ class TaxFacadeTest extends TestCase
             ->expects($this->once())
             ->method('dispatch')
             ->with(
-                $this->callback(static function (TaxEvent $event) use ($tax) {
+                $this->callback(static function (TaxEvent $event) use ($tax): true {
                     self::assertSame('TVA Réduite', $event->getTitle());
                     self::assertSame('fr_FR', $event->getLocale());
                     self::assertNull($event->getDescription());
@@ -120,7 +120,7 @@ class TaxFacadeTest extends TestCase
             ->expects($this->once())
             ->method('dispatch')
             ->with(
-                $this->callback(static function (TaxRuleEvent $event) use ($taxRule) {
+                $this->callback(static function (TaxRuleEvent $event) use ($taxRule): true {
                     self::assertSame('France Metropolitan', $event->getTitle());
                     self::assertSame('fr_FR', $event->getLocale());
                     self::assertSame('Tax rule for France', $event->getDescription());

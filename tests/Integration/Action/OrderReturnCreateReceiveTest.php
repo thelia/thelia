@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Tests\Integration\Action;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Contracts\EventDispatcher\Event;
 use Thelia\Action\OrderReturn as OrderReturnAction;
 use Thelia\Core\Event\OrderReturn\OrderReturnEvent;
 use Thelia\Core\Event\TheliaEvents;
@@ -434,8 +435,8 @@ final class OrderReturnCreateReceiveTest extends ActionIntegrationTestCase
         self::assertInstanceOf(OrderProductModel::class, $orderProduct);
 
         foreach ([
-            'a request' => fn () => $this->openedReturn($customer, $order, $orderProduct, 1.5),
-            'a reception' => fn () => $this->dispatch((new OrderReturnEvent($return))->setReceivedLines([(int) $line->getId() => ['quantity' => 0.3, 'resellable' => true]]), TheliaEvents::ORDER_RETURN_RECEIVE),
+            'a request' => fn (): OrderReturn => $this->openedReturn($customer, $order, $orderProduct, 1.5),
+            'a reception' => fn (): Event => $this->dispatch((new OrderReturnEvent($return))->setReceivedLines([(int) $line->getId() => ['quantity' => 0.3, 'resellable' => true]]), TheliaEvents::ORDER_RETURN_RECEIVE),
         ] as $case => $gesture) {
             try {
                 $gesture();

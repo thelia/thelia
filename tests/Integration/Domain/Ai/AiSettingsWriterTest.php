@@ -215,13 +215,13 @@ final class AiSettingsWriterTest extends IntegrationTestCase
         self::assertSame($model->getId(), $this->saveModel($model, 'mistral', 'ministral-x', title: 'Renamed')->getId());
 
         $refusals = [
-            'The provider must be one of' => fn () => $this->saveModel(null, 'nobody', 'a-model'),
-            'The model name is the identifier' => fn () => $this->saveModel(null, 'mistral', 'a model with spaces'),
-            'The connection does not exist.' => fn () => $this->saveModel(null, 'mistral', 'a-model', connectionId: 999999),
-            'is not the one of its connection' => fn () => $this->saveModel(null, 'openai', 'a-model', connectionId: $connection->getId()),
-            'already exists for this provider and connection' => fn () => $this->saveModel(null, 'mistral', 'ministral-x'),
-            'The input price' => fn () => $this->saveModel(null, 'mistral', 'priced', inputPrice: '-1'),
-            'The context window must be a positive number.' => fn () => $this->saveModel(null, 'mistral', 'sized', contextWindow: 0),
+            'The provider must be one of' => fn (): AiModel => $this->saveModel(null, 'nobody', 'a-model'),
+            'The model name is the identifier' => fn (): AiModel => $this->saveModel(null, 'mistral', 'a model with spaces'),
+            'The connection does not exist.' => fn (): AiModel => $this->saveModel(null, 'mistral', 'a-model', connectionId: 999999),
+            'is not the one of its connection' => fn (): AiModel => $this->saveModel(null, 'openai', 'a-model', connectionId: $connection->getId()),
+            'already exists for this provider and connection' => fn (): AiModel => $this->saveModel(null, 'mistral', 'ministral-x'),
+            'The input price' => fn (): AiModel => $this->saveModel(null, 'mistral', 'priced', inputPrice: '-1'),
+            'The context window must be a positive number.' => fn (): AiModel => $this->saveModel(null, 'mistral', 'sized', contextWindow: 0),
         ];
 
         foreach ($refusals as $message => $attempt) {

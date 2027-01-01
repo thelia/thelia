@@ -21,6 +21,7 @@ use Thelia\Core\Template\Loop\LoopExecutor;
 use Thelia\Domain\Cart\Bundle\CartCompositionResolver;
 use Thelia\Domain\Cart\Bundle\CartLineAvailability;
 use Thelia\Domain\Catalog\Bundle\BundleCompositionService;
+use Thelia\Model\CartItem;
 use Thelia\Model\CartQuery;
 use Thelia\Model\Currency;
 use Thelia\Model\LangQuery;
@@ -173,7 +174,7 @@ final class BundleFreeShopQueryCountTest extends ActionIntegrationTestCase
         $product = $this->component($this->factory, '10', 3);
         $cart = $this->factory->cart(null, ['currency' => Currency::getDefaultCurrency()]);
 
-        $statements = $this->recordSqlQueries(fn () => $this->factory->cartItem($cart, $product));
+        $statements = $this->recordSqlQueries(fn (): CartItem => $this->factory->cartItem($cart, $product));
 
         self::assertSame([], array_values(array_filter(
             $statements,

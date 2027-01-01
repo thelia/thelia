@@ -25,6 +25,7 @@ use Thelia\Domain\Company\Service\CompanyMembershipReader;
 use Thelia\Model\Company;
 use Thelia\Model\CompanyCustomerQuery;
 use Thelia\Model\Customer;
+use Thelia\Model\Order;
 use Thelia\Model\OrderQuery;
 use Thelia\Model\OrderStatus;
 use Thelia\Tests\Support\Order\RecordsStatements;
@@ -200,7 +201,7 @@ final class OrderSpendingPlacementTest extends OrderCompanyTestCase
         [$buyer] = $this->limitedBuyer();
         $cart = $this->cartOf($buyer, '100');
 
-        $statements = $this->statementsDuring(fn () => $this->place($cart, $buyer));
+        $statements = $this->statementsDuring(fn (): Order => $this->place($cart, $buyer));
 
         $lockOfTheBuyer = $this->firstStatementMatching($statements, '/FROM `company_customer` WHERE `id` = .* FOR UPDATE/s');
         $lockOfTheCart = $this->firstStatementMatching($statements, '/FROM `cart` WHERE `id` = .* FOR UPDATE/s');

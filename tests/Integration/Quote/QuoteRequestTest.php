@@ -26,6 +26,7 @@ use Thelia\Model\CartItemQuery;
 use Thelia\Model\CartQuery;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\Map\CartTableMap;
+use Thelia\Model\Quote;
 use Thelia\Model\QuoteItemQuery;
 use Thelia\Model\QuoteQuery;
 
@@ -157,7 +158,7 @@ final class QuoteRequestTest extends QuoteDomainTestCase
         ConfigQuery::write('quote_mode', 'disabled');
         $buyer = $this->customer();
 
-        $this->assertRefused(QuoteRequestRefusedException::QUOTE_DISABLED, fn () => $this->request($buyer));
+        $this->assertRefused(QuoteRequestRefusedException::QUOTE_DISABLED, fn (): Quote => $this->request($buyer));
         self::assertSame([], $this->eventsOf(TheliaEvents::QUOTE_REQUESTED));
     }
 
@@ -165,14 +166,14 @@ final class QuoteRequestTest extends QuoteDomainTestCase
     {
         ConfigQuery::write('quote_mode', 'whenever');
 
-        $this->assertRefused(QuoteRequestRefusedException::QUOTE_DISABLED, fn () => $this->request($this->customer()));
+        $this->assertRefused(QuoteRequestRefusedException::QUOTE_DISABLED, fn (): Quote => $this->request($this->customer()));
     }
 
     public function testAnEmptyCartIsRefused(): void
     {
         $buyer = $this->customer();
 
-        $this->assertRefused(QuoteRequestRefusedException::CART_EMPTY, fn () => $this->request($buyer, $this->cartOf($buyer, [])));
+        $this->assertRefused(QuoteRequestRefusedException::CART_EMPTY, fn (): Quote => $this->request($buyer, $this->cartOf($buyer, [])));
     }
 
     public function testACartOfAnotherAccountIsRefused(): void
@@ -181,7 +182,7 @@ final class QuoteRequestTest extends QuoteDomainTestCase
         $other = $this->customer();
         $cart = $this->cartOf($owner, [[$this->product('100', 'Product A'), 1.0, '100']]);
 
-        $this->assertRefused(QuoteRequestRefusedException::CART_NOT_OWNED, fn () => $this->request($other, $cart));
+        $this->assertRefused(QuoteRequestRefusedException::CART_NOT_OWNED, fn (): Quote => $this->request($other, $cart));
     }
 
     public function testAGuestCannotAskForAQuote(): void
@@ -189,7 +190,7 @@ final class QuoteRequestTest extends QuoteDomainTestCase
         $guest = $this->guest();
         $cart = $this->cartOf($guest, [[$this->product('100', 'Product A'), 1.0, '100']]);
 
-        $this->assertRefused(QuoteRequestRefusedException::NOT_PERMITTED, fn () => $this->request($guest, $cart));
+        $this->assertRefused(QuoteRequestRefusedException::NOT_PERMITTED, fn (): Quote => $this->request($guest, $cart));
     }
 
     public function testALineThatCannotBeQuotedRefusesTheWholeRequestAndNamesTheLine(): void
@@ -226,7 +227,7 @@ final class QuoteRequestTest extends QuoteDomainTestCase
         $company = $this->company();
         $approver = $this->buyerOf($company, 'approver');
 
-        $this->assertRefused(QuoteRequestRefusedException::NOT_PERMITTED, fn () => $this->request($approver));
+        $this->assertRefused(QuoteRequestRefusedException::NOT_PERMITTED, fn (): Quote => $this->request($approver));
     }
 
     public function testABuyerOfASuspendedCompanyAsksForNoQuote(): void
@@ -236,7 +237,7 @@ final class QuoteRequestTest extends QuoteDomainTestCase
         $cart = $this->cartOf($buyer, [[$this->product('100', 'Product A'), 2.0, '100']]);
         $this->facade->suspend($company);
 
-        $this->assertRefused(QuoteRequestRefusedException::COMPANY_SUSPENDED, fn () => $this->request($buyer, $cart));
+        $this->assertRefused(QuoteRequestRefusedException::COMPANY_SUSPENDED, fn (): Quote => $this->request($buyer, $cart));
 
         self::assertSame(0, QuoteQuery::create()->filterByCustomerId($buyer->getId())->count());
         self::assertSame([], $this->eventsOf(TheliaEvents::QUOTE_REQUESTED));
@@ -260,7 +261,7 @@ final class QuoteRequestTest extends QuoteDomainTestCase
         self::assertSame($own->getId(), $this->reread($quote)->getInvoiceAddressId());
         self::assertSame($own->getId(), $this->reread($quote)->getDeliveryAddressId());
 
-        $this->assertRefused(QuoteRequestRefusedException::ADDRESS_REFUSED, fn () => $this->request($buyer, null, new QuoteRequestInput(deliveryAddressId: $foreign->getId())));
+        $this->assertRefused(QuoteRequestRefusedException::ADDRESS_REFUSED, fn (): Quote => $this->request($buyer, null, new QuoteRequestInput(deliveryAddressId: $foreign->getId())));
     }
 
     public function testAnAddressSharedWithTheCompanyIsUsable(): void
@@ -279,7 +280,7 @@ final class QuoteRequestTest extends QuoteDomainTestCase
     {
         $buyer = $this->customer();
 
-        $this->assertRefused(QuoteRequestRefusedException::NEEDED_BY_PAST, fn () => $this->request($buyer, null, new QuoteRequestInput(neededBy: new \DateTimeImmutable('2026-11-30'))));
+        $this->assertRefused(QuoteRequestRefusedException::NEEDED_BY_PAST, fn (): Quote => $this->request($buyer, null, new QuoteRequestInput(neededBy: new \DateTimeImmutable('2026-11-30'))));
 
         $quote = $this->request($buyer, null, new QuoteRequestInput(comment: '<b>Soon</b><script>alert(1)</script>', neededBy: new \DateTimeImmutable('2026-12-01')));
 

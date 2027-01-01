@@ -47,7 +47,7 @@ final class AuthorizedOrderStockTest extends ActionIntegrationTestCase
     {
         parent::setUp();
         $this->recorder = $this->getService(PaymentTransactionRecorder::class);
-        $this->stockOnCreation = static fn (ManageStockOnCreationEvent $event) => $event->setManageStock(true);
+        $this->stockOnCreation = static fn (ManageStockOnCreationEvent $event): ManageStockOnCreationEvent => $event->setManageStock(true);
         $this->dispatcher->addListener(TheliaEvents::getModuleEvent(TheliaEvents::MODULE_PAYMENT_MANAGE_STOCK, 'Cheque'), $this->stockOnCreation, 512);
     }
 

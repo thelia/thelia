@@ -258,7 +258,7 @@ final class OrderEditorTest extends IntegrationTestCase
             $this->editor->edit($this->order, new OrderEdit(quantities: [(int) $this->line->getId() => 3.0]));
             self::assertSame(['before:'.$this->order->getId(), 'after:'.$this->line->getId()], $seen);
 
-            $veto = static function (): void {
+            $veto = static function (): never {
                 throw new \RuntimeException('vetoed');
             };
             $dispatcher->addListener(TheliaEvents::ORDER_BEFORE_EDIT, $veto);
@@ -539,21 +539,21 @@ final class OrderEditorTest extends IntegrationTestCase
      */
     public static function invalidEdits(): iterable
     {
-        yield 'zero quantity' => [OrderEditRefusal::InvalidQuantity, static fn (self $t) => new OrderEdit(quantities: [$t->lineId() => 0.0])];
-        yield 'negative quantity' => [OrderEditRefusal::InvalidQuantity, static fn (self $t) => new OrderEdit(quantities: [$t->lineId() => -1.0])];
-        yield 'negative price' => [OrderEditRefusal::InvalidPrice, static fn (self $t) => new OrderEdit(unitPrices: [$t->lineId() => '-1'])];
-        yield 'price with too many decimals' => [OrderEditRefusal::InvalidPrice, static fn (self $t) => new OrderEdit(unitPrices: [$t->lineId() => '1.1234567'])];
-        yield 'price injection' => [OrderEditRefusal::InvalidPrice, static fn (self $t) => new OrderEdit(unitPrices: [$t->lineId() => '1; DROP TABLE `order`'])];
-        yield 'negative discount' => [OrderEditRefusal::InvalidDiscount, static fn (self $t) => new OrderEdit(discount: '-5')];
-        yield 'negative postage' => [OrderEditRefusal::InvalidPostage, static fn (self $t) => new OrderEdit(untaxedPostage: '-1')];
-        yield 'postage with too many decimals' => [OrderEditRefusal::InvalidPostage, static fn (self $t) => new OrderEdit(untaxedPostage: '1.1234567')];
-        yield 'unknown line' => [OrderEditRefusal::UnknownLine, static fn (self $t) => new OrderEdit(quantities: [999999999 => 1.0])];
-        yield 'unknown sale element' => [OrderEditRefusal::UnknownProduct, static fn (self $t) => new OrderEdit(addedLines: [new AddedOrderLine(999999999, 1.0)])];
-        yield 'added zero quantity' => [OrderEditRefusal::InvalidQuantity, static fn (self $t) => new OrderEdit(addedLines: [new AddedOrderLine(1, 0.0)])];
-        yield 'quantity above the bound' => [OrderEditRefusal::InvalidQuantity, static fn (self $t) => new OrderEdit(quantities: [$t->lineId() => 1.0e300])];
-        yield 'added quantity above the bound' => [OrderEditRefusal::InvalidQuantity, static fn (self $t) => new OrderEdit(addedLines: [new AddedOrderLine(1, 10000000.0)])];
-        yield 'nothing' => [OrderEditRefusal::NothingToEdit, static fn (self $t) => new OrderEdit()];
-        yield 'a fraction of a line sold by the piece' => [OrderEditRefusal::InvalidQuantity, static fn (self $t) => new OrderEdit(quantities: [$t->lineId() => 2.5])];
+        yield 'zero quantity' => [OrderEditRefusal::InvalidQuantity, static fn (self $t): OrderEdit => new OrderEdit(quantities: [$t->lineId() => 0.0])];
+        yield 'negative quantity' => [OrderEditRefusal::InvalidQuantity, static fn (self $t): OrderEdit => new OrderEdit(quantities: [$t->lineId() => -1.0])];
+        yield 'negative price' => [OrderEditRefusal::InvalidPrice, static fn (self $t): OrderEdit => new OrderEdit(unitPrices: [$t->lineId() => '-1'])];
+        yield 'price with too many decimals' => [OrderEditRefusal::InvalidPrice, static fn (self $t): OrderEdit => new OrderEdit(unitPrices: [$t->lineId() => '1.1234567'])];
+        yield 'price injection' => [OrderEditRefusal::InvalidPrice, static fn (self $t): OrderEdit => new OrderEdit(unitPrices: [$t->lineId() => '1; DROP TABLE `order`'])];
+        yield 'negative discount' => [OrderEditRefusal::InvalidDiscount, static fn (self $t): OrderEdit => new OrderEdit(discount: '-5')];
+        yield 'negative postage' => [OrderEditRefusal::InvalidPostage, static fn (self $t): OrderEdit => new OrderEdit(untaxedPostage: '-1')];
+        yield 'postage with too many decimals' => [OrderEditRefusal::InvalidPostage, static fn (self $t): OrderEdit => new OrderEdit(untaxedPostage: '1.1234567')];
+        yield 'unknown line' => [OrderEditRefusal::UnknownLine, static fn (self $t): OrderEdit => new OrderEdit(quantities: [999999999 => 1.0])];
+        yield 'unknown sale element' => [OrderEditRefusal::UnknownProduct, static fn (self $t): OrderEdit => new OrderEdit(addedLines: [new AddedOrderLine(999999999, 1.0)])];
+        yield 'added zero quantity' => [OrderEditRefusal::InvalidQuantity, static fn (self $t): OrderEdit => new OrderEdit(addedLines: [new AddedOrderLine(1, 0.0)])];
+        yield 'quantity above the bound' => [OrderEditRefusal::InvalidQuantity, static fn (self $t): OrderEdit => new OrderEdit(quantities: [$t->lineId() => 1.0e300])];
+        yield 'added quantity above the bound' => [OrderEditRefusal::InvalidQuantity, static fn (self $t): OrderEdit => new OrderEdit(addedLines: [new AddedOrderLine(1, 10000000.0)])];
+        yield 'nothing' => [OrderEditRefusal::NothingToEdit, static fn (self $t): OrderEdit => new OrderEdit()];
+        yield 'a fraction of a line sold by the piece' => [OrderEditRefusal::InvalidQuantity, static fn (self $t): OrderEdit => new OrderEdit(quantities: [$t->lineId() => 2.5])];
     }
 
     /**

@@ -54,7 +54,7 @@ class AddressFacadeTest extends TestCase
             ->expects($this->once())
             ->method('dispatch')
             ->with(
-                $this->callback(function (AddressCreateOrUpdateEvent $event) use ($customer, $address) {
+                $this->callback(function (AddressCreateOrUpdateEvent $event) use ($customer, $address): true {
                     $this->assertSame('Test Address', $event->getLabel());
                     $this->assertSame('John', $event->getFirstname());
                     $this->assertSame('Doe', $event->getLastname());
@@ -90,7 +90,7 @@ class AddressFacadeTest extends TestCase
             ->expects($this->once())
             ->method('dispatch')
             ->with(
-                $this->callback(function (AddressCreateOrUpdateEvent $event) use ($customer, $address) {
+                $this->callback(function (AddressCreateOrUpdateEvent $event) use ($customer, $address): true {
                     $this->assertSame($customer, $event->getCustomer());
                     $event->setAddress($address);
 
@@ -150,7 +150,7 @@ class AddressFacadeTest extends TestCase
             ->expects($this->once())
             ->method('dispatch')
             ->with(
-                $this->callback(function (AddressCreateOrUpdateEvent $event) use ($address) {
+                $this->callback(function (AddressCreateOrUpdateEvent $event) use ($address): true {
                     $this->assertSame('Home Address', $event->getLabel());
                     $this->assertSame(2, $event->getTitle());
                     $this->assertSame('Jane', $event->getFirstname());

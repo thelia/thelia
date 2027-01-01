@@ -264,7 +264,7 @@ final class CustomerPersonalDataExporterTest extends IntegrationTestCase
         self::assertInstanceOf(ListenableEventDispatcherInterface::class, $dispatcher);
         $dispatcher->addListener(
             TheliaEvents::CUSTOMER_PERSONAL_DATA_EXPORT,
-            static fn (CustomerPersonalDataExportEvent $event) => $event->addSection('loyalty', ['points' => 120]),
+            static fn (CustomerPersonalDataExportEvent $event): CustomerPersonalDataExportEvent => $event->addSection('loyalty', ['points' => 120]),
             64,
         );
 

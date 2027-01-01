@@ -386,7 +386,7 @@ final class DatabaseSetup
         $updateDir = $modulePath.'/Config/update';
         if (is_dir($updateDir)) {
             $updates = glob($updateDir.'/*.sql') ?: [];
-            usort($updates, static fn (string $a, string $b) => version_compare(basename($a, '.sql'), basename($b, '.sql')));
+            usort($updates, static fn (string $a, string $b): int => version_compare(basename($a, '.sql'), basename($b, '.sql')));
             $files = array_merge($files, $updates);
         }
 

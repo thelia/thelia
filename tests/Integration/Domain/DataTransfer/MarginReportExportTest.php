@@ -129,7 +129,7 @@ final class MarginReportExportTest extends IntegrationTestCase
         $computing = $this->statementsDuring(static function () use ($export, &$rows): void {
             $rows = (new \ReflectionMethod($export, 'getData'))->invoke($export);
         });
-        $summarizing = $this->statementsDuring(static fn () => $export->summarize());
+        $summarizing = $this->statementsDuring(static fn (): array => $export->summarize());
 
         $readsTheLines = static fn (array $statements): array => array_values(array_filter($statements, static fn (string $sql): bool => str_contains($sql, 'order_product')));
 

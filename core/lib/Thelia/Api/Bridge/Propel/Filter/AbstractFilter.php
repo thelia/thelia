@@ -108,7 +108,7 @@ abstract class AbstractFilter implements FilterInterface
 
         $classProperties = array_reduce(
             (new \ReflectionClass($class))->getProperties(),
-            static function (array $carry, \ReflectionProperty $property) {
+            static function (array $carry, \ReflectionProperty $property): array {
                 $carry[$property->getName()] = $property;
 
                 return $carry;

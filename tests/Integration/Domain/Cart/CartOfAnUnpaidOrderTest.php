@@ -631,7 +631,7 @@ final class CartOfAnUnpaidOrderTest extends ActionIntegrationTestCase
     private function takeTheStockAtCreation(bool $atCreation): void
     {
         $this->forgetTheStockListener();
-        $this->stockListener = static fn (ManageStockOnCreationEvent $event) => $event->setManageStock($atCreation);
+        $this->stockListener = static fn (ManageStockOnCreationEvent $event): ManageStockOnCreationEvent => $event->setManageStock($atCreation);
         $this->dispatcher->addListener(TheliaEvents::getModuleEvent(TheliaEvents::MODULE_PAYMENT_MANAGE_STOCK, 'Cheque'), $this->stockListener, 512);
     }
 

@@ -82,7 +82,7 @@ final class OrderPaymentSplitterTest extends TestCase
     {
         $this->assertRefused(
             PaymentCompositionRefusedException::PROVIDER_CANNOT_CHARGE_BALANCE,
-            fn () => $this->splitter->split('100.000000', [new InstantShare(7, '30')], 3, false),
+            fn (): PaymentComposition => $this->splitter->split('100.000000', [new InstantShare(7, '30')], 3, false),
         );
     }
 
@@ -90,7 +90,7 @@ final class OrderPaymentSplitterTest extends TestCase
     {
         $this->assertRefused(
             PaymentCompositionRefusedException::REMAINDER_WITHOUT_PROVIDER,
-            fn () => $this->splitter->split('100.000000', [new InstantShare(7, '30')], null, true),
+            fn (): PaymentComposition => $this->splitter->split('100.000000', [new InstantShare(7, '30')], null, true),
         );
     }
 

@@ -23,6 +23,7 @@ use Thelia\Api\Security\AccountCaller;
 use Thelia\Api\Service\Company\CompanyExceptionTranslator;
 use Thelia\Api\Service\Company\JsonRequestBody;
 use Thelia\Domain\Company\Service\CompanyInvitationService;
+use Thelia\Model\CompanyCustomer;
 use Thelia\Model\CompanyRole;
 
 /**
@@ -43,7 +44,7 @@ final readonly class CompanyInvitationAcceptProcessor implements ProcessorInterf
         $customer = $this->caller->customer() ?? throw new AccessDeniedHttpException('An account is needed to accept an invitation.');
         $token = JsonRequestBody::requiredString(JsonRequestBody::of($this->requestStack->getCurrentRequest()), 'token');
 
-        $buyer = CompanyExceptionTranslator::translating(fn () => $this->invitations->accept($token, $customer));
+        $buyer = CompanyExceptionTranslator::translating(fn (): CompanyCustomer => $this->invitations->accept($token, $customer));
 
         /** @var CompanyRole|null $role */
         $role = $buyer->getCompanyRole();

@@ -20,6 +20,7 @@ use Thelia\Domain\Catalog\DTO\ReferenceQuantityLines;
 use Thelia\Domain\Catalog\Quantity\QuantityRule;
 use Thelia\Domain\QuickOrder\DTO\Candidate;
 use Thelia\Domain\QuickOrder\DTO\QuickOrderLine;
+use Thelia\Domain\QuickOrder\DTO\QuickOrderTable;
 use Thelia\Domain\QuickOrder\Enum\LineStatus;
 use Thelia\Domain\QuickOrder\Service\ReferenceResolver;
 use Thelia\Model\Country;
@@ -368,7 +369,7 @@ final class ReferenceResolverTest extends IntegrationTestCase
     {
         $lines = new ReferenceQuantityLines(array_map(static fn (string $reference): ReferenceQuantity => new ReferenceQuantity($reference, 1), $references));
 
-        return \count($this->recordSqlQueriesWithoutPooledModels(fn () => $this->resolver->resolve($this->customer, $lines, $this->currency)));
+        return \count($this->recordSqlQueriesWithoutPooledModels(fn (): QuickOrderTable => $this->resolver->resolve($this->customer, $lines, $this->currency)));
     }
 
     private function resolveOne(string $reference, float $quantity = 1, ?int $productSaleElementsId = null): QuickOrderLine

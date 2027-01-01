@@ -113,7 +113,7 @@ final class SaleUnitRestockTest extends ActionIntegrationTestCase
 
     public function testAnOrderPlacedOnTheSaleUnitTakesFromItsStockAndTellsIt(): void
     {
-        $listener = static fn (ManageStockOnCreationEvent $event) => $event->setManageStock(true);
+        $listener = static fn (ManageStockOnCreationEvent $event): ManageStockOnCreationEvent => $event->setManageStock(true);
         $this->listen(TheliaEvents::getModuleEvent(TheliaEvents::MODULE_PAYMENT_MANAGE_STOCK, 'Cheque'), $listener);
         $this->factory->saleUnitProductSaleElements($this->saleUnit, $this->productSaleElements, self::UNIT_STOCK);
         $this->getService(SaleUnitContext::class)->setSaleUnit($this->saleUnit);
@@ -134,7 +134,7 @@ final class SaleUnitRestockTest extends ActionIntegrationTestCase
      */
     public function testAnOrderThatTakesAUnitUnderItsThresholdAlertsOnceWithTheUnit(): void
     {
-        $listener = static fn (ManageStockOnCreationEvent $event) => $event->setManageStock(true);
+        $listener = static fn (ManageStockOnCreationEvent $event): ManageStockOnCreationEvent => $event->setManageStock(true);
         $this->listen(TheliaEvents::getModuleEvent(TheliaEvents::MODULE_PAYMENT_MANAGE_STOCK, 'Cheque'), $listener);
         $this->factory->saleUnitProductSaleElements($this->saleUnit, $this->productSaleElements, 4.0)
             ->setLowStockThreshold(3.0)
@@ -188,7 +188,7 @@ final class SaleUnitRestockTest extends ActionIntegrationTestCase
     {
         $this->listen(
             TheliaEvents::getModuleEvent(TheliaEvents::MODULE_PAYMENT_MANAGE_STOCK, 'Cheque'),
-            static fn (ManageStockOnCreationEvent $event) => $event->setManageStock(false),
+            static fn (ManageStockOnCreationEvent $event): ManageStockOnCreationEvent => $event->setManageStock(false),
         );
         $this->factory->saleUnitProductSaleElements($this->saleUnit, $this->productSaleElements, self::UNIT_STOCK);
         $order = $this->orderOf($this->saleUnit, OrderStatus::CODE_NOT_PAID);

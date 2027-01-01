@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\OrderApproval;
 
+use Thelia\Model\Order;
 use Thelia\Tests\Support\Order\RecordsStatements;
 
 /**
@@ -29,7 +30,7 @@ final class OrderApprovalNonRegressionTest extends OrderApprovalTestCase
         $customer = $this->customer();
         $cart = $this->readyCart($customer, '5000');
 
-        $statements = $this->statementsDuring(fn () => $this->place($cart, $customer));
+        $statements = $this->statementsDuring(fn (): Order => $this->place($cart, $customer));
 
         self::assertNotEmpty($statements, 'The statements were recorded.');
         self::assertSame([], array_values(array_filter($statements, static fn (string $sql): bool => 1 === preg_match('/\b(FROM|INTO|UPDATE|JOIN)\s+`?order_approval_request/i', $sql))));

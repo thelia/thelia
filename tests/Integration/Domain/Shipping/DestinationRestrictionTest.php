@@ -168,7 +168,7 @@ final class DestinationRestrictionTest extends IntegrationTestCase
         $cart = $this->cartOf(null, [$this->product('Plain chair')]);
         $this->checker()->hasActiveGroup();
 
-        $statements = $this->recordSqlQueries(fn () => $this->checker()->violationsFor($cart, new Destination($this->refused->getId()), null, 'en_US'));
+        $statements = $this->recordSqlQueries(fn (): array => $this->checker()->violationsFor($cart, new Destination($this->refused->getId()), null, 'en_US'));
 
         self::assertSame([], $statements);
     }

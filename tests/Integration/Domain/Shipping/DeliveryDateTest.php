@@ -44,6 +44,8 @@ use Thelia\Model\Cart;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\ConsentQuery;
 use Thelia\Model\Customer;
+use Thelia\Model\DeliveryClosure;
+use Thelia\Model\DeliveryDateRule;
 use Thelia\Model\DeliverySlot;
 use Thelia\Model\DeliverySlotBookingQuery;
 use Thelia\Model\Module;
@@ -577,13 +579,13 @@ final class DeliveryDateTest extends IntegrationTestCase
     public function testSettingsTheMerchantCannotSaveAreRefused(): void
     {
         $refusals = [
-            'a negative delay' => fn () => $this->settings()->saveRule($this->carrier, DeliveryDateChoiceMode::Date, -1, 5, null),
-            'a horizon before the delay' => fn () => $this->settings()->saveRule($this->carrier, DeliveryDateChoiceMode::Date, 5, 4, null),
-            'a horizon of years' => fn () => $this->settings()->saveRule($this->carrier, DeliveryDateChoiceMode::Date, 0, 2000, null),
-            'a slot ending before it starts' => fn () => $this->settings()->addSlot($this->carrier, '11:00', '09:00', null),
-            'a slot of no hour' => fn () => $this->settings()->addSlot($this->carrier, '9h', '11:00', null),
-            'a capacity of zero' => fn () => $this->settings()->addSlot($this->carrier, '09:00', '11:00', 0),
-            'a closure ending before it starts' => fn () => $this->settings()->addClosure(null, $this->day(5), $this->day(4)),
+            'a negative delay' => fn (): DeliveryDateRule => $this->settings()->saveRule($this->carrier, DeliveryDateChoiceMode::Date, -1, 5, null),
+            'a horizon before the delay' => fn (): DeliveryDateRule => $this->settings()->saveRule($this->carrier, DeliveryDateChoiceMode::Date, 5, 4, null),
+            'a horizon of years' => fn (): DeliveryDateRule => $this->settings()->saveRule($this->carrier, DeliveryDateChoiceMode::Date, 0, 2000, null),
+            'a slot ending before it starts' => fn (): DeliverySlot => $this->settings()->addSlot($this->carrier, '11:00', '09:00', null),
+            'a slot of no hour' => fn (): DeliverySlot => $this->settings()->addSlot($this->carrier, '9h', '11:00', null),
+            'a capacity of zero' => fn (): DeliverySlot => $this->settings()->addSlot($this->carrier, '09:00', '11:00', 0),
+            'a closure ending before it starts' => fn (): DeliveryClosure => $this->settings()->addClosure(null, $this->day(5), $this->day(4)),
         ];
 
         foreach ($refusals as $case => $save) {

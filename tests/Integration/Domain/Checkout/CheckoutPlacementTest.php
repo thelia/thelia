@@ -615,7 +615,7 @@ final class CheckoutPlacementTest extends IntegrationTestCase
     {
         $this->listen(
             TheliaEvents::VIRTUAL_PRODUCT_ORDER_HANDLE,
-            static fn (VirtualProductOrderHandleEvent $event) => $event->setUseStock(true),
+            static fn (VirtualProductOrderHandleEvent $event): VirtualProductOrderHandleEvent => $event->setUseStock(true),
         );
     }
 
@@ -643,7 +643,7 @@ final class CheckoutPlacementTest extends IntegrationTestCase
     {
         $this->listen(
             TheliaEvents::getModuleEvent(TheliaEvents::MODULE_PAYMENT_MANAGE_STOCK, 'Cheque'),
-            static fn (ManageStockOnCreationEvent $event) => $event->setManageStock(true),
+            static fn (ManageStockOnCreationEvent $event): ManageStockOnCreationEvent => $event->setManageStock(true),
         );
     }
 

@@ -74,7 +74,7 @@ class PropelPropertyMetadataFactory implements PropertyMetadataFactoryInterface
                 'example' => [
                     'en_US' => array_reduce(
                         $i18nReflect->getProperties(),
-                        static function (array $carry, \ReflectionProperty $property) {
+                        static function (array $carry, \ReflectionProperty $property): array {
                             if ('id' === $property->getName()) {
                                 return $carry;
                             }
@@ -87,7 +87,7 @@ class PropelPropertyMetadataFactory implements PropertyMetadataFactoryInterface
                     ),
                     'fr_FR' => array_reduce(
                         $i18nReflect->getProperties(),
-                        static function (array $carry, \ReflectionProperty $property) {
+                        static function (array $carry, \ReflectionProperty $property): array {
                             if ('id' === $property->getName()) {
                                 return $carry;
                             }

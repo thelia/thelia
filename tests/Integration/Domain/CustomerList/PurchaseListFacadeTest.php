@@ -65,8 +65,8 @@ final class PurchaseListFacadeTest extends IntegrationTestCase
         $counts = $this->facade->countItemsOf($few);
 
         self::assertSame([(int) $full->getId() => 3], $counts);
-        self::assertCount(1, $this->recordSqlQueries(fn () => $this->facade->countItemsOf($few)));
-        self::assertCount(1, $this->recordSqlQueries(fn () => $this->facade->countItemsOf($many)));
+        self::assertCount(1, $this->recordSqlQueries(fn (): array => $this->facade->countItemsOf($few)));
+        self::assertCount(1, $this->recordSqlQueries(fn (): array => $this->facade->countItemsOf($many)));
         self::assertSame([], $this->facade->countItemsOf([]));
     }
 
@@ -99,12 +99,12 @@ final class PurchaseListFacadeTest extends IntegrationTestCase
         $intruder = $this->customer();
 
         foreach ([
-            fn () => $this->facade->getVisible($intruder, (int) $list->getId()),
-            fn () => $this->facade->rename($intruder, (int) $list->getId(), 'Taken'),
-            fn () => $this->facade->replaceItems($intruder, (int) $list->getId(), self::lines(['X' => 1])),
-            fn () => $this->facade->duplicate($intruder, (int) $list->getId()),
+            fn (): CustomerList => $this->facade->getVisible($intruder, (int) $list->getId()),
+            fn (): CustomerList => $this->facade->rename($intruder, (int) $list->getId(), 'Taken'),
+            fn (): CustomerList => $this->facade->replaceItems($intruder, (int) $list->getId(), self::lines(['X' => 1])),
+            fn (): CustomerList => $this->facade->duplicate($intruder, (int) $list->getId()),
             fn () => $this->facade->delete($intruder, (int) $list->getId()),
-            fn () => $this->facade->linesToLoad($intruder, (int) $list->getId()),
+            fn (): array => $this->facade->linesToLoad($intruder, (int) $list->getId()),
         ] as $attempt) {
             try {
                 $attempt();
@@ -287,8 +287,8 @@ final class PurchaseListFacadeTest extends IntegrationTestCase
         $foreignOrder = $this->factory->order($this->customer());
 
         foreach ([
-            fn () => $this->facade->appendFromCart($customer, (int) $list->getId(), $foreignCart),
-            fn () => $this->facade->appendFromOrder($customer, (int) $list->getId(), (int) $foreignOrder->getId()),
+            fn (): CustomerList => $this->facade->appendFromCart($customer, (int) $list->getId(), $foreignCart),
+            fn (): CustomerList => $this->facade->appendFromOrder($customer, (int) $list->getId(), (int) $foreignOrder->getId()),
         ] as $append) {
             try {
                 $append();
@@ -315,7 +315,7 @@ final class PurchaseListFacadeTest extends IntegrationTestCase
         $customer = $this->customer();
         $list = $this->facade->create($customer, 'Locked', self::lines(['A' => 1]));
 
-        $statements = $this->recordSqlQueries(fn () => $this->facade->appendItems($customer, (int) $list->getId(), self::lines(['B' => 1])));
+        $statements = $this->recordSqlQueries(fn (): CustomerList => $this->facade->appendItems($customer, (int) $list->getId(), self::lines(['B' => 1])));
 
         self::assertLessThan(
             self::firstIndexOf($statements, '/FROM `customer_list_item`/'),
@@ -328,7 +328,7 @@ final class PurchaseListFacadeTest extends IntegrationTestCase
     {
         $customer = $this->customer();
 
-        $statements = $this->recordSqlQueries(fn () => $this->facade->create($customer, 'Counted'));
+        $statements = $this->recordSqlQueries(fn (): CustomerList => $this->facade->create($customer, 'Counted'));
 
         self::assertLessThan(
             self::firstIndexOf($statements, '/COUNT\(.*FROM `customer_list`/'),

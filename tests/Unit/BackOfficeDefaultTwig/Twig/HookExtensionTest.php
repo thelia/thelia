@@ -29,12 +29,12 @@ final class HookExtensionTest extends TestCase
         $dispatcher = new EventDispatcher();
         $dispatcher->addListener(
             $this->backOfficeHook('attribute.update-form'),
-            static fn (HookRenderEvent $event) => $event->add('current-output'),
+            static fn (HookRenderEvent $event): HookRenderEvent => $event->add('current-output'),
         );
         // A module shipped only with the legacy Smarty hook name keeps contributing.
         $dispatcher->addListener(
             $this->backOfficeHook('attribute-edit-form.bottom'),
-            static fn (HookRenderEvent $event) => $event->add('legacy-output'),
+            static fn (HookRenderEvent $event): HookRenderEvent => $event->add('legacy-output'),
         );
 
         $output = $this->extension($dispatcher)->safeHook('attribute.update-form');

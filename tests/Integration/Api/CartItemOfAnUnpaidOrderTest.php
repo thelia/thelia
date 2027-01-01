@@ -59,7 +59,7 @@ final class CartItemOfAnUnpaidOrderTest extends ApiTestCase
         ConfigQuery::resetCache();
         $this->factory = $this->createFixtureFactory();
         $this->dispatcher = $this->getService('event_dispatcher');
-        $this->stockListener = static fn (ManageStockOnCreationEvent $event) => $event->setManageStock(true);
+        $this->stockListener = static fn (ManageStockOnCreationEvent $event): ManageStockOnCreationEvent => $event->setManageStock(true);
         $this->dispatcher->addListener(self::stockEvent(), $this->stockListener, 512);
     }
 

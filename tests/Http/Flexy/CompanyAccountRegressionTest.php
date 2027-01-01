@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Http\Flexy;
 
+use Symfony\Component\DomCrawler\Crawler;
 use Thelia\Test\Trait\RecordsSqlQueries;
 
 /**
@@ -55,7 +56,7 @@ final class CompanyAccountRegressionTest extends CompanyAccountTestCase
         $this->signInAs($customer);
 
         foreach (['/account/addresses', '/account/orders', '/account/address/new'] as $path) {
-            $statements = $this->recordSqlQueries(fn () => $this->get($path));
+            $statements = $this->recordSqlQueries(fn (): Crawler => $this->get($path));
             $companyReads = array_values(array_filter($statements, static fn (string $sql): bool => 1 === preg_match('/\b(FROM|JOIN)\s+`?company(_customer|_role)?`?\b/i', $sql)));
 
             self::assertCount(1, $companyReads, $path.': '.implode(' | ', array_map(static fn (string $sql): string => substr($sql, 0, 120), $companyReads)));

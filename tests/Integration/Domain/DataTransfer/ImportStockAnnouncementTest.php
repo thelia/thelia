@@ -158,7 +158,7 @@ final class ImportStockAnnouncementTest extends IntegrationTestCase
     public function testAnImportThatFailsAfterWritingItsRowsTellsNothing(): void
     {
         $dispatcher = $this->getService(EventDispatcherInterface::class);
-        $failAtTheEnd = static function (): void {
+        $failAtTheEnd = static function (): never {
             throw new \RuntimeException('The worker was stopped.');
         };
         $dispatcher->addListener(TheliaEvents::IMPORT_FINISHED, $failAtTheEnd);

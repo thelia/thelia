@@ -52,7 +52,7 @@ class ContentFacadeTest extends TestCase
             ->expects($this->once())
             ->method('dispatch')
             ->with(
-                $this->callback(static function (ContentCreateEvent $event) use ($content) {
+                $this->callback(static function (ContentCreateEvent $event) use ($content): true {
                     self::assertSame('My Content', $event->getTitle());
                     self::assertSame('en_US', $event->getLocale());
                     self::assertSame(5, $event->getDefaultFolder());
@@ -83,7 +83,7 @@ class ContentFacadeTest extends TestCase
             ->expects($this->once())
             ->method('dispatch')
             ->with(
-                $this->callback(static function (ContentCreateEvent $event) use ($content) {
+                $this->callback(static function (ContentCreateEvent $event) use ($content): true {
                     self::assertSame('Minimal Content', $event->getTitle());
                     self::assertSame('fr_FR', $event->getLocale());
                     self::assertSame(0, $event->getDefaultFolder());
@@ -119,7 +119,7 @@ class ContentFacadeTest extends TestCase
             ->expects($this->once())
             ->method('dispatch')
             ->with(
-                $this->callback(static function (ContentUpdateEvent $event) use ($content) {
+                $this->callback(static function (ContentUpdateEvent $event) use ($content): true {
                     self::assertSame(10, $event->getContentId());
                     self::assertSame('Updated Content', $event->getTitle());
                     self::assertSame('en_US', $event->getLocale());

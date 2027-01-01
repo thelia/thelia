@@ -178,7 +178,7 @@ final class FolderFileTest extends TestCase
             self::assertSame(0, umask());
 
             try {
-                FolderFile::writingPrivately(static fn () => throw new \RuntimeException('refused'));
+                FolderFile::writingPrivately(static fn (): never => throw new \RuntimeException('refused'));
                 self::fail('The write threw.');
             } catch (\RuntimeException) {
                 self::assertSame(0, umask());

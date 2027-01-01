@@ -16,6 +16,7 @@ namespace Thelia\Tests\Integration\Company;
 
 use Thelia\Core\Event\Order\OrderManualEvent;
 use Thelia\Core\Event\TheliaEvents;
+use Thelia\Model\Order;
 use Thelia\Model\OrderQuery;
 use Thelia\Tests\Support\Order\RecordsStatements;
 
@@ -102,7 +103,7 @@ final class OrderCompanyAttachmentTest extends OrderCompanyTestCase
         $cart = $this->cartOf($customer, '100');
         $this->getService(\Thelia\Domain\Company\Service\CompanyMembershipReader::class)->reset();
 
-        $statements = $this->statementsDuring(fn () => $this->place($cart, $customer));
+        $statements = $this->statementsDuring(fn (): Order => $this->place($cart, $customer));
 
         $touchingACompanyTable = array_values(array_filter(
             $statements,
@@ -120,7 +121,7 @@ final class OrderCompanyAttachmentTest extends OrderCompanyTestCase
         $cart = $this->cartOf($buyer, '100');
         $this->getService(\Thelia\Domain\Company\Service\CompanyMembershipReader::class)->reset();
 
-        $statements = $this->statementsDuring(fn () => $this->place($cart, $buyer));
+        $statements = $this->statementsDuring(fn (): Order => $this->place($cart, $buyer));
 
         $memberships = array_filter($statements, static fn (string $statement): bool => 1 === preg_match('/^SELECT .* FROM `company_customer`\s+INNER JOIN/s', $statement));
         self::assertLessThanOrEqual(2, \count($memberships), 'Once before the lock and once after it, never once per consumer.');

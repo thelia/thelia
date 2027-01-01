@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Thelia\Tests\Integration\Domain\Order;
 
+use Thelia\Core\Event\Payment\ManageStockOnCreationEvent;
 use Thelia\Domain\Catalog\Bundle\BundleCompositionService;
 use Thelia\Domain\Catalog\Bundle\BundlePriceMode;
 use Thelia\Domain\Order\Exception\StockShortageException;
@@ -337,7 +338,7 @@ final class BundleOrderPlacementTest extends ActionIntegrationTestCase
 
     private function manageTheStockWhenTheOrderIsPlaced(): void
     {
-        $listener = static fn (\Thelia\Core\Event\Payment\ManageStockOnCreationEvent $event) => $event->setManageStock(true);
+        $listener = static fn (ManageStockOnCreationEvent $event): ManageStockOnCreationEvent => $event->setManageStock(true);
         $eventName = \Thelia\Core\Event\TheliaEvents::getModuleEvent(\Thelia\Core\Event\TheliaEvents::MODULE_PAYMENT_MANAGE_STOCK, 'Cheque');
 
         $this->dispatcher->addListener($eventName, $listener, 512);

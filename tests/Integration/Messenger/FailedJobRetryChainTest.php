@@ -96,7 +96,7 @@ final class FailedJobRetryChainTest extends IntegrationTestCase
         $clock = new MockClock();
         $jobs = new InMemoryTransport($this->serializer(), $clock);
         $failed = new InMemoryTransport($this->serializer(), $clock);
-        $bus = new MessageBus([new HandleMessageMiddleware(new HandlersLocator([RunExportJob::class => [static function (RunExportJob $job) use (&$attempts): void {
+        $bus = new MessageBus([new HandleMessageMiddleware(new HandlersLocator([RunExportJob::class => [static function (RunExportJob $job) use (&$attempts): never {
             ++$attempts;
 
             throw new \RuntimeException('No space left on device.');

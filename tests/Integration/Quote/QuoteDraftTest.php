@@ -196,7 +196,7 @@ final class QuoteDraftTest extends QuoteDomainTestCase
         $sale = (int) $line->getProductSaleElementsId();
         $other = $this->requestedScenario();
         $foreignLine = $this->linesOf($this->revisionOf($other['quote'], 1))[0];
-        $base = static fn (array $lines, string $discount = '0', string $postage = '0', ?int $module = null, ?\DateTimeImmutable $validUntil = null) => new QuoteDraftInput($lines, $discount, $postage, $module, null, $validUntil);
+        $base = static fn (array $lines, string $discount = '0', string $postage = '0', ?int $module = null, ?\DateTimeImmutable $validUntil = null): QuoteDraftInput => new QuoteDraftInput($lines, $discount, $postage, $module, null, $validUntil);
 
         foreach ([
             QuoteDraftRefusedException::INVALID_QUANTITY => $base([new QuoteDraftLine(null, $sale, 0.0, '1')]),

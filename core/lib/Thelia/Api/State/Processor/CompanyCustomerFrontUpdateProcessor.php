@@ -23,6 +23,7 @@ use Thelia\Api\Resource\CompanyCustomer as CompanyCustomerResource;
 use Thelia\Api\Security\AccountCaller;
 use Thelia\Api\Service\Company\CompanyExceptionTranslator;
 use Thelia\Domain\Company\Service\CompanyAccountWriter;
+use Thelia\Model\CompanyCustomer;
 
 /**
  * A buyer who manages the buyers changes the role and the limits of one of their colleagues, never
@@ -47,7 +48,7 @@ final readonly class CompanyCustomerFrontUpdateProcessor implements ProcessorInt
             throw new NotFoundHttpException('Buyer not found.');
         }
 
-        $changed = CompanyExceptionTranslator::translating(fn () => $this->writer->changeBuyer(
+        $changed = CompanyExceptionTranslator::translating(fn (): CompanyCustomer => $this->writer->changeBuyer(
             $caller,
             (int) ($uriVariables['id'] ?? 0),
             $data->getRoleCode(),

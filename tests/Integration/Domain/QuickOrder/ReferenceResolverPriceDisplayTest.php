@@ -18,6 +18,7 @@ use Thelia\Domain\Catalog\DTO\ReferenceQuantity;
 use Thelia\Domain\Catalog\DTO\ReferenceQuantityLines;
 use Thelia\Domain\Pricing\PriceVisibility\PriceDisplayMode;
 use Thelia\Domain\QuickOrder\DTO\QuickOrderLine;
+use Thelia\Domain\QuickOrder\DTO\QuickOrderTable;
 use Thelia\Domain\QuickOrder\Enum\LineStatus;
 use Thelia\Domain\QuickOrder\Service\ReferenceResolver;
 use Thelia\Model\Currency;
@@ -158,7 +159,7 @@ final class ReferenceResolverPriceDisplayTest extends IntegrationTestCase
         $this->forgetPriceDisplayMemos();
         $lines = new ReferenceQuantityLines(array_map(static fn (string $reference): ReferenceQuantity => new ReferenceQuantity($reference, 1), $references));
 
-        return \count($this->recordSqlQueriesWithoutPooledModels(fn () => $this->resolver->resolve($this->customer, $lines, Currency::getDefaultCurrency())));
+        return \count($this->recordSqlQueriesWithoutPooledModels(fn (): QuickOrderTable => $this->resolver->resolve($this->customer, $lines, Currency::getDefaultCurrency())));
     }
 
     private function resolveOne(ProductSaleElements $saleElements): QuickOrderLine

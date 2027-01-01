@@ -354,7 +354,7 @@ abstract class BaseForm implements FormInterface
     public static function getName(): string
     {
         $classParts = explode('\\', static::class);
-        $nameParts = array_map(static function ($classPart, $index) use ($classParts) {
+        $nameParts = array_map(static function ($classPart, $index) use ($classParts): string {
             if ($index !== \count($classParts) - 1) {
                 return strtolower($classPart);
             }

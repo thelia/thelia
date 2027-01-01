@@ -316,8 +316,8 @@ final class QuoteAnswerTest extends QuoteDomainTestCase
             $line = $this->lineIdOf($quote, $owner['a']->getRef());
 
             foreach ([
-                fn () => $this->quotes->counterOffer($quote, $intruder, 2, [new QuoteItemRequestInput($line, 1.0, null)]),
-                fn () => $this->quotes->reject($quote, $intruder, 2),
+                fn (): Quote => $this->quotes->counterOffer($quote, $intruder, 2, [new QuoteItemRequestInput($line, 1.0, null)]),
+                fn (): Quote => $this->quotes->reject($quote, $intruder, 2),
             ] as $answer) {
                 try {
                     $answer();
@@ -349,8 +349,8 @@ final class QuoteAnswerTest extends QuoteDomainTestCase
 
         // Another company: not even a quote.
         foreach ([
-            fn () => $this->quotes->counterOffer($quote, $strangerAdmin, 2, [new QuoteItemRequestInput($line, 1.0, null)]),
-            fn () => $this->quotes->reject($quote, $strangerAdmin, 2),
+            fn (): Quote => $this->quotes->counterOffer($quote, $strangerAdmin, 2, [new QuoteItemRequestInput($line, 1.0, null)]),
+            fn (): Quote => $this->quotes->reject($quote, $strangerAdmin, 2),
         ] as $answer) {
             try {
                 $answer();
@@ -362,8 +362,8 @@ final class QuoteAnswerTest extends QuoteDomainTestCase
 
         // The approver of the company reads the quote and holds no right to answer it.
         foreach ([
-            fn () => $this->quotes->counterOffer($quote, $viewer, 2, [new QuoteItemRequestInput($line, 1.0, null)]),
-            fn () => $this->quotes->reject($quote, $viewer, 2),
+            fn (): Quote => $this->quotes->counterOffer($quote, $viewer, 2, [new QuoteItemRequestInput($line, 1.0, null)]),
+            fn (): Quote => $this->quotes->reject($quote, $viewer, 2),
         ] as $answer) {
             try {
                 $answer();

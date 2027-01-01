@@ -409,8 +409,8 @@ final class PriceListResolverTest extends ActionIntegrationTestCase
         $this->getService(CatalogActivityProbe::class)->read();
         $this->getService(CustomerGroupResolver::class)->groupIdOf($member);
 
-        $statements = $this->recordSqlQueries(fn () => $this->resolver->resolve($ids, $this->currency, $member));
-        $again = $this->recordSqlQueries(fn () => $this->resolver->resolve($ids, $this->currency, $member));
+        $statements = $this->recordSqlQueries(fn (): array => $this->resolver->resolve($ids, $this->currency, $member));
+        $again = $this->recordSqlQueries(fn (): array => $this->resolver->resolve($ids, $this->currency, $member));
 
         self::assertCount(20, $this->resolver->resolve($ids, $this->currency, $member));
         self::assertCount(2, $statements, implode("\n", $statements));

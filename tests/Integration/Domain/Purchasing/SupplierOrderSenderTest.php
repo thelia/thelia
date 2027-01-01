@@ -241,7 +241,7 @@ final class SupplierOrderSenderTest extends IntegrationTestCase
         $this->skipWithoutTheTemplates();
         [$order] = $this->draftOf(1, ['price' => '4.5']);
 
-        $html = $this->documentHtmlOf(fn () => $this->sender()->send($order->getId(), null, [], 'en_US', null));
+        $html = $this->documentHtmlOf(fn (): SupplierOrder => $this->sender()->send($order->getId(), null, [], 'en_US', null));
 
         self::assertStringContainsString('PURCHASE ORDER', $html);
         self::assertCount(1, $this->delivered);

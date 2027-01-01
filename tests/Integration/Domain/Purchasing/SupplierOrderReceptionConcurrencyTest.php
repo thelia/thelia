@@ -248,7 +248,7 @@ final class SupplierOrderReceptionConcurrencyTest extends IntegrationTestCase
         $line = $service->addLine($order->getId(), $product->getDefaultSaleElements()->getId(), 1.0, 'en_US');
 
         try {
-            $service->markSent($order->getId(), new \DateTimeImmutable('2026-12-01'), true, 'Hello', static function (): void {
+            $service->markSent($order->getId(), new \DateTimeImmutable('2026-12-01'), true, 'Hello', static function (): never {
                 throw new \RuntimeException('The mail server is down.');
             });
             self::fail('The failure of the delivery reaches the caller.');

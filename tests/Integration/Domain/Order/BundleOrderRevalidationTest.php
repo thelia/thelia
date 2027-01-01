@@ -33,6 +33,7 @@ use Thelia\Model\CartItemQuery;
 use Thelia\Model\CartQuery;
 use Thelia\Model\CheckoutStep;
 use Thelia\Model\ConfigQuery;
+use Thelia\Model\Order;
 use Thelia\Model\OrderQuery;
 use Thelia\Test\ActionIntegrationTestCase;
 use Thelia\Tests\Integration\Domain\Catalog\Bundle\BuildsBundles;
@@ -288,7 +289,7 @@ final class BundleOrderRevalidationTest extends ActionIntegrationTestCase
         $this->addSimpleLine($cart, $this->component($this->factory, '10', 5));
         $this->addSimpleLine($cart, $this->component($this->factory, '20', 5));
 
-        $statements = $this->statementsDuring(fn () => $this->placeOrder($cart, $customer, $currency, $lang));
+        $statements = $this->statementsDuring(fn (): Order => $this->placeOrder($cart, $customer, $currency, $lang));
 
         self::assertNotSame([], $statements);
         self::assertSame([], array_values(array_filter(
@@ -448,7 +449,7 @@ final class BundleOrderRevalidationTest extends ActionIntegrationTestCase
 
         $deliveryModule = \Thelia\Model\ModuleQuery::create()->findOneByCode('CustomDelivery');
         $paymentModule = \Thelia\Model\ModuleQuery::create()->findOneByCode('Cheque');
-        $sessionOrder = (new \Thelia\Model\Order())
+        $sessionOrder = (new Order())
             ->setDeliveryOrderAddressId($this->factory->orderAddress($this->buyerCountry())->getId())
             ->setInvoiceOrderAddressId($this->factory->orderAddress($this->buyerCountry())->getId())
             ->setStatusId(\Thelia\Model\OrderStatusQuery::getNotPaidStatus()->getId())
@@ -462,7 +463,7 @@ final class BundleOrderRevalidationTest extends ActionIntegrationTestCase
 
     private function manageTheStockWhenTheOrderIsPlaced(): void
     {
-        $listener = static fn (ManageStockOnCreationEvent $event) => $event->setManageStock(true);
+        $listener = static fn (ManageStockOnCreationEvent $event): ManageStockOnCreationEvent => $event->setManageStock(true);
         $eventName = TheliaEvents::getModuleEvent(TheliaEvents::MODULE_PAYMENT_MANAGE_STOCK, 'Cheque');
 
         $this->dispatcher->addListener($eventName, $listener, 512);

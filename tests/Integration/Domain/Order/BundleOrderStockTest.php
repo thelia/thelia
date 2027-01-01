@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Thelia\Tests\Integration\Domain\Order;
 
 use Propel\Runtime\Propel;
+use Symfony\Contracts\EventDispatcher\Event;
 use Thelia\Action\OrderReturn as OrderReturnAction;
 use Thelia\Core\Event\Order\OrderEvent;
 use Thelia\Core\Event\OrderReturn\OrderReturnEvent;
@@ -391,7 +392,7 @@ final class BundleOrderStockTest extends ActionIntegrationTestCase
             $received[(int) $line->getId()] = ['quantity' => 1.0, 'resellable' => true];
         }
 
-        $statements = $this->statementsDuring(fn () => $this->dispatch((new OrderReturnEvent($return))->setReceivedLines($received), TheliaEvents::ORDER_RETURN_RECEIVE));
+        $statements = $this->statementsDuring(fn (): Event => $this->dispatch((new OrderReturnEvent($return))->setReceivedLines($received), TheliaEvents::ORDER_RETURN_RECEIVE));
 
         self::assertSame([4.0, 4.0], [$this->stockOfProduct($first), $this->stockOfProduct($second)]);
         self::assertCount(2, array_filter(
@@ -557,7 +558,7 @@ final class BundleOrderStockTest extends ActionIntegrationTestCase
 
     private function manageTheStockWhenTheOrderIsPlaced(): void
     {
-        $listener = static fn (ManageStockOnCreationEvent $event) => $event->setManageStock(true);
+        $listener = static fn (ManageStockOnCreationEvent $event): ManageStockOnCreationEvent => $event->setManageStock(true);
         $eventName = TheliaEvents::getModuleEvent(TheliaEvents::MODULE_PAYMENT_MANAGE_STOCK, 'Cheque');
 
         $this->dispatcher->addListener($eventName, $listener, 512);

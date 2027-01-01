@@ -70,7 +70,7 @@ final class UpdateTransactionTest extends IntegrationTestCase
     public function testARunCrossingASchemaChangeIsNotReportedAsAFailure(): void
     {
         $update = $this->updateRunning(
-            static fn (string $version, Database $database) => $database->execute(self::PROBE_DDL),
+            static fn (string $version, Database $database): \PDOStatement => $database->execute(self::PROBE_DDL),
         );
         $this->startAt($this->nthFromLast(1));
 
@@ -110,7 +110,7 @@ final class UpdateTransactionTest extends IntegrationTestCase
     public function testASqlErrorIsReportedAsAnUpdateFailure(): void
     {
         $update = $this->updateRunning(
-            static fn (string $version, Database $database) => $database->execute('SELECT * FROM `a_table_that_does_not_exist`'),
+            static fn (string $version, Database $database): \PDOStatement => $database->execute('SELECT * FROM `a_table_that_does_not_exist`'),
         );
         $this->startAt($this->nthFromLast(1));
 

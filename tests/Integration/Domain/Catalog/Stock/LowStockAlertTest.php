@@ -16,6 +16,7 @@ namespace Thelia\Tests\Integration\Domain\Catalog\Stock;
 
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mailer\Transport\NullTransport;
+use Symfony\Contracts\EventDispatcher\Event;
 use Thelia\Core\Event\ProductSaleElement\LowStockReachedEvent;
 use Thelia\Core\Event\ProductSaleElement\StockLevelChange;
 use Thelia\Core\Event\ProductSaleElement\StockLevelChangedEvent;
@@ -135,7 +136,7 @@ final class LowStockAlertTest extends ActionIntegrationTestCase
             $changes[] = new StockLevelChange($pse->getId(), 30.0, 10.0);
         }
 
-        $statements = $this->recordSqlQueries(fn () => $this->dispatch(
+        $statements = $this->recordSqlQueries(fn (): Event => $this->dispatch(
             new StockLevelChangedEvent($changes),
             TheliaEvents::PRODUCT_SALE_ELEMENTS_STOCK_CHANGED,
         ));

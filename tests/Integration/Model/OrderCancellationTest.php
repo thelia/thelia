@@ -115,7 +115,7 @@ final class OrderCancellationTest extends IntegrationTestCase
     {
         $this->listen(
             TheliaEvents::getModuleEvent(TheliaEvents::MODULE_PAYMENT_MANAGE_STOCK, 'Cheque'),
-            static fn (ManageStockOnCreationEvent $event) => $event->setManageStock(true),
+            static fn (ManageStockOnCreationEvent $event): ManageStockOnCreationEvent => $event->setManageStock(true),
         );
 
         $product = $this->factory->product(

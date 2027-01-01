@@ -213,7 +213,7 @@ final class OrderPaymentBackOfficeTest extends WebIntegrationTestCase
         $this->loginAs($this->factory->admin());
         $order = $this->authorizedOrder(120);
         $dispatcher = $this->getService(EventDispatcherInterface::class);
-        $failure = static function (): void {
+        $failure = static function (): never {
             throw new \RuntimeException('Partner hook refused https://hook.example/notify?key=SECRET');
         };
         $dispatcher->addListener(TheliaEvents::ORDER_PAYMENT_CAPTURE, $failure, 1024);
