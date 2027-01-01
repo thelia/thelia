@@ -20,8 +20,6 @@ use Propel\Runtime\Propel;
 use Thelia\Log\Tlog;
 
 /**
- * Class Database.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class Database

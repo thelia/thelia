@@ -33,8 +33,6 @@ use Thelia\Type\BooleanOrBothType;
  * - level is the exact level to return. Example: if level = 2 and the path is c1 -> c2 -> c3 -> c4, the loop will return c2
  * - visible if true or missing, only visible categories will be displayed. If false, all categories (visible or not) are returned.
  *
- * Class CategoryPath
- *
  * @author Franck Allimant <franck@cqfdev.fr>
  *
  * @method int         getCategory()

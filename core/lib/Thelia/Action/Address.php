@@ -25,8 +25,6 @@ use Thelia\Model\Event\AddressEvent;
 use Thelia\Model\Map\AddressTableMap;
 
 /**
- * Class Address.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class Address extends BaseAction implements EventSubscriberInterface

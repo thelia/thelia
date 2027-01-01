@@ -17,8 +17,6 @@ namespace Thelia\Core\Event\Module;
 use Thelia\Model\ModuleQuery;
 
 /**
- * Class ModuleDeleteEvent.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class ModuleDeleteEvent extends ModuleEvent

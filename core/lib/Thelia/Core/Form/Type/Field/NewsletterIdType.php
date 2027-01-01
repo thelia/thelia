@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Model\NewsletterQuery;
 
 /**
- * Class NewsletterIdType.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class NewsletterIdType extends AbstractIdType

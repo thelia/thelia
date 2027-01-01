@@ -33,8 +33,6 @@ use Thelia\Type\TypeCollection;
 /**
  * Address loop.
  *
- * Class Address
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  *
  * @method int[]       getId()

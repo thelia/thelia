@@ -19,8 +19,6 @@ use Thelia\Core\Translation\Translator;
 use Thelia\Domain\DataTransfer\Export\AbstractExport;
 
 /**
- * Class SerializerManager.
- *
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
  */
 class SerializerManager
@@ -116,8 +114,6 @@ class SerializerManager
     }
 
     /**
-     * Set serializers.
-     *
      * @param array $serializers An array of serializer
      *
      * @return $this Return $this, allow chaining

@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core\Install\Exception;
 
 /**
- * Class UpdateException.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class UpdateException extends \RuntimeException

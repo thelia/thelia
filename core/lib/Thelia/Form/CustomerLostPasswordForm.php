@@ -20,8 +20,6 @@ use Symfony\Component\Validator\Constraints\NotBlank;
 use Thelia\Core\Translation\Translator;
 
 /**
- * Class CustomerLostPasswordForm.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class CustomerLostPasswordForm extends FirewallForm

@@ -36,8 +36,6 @@ use Thelia\Model\Lang;
 use Thelia\Model\LangQuery;
 
 /**
- * Class RequestListener.
- *
  * @author manuel raynaud <manu@raynaud.io>
  */
 class RequestListener

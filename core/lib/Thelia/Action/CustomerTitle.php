@@ -23,8 +23,6 @@ use Thelia\Model\CustomerTitleQuery;
 use Thelia\Model\Map\CustomerTitleTableMap;
 
 /**
- * Class CustomerTitle.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 class CustomerTitle extends BaseAction implements EventSubscriberInterface

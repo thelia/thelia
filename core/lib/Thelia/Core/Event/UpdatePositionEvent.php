@@ -20,9 +20,6 @@ class UpdatePositionEvent extends ActionEvent
     public const POSITION_DOWN = 2;
     public const POSITION_ABSOLUTE = 3;
 
-    /**
-     * UpdatePositionEvent constructor.
-     */
     public function __construct(
         protected ?int $objectId,
         protected int $mode,

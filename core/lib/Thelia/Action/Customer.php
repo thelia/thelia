@@ -62,8 +62,6 @@ use Thelia\Model\QuoteQuery;
 /**
  * customer class where all actions are managed.
  *
- * Class Customer
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class Customer extends BaseAction implements EventSubscriberInterface

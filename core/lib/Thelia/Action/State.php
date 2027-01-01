@@ -25,8 +25,6 @@ use Thelia\Model\State as StateModel;
 use Thelia\Model\StateQuery;
 
 /**
- * Class State.
- *
  * @author Julien Chanséaume <julien@thelia.net>
  */
 class State extends BaseAction implements EventSubscriberInterface

@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Module\Validator;
 
 /**
- * Class ModuleDefinition.
- *
  * @author  Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class ModuleDefinition

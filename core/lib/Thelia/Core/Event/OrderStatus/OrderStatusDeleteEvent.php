@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core\Event\OrderStatus;
 
 /**
- * Class OrderStatusDeleteEvent.
- *
  * @author Gilles Bourgeat <gbourgeat@openstudio.fr>
  */
 class OrderStatusDeleteEvent extends OrderStatusUpdateEvent

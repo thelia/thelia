@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core\Archiver\Archiver;
 
 /**
- * Class TarGzArchiver.
- *
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
  */
 class TarGzArchiver extends TarArchiver

@@ -17,8 +17,6 @@ namespace Thelia\Core\Event\Customer;
 use Thelia\Domain\Legal\CompanyIdentifier;
 
 /**
- * Class CustomerCreateOrUpdateEvent.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class CustomerCreateOrUpdateEvent extends CustomerEvent

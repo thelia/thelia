@@ -22,8 +22,6 @@ use Thelia\Core\Template\Parser\ParserFallback;
 use Thelia\Core\Template\Parser\ParserHelperFallback;
 
 /**
- * Class FallbackParserPass.
- *
  * @author manuel raynaud <manu@raynaud.io>
  */
 class FallbackParserPass implements CompilerPassInterface

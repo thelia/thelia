@@ -20,8 +20,6 @@ use Thelia\Model\CountryQuery;
 use Thelia\Model\StateQuery;
 
 /**
- * Class AddressCountryValidationTrait.
- *
  * @author Julien Chanséaume <julien@thelia.net>
  */
 trait AddressCountryValidationTrait

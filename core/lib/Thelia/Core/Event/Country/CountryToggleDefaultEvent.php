@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core\Event\Country;
 
 /**
- * Class CountryToggleDefaultEvent.
- *
  * @author manuel raynaud <manu@raynaud.io>
  */
 class CountryToggleDefaultEvent extends CountryEvent

@@ -19,8 +19,6 @@ use Thelia\Core\Security\AccessManager;
 use Thelia\Core\Translation\Translator;
 
 /**
- * Class JsonResponse.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 final class JsonResponse extends BaseJsonResponse

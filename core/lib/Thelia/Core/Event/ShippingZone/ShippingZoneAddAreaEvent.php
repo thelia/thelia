@@ -17,8 +17,6 @@ namespace Thelia\Core\Event\ShippingZone;
 use Thelia\Core\Event\ActionEvent;
 
 /**
- * Class ShippingZoneAddAreaEvent.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class ShippingZoneAddAreaEvent extends ActionEvent

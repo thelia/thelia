@@ -17,8 +17,6 @@ namespace Thelia\Model\Tools;
 /**
  * Utility class used to store price and promo price for a carte item.
  *
- * Class ProductPriceTools
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class ProductPriceTools

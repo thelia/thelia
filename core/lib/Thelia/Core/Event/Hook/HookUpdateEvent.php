@@ -17,8 +17,6 @@ namespace Thelia\Core\Event\Hook;
 use Thelia\Model\Hook;
 
 /**
- * Class HookUpdateEvent.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class HookUpdateEvent extends HookCreateEvent

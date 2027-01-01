@@ -18,8 +18,6 @@ use Thelia\Core\Translation\Translator;
 use Thelia\Log\Tlog;
 
 /**
- * Class InactiveCouponException.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class InactiveCouponException extends \RuntimeException

@@ -32,8 +32,6 @@ class ResponseRest extends Response
     protected string $format;
 
     /**
-     * Constructor.
-     *
      * @param array  $data    Array to be serialized
      * @param string $format  serialization format, text, xml or json available
      * @param int    $status  The response status code
@@ -79,9 +77,6 @@ class ResponseRest extends Response
         return $this;
     }
 
-    /**
-     * Get Serializer.
-     */
     protected function getSerializer(): Serializer
     {
         $encoders = [new XmlEncoder(), new JsonEncoder()];

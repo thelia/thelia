@@ -20,8 +20,6 @@ use Thelia\Model\Address;
 use Thelia\Model\Customer;
 
 /**
- * Class AddressCreateOrUpdateEvent.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class AddressCreateOrUpdateEvent extends ActionEvent

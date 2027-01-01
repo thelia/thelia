@@ -65,8 +65,5 @@ interface AssetManagerInterface
      */
     public function isDebugMode(): bool;
 
-    /**
-     * Register an asset filter.
-     */
     public function registerAssetFilter(string $filterIdentifier, mixed $filter);
 }

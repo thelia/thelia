@@ -15,15 +15,10 @@ declare(strict_types=1);
 namespace Thelia\Core\Event\OrderStatus;
 
 /**
- * Class OrderStatusUpdateEvent.
- *
  * @author Gilles Bourgeat <gbourgeat@openstudio.fr>
  */
 class OrderStatusUpdateEvent extends OrderStatusEvent
 {
-    /**
-     * OrderStatusUpdateEvent constructor.
-     */
     public function __construct(protected int $id)
     {
     }

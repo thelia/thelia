@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Model\FeatureTemplateQuery;
 
 /**
- * Class FeatureTemplateIdType.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class FeatureTemplateIdType extends AbstractIdType

@@ -41,8 +41,6 @@ use Thelia\Model\ContentQuery;
 use Thelia\Model\Map\ContentTableMap;
 
 /**
- * Class Content.
- *
  * @author manuel raynaud <manu@raynaud.io>
  */
 class Content extends BaseAction implements EventSubscriberInterface

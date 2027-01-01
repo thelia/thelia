@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Domain\Customer\Exception;
 
 /**
- * Class CustomerException.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 final class CustomerException extends \RuntimeException

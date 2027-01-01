@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Tools\Version\Constraints;
 
 /**
- * Class ConstraintLower.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class ConstraintLower extends BaseConstraint

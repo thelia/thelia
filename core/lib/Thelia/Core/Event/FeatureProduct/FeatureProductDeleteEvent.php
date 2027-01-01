@@ -17,8 +17,6 @@ namespace Thelia\Core\Event\FeatureProduct;
 class FeatureProductDeleteEvent extends FeatureProductEvent
 {
     /**
-     * FeatureProductDeleteEvent constructor.
-     *
      * @param int $product_id
      * @param int $feature_id
      */

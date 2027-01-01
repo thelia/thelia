@@ -26,8 +26,6 @@ use Thelia\Model\ProductSaleElementsProductDocument;
 use Thelia\Model\ProductSaleElementsProductDocumentQuery;
 
 /**
- * Class ProductSaleElementsDocument.
- *
  * @author Benjamin Perche <benjamin@thelia.net>
  *
  * @method int[]    getId()

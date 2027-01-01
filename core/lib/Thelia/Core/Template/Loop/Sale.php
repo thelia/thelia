@@ -33,8 +33,6 @@ use Thelia\Type\TypeCollection;
 /**
  * Sale loop.
  *
- * Class Sale
- *
  * @author Franck Allimant <thelia@cqfdev.fr>
  *
  * @method int[]       getId()

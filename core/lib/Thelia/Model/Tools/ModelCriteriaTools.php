@@ -22,8 +22,6 @@ use Thelia\Model\Lang;
 use Thelia\Model\LangQuery;
 
 /**
- * Class ModelCriteriaTools.
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  */
 class ModelCriteriaTools

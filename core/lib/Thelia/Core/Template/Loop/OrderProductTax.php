@@ -28,8 +28,6 @@ use Thelia\Model\OrderProductTaxQuery;
 /**
  * OrderProductTax loop.
  *
- * Class OrderProductTax
- *
  * @author Zzuutt
  *
  * @method int getOrderProduct()

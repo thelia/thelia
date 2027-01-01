@@ -17,8 +17,6 @@ namespace Thelia\Core\Template\Parser;
 use Thelia\Core\Template\ParserHelperInterface;
 
 /**
- * Class ParserHelperFallback.
- *
  * @author manuel raynaud <manu@raynaud.io>
  */
 class ParserHelperFallback implements ParserHelperInterface

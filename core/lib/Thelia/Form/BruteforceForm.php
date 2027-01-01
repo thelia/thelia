@@ -17,8 +17,6 @@ namespace Thelia\Form;
 use Thelia\Model\ConfigQuery;
 
 /**
- * Class BruteforceForm.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 abstract class BruteforceForm extends FirewallForm

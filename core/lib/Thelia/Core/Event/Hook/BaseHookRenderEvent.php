@@ -17,8 +17,6 @@ namespace Thelia\Core\Event\Hook;
 use Symfony\Contracts\EventDispatcher\Event;
 
 /**
- * Class BaseHookRenderEvent.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  * @author  Franck Allimant <franck@cqfdev.fr>
  */
@@ -102,8 +100,6 @@ class BaseHookRenderEvent extends Event
     }
 
     /**
-     * Get an argument.
-     *
      * @return mixed|null the value of the argument or `$default` if it not exists
      */
     public function getArgument(string $key, ?string $default = null): mixed

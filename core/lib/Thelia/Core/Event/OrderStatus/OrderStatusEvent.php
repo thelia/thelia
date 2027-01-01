@@ -18,8 +18,6 @@ use Thelia\Core\Event\ActionEvent;
 use Thelia\Model\OrderStatus;
 
 /**
- * Class OrderStatusEvent.
- *
  * @author Gilles Bourgeat <gbourgeat@openstudio.fr>
  */
 class OrderStatusEvent extends ActionEvent

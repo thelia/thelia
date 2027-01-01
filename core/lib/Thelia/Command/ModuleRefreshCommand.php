@@ -21,7 +21,6 @@ use Thelia\Domain\Module\Exception\InvalidModuleException;
 use Thelia\Module\ModuleManagement;
 
 /**
- * Class ModuleRefreshCommand
  * Refresh modules list.
  *
  * @author  Jérôme Billiras <jbilliras@openstudio.fr>

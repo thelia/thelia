@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Model\OrderProductTaxQuery;
 
 /**
- * Class OrderProductTaxIdType.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class OrderProductTaxIdType extends AbstractIdType

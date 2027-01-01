@@ -18,8 +18,6 @@ use Thelia\Core\Hook\Fragment;
 use Thelia\Core\Hook\FragmentBag;
 
 /**
- * Class HookRenderBlockEvent.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class HookRenderBlockEvent extends BaseHookRenderEvent

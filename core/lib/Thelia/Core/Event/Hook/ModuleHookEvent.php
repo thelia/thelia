@@ -18,8 +18,6 @@ use Thelia\Core\Event\ActionEvent;
 use Thelia\Model\ModuleHook;
 
 /**
- * Class ModuleHookEvent.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class ModuleHookEvent extends ActionEvent

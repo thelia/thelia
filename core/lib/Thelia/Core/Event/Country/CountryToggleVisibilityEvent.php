@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core\Event\Country;
 
 /**
- * Class CountryToggleVisibilityEvent.
- *
  * @author Julien Chanséaume <julien@thelia.net>
  */
 class CountryToggleVisibilityEvent extends CountryEvent

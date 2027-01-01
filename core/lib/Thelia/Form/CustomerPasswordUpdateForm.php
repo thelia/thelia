@@ -24,8 +24,6 @@ use Thelia\Domain\Customer\Validator\CustomerPassword;
 use Thelia\Model\CustomerQuery;
 
 /**
- * Class CustomerPasswordUpdateForm.
- *
  * @author Christophe Laffont <claffont@openstudio.fr>
  */
 class CustomerPasswordUpdateForm extends BaseForm

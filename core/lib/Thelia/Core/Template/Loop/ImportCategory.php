@@ -17,8 +17,6 @@ namespace Thelia\Core\Template\Loop;
 use Thelia\Model\ImportCategoryQuery;
 
 /**
- * Class ImportCategory.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 class ImportCategory extends ImportExportCategory

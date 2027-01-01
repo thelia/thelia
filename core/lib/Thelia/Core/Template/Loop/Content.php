@@ -39,8 +39,6 @@ use Thelia\Type\TypeCollection;
 /**
  * Content loop.
  *
- * Class Content
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  *
  * @method int[]       getId()

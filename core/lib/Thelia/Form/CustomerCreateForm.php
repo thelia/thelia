@@ -29,8 +29,6 @@ use Thelia\Model\ConfigQuery;
 use Thelia\Model\CustomerQuery;
 
 /**
- * Class CustomerCreateForm.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class CustomerCreateForm extends AddressCreateForm

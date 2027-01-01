@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core\Event\OrderStatus;
 
 /**
- * Class OrderStatusCreateEvent.
- *
  * @author Gilles Bourgeat <gbourgeat@openstudio.fr>
  */
 class OrderStatusCreateEvent extends OrderStatusEvent

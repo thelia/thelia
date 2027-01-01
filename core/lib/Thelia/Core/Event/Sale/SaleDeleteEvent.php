@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core\Event\Sale;
 
 /**
- * Class SaleDeleteEvent.
- *
  * @author  Franck Allimant <franck@cqfdev.fr>
  */
 class SaleDeleteEvent extends SaleEvent

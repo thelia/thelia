@@ -18,8 +18,6 @@ use Thelia\Core\Event\ActionEvent;
 use Thelia\Model\State;
 
 /**
- * Class StateEvent.
- *
  * @author Julien Chanséaume <julien@thelia.net>
  *
  * @deprecated since 2.4, please use \Thelia\Model\Event\StateEvent

@@ -26,8 +26,6 @@ use Thelia\Model\ProductSaleElementsProductImage;
 use Thelia\Model\ProductSaleElementsProductImageQuery;
 
 /**
- * Class ProductSaleElementsImage.
- *
  * @author Benjamin Perche <benjamin@thelia.net>
  *
  * @method int[]    getId()

@@ -23,9 +23,7 @@ use Thelia\Domain\Promotion\Coupon\Service\CouponSaleUnitScope;
 use Thelia\Model\CouponQuery;
 
 /**
- * Class CouponCode.
- *
- * Manage how a coupon is entered by a customer
+ * Manage how a coupon is entered by a customer.
  *
  * @author  Guillaume MOREL <gmorel@openstudio.fr>
  */

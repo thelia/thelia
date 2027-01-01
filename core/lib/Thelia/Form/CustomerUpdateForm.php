@@ -26,8 +26,6 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 use Thelia\Core\Translation\Translator;
 
 /**
- * Class CustomerUpdateForm.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class CustomerUpdateForm extends BaseForm

@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Model\TemplateQuery;
 
 /**
- * Class TemplateIdType.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class TemplateIdType extends AbstractIdType

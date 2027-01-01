@@ -17,15 +17,11 @@ namespace Thelia\Core\Event\Loop;
 use Thelia\Core\Template\Element\BaseLoop;
 
 /**
- * Class LoopExtendsBuildArrayEvent.
- *
  * @author Julien Chanséaume <julien@thelia.net>
  */
 class LoopExtendsBuildArrayEvent extends LoopExtendsEvent
 {
     /**
-     * Class constructor.
-     *
      * @param BaseLoop $loop  Loop object
      * @param array    $array Build array base results
      */

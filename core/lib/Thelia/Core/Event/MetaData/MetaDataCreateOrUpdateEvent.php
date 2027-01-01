@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core\Event\MetaData;
 
 /**
- * Class MetaDataCreateOrUpdateEvent.
- *
  * @author  Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class MetaDataCreateOrUpdateEvent extends MetaDataDeleteEvent

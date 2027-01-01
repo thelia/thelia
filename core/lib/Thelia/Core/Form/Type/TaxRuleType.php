@@ -22,8 +22,6 @@ use Symfony\Component\Validator\Constraints\Count;
 use Thelia\Core\Form\Type\Field\TaxRuleIdType;
 
 /**
- * Class TaxRuleType.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 class TaxRuleType extends AbstractTheliaType

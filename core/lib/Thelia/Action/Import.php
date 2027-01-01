@@ -23,8 +23,6 @@ use Thelia\Model\ImportCategoryQuery;
 use Thelia\Model\ImportQuery;
 
 /**
- * Class Import.
- *
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
  */
 class Import extends BaseAction implements EventSubscriberInterface

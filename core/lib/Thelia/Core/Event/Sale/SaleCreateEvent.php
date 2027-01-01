@@ -17,8 +17,6 @@ namespace Thelia\Core\Event\Sale;
 use Thelia\Model\Sale;
 
 /**
- * Class SaleCreateEvent.
- *
  * @author  Franck Allimant <franck@cqfdev.fr>
  */
 class SaleCreateEvent extends SaleEvent

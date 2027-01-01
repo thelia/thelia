@@ -23,8 +23,6 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 use Thelia\Core\Security\Exception\TokenAuthenticationException;
 
 /**
- * Class TokenProvider.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 class TokenProvider

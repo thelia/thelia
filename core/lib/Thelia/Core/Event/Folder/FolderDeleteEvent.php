@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core\Event\Folder;
 
 /**
- * Class FolderDeleteEvent.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class FolderDeleteEvent extends FolderEvent

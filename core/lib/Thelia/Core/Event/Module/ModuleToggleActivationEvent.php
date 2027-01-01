@@ -17,8 +17,6 @@ namespace Thelia\Core\Event\Module;
 use Thelia\Model\ModuleQuery;
 
 /**
- * Class ModuleToggleActivationEvent.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class ModuleToggleActivationEvent extends ModuleEvent

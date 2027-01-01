@@ -19,8 +19,6 @@ use Thelia\Core\Serializer\AbstractSerializer;
 use Thelia\Domain\DataTransfer\Export\SpreadsheetFormulaGuard;
 
 /**
- * Class CSVSerializer.
- *
  * A CSV file is opened in a spreadsheet, so a text cell the spreadsheet would run as a
  * formula is written as text, whatever export produced it.
  *

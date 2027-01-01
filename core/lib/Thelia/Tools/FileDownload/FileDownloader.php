@@ -23,8 +23,6 @@ use Thelia\Log\Tlog;
 use Thelia\Tools\URL;
 
 /**
- * Class FileDownloader.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 class FileDownloader implements FileDownloaderInterface

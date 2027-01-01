@@ -16,9 +16,6 @@ namespace Thelia\Core\Form\Type\Field;
 
 use Symfony\Component\Form\AbstractType;
 
-/**
- * Class CouponSpecificType.
- */
 class CouponSpecificType extends AbstractType
 {
 }

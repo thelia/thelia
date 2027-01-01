@@ -21,8 +21,6 @@ use Symfony\Component\HttpKernel\KernelEvents;
 use Thelia\Model\ConfigQuery;
 
 /**
- * Class ResponseListener.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class ResponseListener

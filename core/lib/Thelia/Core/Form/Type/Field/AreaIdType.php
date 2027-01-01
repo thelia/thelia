@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Model\AreaQuery;
 
 /**
- * Class AreaIdType.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class AreaIdType extends AbstractIdType

@@ -23,8 +23,6 @@ use Thelia\Model\ConfigQuery;
 use Thelia\Model\Lang;
 
 /**
- * Class HookHelper.
- *
  * @author  Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class HookHelper

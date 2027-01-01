@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core\File\Exception;
 
 /**
- * Class ProcessFileException.
- *
  * @author manuel raynaud <manu@raynaud.io>
  */
 class ProcessFileException extends \RuntimeException

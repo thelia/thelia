@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core\Event\Content;
 
 /**
- * Class ContentDeleteEvent.
- *
  * @author manuel raynaud <manu@raynaud.io>
  */
 class ContentDeleteEvent extends ContentEvent

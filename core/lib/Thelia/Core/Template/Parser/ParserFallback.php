@@ -18,8 +18,6 @@ use Thelia\Core\Template\ParserInterface;
 use Thelia\Core\Template\TemplateDefinition;
 
 /**
- * Class ParserFallback.
- *
  * @author manuel raynaud <manu@raynaud.io>
  */
 class ParserFallback implements ParserInterface

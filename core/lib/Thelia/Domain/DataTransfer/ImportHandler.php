@@ -46,8 +46,6 @@ use Thelia\Model\Lang;
 use Thelia\Model\Map\ImportTableMap;
 
 /**
- * Class ImportHandler.
- *
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
  */
 class ImportHandler

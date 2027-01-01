@@ -18,8 +18,6 @@ use Thelia\Core\Event\ActionEvent;
 use Thelia\Model\Newsletter;
 
 /**
- * Class NewsletterEvent.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class NewsletterEvent extends ActionEvent

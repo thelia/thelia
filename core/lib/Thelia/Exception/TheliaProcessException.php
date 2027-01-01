@@ -19,8 +19,6 @@ namespace Thelia\Exception;
  * or customer random navigation.
  *
  * they redirect the customer who trig them to a specific error page // @todo
- *
- * Class TheliaProcessException
  */
 class TheliaProcessException extends \RuntimeException
 {

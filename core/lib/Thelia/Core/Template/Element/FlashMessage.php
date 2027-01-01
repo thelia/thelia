@@ -17,8 +17,6 @@ namespace Thelia\Core\Template\Element;
 use Iterator;
 
 /**
- * Class FlashMessage.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class FlashMessage implements \Iterator

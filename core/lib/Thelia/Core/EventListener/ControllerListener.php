@@ -25,8 +25,6 @@ use Thelia\Core\Translation\Translator;
 use Thelia\Exception\AdminAccessDenied;
 
 /**
- * Class ControllerListener.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class ControllerListener

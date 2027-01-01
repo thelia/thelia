@@ -26,8 +26,6 @@ use Thelia\Core\Propel\PropelInitService;
 /**
  * generate sql for a specific module.
  *
- * Class ModuleGenerateSqlCommand
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 #[AsCommand(name: 'module:generate:sql', description: 'Generate the sql from schema.xml file')]

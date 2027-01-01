@@ -45,9 +45,6 @@ class ProductSaleElementUpdateEvent extends ProductSaleElementEvent
     protected int $tax_rule_id;
     protected int $from_default_currency;
 
-    /**
-     * ProductSaleElementUpdateEvent constructor.
-     */
     public function __construct(Product $product, int $product_sale_element_id)
     {
         parent::__construct();

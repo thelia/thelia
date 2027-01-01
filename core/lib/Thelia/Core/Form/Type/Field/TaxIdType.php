@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Model\TaxQuery;
 
 /**
- * Class TaxIdType.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 class TaxIdType extends AbstractIdType

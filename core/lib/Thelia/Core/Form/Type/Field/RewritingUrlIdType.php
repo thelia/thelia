@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Model\RewritingUrlQuery;
 
 /**
- * Class RewritingUrlIdType.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class RewritingUrlIdType extends AbstractIdType

@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core\Serializer;
 
 /**
- * Class AbstractSerializer.
- *
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
  */
 abstract class AbstractSerializer implements SerializerInterface

@@ -95,8 +95,6 @@ use Thelia\Tools\TokenProvider;
 /**
  * Class Cart where all actions are manage like adding, modifying or delete items.
  *
- * Class Cart
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class Cart extends BaseAction implements EventSubscriberInterface

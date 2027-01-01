@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Model\ModuleConfigQuery;
 
 /**
- * Class ModuleConfigIdType.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class ModuleConfigIdType extends AbstractIdType

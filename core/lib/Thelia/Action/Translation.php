@@ -25,8 +25,6 @@ use Thelia\Core\Translation\Translator;
 use Thelia\Log\Tlog;
 
 /**
- * Class Translation.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class Translation extends BaseAction implements EventSubscriberInterface

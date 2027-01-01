@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Model\OrderAddressQuery;
 
 /**
- * Class OrderAddressIdType.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class OrderAddressIdType extends AbstractIdType

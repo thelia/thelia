@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Model\StateQuery;
 
 /**
- * Class StateIdType.
- *
  * @author Julien Chanséaume <julien@thelia.net>
  */
 class StateIdType extends AbstractIdType

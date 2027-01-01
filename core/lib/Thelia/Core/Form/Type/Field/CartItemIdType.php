@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Model\CartItemQuery;
 
 /**
- * Class CartItemIdType.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class CartItemIdType extends AbstractIdType

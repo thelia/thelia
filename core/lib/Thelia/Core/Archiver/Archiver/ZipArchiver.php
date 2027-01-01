@@ -17,8 +17,6 @@ namespace Thelia\Core\Archiver\Archiver;
 use Thelia\Core\Archiver\AbstractArchiver;
 
 /**
- * Class ZipArchiver.
- *
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
  */
 class ZipArchiver extends AbstractArchiver

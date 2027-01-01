@@ -23,8 +23,6 @@ use Thelia\Model\Currency;
 use Thelia\Model\CurrencyQuery;
 
 /**
- * Class UpdateCurrenciesRates.
- *
  * @author Franck Allimant <thelia@cqfdev.fr>
  */
 #[AsCommand(name: 'currency:update-rates', description: 'Update currency rates')]

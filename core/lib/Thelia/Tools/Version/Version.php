@@ -22,8 +22,6 @@ use Thelia\Tools\Version\Constraints\ConstraintLower;
 use Thelia\Tools\Version\Constraints\ConstraintNearlyEqual;
 
 /**
- * Class Version.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class Version

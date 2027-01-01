@@ -20,8 +20,6 @@ use Thelia\Model\RewritingArgument;
 use Thelia\Model\RewritingUrlQuery;
 
 /**
- * Class RewritingResolver.
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  *
  * This class provides methods to resolve rewritten URL as a query

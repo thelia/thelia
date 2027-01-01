@@ -21,8 +21,6 @@ use Thelia\Model\ConfigQuery;
 use Thelia\Model\CustomerQuery;
 
 /**
- * Class CustomerProfileUpdateForm.
- *
  * @author Christophe Laffont <claffont@openstudio.fr>
  */
 class CustomerProfileUpdateForm extends CustomerCreateForm

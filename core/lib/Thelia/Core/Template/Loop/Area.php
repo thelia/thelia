@@ -28,8 +28,6 @@ use Thelia\Type\EnumListType;
 use Thelia\Type\TypeCollection;
 
 /**
- * Class Area.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  *
  * @method int[]       getId()

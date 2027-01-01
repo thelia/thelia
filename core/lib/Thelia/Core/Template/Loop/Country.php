@@ -32,8 +32,6 @@ use Thelia\Type\TypeCollection;
 /**
  * Country loop.
  *
- * Class Country
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  *
  * @method int[]       getId()

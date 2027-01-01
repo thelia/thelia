@@ -30,8 +30,6 @@ use Thelia\Type\EnumListType;
 use Thelia\Type\TypeCollection;
 
 /**
- * Class Hook.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  *
  * @method int[]       getId()

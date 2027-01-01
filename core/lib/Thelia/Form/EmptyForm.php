@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Form;
 
 /**
- * Class EmptyForm.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 class EmptyForm extends BaseForm

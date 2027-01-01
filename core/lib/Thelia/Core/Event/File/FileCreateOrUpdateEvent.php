@@ -79,8 +79,6 @@ class FileCreateOrUpdateEvent extends ActionEvent
     }
 
     /**
-     * Set uploaded file.
-     *
      * @param UploadedFile|null $uploadedFile File being uploaded
      *
      * @return $this
@@ -92,17 +90,12 @@ class FileCreateOrUpdateEvent extends ActionEvent
         return $this;
     }
 
-    /**
-     * Get uploaded file.
-     */
     public function getUploadedFile(): ?UploadedFile
     {
         return $this->uploadedFile;
     }
 
     /**
-     * Set parent name.
-     *
      * @param string $parentName Parent name
      *
      * @return $this

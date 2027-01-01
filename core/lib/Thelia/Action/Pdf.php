@@ -21,8 +21,6 @@ use Thelia\Core\Event\PdfEvent;
 use Thelia\Core\Event\TheliaEvents;
 
 /**
- * Class Pdf.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class Pdf extends BaseAction implements EventSubscriberInterface

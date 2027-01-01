@@ -24,8 +24,6 @@ use Thelia\Module\AbstractDeliveryModule;
 use Thelia\Module\DeliveryModuleWithStateInterface;
 
 /**
- * Class Delivery.
- *
  * @author Julien Chanséaume <julien@thelia.net>
  */
 class Delivery implements EventSubscriberInterface

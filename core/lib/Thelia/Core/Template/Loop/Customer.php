@@ -38,8 +38,6 @@ use Thelia\Type\TypeCollection;
 /**
  * Customer loop.
  *
- * Class Customer
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  *
  * @method int[]       getId()

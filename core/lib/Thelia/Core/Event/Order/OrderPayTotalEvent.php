@@ -14,9 +14,6 @@ declare(strict_types=1);
 
 namespace Thelia\Core\Event\Order;
 
-/**
- * Class OrderPayTotalEvent.
- */
 class OrderPayTotalEvent extends OrderEvent
 {
     protected float|int $tax;

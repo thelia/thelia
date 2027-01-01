@@ -30,8 +30,6 @@ use Thelia\Model\Event\AreaEvent;
 use Thelia\Model\Map\CountryAreaTableMap;
 
 /**
- * Class Area.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class Area extends BaseAction implements EventSubscriberInterface

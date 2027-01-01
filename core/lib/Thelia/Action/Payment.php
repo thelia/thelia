@@ -22,8 +22,6 @@ use Thelia\Domain\Checkout\Service\CheckoutPaymentOffer;
 use Thelia\Domain\Module\Payment\PaymentCartContext;
 
 /**
- * Class Payment.
- *
  * @author Julien Chanséaume <julien@thelia.net>
  */
 class Payment implements EventSubscriberInterface

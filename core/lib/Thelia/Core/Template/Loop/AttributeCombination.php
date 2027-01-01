@@ -31,8 +31,6 @@ use Thelia\Model\Map\ProductTableMap;
 /**
  * Attribute Combination loop.
  *
- * Class AttributeCombination
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  *
  * @method int      getProductSaleElements()

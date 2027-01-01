@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Model\AreaDeliveryModuleQuery;
 
 /**
- * Class AreaDeliveryModuleIdType.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class AreaDeliveryModuleIdType extends AbstractIdType

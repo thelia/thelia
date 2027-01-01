@@ -52,8 +52,6 @@ abstract class ConditionAbstract implements ConditionInterface
     protected ConditionEvaluator $conditionValidator;
 
     /**
-     * Constructor.
-     *
      * @param FacadeInterface $facade Service Facade
      */
     public function __construct(protected FacadeInterface $facade)

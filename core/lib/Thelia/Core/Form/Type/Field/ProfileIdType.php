@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Model\ProfileQuery;
 
 /**
- * Class ProfileIdType.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class ProfileIdType extends AbstractIdType

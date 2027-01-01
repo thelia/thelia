@@ -61,8 +61,6 @@ use Thelia\Type\TypeCollection;
 /**
  * Product loop.
  *
- * Class Product
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  *
  * @method int[]       getId()

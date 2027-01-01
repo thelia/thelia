@@ -30,8 +30,6 @@ use Thelia\Type\TypeCollection;
 /**
  * Currency loop.
  *
- * Class Currency
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  *
  * @method int[]       getId()

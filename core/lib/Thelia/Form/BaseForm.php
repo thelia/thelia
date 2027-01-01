@@ -41,8 +41,6 @@ use Thelia\Tools\URL;
 /**
  * Base form class for creating form objects.
  *
- * Class BaseForm
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 abstract class BaseForm implements FormInterface

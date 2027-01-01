@@ -28,8 +28,6 @@ use Thelia\Model\ProductAssociatedContentQuery;
 /**
  * AssociatedContent loop.
  *
- * Class AssociatedContent
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  *
  * @method int   getProduct()

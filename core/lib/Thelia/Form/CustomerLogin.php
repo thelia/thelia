@@ -27,8 +27,6 @@ use Thelia\Core\Translation\Translator;
 use Thelia\Model\CustomerQuery;
 
 /**
- * Class CustomerLogin.
- *
  * @author  Manuel Raynaud <manu@raynaud.io>
  */
 class CustomerLogin extends BruteforceForm

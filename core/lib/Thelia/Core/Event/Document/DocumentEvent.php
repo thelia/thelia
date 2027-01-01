@@ -16,17 +16,12 @@ namespace Thelia\Core\Event\Document;
 
 use Thelia\Core\Event\CachedFileEvent;
 
-/**
- * Class DocumentEvent.
- */
 class DocumentEvent extends CachedFileEvent
 {
     protected $documentPath;
     protected $documentUrl;
 
     /**
-     * Get Document path.
-     *
      * @return string The document file path
      */
     public function getDocumentPath(): string
@@ -35,8 +30,6 @@ class DocumentEvent extends CachedFileEvent
     }
 
     /**
-     * Set Document path.
-     *
      * @param string $documentPath the document file path
      *
      * @return $this
@@ -49,8 +42,6 @@ class DocumentEvent extends CachedFileEvent
     }
 
     /**
-     * Get Document URL.
-     *
      * @return string The document URL
      */
     public function getDocumentUrl(): string
@@ -59,8 +50,6 @@ class DocumentEvent extends CachedFileEvent
     }
 
     /**
-     * Set Document URL.
-     *
      * @param string $documentUrl the document URL
      *
      * @return $this

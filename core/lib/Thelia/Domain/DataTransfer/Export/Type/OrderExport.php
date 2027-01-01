@@ -30,8 +30,6 @@ use Thelia\Domain\Report\ReportQuery;
 use Thelia\Model\OrderStatusQuery;
 
 /**
- * Class OrderExport.
- *
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
  * @author Florian Bernard <fbernard@openstudio.fr>
  */

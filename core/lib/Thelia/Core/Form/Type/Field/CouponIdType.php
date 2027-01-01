@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Model\CouponQuery;
 
 /**
- * Class CouponIdType.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class CouponIdType extends AbstractIdType

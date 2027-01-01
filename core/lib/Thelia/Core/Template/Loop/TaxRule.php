@@ -30,8 +30,6 @@ use Thelia\Type\TypeCollection;
 /**
  * TaxRule loop.
  *
- * Class TaxRule
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  *
  * @method int[]    getId()

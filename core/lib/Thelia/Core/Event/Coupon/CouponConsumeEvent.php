@@ -24,8 +24,6 @@ use Thelia\Core\Event\ActionEvent;
 class CouponConsumeEvent extends ActionEvent
 {
     /**
-     * Constructor.
-     *
      * @param string $code         Coupon code
      * @param float  $discount     Total discount given by this coupon
      * @param bool   $freeShipping true if coupon offers free shipping

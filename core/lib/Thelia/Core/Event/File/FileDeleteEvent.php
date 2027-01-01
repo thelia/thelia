@@ -25,8 +25,6 @@ use Thelia\Core\File\FileModelInterface;
 class FileDeleteEvent extends ActionEvent
 {
     /**
-     * Constructor.
-     *
      * @param FileModelInterface $fileToDelete Image about to be deleted
      */
     public function __construct(protected $fileToDelete)

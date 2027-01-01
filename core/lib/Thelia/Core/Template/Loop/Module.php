@@ -37,8 +37,6 @@ use Thelia\Type\TypeCollection;
 /**
  * Module loop.
  *
- * Class Module
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  *
  * @method int[]       getId()

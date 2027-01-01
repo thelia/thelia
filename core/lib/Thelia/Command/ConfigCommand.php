@@ -36,8 +36,6 @@ use Thelia\Model\ConfigQuery;
  * For command set, you should set the name and value attributes and optionally add
  * --secured and/or --visible arguments.
  *
- * Class ConfigCommand
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 #[AsCommand(name: 'thelia:config', description: 'Manage configuration variables')]

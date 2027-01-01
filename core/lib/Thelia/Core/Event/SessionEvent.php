@@ -18,8 +18,6 @@ use Symfony\Component\HttpFoundation\Request;
 use Thelia\Core\HttpFoundation\Session\Session;
 
 /**
- * Class SessionEvent.
- *
  * @author manuel raynaud <manu@raynaud.io>
  */
 class SessionEvent extends ActionEvent

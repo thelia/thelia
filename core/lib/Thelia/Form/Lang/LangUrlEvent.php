@@ -17,8 +17,6 @@ namespace Thelia\Form\Lang;
 use Thelia\Core\Event\ActionEvent;
 
 /**
- * Class LangUrlEvent.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class LangUrlEvent extends ActionEvent

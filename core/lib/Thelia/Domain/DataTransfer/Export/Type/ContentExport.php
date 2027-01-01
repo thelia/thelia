@@ -21,8 +21,6 @@ use Thelia\Model\ConfigQuery;
 use Thelia\Model\Content;
 
 /**
- * Class ContentExport.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
  * @author Florian Bernard <fbernard@openstudio.fr>
@@ -50,9 +48,6 @@ class ContentExport extends JsonFileAbstractExport
         'folder_i18n_title' => 'folder_title',
     ];
 
-    /**
-     * Class constructor.
-     */
     public function __construct()
     {
         $this->imagesPaths = [

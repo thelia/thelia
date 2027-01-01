@@ -23,8 +23,6 @@ use Thelia\Model\ExportCategoryQuery;
 use Thelia\Model\ExportQuery;
 
 /**
- * Class Export.
- *
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
  */
 class Export extends BaseAction implements EventSubscriberInterface

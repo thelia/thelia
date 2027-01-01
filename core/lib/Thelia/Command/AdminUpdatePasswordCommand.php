@@ -33,8 +33,6 @@ use Thelia\Tools\Password;
  *
  * php Thelia admin:updatePassword
  *
- * Class AdminUpdatePasswordCommand
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 #[AsCommand(name: 'admin:updatePassword', description: 'change administrator password')]

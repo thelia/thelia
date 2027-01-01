@@ -20,8 +20,6 @@ use Thelia\Core\Template\ParserInterface;
 use Thelia\Core\Template\TemplateDefinition;
 
 /**
- * Class ParserAssetResolverFallback.
- *
  * @author manuel raynaud <manu@raynaud.io>
  */
 #[AutoconfigureTag('thelia.parser.asset')]

@@ -18,8 +18,6 @@ use Thelia\Core\Event\ActionEvent;
 use Thelia\Model\MetaData;
 
 /**
- * Class MetaDataEvent.
- *
  * @author  Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class MetaDataEvent extends ActionEvent

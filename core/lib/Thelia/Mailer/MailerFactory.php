@@ -43,8 +43,6 @@ use Thelia\Model\OrderQuery;
 use Thelia\Tools\URL;
 
 /**
- * Class MailerFactory.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  * @author Franck Allimant <franck@cqfdev.fr>
  */

@@ -19,9 +19,6 @@ use Thelia\Core\Event\ActionEvent;
 use Thelia\Domain\Order\Service\StatusStockPlan;
 use Thelia\Model\Order;
 
-/**
- * Class OrderEvent.
- */
 class OrderEvent extends ActionEvent
 {
     protected Order $order;

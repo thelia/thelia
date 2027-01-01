@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core\Archiver;
 
 /**
- * Interface ArchiverInterface.
- *
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
  */
 interface ArchiverInterface
@@ -56,14 +54,9 @@ interface ArchiverInterface
      */
     public function isAvailable(): bool;
 
-    /**
-     * Get archive path.
-     */
     public function getArchivePath(): string;
 
     /**
-     * Set archive path.
-     *
      * @return $this Return $this, allow chaining
      */
     public function setArchivePath(string $archivePath);

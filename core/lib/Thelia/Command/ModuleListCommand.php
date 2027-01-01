@@ -23,8 +23,6 @@ use Thelia\Model\ModuleQuery;
 use Thelia\Module\BaseModule;
 
 /**
- * Class ModuleListCommand.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 #[AsCommand(name: 'module:list', description: 'List the modules')]

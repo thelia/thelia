@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Core\Event\ToggleVisibilityEvent;
 
 /**
- * Class FileToggleVisibilityEvent.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class FileToggleVisibilityEvent extends ToggleVisibilityEvent

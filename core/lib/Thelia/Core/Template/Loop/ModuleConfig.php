@@ -27,8 +27,6 @@ use Thelia\Model\ModuleQuery;
 /**
  * Brand loop.
  *
- * Class ModuleConfig
- *
  * @author Franck Allimant <franck@cqfdev.fr>
  *
  * @method string getModule()

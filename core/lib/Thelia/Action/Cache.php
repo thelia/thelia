@@ -26,8 +26,6 @@ use Thelia\Core\Event\TheliaEvents;
 use Thelia\Messenger\WorkerRestartSignal;
 
 /**
- * Class Cache.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  * @author Gilles Bourgeat <gilles.bourgeat@gmail.com>
  */
@@ -47,9 +45,6 @@ class Cache extends BaseAction implements EventSubscriberInterface
     /** @var array<int, true> the commands running in this process, by their object id */
     private array $runningCommands = [];
 
-    /**
-     * CacheListener constructor.
-     */
     public function __construct(
         protected AdapterInterface $adapter,
         protected string $environment,

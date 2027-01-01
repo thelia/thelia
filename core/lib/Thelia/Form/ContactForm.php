@@ -22,8 +22,6 @@ use Symfony\Component\Validator\Constraints\NotBlank;
 use Thelia\Core\Translation\Translator;
 
 /**
- * Class ContactForm.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class ContactForm extends FirewallForm

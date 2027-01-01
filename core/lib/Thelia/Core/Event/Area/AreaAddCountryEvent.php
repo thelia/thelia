@@ -18,8 +18,6 @@ use Thelia\Model\Area;
 use Thelia\Model\Event\AreaEvent;
 
 /**
- * Class AreaAddCountryEvent.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class AreaAddCountryEvent extends AreaEvent

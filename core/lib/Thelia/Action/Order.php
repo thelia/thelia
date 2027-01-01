@@ -74,8 +74,6 @@ use Thelia\Model\ProductSaleElementsQuery;
 use Thelia\Tools\URL;
 
 /**
- * Class Order.
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  * @author Franck Allimant <thelia@cqfdev.fr>
  */

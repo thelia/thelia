@@ -25,8 +25,6 @@ use Thelia\Model\ProductPriceQuery;
 use Thelia\Model\ProductSaleElementsQuery;
 
 /**
- * Class ProductPricesImport.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 class ProductPricesImport extends AbstractImport implements ExportFileImportInterface

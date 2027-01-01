@@ -30,8 +30,6 @@ use Thelia\Model\OrderQuery;
 /**
  * OrderCoupon loop.
  *
- * Class OrderCoupon
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  *
  * @method string[] getOrder()

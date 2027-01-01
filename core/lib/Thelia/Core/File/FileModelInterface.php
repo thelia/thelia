@@ -97,22 +97,16 @@ interface FileModelInterface
     public function getTitle();
 
     /**
-     * Set the chapo.
-     *
      * @param string $chapo the chapo in the current locale
      */
     public function setChapo(string $chapo);
 
     /**
-     * Set the description.
-     *
      * @param string $description the description in the current locale
      */
     public function setDescription(string $description);
 
     /**
-     * Set the postscriptum.
-     *
      * @param string $postscriptum the postscriptum in the current locale
      */
     public function setPostscriptum(string $postscriptum);

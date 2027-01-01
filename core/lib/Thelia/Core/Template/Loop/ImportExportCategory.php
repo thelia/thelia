@@ -31,8 +31,6 @@ use Thelia\Type\EnumListType;
 use Thelia\Type\TypeCollection;
 
 /**
- * Class ImportExportCategory.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  *
  * @method int[]|null    getId()

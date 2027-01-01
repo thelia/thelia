@@ -38,8 +38,6 @@ use Thelia\Model\Lang as LangModel;
 use Thelia\Model\LangQuery;
 
 /**
- * Class Lang.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class Lang extends BaseAction implements EventSubscriberInterface

@@ -30,8 +30,6 @@ use Thelia\Module\BaseModule;
 /**
  * Deactivates a module.
  *
- * Class ModuleDeactivateCommand
- *
  * @author Nicolas Villa <nicolas@libre-shop.com>
  */
 #[AsCommand(name: 'module:deactivate', description: 'Deactivate a module')]

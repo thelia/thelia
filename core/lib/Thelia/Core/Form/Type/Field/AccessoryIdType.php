@@ -18,8 +18,6 @@ use Propel\Runtime\ActiveQuery\ModelCriteria;
 use Thelia\Model\AccessoryQuery;
 
 /**
- * Class AccessoryIdType.
- *
  * @author Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class AccessoryIdType extends AbstractIdType

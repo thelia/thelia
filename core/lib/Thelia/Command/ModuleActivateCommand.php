@@ -32,8 +32,6 @@ use Thelia\Module\Validator\ModuleValidator;
 /**
  * activates a module.
  *
- * Class ModuleActivateCommand
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  */
 #[AsCommand(name: 'module:activate', description: 'Activates a module')]

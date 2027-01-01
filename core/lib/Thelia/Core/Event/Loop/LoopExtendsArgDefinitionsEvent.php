@@ -17,8 +17,6 @@ namespace Thelia\Core\Event\Loop;
 use Thelia\Core\Template\Loop\Argument\ArgumentCollection;
 
 /**
- * Class LoopExtendsArgDefinitionsEvent.
- *
  * @author Julien Chanséaume <julien@thelia.net>
  */
 class LoopExtendsArgDefinitionsEvent extends LoopExtendsEvent

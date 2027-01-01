@@ -46,8 +46,6 @@ use Thelia\Model\ExportQuery;
 use Thelia\Model\Lang;
 
 /**
- * Class ExportHandler.
- *
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
  */
 class ExportHandler

@@ -37,8 +37,6 @@ use Thelia\Type\TypeCollection;
 /**
  * Feature loop.
  *
- * Class Feature
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  *
  * @method int[]       getId()

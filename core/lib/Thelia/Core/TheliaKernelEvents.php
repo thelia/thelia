@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core;
 
 /**
- * Class TheliaKernelEvents.
- *
  * @author manuel raynaud <manu@raynaud.io>
  */
 final class TheliaKernelEvents

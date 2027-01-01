@@ -47,8 +47,6 @@ use Thelia\Type\TypeCollection;
  *
  * @todo : manage attribute_availability ?
  *
- * Class ProductSaleElements
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  *
  * @method int[]       getId()

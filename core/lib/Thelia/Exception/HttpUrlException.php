@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Exception;
 
 /**
- * Class HttpUrlException.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 class HttpUrlException extends \Exception

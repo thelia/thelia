@@ -36,8 +36,6 @@ use Thelia\Type\TypeCollection;
 /**
  * Cart Loop.
  *
- * Class Cart
- *
  * @method string[] getOrder()
  */
 class Cart extends BaseLoop implements ArraySearchLoopInterface

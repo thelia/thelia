@@ -87,8 +87,6 @@ abstract class CouponAbstract implements CouponInterface
     protected ?int $couponModelId = null;
 
     /**
-     * Constructor.
-     *
      * @param FacadeInterface $facade Service facade
      */
     public function __construct(protected FacadeInterface $facade)

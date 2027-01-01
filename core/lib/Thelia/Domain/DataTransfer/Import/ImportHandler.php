@@ -17,8 +17,6 @@ namespace Thelia\Domain\DataTransfer\Import;
 use Thelia\Domain\DataTransfer\AbstractHandler;
 
 /**
- * Class ImportHandler.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  *
  * @deprecated since 2.3, fore more information http://doc.thelia.net/en/documentation/features/import_export/import.html

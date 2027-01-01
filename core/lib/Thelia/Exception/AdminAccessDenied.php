@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Exception;
 
 /**
- * Class AdminAccessDenied.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class AdminAccessDenied extends \RuntimeException

@@ -33,8 +33,6 @@ use Thelia\Type\TypeCollection;
 /**
  * AttributeAvailability loop.
  *
- * Class AttributeAvailability
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  *
  * @method int[]    getId()

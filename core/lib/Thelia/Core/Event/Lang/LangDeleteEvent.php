@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core\Event\Lang;
 
 /**
- * Class LangDeleteEvent.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class LangDeleteEvent extends LangEvent

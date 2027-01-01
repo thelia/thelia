@@ -24,8 +24,6 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 use Thelia\Core\Translation\Translator;
 
 /**
- * Class AbstractIdType.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 abstract class AbstractIdType extends AbstractType

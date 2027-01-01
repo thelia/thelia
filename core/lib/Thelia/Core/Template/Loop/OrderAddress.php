@@ -28,8 +28,6 @@ use Thelia\Model\OrderAddressQuery;
 /**
  * OrderAddress loop.
  *
- * Class OrderAddress
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  *
  * @method int getId()

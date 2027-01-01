@@ -17,15 +17,10 @@ namespace Thelia\Core\Event\Loop;
 use Thelia\Core\Template\Element\BaseLoop;
 
 /**
- * Class LoopExtendsInitializeArgsEvent.
- *
  * @author Julien Chanséaume <julien@thelia.net>
  */
 class LoopExtendsInitializeArgsEvent extends LoopExtendsEvent
 {
-    /**
-     * LoopExtendsInitializeArgs constructor.
-     */
     public function __construct(BaseLoop $loop, /** @var array the loop parameters when called. an array of name => value pairs */
         protected array $loopParameters)
     {

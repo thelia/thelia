@@ -18,8 +18,6 @@ use Thelia\Core\Event\ActionEvent;
 use Thelia\Model\Sale;
 
 /**
- * Class SaleEvent.
- *
  * @author  Franck Allimant <franck@cqfdev.fr>
  *
  * @deprecated since 2.4, please use \Thelia\Model\Event\SaleEvent

@@ -18,8 +18,6 @@ use Thelia\Core\Event\ActionEvent;
 use Thelia\Model\Cart;
 
 /**
- * Class CartPersistEvent.
- *
  * @author Julien Chanséaume <julien@thelia.net>
  */
 class CartPersistEvent extends ActionEvent

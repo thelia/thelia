@@ -36,8 +36,6 @@ use Thelia\Type\TypeCollection;
  *   the one asked included
  * - `taxes` : list taxes for this tax rule and country/state
  *
- * Class TaxRuleCountry
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  *
  * @method int      getCountry()

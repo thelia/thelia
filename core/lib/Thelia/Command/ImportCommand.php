@@ -26,8 +26,6 @@ use Thelia\Model\ImportQuery;
 use Thelia\Model\LangQuery;
 
 /**
- * Class ImportCommand.
- *
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
  */
 #[AsCommand(name: 'import', description: 'Import data')]

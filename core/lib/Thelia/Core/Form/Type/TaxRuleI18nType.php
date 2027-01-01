@@ -19,8 +19,6 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
 use Thelia\Form\StandardDescriptionFieldsTrait;
 
 /**
- * Class TaxRuleI18nType.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 class TaxRuleI18nType extends AbstractTheliaType

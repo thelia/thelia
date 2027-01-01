@@ -17,8 +17,6 @@ namespace Thelia\Core\Event\Template;
 class TemplateDuplicateEvent extends TemplateEvent
 {
     /**
-     * TemplateCreateEvent constructor.
-     *
      * @param int    $sourceTemplateId
      * @param string $locale
      */

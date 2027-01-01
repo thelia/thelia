@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core\Hook;
 
 /**
- * Class Fragment.
- *
  * @author  Julien Chanséaume <jchanseaume@openstudio.fr>
  */
 class Fragment

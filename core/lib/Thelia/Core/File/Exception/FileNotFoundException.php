@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core\File\Exception;
 
 /**
- * Class FileNotFoundException.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  */
 class FileNotFoundException extends \ErrorException

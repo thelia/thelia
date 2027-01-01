@@ -27,8 +27,6 @@ use Thelia\Model\Lang;
 use Thelia\Model\OrderAddress;
 
 /**
- * Class AddressFormat.
- *
  * @author Julien Chanséaume <julien@thelia.net>
  */
 class AddressFormat

@@ -21,8 +21,6 @@ use Thelia\Core\Event\Sale\SaleActiveStatusCheckEvent;
 use Thelia\Core\Event\TheliaEvents;
 
 /**
- * Class SaleCheckActivationCommand.
- *
  * @author manuel raynaud <manu@raynaud.io>
  */
 #[AsCommand(name: 'sale:check-activation', description: 'check the activation and deactivation dates of sales, and perform the required action depending on the current date.')]

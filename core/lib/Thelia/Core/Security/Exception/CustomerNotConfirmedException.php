@@ -17,8 +17,6 @@ namespace Thelia\Core\Security\Exception;
 use Thelia\Model\Customer;
 
 /**
- * Class CustomerNotConfirmedException.
- *
  * @author Baixas Alban <abaixas@openstudio.fr>
  */
 class CustomerNotConfirmedException extends AuthenticationException

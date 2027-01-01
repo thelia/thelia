@@ -19,8 +19,6 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Component\Validator\Constraint;
 
 /**
- * Class AbstractTheliaType.
- *
  * @author Benjamin Perche <bperche@openstudio.fr>
  *
  * This class adds some tools for simple validation

@@ -33,8 +33,6 @@ use Thelia\Type\TypeCollection;
 /**
  * Resource loop.
  *
- * Class Resource
- *
  * @author Etienne Roudeix <eroudeix@openstudio.fr>
  *
  * @method int      getProfile()

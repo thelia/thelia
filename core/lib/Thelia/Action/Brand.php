@@ -32,8 +32,6 @@ use Thelia\Model\Brand as BrandModel;
 use Thelia\Model\BrandQuery;
 
 /**
- * Class Brand.
- *
  * @author  Franck Allimant <franck@cqfdev.fr>
  */
 class Brand extends BaseAction implements EventSubscriberInterface

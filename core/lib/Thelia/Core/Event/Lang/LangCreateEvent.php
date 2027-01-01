@@ -15,8 +15,6 @@ declare(strict_types=1);
 namespace Thelia\Core\Event\Lang;
 
 /**
- * Class LangCreateEvent.
- *
  * @author Manuel Raynaud <manu@raynaud.io>
  */
 class LangCreateEvent extends LangEvent

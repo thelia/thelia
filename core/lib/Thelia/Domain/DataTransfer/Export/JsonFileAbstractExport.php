@@ -19,8 +19,6 @@ use Thelia\Core\Translation\Translator;
 use Thelia\Domain\DataTransfer\Exception\DataTransferNoDataFoundException;
 
 /**
- * Class JsonFileAbstractExport.
- *
  * @author Florian Bernard <fbernard@openstudio.fr>
  */
 abstract class JsonFileAbstractExport extends AbstractExport

@@ -20,8 +20,6 @@ use Thelia\Core\Serializer\SerializerInterface;
 use Thelia\Domain\DataTransfer\Export\AbstractExport;
 
 /**
- * Class ExportEvent.
- *
  * @author Jérôme Billiras <jbilliras@openstudio.fr>
  */
 class ExportEvent extends Event
@@ -30,8 +28,6 @@ class ExportEvent extends Event
     protected string $filePath;
 
     /**
-     * Event constructor.
-     *
      * @param AbstractExport      $export     An export
      * @param SerializerInterface $serializer A serializer interface
      * @param ArchiverInterface   $archiver   An archiver interface
@@ -41,8 +37,6 @@ class ExportEvent extends Event
     }
 
     /**
-     * Get export.
-     *
      * @return AbstractExport An export
      */
     public function getExport(): AbstractExport
@@ -51,8 +45,6 @@ class ExportEvent extends Event
     }
 
     /**
-     * Set export.
-     *
      * @param AbstractExport $export An export
      *
      * @return $this Return $this, allow chaining
@@ -65,8 +57,6 @@ class ExportEvent extends Event
     }
 
     /**
-     * Get serializer.
-     *
      * @return SerializerInterface A serializer interface
      */
     public function getSerializer(): SerializerInterface
@@ -75,8 +65,6 @@ class ExportEvent extends Event
     }
 
     /**
-     * Set serializer.
-     *
      * @param SerializerInterface $serializer A serializer interface
      *
      * @return $this Return $this, allow chaining
@@ -89,8 +77,6 @@ class ExportEvent extends Event
     }
 
     /**
-     * Get archiver.
-     *
      * @return mixed|ArchiverInterface An archiver interface
      */
     public function getArchiver(): ?ArchiverInterface
@@ -99,8 +85,6 @@ class ExportEvent extends Event
     }
 
     /**
-     * Set archiver.
-     *
      * @param mixed|ArchiverInterface $archiver An archiver interface
      *
      * @return $this Return $this, allow chaining
